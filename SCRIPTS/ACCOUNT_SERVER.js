@@ -781,6 +781,9 @@ export function initAccountDb() {
   try { db.exec("ALTER TABLE clans ADD COLUMN motd TEXT NOT NULL DEFAULT ''"); } catch {}
   try { db.exec("ALTER TABLE clans ADD COLUMN motd_at INTEGER NOT NULL DEFAULT 0"); } catch {}
   try { db.exec("ALTER TABLE clans ADD COLUMN bank INTEGER NOT NULL DEFAULT 0"); } catch {}
+  // Clans : dernier renommage du tag / du nom (1 fois par 24 h chacun).
+  try { db.exec("ALTER TABLE clans ADD COLUMN tag_changed_at INTEGER NOT NULL DEFAULT 0"); } catch {}
+  try { db.exec("ALTER TABLE clans ADD COLUMN name_changed_at INTEGER NOT NULL DEFAULT 0"); } catch {}
   // Crédits reçus de la banque depuis l'arrivée (plafond 50 M / jour de clan).
   try { db.exec("ALTER TABLE clan_members ADD COLUMN bank_received INTEGER NOT NULL DEFAULT 0"); } catch {}
   try {
@@ -2190,6 +2193,7 @@ export const CLAN_TAG_CREATE_MAX = 5;
 const CLAN_CREATE_COST = 300000;
 const CLAN_WAR_MAX_MS = 100 * 24 * 3600_000;
 const CLAN_LOG_MAX = 30;
+const CLAN_RENAME_COOLDOWN_MS = 24 * 3600_000;
 const CLAN_RANK_NAME_RE = /^[\p{L}\p{N}_ -]{2,20}$/u;
 
 function cleanClanName(s) {
@@ -2369,6 +2373,9 @@ export function getMyClan(userId) {
       announcements: getClanAnnouncements(String(clan.id)),
       createdAt: Math.max(0, Number(clan.created_at) || 0),
       rights: clanRightsOf(uid, String(clan.id)),
+      // Prochain renommage possible (ms epoch, 0 = tout de suite).
+      tagRenameAt: Math.max(0, Number(clan.tag_changed_at) || 0) ? Number(clan.tag_changed_at) + CLAN_RENAME_COOLDOWN_MS : 0,
+      nameRenameAt: Math.max(0, Number(clan.name_changed_at) || 0) ? Number(clan.name_changed_at) + CLAN_RENAME_COOLDOWN_MS : 0,
     };
     if (clanRightsOf(uid, String(clan.id)).apps) {
       try {
@@ -2951,6 +2958,59 @@ export function setClanDescription(userId, description) {
     if (!clanRightsOf(uid, clanId).edit) return { ok: false, error: "RIGHTS" };
     db.prepare("UPDATE clans SET description = ? WHERE id = ?").run(cleanClanDesc(description), clanId);
     return { ok: true, clanId };
+  } catch { return { ok: false, error: "SERVER" }; }
+}
+
+// Renommage du tag (field "tag") ou du nom (field "name") : chef uniquement,
+// 1 fois par 24 h pour chacun. Un changement de tag prévient les modules
+// qui indexent par tag (bases de combat, sessions WS) via onClanTagRenamed.
+const clanTagRenameHooks = new Set();
+export function onClanTagRenamed(fn) {
+  if (typeof fn === "function") clanTagRenameHooks.add(fn);
+}
+export function renameClan(userId, field, value) {
+  try {
+    initAccountDb();
+    const uid = String(userId || "");
+    const clanId = clanIdOfUser(uid);
+    if (!clanId) return { ok: false, error: "NOCLAN" };
+    const row = db.prepare("SELECT * FROM clans WHERE id = ?").get(clanId);
+    if (!row) return { ok: false, error: "NOCLAN" };
+    if (String(row.leader_id) !== uid) return { ok: false, error: "RIGHTS" };
+    const now = Date.now();
+    if (field === "tag") {
+      const last = Math.max(0, Number(row.tag_changed_at) || 0);
+      if (last && now - last < CLAN_RENAME_COOLDOWN_MS) return { ok: false, error: "COOLDOWN", until: last + CLAN_RENAME_COOLDOWN_MS };
+      const newTag = cleanClanTag(value).trim();
+      if (!newTag) return { ok: false, error: "TAG" };
+      if (Array.from(newTag).length > CLAN_TAG_CREATE_MAX) return { ok: false, error: "TAG_LONG" };
+      const oldTag = String(row.tag || "");
+      if (newTag === oldTag) return { ok: false, error: "SAME" };
+      const norm = clanTagKey(newTag);
+      const clash = db.prepare("SELECT 1 FROM clans WHERE tag_norm = ? AND id != ?").get(norm, clanId);
+      if (clash) return { ok: false, error: "TAKEN" };
+      db.prepare("UPDATE clans SET tag = ?, tag_norm = ?, tag_changed_at = ? WHERE id = ?").run(newTag, norm, now, clanId);
+      addClanLog(clanId, `Tag changé par ${pseudoOf(uid)} : [${oldTag}] → [${newTag}].`);
+      // Clans en relation (toutes diplos) : à prévenir pour leurs listes de tags.
+      let partners = [];
+      try {
+        partners = db.prepare("SELECT c.tag AS tag FROM clan_diplo d JOIN clans c ON c.id = CASE WHEN d.from_clan = ? THEN d.to_clan ELSE d.from_clan END WHERE d.from_clan = ? OR d.to_clan = ?")
+          .all(clanId, clanId, clanId).map((r) => String(r.tag || "")).filter(Boolean);
+      } catch {}
+      for (const fn of clanTagRenameHooks) { try { fn(oldTag, newTag, clanId, partners); } catch {} }
+      return { ok: true, clanId, oldTag, tag: newTag };
+    }
+    if (field === "name") {
+      const last = Math.max(0, Number(row.name_changed_at) || 0);
+      if (last && now - last < CLAN_RENAME_COOLDOWN_MS) return { ok: false, error: "COOLDOWN", until: last + CLAN_RENAME_COOLDOWN_MS };
+      const newName = cleanClanName(value).replace(/\s+/g, " ").trim();
+      if (!newName) return { ok: false, error: "NAME" };
+      if (newName === String(row.name || "")) return { ok: false, error: "SAME" };
+      db.prepare("UPDATE clans SET name = ?, name_changed_at = ? WHERE id = ?").run(newName, now, clanId);
+      addClanLog(clanId, `Nom changé par ${pseudoOf(uid)} : ${String(row.name || "")} → ${newName}.`);
+      return { ok: true, clanId, name: newName };
+    }
+    return { ok: false, error: "FIELD" };
   } catch { return { ok: false, error: "SERVER" }; }
 }
 
@@ -5268,7 +5328,7 @@ export function handleAccountApi(req, res) {
     || pathname === "/api/clans/leave" || pathname === "/api/clans/kick" || pathname === "/api/clans/assign"
     || pathname === "/api/clans/rank-manage" || pathname === "/api/clans/open" || pathname === "/api/clans/transfer"
     || pathname === "/api/clans/dissolve" || pathname === "/api/clans/diplo" || pathname === "/api/clans/diplo/respond"
-    || pathname === "/api/clans/diplo/end"
+    || pathname === "/api/clans/diplo/end" || pathname === "/api/clans/rename"
     || pathname === "/api/clans/description") && req.method === "POST") {
     if (rateLimited(`${ip}:/api/clans`, 60)) return json(res, 429, { ok: false, error: "Trop de tentatives, reessaie dans une minute." });
     const me = authUser(req);
@@ -5388,6 +5448,29 @@ export function handleAccountApi(req, res) {
           const r = endDiplo(me.id, body?.id);
           if (!r.ok) return json(res, 400, { ok: false, error: "Rupture impossible." });
           return json(res, 200, { ok: true, ended: r.ended === true, requested: r.requested === true, retracted: r.retracted === true });
+        }
+        if (pathname === "/api/clans/rename") {
+          const field = body?.field === "tag" ? "tag" : body?.field === "name" ? "name" : "";
+          const r = renameClan(me.id, field, body?.value);
+          if (!r.ok) {
+            let wait = "";
+            if (r.error === "COOLDOWN") {
+              const left = Math.max(0, Number(r.until) - Date.now());
+              const h = Math.floor(left / 3600_000), m = Math.ceil((left % 3600_000) / 60_000);
+              wait = h > 0 ? `${h} h ${m} min` : `${m} min`;
+            }
+            const msg = r.error === "COOLDOWN" ? `Un seul changement par 24 h — réessaie dans ${wait}.`
+              : r.error === "RIGHTS" ? "Seul le chef peut renommer le clan."
+              : r.error === "TAKEN" ? "Ce tag est déjà pris."
+              : r.error === "TAG_LONG" ? `Tag trop long (${CLAN_TAG_CREATE_MAX} caractères max).`
+              : r.error === "TAG" ? "Tag invalide."
+              : r.error === "NAME" ? "Nom invalide."
+              : r.error === "SAME" ? "C'est déjà la valeur actuelle."
+              : r.error === "NOCLAN" ? "Tu n'es dans aucun clan."
+              : "Erreur serveur.";
+            return json(res, r.error === "TAKEN" ? 409 : r.error === "COOLDOWN" ? 429 : 400, { ok: false, error: msg });
+          }
+          return json(res, 200, { ok: true, tag: r.tag, name: r.name });
         }
         const r = setClanDescription(me.id, body?.description);
         if (!r.ok) return json(res, 400, { ok: false, error: "Description impossible (droit édition requis)." });

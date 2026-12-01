@@ -11,7 +11,7 @@
 
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { getAccountGameplayData, clanTagOfUser, clanIdOfTag, diploBetween } from "./ACCOUNT_SERVER.js";
+import { getAccountGameplayData, clanTagOfUser, clanIdOfTag, diploBetween, onClanTagRenamed } from "./ACCOUNT_SERVER.js";
 import {
   STATION_HUB,
   STATION_CORE_HP,
@@ -382,6 +382,37 @@ function persist() {
     writeFileSync(STATE_FILE, JSON.stringify({ stations }), "utf8");
   } catch {}
 }
+
+// Renommage du tag d'un clan : les bases sont indexées par tag, on migre
+// la clé d'instance et tous les champs `clan` (built, owner, pièces,
+// remplacements, réparations) vers le nouveau tag.
+onClanTagRenamed((oldTag, newTag) => {
+  const o = String(oldTag || "").toUpperCase().slice(0, 5);
+  const n = String(newTag || "").toUpperCase().slice(0, 5);
+  if (!o || !n || o === n) return;
+  let changed = false;
+  const walk = (obj, depth) => {
+    if (!obj || typeof obj !== "object" || depth > 8) return;
+    for (const k of Object.keys(obj)) {
+      const v = obj[k];
+      if (k === "clan" && typeof v === "string" && v.toUpperCase().slice(0, 5) === o) { obj[k] = n; changed = true; }
+      else if (v && typeof v === "object") walk(v, depth + 1);
+    }
+  };
+  for (const st of Object.values(stations)) {
+    if (!st) continue;
+    if (st.instances && st.instances[o]) {
+      if (!st.instances[n]) st.instances[n] = st.instances[o];
+      delete st.instances[o];
+      changed = true;
+    }
+    walk(st, 0);
+  }
+  if (changed) {
+    persist();
+    try { console.log(`[station] tag de clan renommé [${o}] -> [${n}]`); } catch {}
+  }
+});
 
 function restore() {
   try {

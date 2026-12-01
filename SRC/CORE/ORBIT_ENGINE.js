@@ -39320,7 +39320,25 @@ function drawMinimap() {
     markers: petLocatorMarkers,
     // Base de Combat : cercle couleur propriété, comme la base (vert = à
     // nous, jaune = NAP, rouge = ennemie, gris = vide). Rien en vue jeu.
-    station: zoneStation ? { x: zoneStation.x, y: zoneStation.y, color: zoneStationRingColor() } : null,
+    // Base construite : un petit rond par module installé (vivant) autour.
+    station: zoneStation
+      ? {
+          x: zoneStation.x,
+          y: zoneStation.y,
+          color: zoneStationRingColor(),
+          // Rayons en unités monde = taille des sprites en jeu.
+          r: (zoneStation.built && zoneStation.hub ? STATION_HUB.w : STATION_EMPTY_BASE.w) / 2,
+          modules: zoneStation.built
+            ? (zoneStation.slots || [])
+                .filter((s) => s?.resourceId && Number(s.hp) > 0)
+                .map((s) => ({
+                  dx: Number(s.dx) || 0,
+                  dy: Number(s.dy) || 0,
+                  r: (STATION_MODULE_SPRITES[s.resourceId]?.w || 210) / 2,
+                }))
+            : [],
+        }
+      : null,
     pet: isPetActive
       ? {
           active: true,
@@ -43848,6 +43866,37 @@ function drawSafeModules(ox, oy) {
   }
 }
 
+// Nom complet d'un clan par tag (label du cœur de base). Cache rempli via
+// /api/clans/list, rechargé au plus toutes les 5 min ; "" tant qu'inconnu.
+const clanNameCache = { map: new Map(), at: 0, inflight: false };
+function clanNameForTag(tag) {
+  const key = String(tag || "").toUpperCase();
+  if (!key) return "";
+  const now = Date.now();
+  const stale = now - clanNameCache.at > (clanNameCache.map.has(key) ? 300000 : 30000);
+  if (stale && !clanNameCache.inflight) {
+    let token = "";
+    try { token = String(localStorage.getItem("orbit_token") || ""); } catch {}
+    if (token) {
+      clanNameCache.inflight = true;
+      clanNameCache.at = now;
+      fetch("/api/clans/list", { headers: { Authorization: `Bearer ${token}` } })
+        .then((r) => r.json())
+        .then((d) => {
+          if (!Array.isArray(d?.clans)) return;
+          clanNameCache.map.clear();
+          for (const c of d.clans) {
+            const t = String(c?.tag || "").toUpperCase();
+            if (t) clanNameCache.map.set(t, String(c?.name || ""));
+          }
+        })
+        .catch(() => {})
+        .finally(() => { clanNameCache.inflight = false; });
+    }
+  }
+  return clanNameCache.map.get(key) || "";
+}
+
 // Tag clan + diplo en direct (HTTP, mêmes endpoints que la fenêtre Clan) :
 // le push WS n'arrive qu'après connexion, d'où le retard du bouton CBS.
 // Converge avec le WS dans tous les cas (même valeur des deux côtés).
@@ -44109,9 +44158,15 @@ function drawZoneStation(ox, oy) {
     else if (id === "station_module_hon") short = "Honneur";
     else if (id === "station_module_rep") short = "Réparation";
     else { try { short = String(getResourceName(id, 1) || "").slice(0, 18); } catch {} }
-    if (!short) continue;
-    const tagPart = mTag ? `[${mTag}] ` : "";
-    const full = `${tagPart}${short}`;
+    // Autres clans : seulement "[TAG]", sans le nom du module.
+    let mine = false;
+    try { mine = !!mTag && relationKey(mTag, zoneStation?.owner?.firm) === "own"; } catch {}
+    if (!mine) {
+      if (!mTag) continue;
+      short = "";
+    }
+    if (!short && !mTag) continue;
+    const tagPart = mTag ? (short ? `[${mTag}] ` : `[${mTag}]`) : "";
     try {
       ctx.save();
       ctx.font = "900 12px ui-sans-serif, system-ui";
@@ -44125,15 +44180,17 @@ function drawZoneStation(ox, oy) {
       ctx.lineWidth = 4;
       ctx.strokeStyle = "rgba(5,8,20,0.90)";
       if (mTag) ctx.strokeText(tagPart, tx, cy);
-      ctx.strokeText(short, tx + wTag, cy);
+      if (short) ctx.strokeText(short, tx + wTag, cy);
       if (mTag) {
         let tc = "#7df0ff";
         try { tc = stationClanColor(mTag, zoneStation?.owner?.firm); } catch {}
         ctx.fillStyle = tc;
         ctx.fillText(tagPart, tx, cy);
       }
-      ctx.fillStyle = "rgba(255,255,255,0.95)";
-      ctx.fillText(short, tx + wTag, cy);
+      if (short) {
+        ctx.fillStyle = "rgba(255,255,255,0.95)";
+        ctx.fillText(short, tx + wTag, cy);
+      }
       ctx.restore();
     } catch {}
   }
@@ -44181,27 +44238,30 @@ function drawZoneStation(ox, oy) {
     } else {
       const labelX = sx + ox;
       const labelY = sy + oy + base.h / 2 - 20;
-      const prefix = "Base de ";
-      const tagPart = `[${tag}]`;
+      // "[TAG] Nom du clan" (juste "[TAG]" tant que le nom n'est pas chargé).
+      let name = "";
+      try { name = clanNameForTag(tag); } catch {}
+      const tagPart = name ? `[${tag}] ` : `[${tag}]`;
       try {
         ctx.save();
         ctx.font = "900 14px ui-sans-serif, system-ui";
         ctx.textAlign = "left";
         ctx.textBaseline = "top";
-        const wPrefix = ctx.measureText(prefix).width;
         const wTag = ctx.measureText(tagPart).width;
-        const totalW = wPrefix + wTag;
-        let tx = labelX - totalW / 2;
+        const wName = ctx.measureText(name).width;
+        let tx = labelX - (wTag + wName) / 2;
         ctx.lineWidth = 4;
         ctx.strokeStyle = "rgba(5,8,20,0.90)";
-        ctx.strokeText(prefix, tx, labelY);
-        ctx.strokeText(tagPart, tx + wPrefix, labelY);
-        ctx.fillStyle = "rgba(255,255,255,0.95)";
-        ctx.fillText(prefix, tx, labelY);
+        ctx.strokeText(tagPart, tx, labelY);
+        if (name) ctx.strokeText(name, tx + wTag, labelY);
         let tagColor = "#7df0ff";
         try { tagColor = stationClanColor(tag, zoneStation?.owner?.firm); } catch {}
         ctx.fillStyle = tagColor;
-        ctx.fillText(tagPart, tx + wPrefix, labelY);
+        ctx.fillText(tagPart, tx, labelY);
+        if (name) {
+          ctx.fillStyle = "rgba(255,255,255,0.95)";
+          ctx.fillText(name, tx + wTag, labelY);
+        }
         ctx.restore();
       } catch {}
     }
@@ -44313,7 +44373,8 @@ function drawZoneStation(ox, oy) {
               ctx.save();
               ctx.imageSmoothingEnabled = false;
               ctx.imageSmoothingQuality = "low";
-              const spots = [{ x: sx, y: sy, s: 460 }];
+              // Bulle du cœur : englobe juste le sprite (350).
+              const spots = [{ x: sx, y: sy, s: 380 }];
               for (const slot of zoneStation.slots || []) {
                 if (!slot?.resourceId) continue;
                 spots.push({ x: sx + (Number(slot.dx) || 0), y: sy + (Number(slot.dy) || 0), s: 260 });

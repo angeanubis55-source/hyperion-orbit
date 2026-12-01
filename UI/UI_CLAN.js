@@ -65,6 +65,61 @@ async function confirmClanDialog(title, message) {
   });
 }
 
+// Saisie intégrée au panneau (même style que confirmClanDialog) :
+// renvoie le texte validé, ou null si annulé.
+async function promptClanDialog(title, message, initial = "", maxLength = 64) {
+  if (clanDialogPending) return null;
+  const clanWindow = document.getElementById("clanWindow");
+  if (!clanWindow) return null;
+  clanDialogPending = true;
+  const overlay = document.createElement("div");
+  overlay.className = "tdmSellDialog";
+  overlay.dataset.noDrag = "1";
+  overlay.innerHTML = `<div class="tdmSellCard" role="dialog" aria-labelledby="clanDlgTitle">
+    <div id="clanDlgTitle" class="tdmSellTitle"></div>
+    <div class="tdmSellItem"></div>
+    <input type="text" class="clanRenameInput" autocomplete="off" spellcheck="false">
+    <div class="tdmSellActions"><button type="button" data-dlg-cancel>Annuler</button><button type="button" data-dlg-confirm>Valider</button></div>
+  </div>`;
+  overlay.querySelector(".tdmSellTitle").textContent = title;
+  overlay.querySelector(".tdmSellItem").textContent = message;
+  const input = overlay.querySelector("input");
+  input.maxLength = maxLength;
+  input.value = initial;
+  const cancel = overlay.querySelector("[data-dlg-cancel]");
+  const ok = overlay.querySelector("[data-dlg-confirm]");
+  const previousFocus = document.activeElement;
+  clanWindow.appendChild(overlay);
+  input.focus();
+  input.select();
+  return new Promise(resolve => {
+    const finish = value => {
+      overlay.remove();
+      clanDialogPending = false;
+      previousFocus?.focus();
+      resolve(value);
+    };
+    cancel.onclick = () => finish(null);
+    ok.onclick = () => finish(input.value.trim());
+    overlay.onclick = event => { if (event.target === overlay) finish(null); };
+    overlay.onkeydown = event => {
+      event.stopPropagation();
+      if (event.key === "Escape") { event.preventDefault(); finish(null); }
+      else if (event.key === "Enter") { event.preventDefault(); finish(input.value.trim()); }
+    };
+  });
+}
+
+// Délai restant avant le prochain renommage ("5 h 12 min"), "" si possible.
+function renameWaitText(until) {
+  const left = Math.max(0, Number(until) - Date.now());
+  if (!left) return "";
+  const h = Math.floor(left / 3600000), m = Math.ceil((left % 3600000) / 60000);
+  return h > 0 ? `${h} h ${m} min` : `${m} min`;
+}
+
+const ICON_EDIT = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>`;
+
 async function confirmClanWar(tag) {
   return confirmClanDialog("Déclaration de guerre", `Déclarer la guerre à [${tag}] ? Effet immédiat, 100 jours maximum.`);
 }
@@ -366,14 +421,22 @@ export function initClanUI() {
   function renderInfos(rights) {
     if (infoBox) {
       const chief = clan.members.find((m) => String(m.role) === "leader");
+      // Crayon (chef uniquement) : 1 renommage par 24 h pour le tag et le nom.
+      const editBtn = (field, until) => {
+        if (String(clan.role) !== "leader") return "";
+        const wait = renameWaitText(until);
+        const label = field === "tag" ? "le tag" : "le nom";
+        const title = wait ? `Modifier ${label} — possible dans ${wait}` : `Modifier ${label} (1 fois par 24 h)`;
+        return ` <button type="button" class="clanIcon clanRenameBtn" data-act="rename-${field}" title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}"${wait ? " disabled" : ""}>${ICON_EDIT}</button>`;
+      };
       infoBox.innerHTML = keyValues([
-        ["Tag", `<b class="clanTag">[${escapeHtml(clan.tag)}]</b>`],
-        ["Nom", `<b>${escapeHtml(clan.name)}</b>`],
+        ["Tag", `<span class="clanKvRow"><b class="clanTag">[${escapeHtml(clan.tag)}]</b>${editBtn("tag", clan.tagRenameAt)}</span>`],
+        ["Nom", `<span class="clanKvRow"><b>${escapeHtml(clan.name)}</b>${editBtn("name", clan.nameRenameAt)}</span>`],
         ["Chef", escapeHtml(chief?.pseudo || "?")],
         ["Membres", `${clan.members.length}/${MAX_MEMBERS}`],
         ["Fondé le", clan.createdAt ? escapeHtml(dateFr(clan.createdAt)) : "—"],
-        ["Recrutement", `${clan.open === false ? `<span class="clanNo">Fermé</span>` : `<span class="clanYes">Ouvert</span>`}`
-          + (rights.edit ? ` <button type="button" class="clanSmall" data-act="toggle-open">${clan.open === false ? "Ouvrir" : "Fermer"}</button>` : "")],
+        ["Recrutement", `<span class="clanKvRow">${clan.open === false ? `<span class="clanNo">Fermé</span>` : `<span class="clanYes">Ouvert</span>`}`
+          + (rights.edit ? `<button type="button" class="clanSmall" data-act="toggle-open">${clan.open === false ? "Ouvrir" : "Fermer"}</button>` : "") + `</span>`],
       ]);
     }
     if (statTiles) {
@@ -883,7 +946,23 @@ export function initClanUI() {
     const relId = button.dataset.rel || button.closest("[data-rel]")?.dataset.rel || "";
     if ((act === "diplo-accept" || act === "diplo-decline" || act === "diplo-end" || act === "war-now" || act === "diplo-propose") && diploBusy) return;
     try {
-      if (act === "toggle-open") {
+      if (act === "rename-tag" || act === "rename-name") {
+        if (!clan) return;
+        const field = act === "rename-tag" ? "tag" : "name";
+        const value = await promptClanDialog(
+          field === "tag" ? "Modifier le tag" : "Modifier le nom",
+          field === "tag" ? "Nouveau tag (5 caractères max). Un seul changement par 24 h." : "Nouveau nom du clan. Un seul changement par 24 h.",
+          field === "tag" ? clan.tag : clan.name,
+          field === "tag" ? 5 : 64,
+        );
+        if (value == null || !value || value === (field === "tag" ? clan.tag : clan.name)) return;
+        const data = await apiClan("/api/clans/rename", "POST", { field, value });
+        if (field === "tag") {
+          try { const { sendClanRefresh } = await import("../SRC/CORE/NETPLAY.js"); sendClanRefresh(); } catch {}
+        }
+        try { sendClanNotify(); } catch {}
+        await load(field === "tag" ? `Tag changé : [${data.tag || value}].` : `Nom changé : ${data.name || value}.`);
+      } else if (act === "toggle-open") {
         await apiClan("/api/clans/open", "POST", { open: clan.open === false });
         try { sendClanNotify(); } catch {}
         await load();

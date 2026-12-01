@@ -375,14 +375,23 @@ export function renderMinimap(context, options) {
   // (vert = à nous, jaune = NAP, rouge = ennemie, gris = vide).
   if (station && Number.isFinite(Number(station.x)) && Number.isFinite(Number(station.y))) {
     const rgb = hexToRgb(station.color || "#9aa3ad");
+    // Échelle réelle : cœur et modules à la taille de leurs sprites en jeu,
+    // modules à leur position exacte (dx/dy en unités monde).
+    const disc = (wx, wy, wr) => {
+      context.beginPath();
+      context.ellipse(wx * scaleX, wy * scaleY, Math.max(1, wr * scaleX), Math.max(1, wr * scaleY), 0, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+    };
     context.save();
     context.fillStyle = `rgba(${rgb},0.25)`;
-    context.beginPath();
-    context.arc(station.x * scaleX, station.y * scaleY, 8, 0, Math.PI * 2);
-    context.fill();
     context.strokeStyle = station.color || "#9aa3ad";
-    context.lineWidth = 1.5;
-    context.stroke();
+    context.lineWidth = 1;
+    disc(Number(station.x), Number(station.y), Number(station.r) > 0 ? Number(station.r) : 175);
+    for (const m of Array.isArray(station.modules) ? station.modules : []) {
+      if (!m) continue;
+      disc(Number(station.x) + (Number(m.dx) || 0), Number(station.y) + (Number(m.dy) || 0), Number(m.r) > 0 ? Number(m.r) : 105);
+    }
     context.restore();
   }
 

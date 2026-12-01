@@ -33,7 +33,7 @@ import { tickWinterGate, getWinterGateState, persistWinterGate, winterGateRejoin
 import { tickLeviathanGate, getLeviathanGateState, persistLeviathanGate, leviathanGateRejoin } from "./LEVIATHAN_GATE.js";
 import { leviathanGateArrival } from "../SRC/CORE/LEVIATHAN_GATE.js";
 import { damagePlayerLayers } from "../COMBAT/COMBAT_RULES.js";
-import { handleAccountApi, getAccountGameplayData, verifyWsToken, recordPvpKill, recordPvpPetKill, awardNpcKill, flushNpcRewards, grantSundayModule, grantSundayTickets, grantSundayAmmo, grantStrikeConsolation, listFriends, friendFollowers, findUserByPseudo, hasFriendRequest, isBlockedBy, clanIdOfUser, clanTagOfUser, clanMemberUserIds, setClanPresenceProvider, setClanBasesProvider, recordClanWarKill, adminGiveCredits, adminGiveExperience, adminGiveHonor, adminGiveModule, adminGiveTitle, adminListAccounts, adminDebugAccount, adminDeleteAccount, adminResetGalaxyGate, adminGiveGalaxyGate, adminDroneDesigns, adminGiveDroneDesign, adminShipFamilies, adminCatalog, adminInventory, adminGiveItem, adminAdjustStock, adminRemoveOwned, adminSetPosition, adminRename, adminSetFaction, adminResetPassword, adminGenerateAccount, appendPlayerLogs, adminPlayerLogs, adminLogAction, adminActionLog, adminStats } from "./ACCOUNT_SERVER.js";
+import { handleAccountApi, getAccountGameplayData, verifyWsToken, recordPvpKill, recordPvpPetKill, awardNpcKill, flushNpcRewards, grantSundayModule, grantSundayTickets, grantSundayAmmo, grantStrikeConsolation, listFriends, friendFollowers, findUserByPseudo, hasFriendRequest, isBlockedBy, clanIdOfUser, clanTagOfUser, clanMemberUserIds, setClanPresenceProvider, setClanBasesProvider, onClanTagRenamed, recordClanWarKill, adminGiveCredits, adminGiveExperience, adminGiveHonor, adminGiveModule, adminGiveTitle, adminListAccounts, adminDebugAccount, adminDeleteAccount, adminResetGalaxyGate, adminGiveGalaxyGate, adminDroneDesigns, adminGiveDroneDesign, adminShipFamilies, adminCatalog, adminInventory, adminGiveItem, adminAdjustStock, adminRemoveOwned, adminSetPosition, adminRename, adminSetFaction, adminResetPassword, adminGenerateAccount, appendPlayerLogs, adminPlayerLogs, adminLogAction, adminActionLog, adminStats } from "./ACCOUNT_SERVER.js";
 import { combatProfile, validateCombatHit, syncDeclaredFormation, accountWithFormation } from "./COMBAT_PROFILE.js";
 import { profileAbilityCooldown } from "../DRONE/DRONE_DESIGNS.js";
 import { selectNpcSnapshot } from "./NPC_SNAPSHOT.js";
@@ -2176,6 +2176,25 @@ setClanPresenceProvider((userId) => {
   const inst = instancePeers.get(pid);
   if (inst) return { online: true, map: String(inst.mapId || "") };
   return { online: false, map: "" };
+});
+
+// Tag de clan renommé (HTTP) : met à jour les sessions des membres
+// connectés tout de suite (pas d'attente du resync 15 s), puis prévient
+// le clan et ses partenaires diplo (rechargent tags / relations).
+onClanTagRenamed((oldTag, newTag, _clanId, partners = []) => {
+  const oldKey = clanTagKey(oldTag);
+  const fresh = cleanClanTag(newTag);
+  if (!oldKey || !fresh) return;
+  const touch = (entry) => {
+    const s = entry?.state;
+    if (!s || clanTagKey(s.clanTag) !== oldKey) return;
+    s.clanTag = fresh;
+    try { if (entry.ws.readyState === 1) entry.ws.send(JSON.stringify({ t: "clanTag", tag: fresh })); } catch {}
+  };
+  for (const [, room] of rooms) for (const [, entry] of room) touch(entry);
+  for (const [, entry] of instancePeers) touch(entry);
+  broadcastToClan(fresh, { t: "clanChanged", tag: fresh });
+  for (const p of partners) { try { broadcastToClan(p, { t: "clanChanged", tag: cleanClanTag(p) }); } catch {} }
 });
 
 // Fenêtre clan, onglet Bases : rapport des Bases de Combat du clan.
