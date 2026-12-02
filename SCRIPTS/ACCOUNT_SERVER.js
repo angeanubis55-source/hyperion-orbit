@@ -36,6 +36,7 @@ import { compareWinterStanding, winterFinalStandings, winterFrostPointsFor, wint
 import { LEVIATHAN_GATE_ENABLED, LEVIATHAN_RANKING_PERIODS, compareLeviathanStanding, leviathanFinalStandings, leviathanPeriodPoints, leviathanPointsFor } from "../SRC/CORE/LEVIATHAN_GATE.js";
 import { normalizeBattlepassState } from "../QUEST/BATTLEPASS.js";
 import { getPassShopOffer, PASS_MODULE_FORCED } from "../SRC/DATA/PASS_SHOP.js";
+import { adventClaimableDays, adventParisDate, adventReward, adventToday } from "../SRC/DATA/ADVENT_CALENDAR.js";
 import { SKYLAB_INSTANT_TRANSPORT_COST, SKYLAB_MAX_ROBOTS, SKYLAB_RESOURCE_IDS, SKYLAB_ROBOT_CREDIT_COST, SKYLAB_ROBOT_LIFETIME_MS, SKYLAB_TRANSPORT_COOLDOWN_SEC, canStartSkylabUpgrade, getSkylabModuleDef, isCollectorModule, normalizeSkylabState, skylabRobotCount, skylabStorageCap, tickSkylabState } from "../SRC/DATA/SKYLAB.js";
 import { deployBuiltGalaxyGate, normalizeGalaxyGateState, palladiumExchangeForEnergy, setGalaxyGateMultiplierArmed, spinGalaxyGate } from "../SRC/CORE/GALAXY_GATES.js";
 import { authLink, emailServiceReady, emailTemplate, sendAccountEmail } from "./EMAIL_SERVICE.js";
@@ -814,6 +815,16 @@ export function initAccountDb() {
       PRIMARY KEY (user_id, blocked_id)
     );
     CREATE INDEX IF NOT EXISTS idx_friend_blocks_blocked ON friend_blocks(blocked_id);`);
+  } catch {}
+  // Calendrier de l'Avent : une ligne par porte ouverte (clé = anti-doublon).
+  try {
+    db.exec(`CREATE TABLE IF NOT EXISTS advent_claims (
+      user_id TEXT NOT NULL,
+      year INTEGER NOT NULL,
+      day INTEGER NOT NULL,
+      claimed_at INTEGER NOT NULL,
+      PRIMARY KEY (user_id, year, day)
+    );`);
   } catch {}
   // Classement Winter : versements faits (un par classement terminé) et gains
   // de chaque pilote du top, crédités au compte quand le jeu les réclame.
@@ -1915,6 +1926,7 @@ export function adminDeleteAccount(target) {
     try { db.prepare("DELETE FROM npc_reward_tx WHERE user_id = ?").run(uid); } catch {}
     try { db.prepare("DELETE FROM winter_ranking_rewards WHERE user_id = ?").run(uid); } catch {}
     try { db.prepare("DELETE FROM leviathan_ranking_rewards WHERE user_id = ?").run(uid); } catch {}
+    try { db.prepare("DELETE FROM advent_claims WHERE user_id = ?").run(uid); } catch {}
     try { db.prepare("DELETE FROM friends WHERE user_id = ? OR friend_id = ?").run(uid, uid); } catch {}
     try { db.prepare("DELETE FROM friend_requests WHERE from_id = ? OR to_id = ?").run(uid, uid); } catch {}
     // Clan : départ propre (succession du chef ou dissolution si dernier).
@@ -3991,6 +4003,85 @@ export function claimWinterRankingRewards(userId, now = Date.now()) {
   }
 }
 
+// Calendrier de l'Avent : état du compte { active, year, today, opened: [jours] }.
+export function getAdventStatus(userId, now = Date.now()) {
+  try {
+    initAccountDb();
+    const { year } = adventParisDate(now);
+    const today = adventToday(now);
+    const opened = db.prepare("SELECT day FROM advent_claims WHERE user_id = ? AND year = ? ORDER BY day")
+      .all(String(userId || ""), year).map((r) => Number(r.day) || 0).filter((d) => d > 0);
+    return { ok: true, active: today > 0, year, today, opened };
+  } catch { return { ok: false, error: "SERVER" }; }
+}
+
+// Ouvre la porte du jour + les portes de rattrapage (ADVENT_CATCHUP_DAYS) pas
+// encore prises : récompenses ajoutées au compte, compte renvoyé (même
+// circuit que les classements). Chaque porte une seule fois.
+export function claimAdventDoor(userId, now = Date.now()) {
+  let inTx = false;
+  try {
+    initAccountDb();
+    const uid = String(userId || "");
+    if (!uid) return { ok: false, error: "NOT_FOUND" };
+    const today = adventToday(now);
+    if (!today) return { ok: false, error: "CLOSED" };
+    const { year } = adventParisDate(now);
+    db.exec("BEGIN IMMEDIATE"); inTx = true;
+    const opened = new Set(db.prepare("SELECT day FROM advent_claims WHERE user_id = ? AND year = ?").all(uid, year).map((r) => Number(r.day) || 0));
+    const days = adventClaimableDays(today, opened).filter((d) => adventReward(d));
+    if (!days.length) { db.exec("ROLLBACK"); inTx = false; return { ok: false, error: "ALREADY" }; }
+    const row = db.prepare("SELECT * FROM users WHERE id = ?").get(uid);
+    if (!row) { db.exec("ROLLBACK"); inTx = false; return { ok: false, error: "NOT_FOUND" }; }
+    const data = rowToPublic(row);
+    const amount = (v) => Math.max(0, Math.floor(Number(v) || 0));
+    const rewards = [];
+    for (const day of days) {
+      const reward = adventReward(day);
+      rewards.push(reward);
+      const qty = amount(reward.qty);
+      if (reward.kind === "credits") data.credits = amount(data.credits) + qty;
+      else if (reward.kind === "exp" || reward.kind === "honor") {
+        data.stats ||= { honor: 0, exp: 0, rankPoints: 0, lifetimeKills: 0 };
+        if (reward.kind === "exp") data.stats.exp = amount(data.stats.exp) + qty;
+        else data.stats.honor = Math.floor(Number(data.stats.honor) || 0) + qty;
+        data.stats.rankPoints = calculateRankPoints(data.stats);
+      } else if (reward.kind === "ammo") {
+        data.ammo ||= {};
+        data.ammo[reward.ammo] = amount(data.ammo[reward.ammo]) + qty;
+      } else if (reward.kind === "item") {
+        data.inventory ||= {};
+        data.inventory.counts ||= {};
+        data.inventory.counts[reward.item] = amount(data.inventory.counts[reward.item]) + qty;
+        // Équipement (lasers…) : doit aussi figurer dans la liste des modules possédés.
+        if (findCatalogItem(reward.item)?.module) {
+          data.inventory.modules ||= [];
+          if (!data.inventory.modules.includes(reward.item)) data.inventory.modules.push(reward.item);
+        }
+      } else if (reward.kind === "booster") {
+        const booster = getBooster(reward.booster);
+        if (booster) {
+          data.boosters ||= { active: {} };
+          data.boosters.active ||= {};
+          const current = Number(data.boosters.active[booster.id] || 0);
+          data.boosters.active[booster.id] = (current > now ? current : now) + qty * 3600_000;
+        }
+      }
+    }
+    data.revision = Math.max(Math.floor(Number(data.revision) || 0), Number(row.revision) || 0) + 1;
+    data.updatedAt = now;
+    db.prepare("UPDATE users SET data = ?, revision = ?, updated_at = ? WHERE id = ?")
+      .run(accountDataJson(data, row.id), data.revision, now, row.id);
+    const insert = db.prepare("INSERT INTO advent_claims (user_id, year, day, claimed_at) VALUES (?, ?, ?, ?)");
+    for (const day of days) insert.run(uid, year, day, now);
+    db.exec("COMMIT"); inTx = false;
+    return { ok: true, day: days[days.length - 1], reward: rewards[rewards.length - 1], days, rewards, user: data };
+  } catch {
+    if (inTx) { try { db.exec("ROLLBACK"); } catch {} }
+    return { ok: false, error: "SERVER" };
+  }
+}
+
 export function grantSundayModule(accountId, rarity) {
   try {
     initAccountDb();
@@ -4690,6 +4781,29 @@ export function handleAccountApi(req, res) {
     const r = claimLeviathanRankingRewards(me.id);
     if (!r.ok) return json(res, r.error === "NOT_FOUND" ? 404 : 500, { ok: false, error: "Erreur serveur." });
     return json(res, 200, { ok: true, rewards: r.rewards, user: r.user || undefined });
+  }
+  if (pathname === "/api/advent" && req.method === "GET") {
+    // Calendrier de l'Avent : jour courant + portes déjà ouvertes.
+    if (rateLimited(`${ip}:/api/advent`, 60)) return json(res, 429, { ok: false, error: "Trop de tentatives, reessaie dans une minute." });
+    const me = authUser(req);
+    if (!me) return json(res, 401, { ok: false, error: "Session invalide." });
+    const r = getAdventStatus(me.id);
+    if (!r.ok) return json(res, 500, { ok: false, error: "Erreur serveur." });
+    return json(res, 200, r);
+  }
+  if (pathname === "/api/advent/claim" && req.method === "POST") {
+    // Ouverture de la porte du jour (voir claimAdventDoor).
+    if (rateLimited(`${ip}:/api/advent/claim`, 20)) return json(res, 429, { ok: false, error: "Trop de tentatives, reessaie dans une minute." });
+    const me = authUser(req);
+    if (!me) return json(res, 401, { ok: false, error: "Session invalide." });
+    const r = claimAdventDoor(me.id);
+    if (!r.ok) {
+      const msg = r.error === "ALREADY" ? "Porte du jour déjà ouverte."
+        : r.error === "CLOSED" ? "Le calendrier de l'Avent est fermé."
+        : "Erreur serveur.";
+      return json(res, r.error === "ALREADY" ? 409 : r.error === "CLOSED" ? 400 : r.error === "NOT_FOUND" ? 404 : 500, { ok: false, error: msg });
+    }
+    return json(res, 200, { ok: true, day: r.day, reward: r.reward, user: r.user });
   }
   if (pathname === "/api/winter/claim" && req.method === "POST") {
     // Gains de fin de classement Winter (voir claimWinterRankingRewards).

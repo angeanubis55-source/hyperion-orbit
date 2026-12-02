@@ -225,6 +225,7 @@ import { initChatUI } from "../../UI/UI_CHAT.js";
 import { initGroupUI } from "../../UI/UI_GROUP.js";
 import { initFriendsUI } from "../../UI/UI_FRIENDS.js";
 import { initClanUI } from "../../UI/UI_CLAN.js";
+import { initAdventCalendar, adventOnGameStart } from "../../UI/UI_ADVENT.js";
 import { initRankingsUI } from "../../UI/UI_RANKINGS.js";
 import { initPilotSkillsUI, renderPilotSkillsWindow, tickPilotSkillsDisplay } from "../../UI/UI_PILOT_SKILLS.js";
 import { initTdmUI } from "../../UI/UI_TDM.js";
@@ -11527,6 +11528,8 @@ initChatUI();
 initGroupUI();
 initFriendsUI();
 initClanUI();
+// Calendrier de l'Avent (1-24 déc.) par-dessus l'écran de chargement.
+try { initAdventCalendar(); } catch {}
 initRankingsUI();
 initTdmUI();
 initTitlesUI();
@@ -51127,6 +51130,11 @@ if (ui.startHint) {
     ui.loadingOverlay.classList.add("isLeaving");
     setTimeout(() => { ui.loadingOverlay.style.display = "none"; }, 240);
   }
+  // Calendrier de l'Avent : il part avec l'écran de chargement, la porte du
+  // jour est récupérée automatiquement (rien à cliquer).
+  try {
+    adventOnGameStart((lines, goldTerms) => showNotificationGroup(lines, "info", { goldTerms }));
+  } catch {}
 
   revealPreparedGame();
 

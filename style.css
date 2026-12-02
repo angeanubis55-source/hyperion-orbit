@@ -29031,3 +29031,206 @@ html body #botWindow.botCompact .botCompactTime {
   background:rgba(255,80,80,.18);
   color:#fff;
 }
+
+/* ============================================================
+   Calendrier de l'Avent (UI/UI_ADVENT.js) : 1-24 décembre, dans l'écran
+   de chargement. Logo remonté en haut, calendrier au milieu dans la DA
+   des fenêtres du jeu (verre sombre translucide, liseré cyan, barre de
+   titre en dégradé). Purement visuel : aucun clic.
+   ============================================================ */
+.loadingOverlay.hasAdvent .loadingLogo {
+  top:clamp(10px, 2.5vh, 28px);
+  width:min(340px, 46vw, 30vh);
+  transform:translateX(-50%);
+}
+.adventPanel {
+  --adv-top:calc(clamp(10px, 2.5vh, 28px) + min(340px, 46vw, 30vh) * .5 + 6px);
+  --adv-bottom:clamp(96px, 15vh, 140px);
+  position:absolute;
+  left:0;
+  right:0;
+  margin:0 auto;
+  top:var(--adv-top);
+  bottom:var(--adv-bottom);
+  width:min(1280px, 96vw);
+  z-index:2;
+  display:flex;
+  pointer-events:none;
+  /* Même apparition que le panneau de chargement (DÉPART). */
+  animation:loadingFadeUp .7s .2s ease both;
+}
+/* Grille 7-6-7-4 : la taille des plaques suit la place (hauteur et largeur). */
+.adventGrid {
+  --hex-w:clamp(40px, min((100vh - var(--adv-top) - var(--adv-bottom) - 24px) / 3.85, (min(1280px, 96vw) - 20px) / 7.6), 150px);
+  --hex-h:calc(var(--hex-w) * 1.1547);
+  --gap:calc(var(--hex-w) * .07);
+  position:relative;
+  z-index:2;
+  flex:1;
+  min-height:0;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  padding:6px 0 calc(var(--hex-h) * .25);
+}
+.adventRow {
+  display:flex;
+  gap:var(--gap);
+  margin-bottom:calc(var(--hex-h) * -.25 + var(--gap) * .87);
+}
+/* Plaque hexagonale : cadre métal biseauté > rainure sombre > liseré
+   cyan > face bleu nuit. */
+.adventDoor {
+  --hex:polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  position:relative;
+  width:var(--hex-w);
+  height:var(--hex-h);
+  clip-path:var(--hex);
+  background:linear-gradient(180deg, #8eaac0 0%, #45627a 30%, #22364a 55%, #3d5a73 80%, #6d8ca5 100%);
+}
+.adventDoorInner {
+  position:absolute;
+  inset:calc(var(--hex-w) * .055);
+  display:block;
+  clip-path:var(--hex);
+  background:#060d16;
+}
+.adventDoorInner::before, .adventDoorInner::after {
+  content:"";
+  position:absolute;
+  clip-path:var(--hex);
+  pointer-events:none;
+}
+.adventDoorInner::before {
+  inset:calc(var(--hex-w) * .045);
+  background:linear-gradient(180deg, rgba(110,200,240,.85), rgba(40,120,170,.7));
+}
+.adventDoorInner::after {
+  inset:calc(var(--hex-w) * .055);
+  background:
+    radial-gradient(circle at 50% 38%, rgba(60,130,175,.45), transparent 68%),
+    linear-gradient(180deg, #17304a, #0b1828);
+}
+/* Contenu toujours centré dans la case, jamais en dehors. */
+.adventContent {
+  position:absolute;
+  inset:0;
+  z-index:1;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:2px;
+  overflow:hidden;
+}
+.adventNum {
+  font-size:calc(var(--hex-w) * .36);
+  font-weight:900;
+  line-height:1;
+  color:transparent;
+  background:linear-gradient(180deg, #b6cddd 0%, #7d9ab1 50%, #4d6a83 100%);
+  -webkit-background-clip:text;
+  background-clip:text;
+  filter:drop-shadow(0 1px 0 #02070d) drop-shadow(0 0 1px #02070d);
+}
+/* Porte du jour : cadre et liseré qui s'illuminent. */
+.adventDoor.isToday {
+  background:linear-gradient(180deg, #d8f6ff 0%, #5fc4ea 35%, #1f6f9c 60%, #4fb3dc 100%);
+  animation:adventPulse 1.8s ease-in-out infinite;
+}
+.adventDoor.isToday .adventDoorInner::before { background:linear-gradient(180deg, #bff2ff, #39b6e6); }
+.adventDoor.isToday .adventDoorInner::after {
+  background:
+    radial-gradient(circle at 50% 42%, rgba(90,190,235,.6), transparent 68%),
+    linear-gradient(180deg, #1c4566, #0c1e32);
+}
+@keyframes adventPulse {
+  0%, 100% { filter:brightness(1); }
+  50% { filter:brightness(1.3); }
+}
+/* Porte passée (manquée) : plaque sombre frappée d'un grand flocon. */
+.adventDoor.isMissed { background:linear-gradient(180deg, #4a5c6c, #1c2834 55%, #3a4a58); }
+.adventDoor.isMissed .adventDoorInner::before { background:rgba(70,110,140,.45); }
+.adventDoor.isMissed .adventDoorInner::after {
+  background:radial-gradient(circle at 50% 50%, rgba(60,90,115,.35), transparent 70%), #08111b;
+}
+.adventFlake {
+  display:block;
+  width:calc(var(--hex-w) * .52);
+  height:calc(var(--hex-w) * .52);
+  color:rgba(150,195,225,.38);
+  filter:drop-shadow(0 0 6px rgba(120,190,230,.4));
+}
+/* Porte récupérée : récompense affichée, plaque légèrement éclairée. */
+.adventDoor.isOpen { background:linear-gradient(180deg, #a9d6ef 0%, #4c8db5 35%, #1d4664 60%, #4a87ad 100%); }
+.adventDoor.isOpen .adventDoorInner::after {
+  background:radial-gradient(circle at 50% 42%, rgba(80,170,215,.35), transparent 68%), linear-gradient(180deg, #132a40, #08131f);
+}
+.adventDoor img {
+  display:block;
+  flex:0 0 auto;
+  width:calc(var(--hex-w) * .36);
+  height:calc(var(--hex-w) * .36);
+  object-fit:contain;
+  filter:drop-shadow(0 2px 4px rgba(0,0,0,.75));
+}
+.adventDoor.isToday img { filter:drop-shadow(0 0 6px rgba(150,235,255,.7)); }
+/* Pièce crédits : image pleine (sans marge), un peu plus petite pour rester alignée. */
+.adventDoor img[src$="CREDITS.png"], .adventDoor img[src$="EXP.png"] { width:calc(var(--hex-w) * .3); height:calc(var(--hex-w) * .3); }
+/* Quantité : petite, fine, espacée. */
+.adventQty {
+  white-space:nowrap;
+  line-height:1;
+  margin-top:calc(var(--hex-w) * .03);
+  font-size:calc(var(--hex-w) * .1);
+  font-weight:700;
+  letter-spacing:.06em;
+  color:#cfe9f7;
+  text-shadow:0 1px 2px rgba(0,0,0,.9);
+}
+.adventDoor.isToday .adventQty { color:#fff; }
+/* Crédits / XP / honneur : jeton cerclé discret. */
+.adventBadge {
+  flex:0 0 auto;
+  display:grid;
+  place-items:center;
+  width:calc(var(--hex-w) * .32);
+  height:calc(var(--hex-w) * .32);
+  border-radius:50%;
+  font-size:calc(var(--hex-w) * .1);
+  font-weight:800;
+  letter-spacing:.02em;
+  border:1px solid currentColor;
+  background:radial-gradient(circle at 50% 35%, rgba(255,255,255,.14), rgba(0,0,0,.35) 70%);
+  box-shadow:0 0 8px color-mix(in srgb, currentColor 35%, transparent), inset 0 0 6px color-mix(in srgb, currentColor 30%, transparent);
+  text-shadow:0 1px 2px #000;
+}
+.adventBadge-credits { color:#f2cf6b; }
+.adventBadge-exp { color:#7fdcff; }
+.adventBadge-honor { color:#f3a0d0; }
+/* Porte du 24 : même plaque, chiffre et cadre légèrement dorés. */
+.adventDoor.isGrand { background:linear-gradient(180deg, #e8d29a 0%, #8a7442 30%, #3a3020 55%, #7a6638 80%, #c9ae6c 100%); }
+.adventDoor.isGrand .adventNum { background-image:linear-gradient(180deg, #fff0bf, #e0b55a 55%, #9a7228); }
+.adventDoor.isGrand.isToday { background:linear-gradient(180deg, #fff3c8 0%, #e6bf5c 35%, #8a6420 60%, #e0b04a 100%); }
+/* Neige sur tout l'écran de chargement, derrière les cases. */
+.adventSnow {
+  position:absolute;
+  inset:0;
+  z-index:1;
+  overflow:hidden;
+  pointer-events:none;
+}
+.adventSnow i {
+  position:absolute;
+  top:-10px;
+  border-radius:50%;
+  background:#d8f0ff;
+  box-shadow:0 0 4px rgba(200,235,255,.7);
+  animation:adventSnowFall var(--dur) linear var(--delay) infinite;
+}
+@keyframes adventSnowFall {
+  0% { transform:translate(0, 0); }
+  50% { transform:translate(var(--drift), 50vh); }
+  100% { transform:translate(0, 100vh); }
+}

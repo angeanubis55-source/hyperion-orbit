@@ -1054,6 +1054,15 @@ export async function apiClanBank(action, body = {}) {
 export function apiWinterRankingClaim() {
   return rankingClaim("/api/winter/claim", "winterRankingClaim", "winterRanking");
 }
+// Calendrier de l'Avent : état (jour, portes ouvertes) puis ouverture de la
+// porte du jour (le serveur ajoute la récompense et renvoie le compte).
+export async function apiAdventStatus() {
+  if (!netActive()) return { ok: false, error: "Session serveur inactive." };
+  try { return await api("/api/advent", { token: memToken, timeout: 8000 }); } catch { return { ok: false, error: "Réseau." }; }
+}
+export function apiAdventClaim() {
+  return rankingClaim("/api/advent/claim", "adventClaim", "adventCalendar");
+}
 // Gains de fin de classement Leviathan Gate : même circuit.
 export function apiLeviathanRankingClaim() {
   return rankingClaim("/api/leviathan/claim", "leviathanRankingClaim", "leviathanRanking");
