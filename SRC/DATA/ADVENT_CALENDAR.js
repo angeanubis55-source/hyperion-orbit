@@ -25,33 +25,36 @@ export function adventClaimableDays(today, opened = new Set()) {
 //   ammo : { ammo: clé de player.ammo, qty } ;
 //   item : { item: id catalogue, qty } (équipement : ajouté aux modules) ;
 //   booster : { booster: id de BOOSTERS, qty = heures }.
-const LASER = (id, file, label) => ({ kind: "item", item: id, qty: 1, label, icon: `ASSETS/LASERS/${file}_100x100.png` });
+const LASER = (id, file, label, qty = 1) => ({ kind: "item", item: id, qty, label, icon: `ASSETS/LASERS/${file}_100x100.png` });
+const EQUIP = (id, file, label, qty = 1) => ({ kind: "item", item: id, qty, label, icon: `ASSETS/ITEMS/${file}.png` });
 const AMMO = (ammo, qty, label) => ({ kind: "ammo", ammo, qty, label, icon: `ASSETS/ITEMS/AMMO_${ammo.toUpperCase()}.png` });
 const BOOST = (booster, qty, label) => ({ kind: "booster", booster, qty, label, icon: `ASSETS/BOOSTERS/${booster}.png` });
+// Uniquement des récompenses avec icône (munitions, boosters, tickets, lasers).
+const TICKET = (item, qty, label, file) => ({ kind: "item", item, qty, label, icon: `ASSETS/ITEMS/${file}.png` });
 export const ADVENT_REWARDS = Object.freeze([
-  /*  1 */ { kind: "credits", qty: 5_000_000, icon: "ASSETS/ITEMS/CREDITS.png" },
-  /*  2 */ AMMO("x3", 2000, "MCB-50"),
-  /*  3 */ { kind: "exp", qty: 1_000_000, icon: "ASSETS/ITEMS/EXP.png" },
-  /*  4 */ BOOST("dmg", 10, "Booster Dégâts"),
-  /*  5 */ { kind: "honor", qty: 10_000 },
-  /*  6 */ AMMO("x4", 2000, "UCB-100"),
-  /*  7 */ LASER("laser_lf4", "lf_4", "Laser LF-4"),
-  /*  8 */ { kind: "credits", qty: 10_000_000, icon: "ASSETS/ITEMS/CREDITS.png" },
-  /*  9 */ { kind: "item", item: "ticket_module_reroll", qty: 3, label: "Ticket relance module", icon: "ASSETS/ITEMS/TICKET_MODULE_REROLL.png" },
-  /* 10 */ { kind: "exp", qty: 2_000_000, icon: "ASSETS/ITEMS/EXP.png" },
-  /* 11 */ BOOST("ep", 12, "Booster Expérience"),
-  /* 12 */ AMMO("sab", 5000, "SAB-50"),
-  /* 13 */ { kind: "honor", qty: 25_000 },
-  /* 14 */ AMMO("x6", 3000, "RSB-75"),
-  /* 15 */ LASER("laser_lf4hp", "lf_4_hp", "Laser LF-4 Hyperplasmoid"),
-  /* 16 */ { kind: "credits", qty: 25_000_000, icon: "ASSETS/ITEMS/CREDITS.png" },
-  /* 17 */ { kind: "item", item: "ticket_module_roll", qty: 1, label: "Ticket tirage module", icon: "ASSETS/ITEMS/TICKET_MODULE_TIRAGE.png" },
-  /* 18 */ BOOST("hon", 12, "Booster Honneur"),
-  /* 19 */ { kind: "exp", qty: 5_000_000, icon: "ASSETS/ITEMS/EXP.png" },
-  /* 20 */ AMMO("x4", 5000, "UCB-100"),
-  /* 21 */ { kind: "honor", qty: 50_000 },
-  /* 22 */ LASER("laser_lf5", "lf_5", "Laser LF-5"),
-  /* 23 */ { kind: "credits", qty: 50_000_000, icon: "ASSETS/ITEMS/CREDITS.png" },
+  /*  1 */ AMMO("sab", 100_000, "SAB-50"),
+  /*  2 */ AMMO("x3", 100_000, "MCB-50"),
+  /*  3 */ AMMO("job", 50_000, "JOB-100"),
+  /*  4 */ BOOST("dmg", 24, "Booster Dégâts"),
+  /*  5 */ AMMO("rb", 50_000, "RB-214"),
+  /*  6 */ AMMO("x4", 100_000, "UCB-100"),
+  /*  7 */ LASER("laser_lf4", "lf_4", "Laser LF-4", 2),
+  /*  8 */ AMMO("cbo", 50_000, "CBO-100"),
+  /*  9 */ TICKET("ticket_module_reroll", 5, "Ticket relance module", "TICKET_MODULE_REROLL"),
+  /* 10 */ EQUIP("shd_sg3nb02", "SG3N-B02", "Générateur SG3N-B02", 2),
+  /* 11 */ BOOST("ep", 24, "Booster Expérience"),
+  /* 12 */ AMMO("pib", 50_000, "PIB-100"),
+  /* 13 */ BOOST("shd", 24, "Booster Bouclier"),
+  /* 14 */ AMMO("x6", 100_000, "RSB-75"),
+  /* 15 */ LASER("laser_lf4hp", "lf_4_hp", "Laser LF-4 Hyperplasmoid", 2),
+  /* 16 */ AMMO("idb", 50_000, "IDB-125"),
+  /* 17 */ TICKET("ticket_module_roll", 2, "Ticket tirage module", "TICKET_MODULE_TIRAGE"),
+  /* 18 */ BOOST("hon", 24, "Booster Honneur"),
+  /* 19 */ EQUIP("spd_g3n7900", "G3N-7900", "Propulseur G3N-7900", 2),
+  /* 20 */ AMMO("rcb", 50_000, "RCB-140"),
+  /* 21 */ AMMO("sbl", 30_000, "SBL-100"),
+  /* 22 */ LASER("laser_lf5", "lf_5", "Laser LF-5", 2),
+  /* 23 */ AMMO("ice", 50_000, "ICE-100"),
   /* 24 */ { ...LASER("laser_lf6", "lf_6", "Laser Xénocide"), grand: true },
 ].map((r) => Object.freeze(r)));
 
