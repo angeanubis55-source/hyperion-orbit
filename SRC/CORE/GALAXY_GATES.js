@@ -132,11 +132,30 @@ export const GALAXY_EVENT_END_MINUTES = 23 * 60 + 59;
 // chaque GG source donne 2 pièces Kronos au lieu d'1 (quota inchangé).
 export const GALAXY_SATURDAY_WEEKDAY = 6;
 export const KRONOS_PARTS_EVENT_MULTIPLIER = 2;
+// Semaine Double Galaxy Gates (fin 2026) : du lundi 07/12 00h01 au dimanche
+// 13/12 23h59 (heure de Paris), chaque jour = event du dimanche (spins -25 %
+// + récompenses finales x2). Le samedi 12 garde en plus ses pièces Kronos x2.
+// Mois 0-11 (comme HALLOWEEN_START) : lus aussi par les annonces Discord.
+export const DOUBLE_GATES_WEEK_START_AT = Object.freeze({ year: 2026, month: 11, day: 7, hour: 0, minute: 1 });
+export const DOUBLE_GATES_WEEK_END_AT = Object.freeze({ year: 2026, month: 11, day: 13, hour: 23, minute: 59 });
+const parisStamp = (at) => ((at.year * 100 + at.month + 1) * 100 + at.day) * 10000 + at.hour * 100 + at.minute;
+function parisParts(now) {
+  return Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+    .formatToParts(new Date(now)).map(part => [part.type, part.value]));
+}
+export function isDoubleGatesWeek(now = Date.now()) {
+  try {
+    const p = parisParts(now);
+    const stamp = ((Number(p.year) * 100 + Number(p.month)) * 100 + Number(p.day)) * 10000 + Number(p.hour) * 100 + Number(p.minute);
+    return stamp >= parisStamp(DOUBLE_GATES_WEEK_START_AT) && stamp <= parisStamp(DOUBLE_GATES_WEEK_END_AT);
+  } catch { return false; }
+}
 let galaxyEventForced = GALAXY_SPIN_DISCOUNT_FORCED;
 export function setGalaxyEventForced(value) { galaxyEventForced = value === true; }
 // "sun" (dimanche GG), "sat" (samedi Kronos) ou null, heure de Paris.
 export function getGalaxyEventDay(now = Date.now()) {
   if (galaxyEventForced) return "sun";
+  if (isDoubleGatesWeek(now)) return "sun";
   try {
     const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Paris", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
       .formatToParts(new Date(now)).map(part => [part.type, part.value]));
@@ -149,6 +168,9 @@ export function isGalaxySpinDiscountTime(now = Date.now()) {
   return getGalaxyEventDay(now) !== null;
 }
 export function isKronosPartsEventActive(now = Date.now()) {
+  if (isDoubleGatesWeek(now)) {
+    try { return parisParts(now).weekday === "Sat"; } catch { return false; }
+  }
   return getGalaxyEventDay(now) === "sat";
 }
 export function getKronosPartsPerCompletion(now = Date.now()) {

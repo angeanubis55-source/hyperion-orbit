@@ -10,7 +10,7 @@ import { HITAC_SNOW_END_AT, HITAC_SNOW_START_AT } from "../NPC/NPC_HITAC_SNOW.js
 import { THANKSGIVING_END_AT } from "../SRC/DATA/THANKSGIVING.js";
 import { LEVIATHAN_GATE_ENABLED, LEVIATHAN_GATE_END_AT, LEVIATHAN_GATE_START_AT, leviathanGateWindowLabel } from "../SRC/CORE/LEVIATHAN_GATE.js";
 import { SUNDAY_END_MINUTES, SUNDAY_START_MINUTES, SUNDAY_WEEKDAY } from "../NPC/NPC_SUNDAY.js";
-import { GALAXY_EVENT_END_MINUTES, GALAXY_EVENT_START_MINUTES, GALAXY_EVENT_WEEKDAY, GALAXY_SATURDAY_WEEKDAY } from "../SRC/CORE/GALAXY_GATES.js";
+import { DOUBLE_GATES_WEEK_END_AT, DOUBLE_GATES_WEEK_START_AT, GALAXY_EVENT_END_MINUTES, GALAXY_EVENT_START_MINUTES, GALAXY_EVENT_WEEKDAY, GALAXY_SATURDAY_WEEKDAY } from "../SRC/CORE/GALAXY_GATES.js";
 
 const PARIS_TZ = "Europe/Paris";
 // Annonce de début : 1 h avant l'événement ; annonce de fin : à l'heure de fin.
@@ -175,6 +175,35 @@ Les Galaxy Gates classiques sont en promo toute la journée !
 
 Bonne chasse à tous ! :rocket:`;
 
+export const DOUBLE_GATES_WEEK_MESSAGE = `@everyone
+# :cyclone: SEMAINE DOUBLE GALAXY GATES :cyclone:
+:clock3: **Du ${dayAt(DOUBLE_GATES_WEEK_START_AT)} au ${dayAt(DOUBLE_GATES_WEEK_END_AT)} (heure de Paris)**
+Une semaine exceptionnelle pour finir 2026 en beauté : le Dimanche Galaxy Gates dure **7 jours** !
+
+:moneybag: **Spins à -25 % toute la semaine**
+> Le spin passe de ~~125 000~~ à **93 750 crédits**
+
+:gift: **Récompenses finales x2 toute la semaine**
+> XP, honneur, UCB-100, Xénomit et ressources **doublés**
+> Designs de drones et équipements doublés si vous les obtenez
+> Les crédits restent inchangés
+> C'est **l'heure de fin de la GG** qui compte
+
+:jigsaw: **Bonus du samedi 12/12**
+> En plus du x2 : **2 pièces Kronos** par Galaxy Gate terminée
+
+:white_check_mark: **GG concernées**
+> Alpha, Beta, Gamma, Delta, Epsilon, Zeta, Kappa, Lambda et Awakened
+> Kronos n'est pas concernée par le x2
+
+Bonne chasse à tous ! :rocket:`;
+
+export const DOUBLE_GATES_WEEK_END_MESSAGE = `@everyone
+# :cyclone: FIN DE LA SEMAINE DOUBLE GALAXY GATES :cyclone:
+Les spins et les récompenses reviennent à la normale. Merci à tous d'avoir participé, et bonnes fêtes de fin d'année !
+
+:calendar: **Prochain rendez-vous : le Samedi Kronos et le Dimanche Galaxy Gates, comme chaque semaine**`;
+
 export const GG_SATURDAY_MESSAGE = `@everyone
 # :cyclone: ÉVÉNEMENT SAMEDI KRONOS :cyclone:
 :clock3: **Ce samedi de ${hm(GALAXY_EVENT_START_MINUTES)} à ${hm(GALAXY_EVENT_END_MINUTES)} (heure de Paris)**
@@ -234,6 +263,11 @@ const SCHEDULES = [
   // Hitac enneigée (une seule fois, année fixée) : début à l'ouverture, fin à la fermeture.
   // Début Hitac enneigée 2026 : annonce postée à la main le 22/11 à 23h15.
   { key: "hitac_snow_end", ...yearly(HITAC_SNOW_END_AT), message: () => HITAC_SNOW_END_MESSAGE, label: "fin Hitac enneigée" },
+  // Semaine Double Galaxy Gates (une seule fois, année fixée) : 1 h avant +
+  // à la fermeture. Les annonces samedi/dimanche GG de cette période sont
+  // coupées (voir skipDuringDoubleGatesWeek).
+  // Début : annonce (image) postée à la main le 03/12/2026.
+  { key: "double_gates_week_end", ...yearly(DOUBLE_GATES_WEEK_END_AT), message: () => DOUBLE_GATES_WEEK_END_MESSAGE, label: "fin Semaine Double GG" },
   // Thanksgiving (une seule fois, année fixée) : fin à la fermeture.
   // Début Thanksgiving 2026 : annonce postée à la main le 27/11.
   { key: "thanksgiving_end", ...yearly(THANKSGIVING_END_AT), message: () => THANKSGIVING_END_MESSAGE, label: "fin Thanksgiving" },
@@ -257,7 +291,18 @@ export function dueAnnouncementKeys(now) {
   return SCHEDULES.filter((slot) => slotDue(slot, now)).map((slot) => slot.key);
 }
 
+// Annonces hebdo Samedi Kronos / Dimanche GG coupées autour de la semaine
+// Double GG (de la veille 22h00 à la fin) : sinon « retour à la normale »
+// juste avant l'ouverture, ou doublons pendant la semaine.
+function skipDuringDoubleGatesWeek(slot, now) {
+  if (!/^gg_(saturday|sunday)_/.test(slot.key)) return false;
+  const at = (a, offset) => new Date(a.year, a.month, a.day, a.hour, a.minute + offset).getTime();
+  const t = now.getTime();
+  return t >= at(DOUBLE_GATES_WEEK_START_AT, -121) && t <= at(DOUBLE_GATES_WEEK_END_AT, 0);
+}
+
 function slotDue(slot, now) {
+  if (skipDuringDoubleGatesWeek(slot, now)) return false;
   if (now.getHours() !== slot.hour || now.getMinutes() !== slot.minute) return false;
   if (slot.year != null && now.getFullYear() !== slot.year) return false;
   if (slot.month != null && slot.day != null) {
