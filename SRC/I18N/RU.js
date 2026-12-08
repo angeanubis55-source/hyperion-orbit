@@ -758,6 +758,7 @@ export default {
     "Aucun CPU Eternal Classique — fabriques-en à l'atelier": "Нет ЦП Eternal Classic — создайте их в мастерской",
     "Retour bloqué — vague en cours": "Возврат заблокирован — идёт волна",
     "Approche-toi du portail": "Подлетите ближе к порталу",
+    "Saut trop rapide, ressaye": "Слишком быстрый прыжок, попробуйте снова",
     "GG d'hiver — fermée hors saison": "Зимние GG — закрыты вне сезона",
     "Raid Low — groupe de 2 joueurs minimum requis": "Raid Low — нужна группа минимум из 2 игроков",
     "Raid Low — groupe de 10 joueurs maximum": "Raid Low — группа максимум из 10 игроков",

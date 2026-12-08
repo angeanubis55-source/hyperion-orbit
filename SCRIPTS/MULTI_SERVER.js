@@ -2061,7 +2061,7 @@ async function handleStarJumpRequest(ws, peer, fromMap, target, setMapId) {
     state.vx = 0; state.vy = 0; state.moving = false;
     state.teleportSeq = (Number(state.teleportSeq) || 0) + 1;
     state.starJumpCdUntil = now + STAR_JUMP_REUSE_MS;
-    state.portalCdUntil = now + 5000;
+    state.portalCdUntil = now + 1000;
     state.serverMap = target;
     try {
       removeFromAllRooms(id);
@@ -2938,7 +2938,7 @@ wss.on("connection", (ws) => {
       state.y = arrival.y;
     }
     state.serverMap = nextMap;
-    state.portalCdUntil = now + 5000;
+    state.portalCdUntil = now + 1000; // anti double saut (1 s), le jeu applique le même délai
     return true;
   };
 

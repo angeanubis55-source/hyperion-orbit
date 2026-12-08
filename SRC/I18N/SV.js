@@ -758,6 +758,7 @@ export default {
     "Aucun CPU Eternal Classique — fabriques-en à l'atelier": "Ingen Eternal Classic-CPU — tillverka några i verkstaden",
     "Retour bloqué — vague en cours": "Retur blockerad — våg pågår",
     "Approche-toi du portail": "Närma dig portalen",
+    "Saut trop rapide, ressaye": "För snabbt hopp, försök igen",
     "GG d'hiver — fermée hors saison": "Vinter-GG — stängd utanför säsong",
     "Raid Low — groupe de 2 joueurs minimum requis": "Raid Low — grupp på minst 2 spelare krävs",
     "Raid Low — groupe de 10 joueurs maximum": "Raid Low — grupp på högst 10 spelare",

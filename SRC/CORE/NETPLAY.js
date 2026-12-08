@@ -2269,6 +2269,15 @@ export function ensureNetplayConnection() {
   };
 }
 
+// Recharge portail serveur (SCRIPTS/MULTI_SERVER.js changeMap : 1 s),
+// + marge de latence. 0 hors ligne / sans changement récent.
+const SERVER_PORTAL_CD_MS = 1000 + 400;
+let lastPortalMapChangeAt = 0;
+export function netPortalCooldownLeftMs() {
+  if (!ws || ws.readyState !== 1 || !lastPortalMapChangeAt) return 0;
+  return Math.max(0, SERVER_PORTAL_CD_MS - (Date.now() - lastPortalMapChangeAt));
+}
+
 function sendNow(local, force = false) {
   if (hangarArrivalPending || hangarArrivalApplying) return;
   if (!ws || ws.readyState !== 1) return;
@@ -2290,6 +2299,10 @@ function sendNow(local, force = false) {
       const out = { t: "map", map };
       if (instanceMode === true) out.instance = true;
       ws.send(JSON.stringify(out));
+      // Le serveur bloque tout portail 1 s après un changement de map
+      // (portalCdUntil) : le jeu applique le même délai (voir
+      // netPortalCooldownLeftMs) au lieu de jouer un saut refusé.
+      if (lastMapSent && instanceMode !== true) lastPortalMapChangeAt = Date.now();
       lastMapSent = map;
     }
   } catch {}

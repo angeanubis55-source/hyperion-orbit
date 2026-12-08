@@ -758,6 +758,7 @@ export default {
     "Aucun CPU Eternal Classique — fabriques-en à l'atelier": "Keine Eternal-Classic-CPU — stelle welche in der Werkstatt her",
     "Retour bloqué — vague en cours": "Rückkehr blockiert — Welle läuft",
     "Approche-toi du portail": "Nähere dich dem Portal",
+    "Saut trop rapide, ressaye": "Sprung zu schnell, versuche es erneut",
     "GG d'hiver — fermée hors saison": "Winter-GG — außerhalb der Saison geschlossen",
     "Raid Low — groupe de 2 joueurs minimum requis": "Raid Low — Gruppe von mindestens 2 Spielern erforderlich",
     "Raid Low — groupe de 10 joueurs maximum": "Raid Low — Gruppe von maximal 10 Spielern",

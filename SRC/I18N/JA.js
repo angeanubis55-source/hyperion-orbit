@@ -758,6 +758,7 @@ export default {
     "Aucun CPU Eternal Classique — fabriques-en à l'atelier": "Eternal Classic CPUがありません — ワークショップで作成してください",
     "Retour bloqué — vague en cours": "帰還不可 — ウェーブ進行中",
     "Approche-toi du portail": "ポータルに近づいてください",
+    "Saut trop rapide, ressaye": "ジャンプが早すぎます。もう一度お試しください",
     "GG d'hiver — fermée hors saison": "ウィンターGG — シーズン外のため閉鎖中",
     "Raid Low — groupe de 2 joueurs minimum requis": "Raid Low — 2人以上のグループが必要です",
     "Raid Low — groupe de 10 joueurs maximum": "Raid Low — グループは最大10人です",
