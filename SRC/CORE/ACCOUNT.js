@@ -1674,6 +1674,11 @@ export function updateCurrentUserProgress(patch = {}, options = {}) {
   if (!u) return { ok: false, error: "Aucun utilisateur connecté." };
 
   if (patch.credits != null) u.credits = Number(patch.credits || 0);
+  // Récompense de fin de GG en attente (ORBIT_ENGINE grantGalaxyGateCompletionReward).
+  if (Object.hasOwn(patch, "ggPendingReward")) {
+    if (patch.ggPendingReward && typeof patch.ggPendingReward === "object") u.ggPendingReward = patch.ggPendingReward;
+    else delete u.ggPendingReward;
+  }
   if (patch.battlepass && typeof patch.battlepass === "object") {
     u.battlepass = mergeBattlepassProgress(patch.battlepass, u.battlepass);
   }

@@ -20783,6 +20783,8 @@ function saveProgressNowMeasured() {
   credits: player.credits,
   quests: questState,
   battlepass: account.user.battlepass,
+  // Récompense de GG validée en attente de versement (null = aucune).
+  ggPendingReward: account.user.ggPendingReward || null,
   stats: { ...(account.user.stats || {}) },
   inventory: { resources: { ...(account.user.inventory?.resources || {}) } },
   // Sauvegarde legere : drones/pet/upgrades/skylab/auction vivent deja dans
@@ -34789,6 +34791,117 @@ if ((e.type === "npc_Cubikon" || e.cubikonMinions) && e.cubikonMinions?.fleeOnDe
 
 let gateCompletionPending = false;
 
+// Récompense de fin de GG (différée au message de récompense). Garde-fou :
+// versée une seule fois par complétion ; la complétion en attente est aussi
+// enregistrée dans le compte (ggPendingReward) pour survivre à un départ
+// ou un rechargement avant le message (voir claimPendingGalaxyGateReward).
+function grantGalaxyGateCompletionReward(gateId, completion) {
+  if (!completion || completion._rewardGranted === true) return;
+  const gate = GALAXY_GATE_DEFINITIONS[gateId];
+  let reward = completion.reward || gate?.completion;
+  if (!reward) return;
+  completion._rewardGranted = true;
+  // Retirée AVANT le versement : la sauvegarde du versement l'efface en même
+  // temps (jamais de double versement si la page se ferme entre-temps).
+  const hadPending = !!account.user?.ggPendingReward;
+  if (hadPending) delete account.user.ggPendingReward;
+  const gateName = completion.name || gate?.name || gateId;
+  if (completion.rewardDeferred === true) {
+    const baseReward = reward;
+    const credits = Math.max(0, Math.floor(Number(baseReward.credits) || 0));
+    const x4 = Math.max(0, Math.floor(Number(baseReward.x4) || 0));
+    const energy = Math.max(0, Math.floor(Number(baseReward.energy) || 0));
+    if (account.user && energy > 0) {
+      account.user.galaxyGates = normalizeGalaxyGateState(account.user.galaxyGates);
+      account.user.galaxyGates.energy += energy;
+    }
+    player.credits += credits;
+    player.ammo.x4 += x4;
+    const xpResult = awardExperience(Math.max(0, Number(baseReward.exp) || 0), "gate");
+    const honorResult = awardHonor(Math.max(0, Number(baseReward.honor) || 0));
+    const xenomit = Math.max(0, Math.floor(Number(baseReward.xenomit) || 0));
+    const resources = rollGalaxyGateResourceRewards(baseReward.resources);
+    const droneDesign = rollGalaxyGateDroneDesignReward(baseReward.droneDesign || GALAXY_GATE_DRONE_DESIGN_DROPS[gateId]);
+    const equipment = rollGalaxyGateEquipmentReward(baseReward.equipment || GALAXY_GATE_EQUIPMENT_DROPS[gateId]);
+    if (account.user && equipment?.amount > 0) {
+      account.user.inventory ||= {};
+      account.user.inventory.counts ||= {};
+      account.user.inventory.counts[equipment.itemId] = Math.max(0, Math.floor(Number(account.user.inventory.counts[equipment.itemId]) || 0)) + equipment.amount;
+    }
+    if (account.user && droneDesign?.amount > 0) {
+      account.user.inventory ||= {};
+      account.user.inventory.counts ||= {};
+      account.user.inventory.counts[droneDesign.itemId] = Math.max(0, Math.floor(Number(account.user.inventory.counts[droneDesign.itemId]) || 0)) + droneDesign.amount;
+    }
+    const resourceGains = { ...resources, xenomit };
+    if (account.user && Object.values(resourceGains).some(amount => amount > 0)) {
+      account.user.inventory ||= {};
+      account.user.inventory.resources ||= {};
+      for (const [id, amount] of Object.entries(resourceGains)) {
+        if (amount > 0) account.user.inventory.resources[id] = Math.max(0, Math.floor(Number(account.user.inventory.resources[id]) || 0)) + amount;
+      }
+      noteNetResourceGain(resourceGains);
+    }
+    reward = {
+      ...baseReward,
+      credits,
+      x4,
+      energy,
+      xenomit,
+      resources,
+      droneDesign,
+      equipment,
+      exp: xpResult?.gained ?? Math.max(0, Math.floor(Number(baseReward.exp) || 0)),
+      honor: honorResult?.gained ?? Math.max(0, Math.floor(Number(baseReward.honor) || 0)),
+    };
+    completion.reward = reward;
+    completion.rewardDeferred = false;
+    if (account.user) account.user.credits = player.credits;
+    updateAmmoUI();
+    markProgressDirty();
+    saveProgressNow();
+    flushNetUser().catch(() => {});
+  }
+  const messages = [
+    ...(Number(reward.exp) > 0 ? [`Vous avez gagné ${formatInteger(reward.exp)} XP`] : []),
+    ...(Number(reward.honor) > 0 ? [`Vous avez gagné ${formatInteger(reward.honor)} honneur`] : []),
+    ...(Number(reward.credits) > 0 ? [`Vous avez reçu ${formatInteger(reward.credits)} crédits`] : []),
+    ...(Number(reward.x4) > 0 ? [`Vous avez reçu ${formatInteger(reward.x4)} UCB-100`] : []),
+    ...(Number(reward.energy) > 0 ? [`Vous avez reçu ${formatInteger(reward.energy)} énergies Galaxy`] : []),
+    ...(Number(reward.xenomit) > 0 ? [`Vous avez reçu ${formatInteger(reward.xenomit)} Xénomit`] : []),
+    ...Object.entries(reward.resources || {}).filter(([, amount]) => amount > 0)
+      .map(([id, amount]) => `Vous avez reçu ${formatInteger(amount)} ${getResourceName(id, amount)}`),
+    ...(Array.isArray(reward.resourceMessages) ? reward.resourceMessages : []),
+    ...(galaxyGateDroneDesignRewardMessage(reward.droneDesign) ? [galaxyGateDroneDesignRewardMessage(reward.droneDesign)] : []),
+    ...(galaxyGateEquipmentRewardMessage(reward.equipment) ? [galaxyGateEquipmentRewardMessage(reward.equipment)] : []),
+    ...(reward.botReduced ? ["Récompense réduite de 75 % (bot utilisé pendant la gate)"] : []),
+  ];
+  showNotificationGroup(messages, "reward");
+  addGameLog(`${gateName} · ${messages.join(" · ")}`, "reward");
+  // ✅ camouflage suspendu à l'entrée : restauré juste après la récompense.
+  try { restoreCloakAfterGate(); } catch {}
+  try {
+    if (hadPending) {
+      markProgressDirty();
+      saveProgressNow();
+      if (netActive()) flushNetUser().catch(() => {});
+    }
+  } catch {}
+}
+
+// Récompense de GG validée mais jamais versée (départ / rechargement avant le
+// message) : versée au chargement suivant, où que soit le joueur.
+function claimPendingGalaxyGateReward() {
+  try {
+    if (!account.user) loadAccountUser();
+    const pending = account.user?.ggPendingReward;
+    if (!pending || typeof pending !== "object" || !pending.gateId || !pending.reward) return;
+    if (gateCompletionPending) return; // complétion en cours : son minuteur verse
+    grantGalaxyGateCompletionReward(String(pending.gateId).toLowerCase(),
+      { reward: pending.reward, rewardDeferred: true, name: pending.name || null });
+  } catch {}
+}
+
 function scheduleGalaxyGateCompletion(gateId, completion) {
   if (gateCompletionPending) return;
   gateCompletionPending = true;
@@ -34818,81 +34931,10 @@ function scheduleGalaxyGateCompletion(gateId, completion) {
   scheduleCountdown(0);
 
   setTimeout(() => {
-    if (!stillInCompletedGate() || !reward) return;
-    if (completion.rewardDeferred === true) {
-      const baseReward = reward;
-      const credits = Math.max(0, Math.floor(Number(baseReward.credits) || 0));
-      const x4 = Math.max(0, Math.floor(Number(baseReward.x4) || 0));
-      const energy = Math.max(0, Math.floor(Number(baseReward.energy) || 0));
-      if (account.user && energy > 0) {
-        account.user.galaxyGates = normalizeGalaxyGateState(account.user.galaxyGates);
-        account.user.galaxyGates.energy += energy;
-      }
-      player.credits += credits;
-      player.ammo.x4 += x4;
-      const xpResult = awardExperience(Math.max(0, Number(baseReward.exp) || 0), "gate");
-      const honorResult = awardHonor(Math.max(0, Number(baseReward.honor) || 0));
-      const xenomit = Math.max(0, Math.floor(Number(baseReward.xenomit) || 0));
-      const resources = rollGalaxyGateResourceRewards(baseReward.resources);
-      const droneDesign = rollGalaxyGateDroneDesignReward(baseReward.droneDesign || GALAXY_GATE_DRONE_DESIGN_DROPS[gateId]);
-      const equipment = rollGalaxyGateEquipmentReward(baseReward.equipment || GALAXY_GATE_EQUIPMENT_DROPS[gateId]);
-      if (account.user && equipment?.amount > 0) {
-        account.user.inventory ||= {};
-        account.user.inventory.counts ||= {};
-        account.user.inventory.counts[equipment.itemId] = Math.max(0, Math.floor(Number(account.user.inventory.counts[equipment.itemId]) || 0)) + equipment.amount;
-      }
-      if (account.user && droneDesign?.amount > 0) {
-        account.user.inventory ||= {};
-        account.user.inventory.counts ||= {};
-        account.user.inventory.counts[droneDesign.itemId] = Math.max(0, Math.floor(Number(account.user.inventory.counts[droneDesign.itemId]) || 0)) + droneDesign.amount;
-      }
-      const resourceGains = { ...resources, xenomit };
-      if (account.user && Object.values(resourceGains).some(amount => amount > 0)) {
-        account.user.inventory ||= {};
-        account.user.inventory.resources ||= {};
-        for (const [id, amount] of Object.entries(resourceGains)) {
-          if (amount > 0) account.user.inventory.resources[id] = Math.max(0, Math.floor(Number(account.user.inventory.resources[id]) || 0)) + amount;
-        }
-        noteNetResourceGain(resourceGains);
-      }
-      reward = {
-        ...baseReward,
-        credits,
-        x4,
-        energy,
-        xenomit,
-        resources,
-        droneDesign,
-        equipment,
-        exp: xpResult?.gained ?? Math.max(0, Math.floor(Number(baseReward.exp) || 0)),
-        honor: honorResult?.gained ?? Math.max(0, Math.floor(Number(baseReward.honor) || 0)),
-      };
-      completion.reward = reward;
-      completion.rewardDeferred = false;
-      if (account.user) account.user.credits = player.credits;
-      updateAmmoUI();
-      markProgressDirty();
-      saveProgressNow();
-      flushNetUser().catch(() => {});
-    }
-    const messages = [
-      ...(Number(reward.exp) > 0 ? [`Vous avez gagné ${formatInteger(reward.exp)} XP`] : []),
-      ...(Number(reward.honor) > 0 ? [`Vous avez gagné ${formatInteger(reward.honor)} honneur`] : []),
-      ...(Number(reward.credits) > 0 ? [`Vous avez reçu ${formatInteger(reward.credits)} crédits`] : []),
-      ...(Number(reward.x4) > 0 ? [`Vous avez reçu ${formatInteger(reward.x4)} UCB-100`] : []),
-      ...(Number(reward.energy) > 0 ? [`Vous avez reçu ${formatInteger(reward.energy)} énergies Galaxy`] : []),
-      ...(Number(reward.xenomit) > 0 ? [`Vous avez reçu ${formatInteger(reward.xenomit)} Xénomit`] : []),
-      ...Object.entries(reward.resources || {}).filter(([, amount]) => amount > 0)
-        .map(([id, amount]) => `Vous avez reçu ${formatInteger(amount)} ${getResourceName(id, amount)}`),
-      ...(Array.isArray(reward.resourceMessages) ? reward.resourceMessages : []),
-      ...(galaxyGateDroneDesignRewardMessage(reward.droneDesign) ? [galaxyGateDroneDesignRewardMessage(reward.droneDesign)] : []),
-      ...(galaxyGateEquipmentRewardMessage(reward.equipment) ? [galaxyGateEquipmentRewardMessage(reward.equipment)] : []),
-      ...(reward.botReduced ? ["Récompense réduite de 75 % (bot utilisé pendant la gate)"] : []),
-    ];
-    showNotificationGroup(messages, "reward");
-    addGameLog(`${gateName} · ${messages.join(" · ")}`, "reward");
-    // ✅ camouflage suspendu à l'entrée : restauré juste après la récompense.
-    try { restoreCloakAfterGate(); } catch {}
+    // Versement GARANTI, même si le joueur a quitté la GG entre-temps (mort
+    // pendant le décompte, départ, rechargement...). Avant : récompense
+    // perdue et le joueur devait rentrer dans la GG pour la toucher.
+    grantGalaxyGateCompletionReward(gateId, completion);
   }, 3000);
 
   scheduleCountdown(3700);
@@ -35226,6 +35268,14 @@ function runOnKillAction(action, pos = null) {
       if (completion.ok) {
         advanceQuestProgress("gate", currentGateId);
         account.user = completion.user;
+        // Récompense validée mais versée au message (3 s) : enregistrée dans
+        // le compte pour être versée même si le joueur part / recharge avant.
+        try {
+          if (completion.reward) {
+            account.user.ggPendingReward = { gateId: currentGateId, name: GALAXY_GATE_DEFINITIONS[currentGateId]?.name || currentGateId,
+              reward: completion.reward, at: Date.now() };
+          }
+        } catch {}
         player.credits = completion.user.credits;
         player.ammo.x4 = completion.user.ammo.x4;
         updateAmmoUI();
@@ -51356,6 +51406,10 @@ async function startGame() {
 
   started = true;
 
+  // Récompense de GG validée mais pas encore versée (départ / rechargement
+  // pendant le décompte de fin) : versée maintenant, après le chargement.
+  setTimeout(() => { try { claimPendingGalaxyGateReward(); } catch {} }, 2500);
+
   // Le compte est chargé ici à coup sûr : restaure les recharges
   // persistantes + resync l'onglet Aptitudes.
   try { restorePersistedCds(); } catch {}
@@ -51854,6 +51908,8 @@ updateCurrentUserProgress({
   credits: player.credits,
   quests: questState,
   battlepass: account.user.battlepass,
+  // Récompense de GG validée en attente de versement (null = aucune).
+  ggPendingReward: account.user.ggPendingReward || null,
   stats: { ...(account.user.stats || {}) },
   inventory: { resources: { ...(account.user.inventory?.resources || {}) } },
   drones: account.user.drones,
