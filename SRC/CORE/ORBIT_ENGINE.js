@@ -8227,9 +8227,14 @@ function initializeCustomActionBar() {
     localStorage.setItem(ACTION_BAR_LAYOUT_KEY, JSON.stringify(
       [...bar.querySelectorAll(".actionSlots > .actionSlot")].map(slot => slot.querySelector(".ammoBtn, .rocketQuickAction")?.dataset.actionId || null)
     ));
-    try {
+    // 3e barre : seulement une fois construite. Au démarrage, la barre
+    // principale sauvegarde AVANT sa création : écrire ici une liste vide
+    // effaçait la 3e barre du joueur à chaque reconnexion.
+    const tertiaryDomSlots = [...bar.querySelectorAll(".tertiarySlots > .actionSlot")];
+    if (tertiaryDomSlots.length) try {
       localStorage.setItem(TERTIARY_BAR_LAYOUT_KEY, JSON.stringify(
-        [...bar.querySelectorAll(".tertiarySlots > .actionSlot")].map(slot => slot.querySelector(".ammoBtn, .rocketQuickAction")?.dataset.actionId || null)
+        // pendingId : action pas encore disponible au chargement (conservée).
+        tertiaryDomSlots.map(slot => slot.querySelector(".ammoBtn, .rocketQuickAction")?.dataset.actionId || slot.dataset.pendingId || null)
       ));
     } catch {}
     queueMicrotask(syncPhoneQuickWheelItems);
@@ -8840,6 +8845,10 @@ function initializeCustomActionBar() {
   // L'utilisateur peut toujours les déplacer via la palette (⌃).
   {
     const placedIds = new Set([...bar.querySelectorAll(".actionSlots > .actionSlot [data-action-id]")].map((el) => el.dataset.actionId));
+    // Munitions déjà rangées dans la 3e barre : pas « manquantes ».
+    try {
+      for (const id of JSON.parse(localStorage.getItem(TERTIARY_BAR_LAYOUT_KEY) || "[]")) if (id) placedIds.add(String(id));
+    } catch {}
     const missingAmmo = actions.filter((button) => button.dataset.ammo && !placedIds.has(`ammo:${button.dataset.ammo}`));
     const emptySlots = [...bar.querySelectorAll(".actionSlots > .actionSlot")].filter((slot) => !slot.querySelector("[data-action-id]"));
     missingAmmo.forEach((original, index) => {
@@ -10259,6 +10268,9 @@ function initializeCustomActionBar() {
     const slot = document.createElement("div");
     slot.className = "actionSlot tertiarySlot";
     slot.dataset.index = String(index);
+    // Action inconnue à ce moment (pas encore enregistrée) : sa place est
+    // gardée tant que le joueur ne met rien d'autre dans la case.
+    if (id && !byId.has(id)) slot.dataset.pendingId = String(id);
     if (id && byId.has(id)) {
       const original = byId.get(id);
       const instance = original.cloneNode(true);
@@ -10281,6 +10293,7 @@ function initializeCustomActionBar() {
       const actionId = event.dataTransfer.getData("application/x-orbit-action");
       const original = byId.get(actionId);
       if (!original || palette.hidden || tertiarySlots.hidden) return;
+      delete slot.dataset.pendingId;
       const draggedElement = bar.querySelector(`.actionSlot .ammoBtn[data-action-id="${CSS.escape(actionId)}"].isDragging, .actionSlot .rocketQuickAction[data-action-id="${CSS.escape(actionId)}"].isDragging, .actionSlot .launcherAutoBtn[data-action-id="${CSS.escape(actionId)}"].isDragging`);
       const source = draggedElement?.closest(".actionSlot");
       // Drop sur le même slot : rien à faire.
@@ -22782,6 +22795,8 @@ function playerBoosterMults() {
           if (!add) continue;
           if (k === "hitPct") base.hit = (Number(base.hit) || 0) + add;
           else if (k === "cdPct") base.cd = (Number(base.cd) || 0) + add;
+          // PV / bouclier : multiplicatif (comme les boosters perso).
+          else if (k === "hpPct" || k === "shieldPct") { const key = k === "hpPct" ? "hp" : "shield"; base[key] = Number(base[key] || 1) * (1 + add / 100); }
           else if (k in base) base[k] = Number(base[k] || 1) + add / 100;
         }
       }
@@ -28076,7 +28091,11 @@ function collectPetBox(box, st = petState) {
     // Refusée (soute pleine, cargo d'un duel) : la box reste, le REX et les
     // clones passent aux suivantes et la retentent dans 30 s.
     if (box?.id != null) {
-      petRefusedBoxes.set(box.id, performance.now() / 1000 + PET_REFUSED_BOX_SEC);
+      // Anti-boucle : refusée 3 fois de suite, la box est ignorée 5 min par
+      // le REX (le joueur peut toujours la ramasser lui-même).
+      box._petRefusals = (Number(box._petRefusals) || 0) + 1;
+      const holdSec = box._petRefusals >= 3 ? 300 : PET_REFUSED_BOX_SEC;
+      petRefusedBoxes.set(box.id, performance.now() / 1000 + holdSec);
       if (petRefusedBoxes.size > 200) petRefusedBoxes.delete(petRefusedBoxes.keys().next().value);
     }
     st.pickCd = PET_GEAR_PICK_DELAY;
@@ -30144,7 +30163,10 @@ function npcCargoBoxRefused(c, cargoCap = currentCargo().capacity) {
   if (!ids.length) return false;
   const resources = account.user.inventory?.resources || {};
   const mult = playerBoosterMults().res * playerPilotMults().cargoLoot;
-  return !ids.some(id => cargoAdd(resources, id, Math.floor(Number(pending[id]) * mult), cargoCap).added > 0);
+  const amounts = ids.map(id => [id, Math.floor(Number(pending[id]) * mult)]).filter(([, n]) => n > 0);
+  // Rien à donner (quantités arrondies à 0) : pas un refus, la box se consomme.
+  if (!amounts.length) return false;
+  return !amounts.some(([id, n]) => cargoAdd(resources, id, n, cargoCap).added > 0);
 }
 
 function currentCargo() {
@@ -31114,9 +31136,11 @@ function applyCollectableReward(c) {
         const resMult = playerBoosterMults().res * (c?.oreRemainder ? 1 : botBoxMult);
         const remainder = {};
         let granted = false;
+        let anyWanted = false;
         for (const resourceId of ids) {
           const wanted = Math.floor(Number(table[resourceId]) * resMult);
           if (wanted <= 0) continue;
+          anyWanted = true;
           const { added, blocked } = cargoAdd(account.user.inventory.resources, resourceId, wanted, cargoCap);
           if (added > 0) {
             account.user.inventory.resources[resourceId] = Math.max(0, Number(account.user.inventory.resources[resourceId]) || 0) + added;
@@ -31128,7 +31152,14 @@ function applyCollectableReward(c) {
           }
           if (blocked > 0) remainder[resourceId] = (remainder[resourceId] || 0) + blocked;
         }
-        if (!granted) {
+        if (!anyWanted) {
+          // Petit cargo réduit à 0 par les multiplicateurs (malus bot...) :
+          // rien à donner, la box est consommée. Avant : « soute pleine »
+          // alors qu'elle ne l'était pas, box gardée et le REX revenait
+          // dessus toutes les 30 s indéfiniment (animation en boucle).
+          delete c.oreRemainder;
+          c.cargoTaken = true;
+        } else if (!granted) {
           parts.push("Soute pleine — vendez ou raffinez vos minerais");
           changed = true;
           cargoKept = true;

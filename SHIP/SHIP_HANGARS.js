@@ -137,6 +137,12 @@ const fit =
   let bonusSpeedPct = 0;
   let bonusShieldPct = 0;
   let bonusHPPct = 0;
+  // PV et bouclier : chaque bonus MULTIPLIE la valeur déjà multipliée
+  // (base x (1+a) x (1+b) x ...), au lieu d'additionner les % entre eux.
+  let hpMult = 1;
+  let shieldMult = 1;
+  const mulHp = (v) => { hpMult *= Math.max(0, 1 + (Number(v) || 0) / 100); };
+  const mulShield = (v) => { shieldMult *= Math.max(0, 1 + (Number(v) || 0) / 100); };
   let bonusPenetrationPct = 0;
   let bonusLaserHitPct = 0;
   let bonusRocketHitPct = 0;
@@ -161,8 +167,8 @@ const fit =
       const stat = bonus.stat;
       const pct = Number(bonus.pct || 0) * hullModuleMult;
 
-      if (stat === "hp") bonusHPPct += pct;
-      if (stat === "shield") bonusShieldPct += pct;
+      if (stat === "hp") { bonusHPPct += pct; mulHp(pct); }
+      if (stat === "shield") { bonusShieldPct += pct; mulShield(pct); }
       if (stat === "damage") bonusDamagePct += pct;
       if (stat === "dmg_laser") bonusLaserDmgPct += pct;
       if (stat === "dmg_npc") bonusNpcDmgPct += pct;
@@ -180,10 +186,13 @@ const fit =
 
   bonusDamagePct += Number(formationEffects.laserDamagePct || 0);
   bonusShieldPct += Number(formationEffects.shieldPct || 0);
+  mulShield(formationEffects.shieldPct);
   bonusHPPct += Number(formationEffects.hpPct || 0);
+  mulHp(formationEffects.hpPct);
   bonusSpeedPct += Number(formationEffects.speedPct || 0);
   // LF-4 Hyperplasmoid : +0,5 % de coque max par canon monté.
   bonusHPPct += hpBonusPct;
+  mulHp(hpBonusPct);
   // LF-5 Mortifier : +1 % de dégâts globaux par canon monté, plafond 22 %.
   bonusDamagePct += Math.min(22, mfCount * 1);
   bonusPenetrationPct += Number(formationEffects.penetrationPct || 0);
@@ -195,7 +204,9 @@ const fit =
   const shipEffect = getShipEffectStats(hangar?.shipId);
   bonusDamagePct += Number(shipEffect.damagePct || 0);
   bonusShieldPct += Number(shipEffect.shieldPct || 0);
+  mulShield(shipEffect.shieldPct);
   bonusHPPct += Number(shipEffect.hpPct || 0);
+  mulHp(shipEffect.hpPct);
   bonusSpeedPct += Number(shipEffect.speedPct || 0);
   bonusLaserHitPct += Number(shipEffect.laserHitPct || 0);
   bonusRocketHitPct += Number(shipEffect.rocketHitPct || 0);
@@ -216,14 +227,18 @@ const fit =
       leonovHome = true;
       bonusDamagePct += 150;
       bonusShieldPct += 150;
+      mulShield(150);
       bonusHPPct += 150;
+      mulHp(150);
       bonusExpPct += 100;
     }
   }
 
   bonusDamagePct += droneDesignEffects.damagePct;
   bonusShieldPct += droneDesignEffects.shieldPct;
+  mulShield(droneDesignEffects.shieldPct);
   bonusHPPct += droneDesignEffects.hpPct;
+  mulHp(droneDesignEffects.hpPct);
   bonusLaserHitPct += droneDesignEffects.laserHitPct;
   bonusRocketHitPct += droneDesignEffects.rocketHitPct;
   bonusEvasionPct += droneDesignEffects.evasionPct;
@@ -246,8 +261,11 @@ const fit =
   // Police : bouclier x500 les valeurs de chaque générateur équipé.
   const isPoliceHull = String(hangar?.shipId || "").toLowerCase() === "police";
   const bonusShield = isPoliceHull
-    ? baseShield * 500 * Math.max(0, 1 + bonusShieldPct / 100)
-    : baseShield * Math.max(0, 1 + bonusShieldPct / 100);
+    ? baseShield * 500 * shieldMult
+    : baseShield * shieldMult;
+  // % PV effectif (multiplicatif) : les moteurs appliquent (1 + bonusHPPct / 100).
+  bonusHPPct = (hpMult - 1) * 100;
+  bonusShieldPct = (shieldMult - 1) * 100;
 
   return { 
     totalLaserDamage, 

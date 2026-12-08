@@ -53,7 +53,9 @@ export function combatProfile(user, mapId, configNo = null, groupBoosters = {}) 
   const boosterKeys = { hpPct: "hp", shieldPct: "shield", dmgPct: "dmg" };
   for (const [id, count] of Object.entries(groupBoosters)) {
     for (const [effect, value] of Object.entries(GROUP_BOOSTER_BONUS[id] || {})) {
-      if (boosterKeys[effect]) boost[boosterKeys[effect]] += value * clamp(count, 0, 9) / 100;
+      // PV / bouclier : multiplicatif (identique au client) ; dégâts : additif.
+      if (effect === "hpPct" || effect === "shieldPct") boost[boosterKeys[effect]] *= 1 + value * clamp(count, 0, 9) / 100;
+      else if (boosterKeys[effect]) boost[boosterKeys[effect]] += value * clamp(count, 0, 9) / 100;
       // CD-B02 du groupe : réduction de recharge en % (pas un multiplicateur).
       if (effect === "cdPct") boost.cd = (Number(boost.cd) || 0) + value * clamp(count, 0, 9);
     }

@@ -63,11 +63,19 @@ export function generateShipModule(user, opts = {}) {
   // COULEUR du module et de la stat tirée (getStatMaxPct).
   const mn = MODULE_TIER_MALUS[tier] ?? -4;
 
+  // Relance : la stat principale ne retombe jamais sur celle du module
+  // relancé (opts.excludeMainStat) quand la couleur en propose d'autres.
+  const pickMain = (list) => {
+    const options = opts.excludeMainStat && list.length > 1
+      ? list.filter((s) => s !== opts.excludeMainStat)
+      : list;
+    return options[randInt(0, options.length - 1)];
+  };
   let mainStat = "hp";
   if (type === "hp") mainStat = "hp";
   if (type === "shd") mainStat = "shield";
-  if (type === "dmg") mainStat = MODULE_DMG_STATS[randInt(0, MODULE_DMG_STATS.length - 1)];
-  if (type === "spc") mainStat = MODULE_SPC_STATS[randInt(0, MODULE_SPC_STATS.length - 1)];
+  if (type === "dmg") mainStat = pickMain(MODULE_DMG_STATS);
+  if (type === "spc") mainStat = pickMain(MODULE_SPC_STATS);
 
   // Chaque stat est tirée indépendamment : bonus (+) ou malus (-).
   // Une stat hors de sa couleur est plafonnée à 5% (ex : Dégâts dans un

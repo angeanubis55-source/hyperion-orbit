@@ -1327,6 +1327,8 @@ function applyServerModuleOperation(data, body, uid, changes) {
     const module = generateShipModule(data, {
       shipId: old.shipId, familyId: old.familyId, type: old.type, tier: old.tier,
       statCount: Math.max(1, Array.isArray(old.bonuses) ? old.bonuses.length : 1),
+      // Jamais la même stat principale que le module relancé.
+      excludeMainStat: Array.isArray(old.bonuses) ? old.bonuses[0]?.stat || null : null,
     });
     module.rerolls = rerolls + 1;
     module.rerollCredits = moduleRerollCredits(old) + (payment.type === "credits" ? cost : 0);

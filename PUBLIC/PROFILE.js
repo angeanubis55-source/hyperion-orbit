@@ -3894,6 +3894,8 @@ function renderExtrasRoulette(user, host = null) {
       type: snap.type,
       tier: snap.tier,
       statCount: snap.statCount,
+      // Jamais la même stat principale que le module relancé.
+      excludeMainStat: Array.isArray(oldModule?.bonuses) ? oldModule.bonuses[0]?.stat || null : null,
     });
     // Le compteur de relances est persisté sur le module lui-même.
     newMod.rerolls = liveRerolls + 1;

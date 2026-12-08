@@ -470,8 +470,9 @@ export function activeBoosterMults(boosters, now = Date.now()) {
     const effect = b.effect || {};
     // Cumul ADDITIF : +10 % et +10 % = +20 % affichés et appliqués.
     if (effect.dmgPct) mults.dmg += Number(effect.dmgPct) / 100;
-    if (effect.shieldPct) mults.shield += Number(effect.shieldPct) / 100;
-    if (effect.hpPct) mults.hp += Number(effect.hpPct) / 100;
+    // PV / bouclier : chaque booster multiplie la valeur déjà multipliée.
+    if (effect.shieldPct) mults.shield *= 1 + Number(effect.shieldPct) / 100;
+    if (effect.hpPct) mults.hp *= 1 + Number(effect.hpPct) / 100;
     if (effect.expPct) mults.exp += Number(effect.expPct) / 100;
     if (effect.honorPct) mults.honor += Number(effect.honorPct) / 100;
     if (effect.repairPct) mults.repair += Number(effect.repairPct) / 100;
