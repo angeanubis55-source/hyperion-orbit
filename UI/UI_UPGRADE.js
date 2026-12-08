@@ -90,9 +90,10 @@ function rarityId(item) {
 }
 
 function slotHtml(c) {
-  const sel = c.key === selectedKey ? " selected" : "";
+  // La sélection est posée sur le DOM (voir renderUpgradeWindow) : changer
+  // de case ne reconstruit pas la grille (double-clic fiable).
   const tip = `${c.item.name} · lvl.${c.level}${c.copyEquipped ? " · équipé" : ""}`;
-  return `<article class="inventorySlot rarity-${escapeHtml(rarityId(c.item))}${sel}" data-upg-key="${escapeHtml(c.key)}" title="${escapeHtml(tip)}" tabindex="0">`
+  return `<article class="inventorySlot rarity-${escapeHtml(rarityId(c.item))}" data-upg-key="${escapeHtml(c.key)}" title="${escapeHtml(tip)}" tabindex="0">`
     + `<img src="${escapeHtml(c.item.icon || "")}" alt="" draggable="false" />`
     + `<span class="upgLvlBadge${c.level >= UPGRADE_MAX_LEVEL ? " isMax" : ""}">LVL.${c.level}</span>`
     + `</article>`;
@@ -136,11 +137,24 @@ export function renderUpgradeWindow() {
   const shown = copies(u).filter(inFilter);
   if (selectedKey && !shown.some((c) => c.key === selectedKey)) selectedKey = null;
   if (!selectedKey && shown.length) selectedKey = shown[0].key;
-  const scroll = list.scrollTop;
-  list.innerHTML = shown.length ? shown.map(slotHtml).join("")
+  // Le compte est sauvegardé à chaque kill / autosave / raffinage : ne
+  // remplacer le DOM que s'il change vraiment. Sinon un clic (appui puis
+  // relâchement) ou un double-clic tombait sur une case / un bouton
+  // reconstruit entre-temps et était perdu.
+  const listHtml = shown.length ? shown.map(slotHtml).join("")
     : `<div class="inventoryEmpty">Aucun objet de ce type dans l'inventaire.</div>`;
-  list.scrollTop = scroll;
-  detail.innerHTML = detailHtml(u, shown.find((c) => c.key === selectedKey) || null);
+  if (list.__upgHtml !== listHtml) {
+    const scroll = list.scrollTop;
+    list.innerHTML = listHtml;
+    list.__upgHtml = listHtml;
+    list.scrollTop = scroll;
+  }
+  list.querySelectorAll("[data-upg-key]").forEach((el) => el.classList.toggle("selected", el.dataset.upgKey === selectedKey));
+  const detailMarkup = detailHtml(u, shown.find((c) => c.key === selectedKey) || null);
+  if (detail.__upgHtml !== detailMarkup) {
+    detail.innerHTML = detailMarkup;
+    detail.__upgHtml = detailMarkup;
+  }
 }
 
 async function doUpgrade() {

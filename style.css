@@ -29234,3 +29234,66 @@ html body #botWindow.botCompact .botCompactTime {
   50% { transform:translate(var(--drift), 50vh); }
   100% { transform:translate(0, 100vh); }
 }
+
+/* Boutique sur téléphone / petits écrans : la fenêtre (min-height 520px,
+   top 70px) dépassait sous l'écran et le dernier onglet (GEARS &
+   PROTOCOLES P.E.T) devenait inaccessible. La hauteur suit l'écran visible
+   et la liste d'onglets défile. */
+@media (max-height: 640px), (max-width: 900px) {
+  html body #shopOverlay #shopWindow.gameWindow {
+    min-height: 0 !important;
+    min-width: 0 !important;
+    max-width: calc(100vw - 16px) !important;
+    height: calc(100vh - 78px) !important;
+    height: calc(100dvh - 78px) !important;
+  }
+  html body #shopOverlay .profileHeaderCard,
+  html body #shopOverlay .profileTabs {
+    min-height: 0 !important;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+/* Zoom du jeu sur téléphone / tactile : boutons plus grands, tap direct,
+   et ligne qui passe sous le libellé si la carte est étroite (la commande
+   de 220px débordait de la carte et le bouton - devenait intouchable). */
+#settingsWindow .settingsZoomBtn { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+@media (pointer: coarse), (max-width: 900px) {
+  html body #settingsWindow .settingsPage[data-settings-page="general"] .settingsPlainRow.settingsZoomRow {
+    grid-template-columns: 1fr !important;
+  }
+  html body #settingsWindow .settingsZoomCtl {
+    grid-template-columns: 44px 1fr 44px !important;
+    width: 100% !important;
+    justify-self: stretch !important;
+  }
+  html body #settingsWindow .settingsZoomBtn,
+  html body #settingsWindow .settingsZoomValue {
+    height: 36px !important;
+  }
+  html body #settingsWindow .settingsZoomBtn { font-size: 20px !important; }
+}
+
+/* Fenêtre « Ajouter un bouton » (+) du mode téléphone : interrupteurs
+   roquettes / lance-roquettes automatiques (même style que le bot). */
+.phoneActionAutoSwitches {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid rgba(124,240,255,.18);
+  border-radius: 10px;
+  background: rgba(255,255,255,.03);
+}
+.phoneActionAutoSwitches .botSwitch { touch-action: manipulation; min-height: 30px; }
+.phoneActionAutoSwitches .botSwitch i { width: 40px; height: 22px; }
+.phoneActionAutoSwitches .botSwitch i::after { width: 16px; height: 16px; }
+.phoneActionAutoSwitches .botSwitch input:checked + i::after { transform: translateX(18px); }
+.phoneActionAddActions { flex-wrap: nowrap; }
+.phoneActionAddActions button { flex: 1 0 auto; padding: 8px 12px; white-space: nowrap; }
+/* Fenêtre élargie : les 3 boutons tiennent sur une ligne sans couper le texte. */
+.phoneActionAddModal { width: min(420px, calc(100vw - 24px)) !important; }
+.phoneActionAddActions button[data-add-save] {
+  border-color: rgba(61,255,154,.55);
+  background: linear-gradient(135deg, rgba(20,140,90,.45), rgba(8,60,40,.4));
+}

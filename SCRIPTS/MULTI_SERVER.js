@@ -2632,7 +2632,9 @@ function awardNpcDeaths(mapId, deaths) {
       const passivesEnabled = !(Number(death.at) >= Number(rewardState?._jamAt || Infinity)
         && Number(death.at) < Number(rewardState?._jamUntil || 0));
       let reward = null;
-      try { reward = awardNpcKill(accountId, death.type, mapId, share.percent * botRewardFactor, share.pid === killerId, txKey, passivesEnabled); } catch {}
+      // Formation / config en jeu (pas la dernière sauvegarde du compte).
+      const live = rewardState ? { formation: rewardState._declaredFormation || null, config: rewardState._config || null } : null;
+      try { reward = awardNpcKill(accountId, death.type, mapId, share.percent * botRewardFactor, share.pid === killerId, txKey, passivesEnabled, live); } catch {}
       if (!reward) {
         complete = false;
         console.error(`[multi:npc] échec attribution ${deathKey} à ${share.pid}`);
@@ -3193,8 +3195,12 @@ wss.on("connection", (ws) => {
         // anticheat conservés. Sinon validation standard.
         const simTarget = npcSims.get(mapId)?.entries?.get(String(msg.uid));
         if (msg.ability && hyperionSafeBlocked(shooter, simTarget, npcSims.get(mapId), false)) return;
+        // Incarnation visée (seq) : validateCombatHit reconstruit le message,
+        // on la rattache pour que la simu ignore les impacts sur un NPC respawné.
+        const hitSeq = Math.floor(Number(msg.seq) || 0);
         msg = validateCombatHit(profile, msg, shooter, now, simTarget);
         if (!msg) return;
+        if (hitSeq > 0) msg = { ...msg, seq: hitSeq };
         broadcastChargedShot(rooms.get(mapId), shooter, msg, now);
         msg.unlimitedRange = unlimitedAbilityRange(msg.ability);
         try {

@@ -878,7 +878,11 @@ export async function apiRefineChain(selections = {}, cursors = {}) {
   let writer = null;
   try {
     if (saveInFlight) await saveInFlight;
-    if (netHasPendingSave()) {
+    // Les minerais ramassés doivent être sur le serveur AVANT le raffinage.
+    // Une sauvegarde refusée (409 : compte modifié par un kill entre-temps)
+    // est refusionnée puis renvoyée tout de suite — sinon le serveur raffinait
+    // un stock sans les nouveaux minerais jusqu'au prochain envoi réussi.
+    for (let attempt = 0; attempt < 3 && netHasPendingSave(); attempt++) {
       await flushNetUser();
       if (retrySave) return busy;
     }
@@ -1418,6 +1422,18 @@ function addRewardToBase(base, reward) {
 // (pushSnapshot l'écrit déjà en immédiat) : pas à chaque kill en farm.
 // La récompense est déjà commise côté serveur (awardNpcKill) : rien ne se
 // perd si l'onglet survit jusqu'au push, et le rebase additif récupère sinon.
+// Chaque récompense NPC crée une révision serveur (+1). Si elle suit
+// directement la référence, la référence + ce gain EST le compte serveur à
+// cette révision : on avance baseRevision. Sans ça, toute sauvegarde envoyée
+// après un kill était refusée (409 « compte modifié »), puis renvoyée 10 s
+// plus tard et de nouveau refusée tant qu'on farmait : quêtes terminées,
+// achats non additifs… n'atteignaient jamais le serveur.
+function advanceBaseRevision(base, reward) {
+  if (!base) return;
+  const revision = Math.floor(Number(reward?.revision) || 0);
+  if (revision > 0 && revision === Math.floor(Number(base.revision) || 0) + 1) base.revision = revision;
+}
+
 export function noteNetServerReward(reward) {
   if (!netActive() || !serverBase) return true;
   const revision = Math.floor(Number(reward?.revision) || 0);
@@ -1425,6 +1441,7 @@ export function noteNetServerReward(reward) {
   serverRewards.set(revision, copy(reward));
   knownRewardRevision = revision;
   addRewardToBase(serverBase, reward);
+  advanceBaseRevision(serverBase, reward);
   pendingCacheUser = memUser;
   return true;
 }
@@ -1433,9 +1450,12 @@ function acceptServerBase(user) {
   serverBase = copyAccount(user, serverBase);
   const revision = Math.floor(Number(user.revision) || 0);
   knownRewardRevision = Math.max(knownRewardRevision, revision);
-  for (const [rev, reward] of serverRewards) {
+  for (const [rev, reward] of [...serverRewards].sort((a, b) => a[0] - b[0])) {
     if (rev <= revision) serverRewards.delete(rev);
-    else addRewardToBase(serverBase, reward);
+    else {
+      addRewardToBase(serverBase, reward);
+      advanceBaseRevision(serverBase, reward);
+    }
   }
 }
 

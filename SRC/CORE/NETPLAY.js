@@ -2702,6 +2702,10 @@ export function sendNetHit(hit) {
   if (!ws || ws.readyState !== 1 || !hit || !hit.uid) return;
   try {
     const h = { t: "hit", uid: String(hit.uid) };
+    // Incarnation visée : le serveur ignore l'impact si le NPC a respawné
+    // entre-temps (sinon les tirs en vol tuaient le nouveau NPC = récompense
+    // reçue plusieurs fois pour un seul kill).
+    if (Number(hit.seq) > 0) h.seq = Math.floor(Number(hit.seq));
     const ability = abilityHitTag(hit.ability);
     if (ability) h.ability = ability;
     if (hit.fromPet === true) h.pet = true;

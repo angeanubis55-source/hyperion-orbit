@@ -22,6 +22,9 @@ import { WINTER_CONVOY_ID, winterConvoySpawnPoint } from "../SRC/CORE/WINTER_CON
 import { leviathanSpawnPoint } from "../SRC/CORE/LEVIATHAN_GATE.js";
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, Number(v)));
+// Barrage Seeker Rocket (Strokelight) : auto-destruction silencieuse si
+// elle n'a touché personne (cible partie, camouflée, en ZNA...).
+const BARRAGE_ROCKET_LIFETIME_MS = 20_000;
 const TAU = Math.PI * 2;
 // Les NPC restent normalement dans la carte, mais une cible deja engagee peut
 // etre poursuivie dans la radiation jusqu'a la meme profondeur que le client.
@@ -1897,6 +1900,11 @@ drainPlayerHits() {
     if (!entry || !(entry.hp > 0)) return;
     const stats = statsFor("npc_Barrage_Seeker_Rocket");
     if (!stats) return;
+    // Une seule roquette en vol par Strokelight : la suivante attend que la
+    // précédente ait explosé (ou expiré).
+    for (const o of this.entries.values()) {
+      if (o && o.barrageMasterUid === entry.uid && o.hp > 0) return;
+    }
     if (this.countCamplessAlive() >= ZoneNpcSim.WAVELESS_MAX) return;
     const ang = Math.random() * TAU;
     const dist = 60 + Math.random() * 120;
@@ -1908,6 +1916,10 @@ drainPlayerHits() {
     this.entries.set(uid, {
       uid, campId: null, type: "npc_Barrage_Seeker_Rocket",
       masterUid: null, masterSeq: 0,
+      // Strokelight émetteur (1 roquette à la fois) + durée de vie max : une
+      // roquette qui a perdu sa cible ne bloque jamais la suivante.
+      barrageMasterUid: entry.uid,
+      expireAt: nowMs + BARRAGE_ROCKET_LIFETIME_MS,
       x, y, angle: Math.random() * TAU,
       hp: stats.hpMax, sh: stats.shMax,
       hpMax: stats.hpMax, shMax: stats.shMax,
@@ -2167,6 +2179,12 @@ drainPlayerHits() {
     const uid = String(hit?.uid || "");
     const entry = this.entries.get(uid);
     if (!entry || !(entry.hp > 0)) return;
+    // Impact destiné à une incarnation précédente (tir en vol, salve de
+    // roquettes, paquet retardé) : ignoré. Les NPC normaux respawnent
+    // instantanément sous le même uid ; sans ce garde, les derniers impacts
+    // tuaient aussitôt le nouveau NPC et le tueur touchait 2-3 récompenses
+    // pour un seul kill. Hits sans seq (serveur / anciens clients) : acceptés.
+    if (hit?.seq != null && Number(hit.seq) > 0 && Number(entry.seq || 0) !== Number(hit.seq)) return 0;
     // Bulle ISH des bots JPC : invulnérable (comme un vrai joueur).
     if (entry.jpc === true && Date.now() < Number(entry.jpcIshUntil || 0)) return 0;
     // Hitac Givré protégé par ses minions : invulnérable.
@@ -2404,9 +2422,26 @@ drainPlayerHits() {
     // boucle 50 ms -> pics de ping pour tout le monde).
     const aliveByCamp = new Map();
     for (const e of this.entries.values()) {
-      if (e && e.campId != null && e.hp > 0) {
-        aliveByCamp.set(e.campId, (aliveByCamp.get(e.campId) || 0) + 1);
+      if (!e || e.campId == null) continue;
+      // Garde-fou : un NPC de camp avec PV / position invalides (NaN) restait
+      // "vivant" pour le serveur mais introuvable et intouchable (Emperor
+      // disparu jusqu'au reboot). PV invalides => mort silencieuse (le camp
+      // respawn normalement) ; position invalide => replacé dans la map.
+      if (!Number.isFinite(Number(e.hp))) {
+        e.hp = 0;
+        e.sh = 0;
+        continue;
       }
+      if (e.hp > 0 && (!Number.isFinite(Number(e.x)) || !Number.isFinite(Number(e.y)))) {
+        try {
+          const p = this.randomPos(80);
+          e.x = Number(p?.x) || this.world.w / 2;
+          e.y = Number(p?.y) || this.world.h / 2;
+        } catch { e.x = this.world.w / 2; e.y = this.world.h / 2; }
+        e.tx = null; e.ty = null; e._incHold = null;
+      }
+      if (!Number.isFinite(Number(e.sh))) e.sh = 0;
+      if (e.hp > 0) aliveByCamp.set(e.campId, (aliveByCamp.get(e.campId) || 0) + 1);
     }
     for (const camp of this.camps) {
       // Raid Low : les camps de vague ne spawnent que si leur vague est active.
@@ -2696,6 +2731,12 @@ drainPlayerHits() {
           : 1;
         e.speed = strokFrac < 0.25 ? 350 : 0;
       }
+      // Roquette expirée sans impact : retirée sans explosion ni récompense.
+      if (Number(e.expireAt) > 0 && nowMs >= Number(e.expireAt)) {
+        e.hp = 0; e.sh = 0; e.killer = null; e.deadAt = nowMs;
+        if (this.recentGone.length < 200) this.recentGone.push(e.uid);
+        continue;
+      }
       // Kamikaze au contact : explose, la victime touche la recompense.
       if (e.kamikaze && e.explodeOnTouch && nowMs >= Number(e.jamUntil || 0)) {
         let victim = null, victimD2 = e.explodeRadius * e.explodeRadius;
@@ -2703,6 +2744,29 @@ drainPlayerHits() {
           if (!this.validTarget(p)) continue;
           const dx = p.x - e.x, dy = p.y - e.y, d2 = dx * dx + dy * dy;
           if (d2 < victimD2) { victimD2 = d2; victim = pid; }
+        }
+        // Bot JPC au contact (plus proche qu'un joueur) : explose aussi sur
+        // lui, sinon les kamikazes qui le chassent s'empilent sans fin.
+        let jpcVictim = null;
+        for (const n of jpcAlive || []) {
+          if (!n || !(n.hp > 0) || this.jpcSheltered(n, nowMs)) continue;
+          const dx = n.x - e.x, dy = n.y - e.y, d2 = dx * dx + dy * dy;
+          if (d2 < victimD2) { victimD2 = d2; jpcVictim = n; victim = null; }
+        }
+        if (jpcVictim) {
+          if (!(nowMs < Number(jpcVictim.jpcIshUntil || 0))) {
+            try {
+              damageEnemyLayers(jpcVictim, Math.max(0, Number(e.explodeDmg) || 0), { shieldPenetration: 0, shieldSpread: 0.8,
+                variance: 0, critChance: 0, critMultiplier: 1, random: Math.random });
+              jpcVictim.lastHitAt = nowMs;
+            } catch {}
+            if (!(jpcVictim.hp > 0)) { try { this.jpcKillBot(jpcVictim, nowMs); } catch {} }
+          }
+          // Mort sans tueur joueur : explosion visible, aucune récompense.
+          e.hp = 0; e.sh = 0; e.killer = ""; e.cause = "boom";
+          if (!e.campId) e.deadAt = nowMs;
+          this.recordDeath({ uid: e.uid, type: e.type, x: Math.round(e.x), y: Math.round(e.y), killer: "", cause: "boom", seq: e.seq || 0, at: nowMs });
+          continue;
         }
         if (victim != null) {
           this.playerHits.push({ playerId: String(victim), npcUid: e.uid, damage: Math.max(0, Number(e.explodeDmg) || 0), kind: "boom" });

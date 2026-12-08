@@ -8890,9 +8890,8 @@ function initializeCustomActionBar() {
         autoBtn.innerHTML = `<strong>AUTO</strong><small>${player.rocketAuto ? "ON" : "OFF"}</small>`;
         autoBtn.onclick = () => {
           if (GAME_SETTINGS.phoneMode === true) {
-            player.rocketAuto = true;
-            updateAmmoUI();
-            showNotification("Mode téléphone : roquettes automatiques activées", 1.8, "info");
+            setPhoneAuto("rocket");
+            renderPalette("rockets");
             return;
           }
           player.rocketAuto = !player.rocketAuto;
@@ -8930,9 +8929,8 @@ function initializeCustomActionBar() {
         toggleBtn.innerHTML = `<strong>AUTO</strong><small>${player.launcherAuto ? "ON" : "OFF"}</small>`;
         toggleBtn.onclick = () => {
           if (GAME_SETTINGS.phoneMode === true) {
-            player.launcherAuto = true;
-            updateAmmoUI();
-            showNotification("Mode téléphone : lance-roquettes automatique activé", 1.8, "info");
+            setPhoneAuto("launcher");
+            renderPalette("launchers");
             return;
           }
           player.launcherAuto = !player.launcherAuto;
@@ -10004,7 +10002,12 @@ function initializeCustomActionBar() {
       <div class="phoneActionAddHead"><img src="ASSETS/UI/MENU/settings.png" alt=""><span>Ajouter un bouton</span></div>
       <p>Rajouter un bouton ? Pour quelle catégorie ?</p>
       <label class="phoneActionAddField">Catégorie <select></select></label>
+      <div class="phoneActionAutoSwitches">
+        <label class="botSwitch"><input type="checkbox" data-phone-auto="rocket" /><i></i><span>Roquettes automatiques</span></label>
+        <label class="botSwitch"><input type="checkbox" data-phone-auto="launcher" /><i></i><span>Lance-roquettes automatique</span></label>
+      </div>
       <div class="phoneActionAddActions">
+        <button type="button" data-add-save>Sauvegarder</button>
         <button type="button" data-add-confirm>Ajouter</button>
         <button type="button" data-add-cancel>Annuler</button>
       </div>
@@ -10035,7 +10038,22 @@ function initializeCustomActionBar() {
       option.textContent = PHONE_ACTION_FAMILY_NAMES[family] || family;
       phoneActionAddSelect.appendChild(option);
     }
+    // Interrupteurs roquettes / lance-roquettes auto : état actuel.
+    phoneActionAddOverlay.querySelectorAll("input[data-phone-auto]").forEach(input => {
+      input.checked = input.dataset.phoneAuto === "launcher" ? player.launcherAuto === true : player.rocketAuto === true;
+    });
     phoneActionAddOverlay.hidden = false;
+  });
+  // Interrupteurs : rien n'est appliqué tant qu'on n'a pas tapé
+  // « Sauvegarder ». Annuler (ou taper à côté) ferme sans rien changer :
+  // la fenêtre relit l'état réel à chaque ouverture.
+  phoneActionAddOverlay.querySelector("[data-add-save]")?.addEventListener("click", () => {
+    phoneActionAddOverlay.querySelectorAll("input[data-phone-auto]").forEach(input => {
+      const kind = input.dataset.phoneAuto === "launcher" ? "launcher" : "rocket";
+      const current = kind === "launcher" ? player.launcherAuto === true : player.rocketAuto === true;
+      if (input.checked !== current) setPhoneAuto(kind, input.checked);
+    });
+    closePhoneActionAdd();
   });
   restorePhoneActionSelection();
   paintPhoneLauncherDefaults();
@@ -10433,6 +10451,10 @@ const DEFAULT_GAME_SETTINGS = {
   // Zoom du monde (0.6 .. 1), réglé par les boutons - / + de la carte Disposition.
   gameZoom: 1,
   phoneMode: false,
+  // Mode téléphone : roquettes / lance-roquettes auto (ON par défaut,
+  // désactivables via le bouton AUTO des menus — ex : défis de quête).
+  phoneRocketAuto: true,
+  phoneLauncherAuto: true,
   // FPS maximum : 0 = auto (vsync, calé sur les Hz de l'écran).
   fpsLimit: 0,
   backgroundRefresh: "enabled",
@@ -10673,6 +10695,32 @@ function saveGameSettings() {
   } catch {}
 }
 
+// Mode téléphone : état auto des roquettes / lance-roquettes, pris dans les
+// réglages locaux (ON par défaut). Hors mode téléphone : null (le compte décide).
+function phoneAutoOverride(kind) {
+  try {
+    if (typeof GAME_SETTINGS === "undefined" || GAME_SETTINGS.phoneMode !== true) return null;
+    return kind === "launcher" ? GAME_SETTINGS.phoneLauncherAuto !== false : GAME_SETTINGS.phoneRocketAuto !== false;
+  } catch { return null; }
+}
+
+// Roquettes / lance-roquettes auto (téléphone) : réglage mémorisé + état
+// joueur + compte. value absent = bascule.
+function setPhoneAuto(kind, value) {
+  const launcher = kind === "launcher";
+  const next = value === undefined ? !(launcher ? player.launcherAuto : player.rocketAuto) : value === true;
+  if (launcher) { player.launcherAuto = next; GAME_SETTINGS.phoneLauncherAuto = next; }
+  else { player.rocketAuto = next; GAME_SETTINGS.phoneRocketAuto = next; }
+  saveGameSettings();
+  try {
+    const out = updateCurrentUserProgress(launcher ? { launcherAuto: next } : { rocketAuto: next });
+    if (out?.ok && out.user && account) account.user = out.user;
+  } catch {}
+  try { updateAmmoUI(); } catch {}
+  showNotification(`${launcher ? "Lance-roquettes" : "Roquettes"} automatiques : ${next ? "ON" : "OFF"}`, 1.6, "info");
+  return next;
+}
+
 // Valeur affichée au centre (non cliquable) + bornes des boutons - / +.
 function renderGameZoomControl() {
   try {
@@ -10702,6 +10750,11 @@ function setGameSetting(key, value) {
 
   if (key === "phoneMode" && GAME_SETTINGS.phoneMode === true) {
     try {
+      // Activation du mode téléphone : auto ON (réarmé), désactivable ensuite
+      // via le bouton AUTO des menus Roquettes / Lance-roquettes.
+      GAME_SETTINGS.phoneRocketAuto = true;
+      GAME_SETTINGS.phoneLauncherAuto = true;
+      saveGameSettings();
       player.rocketAuto = true;
       player.launcherAuto = true;
       const out = updateCurrentUserProgress({ rocketAuto: true, launcherAuto: true });
@@ -11360,8 +11413,30 @@ function wireSettingsWindow() {
     syncWorldView();
     renderGameZoomControl();
   };
-  document.getElementById("optZoomOut")?.addEventListener("click", () => stepGameZoom(-1));
-  document.getElementById("optZoomIn")?.addEventListener("click", () => stepGameZoom(1));
+  // Téléphone : le tap ne produit pas toujours de "click" (fenêtre
+  // déplaçable, scroll du panneau) — le bouton - restait sans effet.
+  // pointerup tactile déclenche directement ; le click qui suit est ignoré.
+  const wireZoomButton = (id, dir) => {
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    let touchAt = 0;
+    btn.addEventListener("pointerdown", (event) => {
+      if (event.pointerType !== "mouse") event.stopPropagation();
+    });
+    btn.addEventListener("pointerup", (event) => {
+      if (event.pointerType === "mouse" || btn.disabled) return;
+      event.preventDefault();
+      event.stopPropagation();
+      touchAt = performance.now();
+      stepGameZoom(dir);
+    });
+    btn.addEventListener("click", () => {
+      if (performance.now() - touchAt < 700) return;
+      stepGameZoom(dir);
+    });
+  };
+  wireZoomButton("optZoomOut", -1);
+  wireZoomButton("optZoomIn", 1);
   const phoneMode = document.getElementById("optPhoneMode");
   phoneMode?.addEventListener("change", () => setGameSetting("phoneMode", phoneMode.checked));
 
@@ -14375,10 +14450,25 @@ function botNearestQuestBox(set) {
 }
 
 // Plus proche NPC vivant (module Galaxy Gates : vagues imposées, pas de filtre).
+// Boss sous protection (Devourer de la Zeta, gardes en vie) : intouchable.
+// Le bot va chercher les gardes partout sur la map (les plus lents ne
+// viennent jamais à lui) au lieu de taper le boss dans le vide.
+function botNpcInvulnerable(e) {
+  return !!(e && e._bossEncounter?.invulnerable);
+}
 function botNearestAnyNpc() {
   const found = nearestSpatialNpc(player.x, player.y,
-    (e) => e && Number(e.hp) > 0 && !e.isPetTarget);
-  return found ? { npc: found.item, d2: found.d2 } : null;
+    (e) => e && Number(e.hp) > 0 && !e.isPetTarget && !botNpcInvulnerable(e));
+  if (found) return { npc: found.item, d2: found.d2 };
+  // Rien d'autre que le boss protégé (gardes pas encore apparus) : on le
+  // garde comme repère, le tick ne tire pas dessus (voir botNpcInvulnerable).
+  let best = null, bestD2 = Infinity;
+  for (const e of enemies) {
+    if (!e || !(Number(e.hp) > 0) || e.isPetTarget) continue;
+    const d2 = dist2(player.x, player.y, e.x, e.y);
+    if (d2 < bestD2) { bestD2 = d2; best = e; }
+  }
+  return best ? { npc: best, d2: bestD2 } : null;
 }
 
 function botNearestNpc() {
@@ -15046,6 +15136,9 @@ function botKiteCombatMove(npc, d, standD, dt) {
     const ex = player.x - e.x, ey = player.y - e.y;
     const ed = Math.hypot(ex, ey);
     if (ed < closestD) { closestD = ed; closestX = ex; closestY = ey; }
+    // Boss protégé (Devourer sous gardes) : il ne repousse pas le bot, sinon
+    // celui-ci fuit loin des gardes qu'il doit tuer (seul le contact compte).
+    if (e !== npc && botNpcInvulnerable(e)) continue;
     const KR = 1600;
     if (ed < KR && ed > 1) {
       const w = 1 - ed / KR;
@@ -16143,6 +16236,9 @@ function tickBot(dt) {
       if (t && !t.isPetTarget && Number(t.hp) > 0 && enemies.includes(t)) cur = t;
     } catch { cur = null; }
     const nearest = botNearestAnyNpc();
+    // Cible actuelle devenue invulnérable (Devourer sous gardes) alors
+    // qu'un autre NPC est attaquable : on la lâche tout de suite.
+    if (cur && botNpcInvulnerable(cur) && nearest?.npc && !botNpcInvulnerable(nearest.npc)) cur = null;
     let found = null;
     if (Bot.ggNearestSwitch === false) {
       found = cur ? { npc: cur } : nearest;
@@ -16200,6 +16296,23 @@ function tickBot(dt) {
       Bot.status = "Galaxy Gates";
       Bot.target = "Vague en cours…";
       moveTarget.active = false;
+      botRefreshHudThrottled(dt);
+      return;
+    }
+    // Seul le boss protégé reste (gardes pas encore là) : pas de tir dans le
+    // vide, on se place près de lui en attendant ses gardes.
+    if (botNpcInvulnerable(found.npc)) {
+      if (attackActive) { try { stopAttack(); } catch {} }
+      try { if (Target.get()) Target.clear(); } catch {}
+      const boss = found.npc;
+      const d = Math.hypot(boss.x - player.x, boss.y - player.y);
+      Bot.status = "Galaxy Gates";
+      Bot.target = `${NPC_TYPES[boss.type]?.name || "Boss"} protégé — attente des gardes`;
+      if (d > 900) {
+        moveTarget.active = true;
+        moveTarget.x = clamp(boss.x, 80, WORLD.w - 80);
+        moveTarget.y = clamp(boss.y, 80, WORLD.h - 80);
+      } else moveTarget.active = false;
       botRefreshHudThrottled(dt);
       return;
     }
@@ -17736,6 +17849,24 @@ function refineryChargeEquipment({ deferSave = false, applyStats = true } = {}) 
   return result.consumed;
 }
 
+// Pré-vérif locale du raffinage auto : une recette réalisable, ou un minerai
+// choisi pour un équipement présent en soute.
+function refineryHasWork(user) {
+  const resources = user?.inventory?.resources || {};
+  try {
+    for (const recipe of REFINERY_RECIPES) {
+      if (refineOreOutput(resources, recipe, 1).quantity > 0) return true;
+    }
+  } catch { return true; }
+  if (ui.refineryAutoUpgrades?.checked) {
+    for (const choice of Object.values(refineryEquipmentPrefs.ores || {})) {
+      const ores = Array.isArray(choice) ? choice : [choice];
+      if (ores.some((ore) => ore && Number(resources[ore]) > 0)) return true;
+    }
+  }
+  return false;
+}
+
 async function refineryRefineAll({ refineOres = true } = {}) {
   if (refineryServerBusy) return 0;
   if (!account.user) loadAccountUser();
@@ -17750,7 +17881,11 @@ async function refineryRefineAll({ refineOres = true } = {}) {
     // locale (aucun envoi serveur). En ligne, le bulk serveur s'en charge.
     charged = refineryChargeEquipment({ deferSave: true, applyStats: false });
   }
-  if (refineOres && netActive()) {
+  if (refineOres && netActive() && !refineryHasWork(account.user)) {
+    // Rien à raffiner ni à charger : aucun aller-retour serveur (avant, une
+    // sauvegarde + une requête partaient toutes les 3 s pour rien et
+    // occupaient le verrou d'écriture du compte).
+  } else if (refineOres && netActive()) {
     // En ligne : UN seul aller-retour (chaîne complète + chargement
     // équipements côté serveur). Fini les dizaines d'adoptions/rendus.
     const bulk = await refineChainCurrentUserOresOnline(refineryEquipmentPrefs.ores, refineryEquipmentPrefs.cursors);
@@ -17821,9 +17956,16 @@ function renderRefineryWindow(message = "") {
   // Anti-flash : on ne reconstruit que si les stocks ont vraiment changé.
   const sig = ["prometium", "endurium", "terbium", "prometid", "duranium", "promerium", "seprom", "xenomit", "palladium", "osmium"]
     .map(id => `${id}:${Math.floor(Number(resources[id]) || 0)}`).join(",")
-    + "|upg:" + ["laser", "rocket", "speed", "shield"].map(slot => `${slot}:${upgrades[slot]?.ore || "-"}:${Math.floor(Number(upgrades[slot]?.stock) || 0)}`).join(",")
+    // Pas le stock chargé des améliorations : il baisse à chaque tir et
+    // reconstruisait toute la fenêtre en combat (clics / glisser perdus sur
+    // des boutons remplacés entre l'appui et le relâchement). Les slots sont
+    // mis à jour sur place ci-dessous.
+    + "|upg:" + ["laser", "rocket", "speed", "shield"].map(slot => `${slot}:${upgrades[slot]?.ore || "-"}`).join(",")
     + "|auto:" + UPGRADE_SLOTS.map(slot => `${slot.id}:${refineryEquipmentPrefs.ores[slot.id] || ""}`).join(",");
-  if (ui.refineryWindow && ui.refineryWindow.dataset.stockSig === sig) return;
+  if (ui.refineryWindow && ui.refineryWindow.dataset.stockSig === sig) {
+    for (const slot of UPGRADE_SLOTS) refreshUpgradeSlotDom(slot.id);
+    return;
+  }
   if (ui.refineryWindow) ui.refineryWindow.dataset.stockSig = sig;
   const stockIds = ["palladium", "prometium", "endurium", "terbium", "prometid", "duranium", "promerium", "seprom", "xenomit", "osmium"];
   ui.refineryStock.innerHTML = stockIds.map(id =>
@@ -20485,6 +20627,9 @@ function claimQuestReward(questId) {
   } catch {}
   markProgressDirty();
   saveProgressNow();
+  // Quête rendue = action urgente (comme un achat) : envoi serveur immédiat,
+  // sinon une fermeture dans les 10 s la faisait réapparaître non accomplie.
+  try { if (netActive()) flushNetUser().catch(() => {}); } catch {}
   const galaxyEnergy = Math.max(0, Math.floor(Number(reward.galaxyEnergy) * questMult || 0));
   if (galaxyEnergy > 0) {
     const energyResult = grantCurrentUserGalaxyEnergy(galaxyEnergy);
@@ -21058,9 +21203,9 @@ function syncPlayerStocksFromAccount(fresh) {
   if (ROCKET_TYPES[String(fresh.rocketActive || "").toLowerCase()]) {
     player.rocketActive = String(fresh.rocketActive).toLowerCase();
   }
-  player.rocketAuto = (typeof GAME_SETTINGS !== "undefined" && GAME_SETTINGS.phoneMode === true) || fresh.rocketAuto === true;
+  player.rocketAuto = phoneAutoOverride("rocket") ?? (fresh.rocketAuto === true);
   player.launcherActive = ROCKET_TYPES[String(fresh.launcherActive || "").toLowerCase()] ? String(fresh.launcherActive).toLowerCase() : "eco10";
-  player.launcherAuto = (typeof GAME_SETTINGS !== "undefined" && GAME_SETTINGS.phoneMode === true) || fresh.launcherAuto === true;
+  player.launcherAuto = phoneAutoOverride("launcher") ?? (fresh.launcherAuto === true);
 
   if (player.ammo.active !== "x1" && ammoCount(player.ammo.active) <= 0) {
     player.ammo.active = "x1";
@@ -24384,9 +24529,9 @@ function restorePlayerStockFromUser(u) {
   const rk0 = (u.rockets && typeof u.rockets === "object") ? u.rockets : {};
   player.rockets = Object.fromEntries(ROCKET_IDS.map((id) => [id, Math.max(0, Math.floor(Number(rk0[id] || 0)))]));
   player.rocketActive = ROCKET_TYPES[String(u.rocketActive || "").toLowerCase()] ? String(u.rocketActive).toLowerCase() : "r310";
-  player.rocketAuto = (typeof GAME_SETTINGS !== "undefined" && GAME_SETTINGS.phoneMode === true) || u.rocketAuto === true;
+  player.rocketAuto = phoneAutoOverride("rocket") ?? (u.rocketAuto === true);
   player.launcherActive = ROCKET_TYPES[String(u.launcherActive || "").toLowerCase()] ? String(u.launcherActive).toLowerCase() : "eco10";
-  player.launcherAuto = (typeof GAME_SETTINGS !== "undefined" && GAME_SETTINGS.phoneMode === true) || u.launcherAuto === true;
+  player.launcherAuto = phoneAutoOverride("launcher") ?? (u.launcherAuto === true);
   rocketCooldown = 0;
   launcherReloadT = 0;
   launcherFullT = 0;
@@ -29969,9 +30114,19 @@ function refreshUpgradeSlotDom(slot) {
   const loaded = account.user?.upgrades?.[slot] || {};
   const stock = Math.max(0, Math.floor(Number(loaded.stock) || 0));
   el.classList.toggle("filled", stock > 0);
-  el.innerHTML = stock > 0
-    ? `<img src="${escapeHtml(getResourceIcon(loaded.ore))}" alt="${escapeHtml(getResourceName(loaded.ore))}" loading="lazy" draggable="false"><b>${formatInteger(stock)}</b>`
-    : `<span class="upgSlotEmpty">Vide</span>`;
+  // Mise à jour minimale : seul le chiffre change à chaque tir. Ne pas
+  // remplacer l'image (cible d'un clic ou d'un dépôt en cours).
+  const ore = stock > 0 ? String(loaded.ore || "") : "";
+  if (el.dataset.ore !== ore || !el.firstElementChild) {
+    el.dataset.ore = ore;
+    el.innerHTML = stock > 0
+      ? `<img src="${escapeHtml(getResourceIcon(loaded.ore))}" alt="${escapeHtml(getResourceName(loaded.ore))}" loading="lazy" draggable="false"><b>${formatInteger(stock)}</b>`
+      : `<span class="upgSlotEmpty">Vide</span>`;
+  } else if (stock > 0) {
+    const count = el.querySelector("b");
+    const text = formatInteger(stock);
+    if (count && count.textContent !== text) count.textContent = text;
+  }
   const status = el.closest(".upgCard")?.querySelector(".upgStatus");
   if (status) {
     const bonusPct = Math.round(Number(UPGRADE_ORE_BONUS[String(loaded.ore)]?.[slot] || 0) * 100);
@@ -32606,7 +32761,7 @@ function drainShieldFromEnemy(e, amount, recipient = player, transferPct) {
 
   // Multi : NPC partage — drain predit en local, serveur tranche (bouclier seul).
   if (e._netUid && stolen > 0) {
-    try { sendNetHit({ uid: e._netUid, kind: "sab", dmg: raw }); } catch {}
+    try { sendNetHit({ uid: e._netUid, seq: e._netSeq, kind: "sab", dmg: raw }); } catch {}
   }
 
   try { recordDps({ total: stolen }, { sab: true }); } catch {}
@@ -32885,6 +33040,7 @@ e._pendingSpawn = Math.max(1, Math.floor(Number(e.cubikonMinions?.refill) || 20)
     try {
       sendNetHit({
         uid: e._netUid,
+        seq: e._netSeq,
         dmg: fixedBaseDamage ?? (Number(dmg) || 0),
         pen,
         critChance: crit?.chance,
@@ -33127,7 +33283,7 @@ function applyRocketHit(e, b, recipient = player) {
       accuracyPenaltyPct: effect?.accuracyPenaltyPct, rocket: b.key, ability: b.ability };
     try {
       if (e._netPlayer) sendPvpHit({ target: e._netPlayer, ...status });
-      else if (e._netUid) sendNetHit({ uid: e._netUid, ...status });
+      else if (e._netUid) sendNetHit({ uid: e._netUid, seq: e._netSeq, ...status });
     } catch {}
   }
   if (effect) {
@@ -34187,6 +34343,12 @@ function playNpcDeathFxOnce(enemy) {
 function processDeathsMeasured() {
   for (let i = enemies.length - 1; i >= 0; i--) {
     const e = enemies[i];
+    // Garde-fou : une erreur dans le traitement d'une mort (récompenses,
+    // quêtes, drops...) ne doit jamais laisser le cadavre dans enemies.
+    // Un cadavre réseau conservé bloque la nouvelle incarnation (même uid)
+    // et le NPC (ex : Emperor) ne réapparaissait plus jusqu'au reboot.
+    try {
+    if (!e) { enemies.splice(i, 1); continue; }
     if (e._netUid) {
       // Mort reseau : seul le serveur tranche (snapshot alive + killer).
       // Prediction locale trop tot : on maintient a 1 PV en attendant.
@@ -34536,6 +34698,17 @@ if ((e.type === "npc_Cubikon" || e.cubikonMinions) && e.cubikonMinions?.fleeOnDe
     } catch {}
 
     enemies.splice(i, 1);
+    } catch (err) {
+      try { console.error("[processDeaths] mort non traitée", e?.type, err); } catch {}
+      // Retire quand même l'entité morte (sinon erreur à chaque frame et
+      // respawn bloqué). Les vivants ne sont jamais retirés ici.
+      try {
+        if (enemies[i] === e && !(e?.hp > 0)) {
+          if (Target.get() === e) Target.clear();
+          enemies.splice(i, 1);
+        }
+      } catch {}
+    }
   }
 }
 
@@ -37600,6 +37773,21 @@ function syncNetNpcs(dt) {
       }
       continue;
     }
+    // Cadavre bloquant : le serveur a déjà respawné (nouveau seq) mais la
+    // mort locale n'a pas été soldée par processDeaths. Au-delà de 4 s, on
+    // jette le cadavre pour laisser apparaître la nouvelle incarnation
+    // (sinon Emperor & co. restaient invisibles jusqu'au reboot serveur).
+    if (e && e._netKiller != null && (e._netSeq || 0) !== (Number(s.seq) || 0)) {
+      if (!e._netStaleSince) e._netStaleSince = now;
+      if (now - e._netStaleSince > 4000) {
+        try { if (Target.get() === e) Target.clear(); } catch {}
+        const staleIdx = enemies.indexOf(e);
+        if (staleIdx >= 0) enemies.splice(staleIdx, 1);
+        try { if (e.id != null) enemiesById.delete(e.id); } catch {}
+        netUidToEnemy.delete(snapshotUid);
+        e = null;
+      }
+    }
     if (!e) {
       e = makeEnemy(s.type, snapX, snapY);
       if (!e) continue;
@@ -37695,6 +37883,7 @@ function syncNetNpcs(dt) {
       e._netReward = null;
       e._deathFxPlayed = false;
     }
+    e._netStaleSince = 0;
     e._netAggro = s.aggro != null ? String(s.aggro) : null;
     e._netLockBy = s.lock != null ? String(s.lock) : null;
     e._netJpcBy = s.jpcBy != null ? String(s.jpcBy) : null;
