@@ -1118,6 +1118,39 @@ function resize() {
 addEventListener("resize", resize);
 resize();
 
+// iPhone / Safari : à la rotation (portrait <-> paysage), "resize" part
+// AVANT que innerWidth / innerHeight ne prennent leur nouvelle valeur : le
+// canvas gardait la taille du portrait (scène rognée en haut à gauche, HUD
+// mal placé). On relance un "resize" global (canvas + fenêtres + joysticks)
+// une fois les dimensions stabilisées.
+{
+  let rotationTimers = [];
+  const settleViewport = () => {
+    rotationTimers.forEach(clearTimeout);
+    rotationTimers = [120, 350, 700, 1200].map((ms) => setTimeout(() => {
+      try { window.dispatchEvent(new Event("resize")); } catch { resize(); }
+    }, ms));
+  };
+  addEventListener("orientationchange", settleViewport);
+  try { screen.orientation?.addEventListener?.("change", settleViewport); } catch {}
+  try { window.visualViewport?.addEventListener("resize", () => {
+    const want = Math.floor(innerWidth * canvasDpr);
+    if (canvas.width !== want || canvas.height !== Math.floor(innerHeight * canvasDpr)) settleViewport();
+  }); } catch {}
+}
+// Filet de sécurité (appelé à chaque image) : taille du canvas désynchronisée
+// de la fenêtre (rotation manquée par le navigateur) -> recalage immédiat.
+let canvasSizeCheckT = 0;
+function ensureCanvasSize() {
+  const now = performance.now();
+  if (now - canvasSizeCheckT < 500) return;
+  canvasSizeCheckT = now;
+  const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+  if (canvas.width !== Math.floor(innerWidth * dpr) || canvas.height !== Math.floor(innerHeight * dpr)) {
+    try { window.dispatchEvent(new Event("resize")); } catch { resize(); }
+  }
+}
+
 // ============================================================
 // DOM refs
 // ============================================================
@@ -49763,6 +49796,7 @@ function setWorldTransform() {
 }
 
 function draw() {
+  ensureCanvasSize();
   setScreenTransform();
   ctx.fillStyle = "#050814";
   ctx.fillRect(0, 0, innerWidth, innerHeight);
