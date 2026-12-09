@@ -31,6 +31,7 @@ import { CARGO_CAPACITY, RESOURCE_TYPES, cargoAdd, getRefineryRecipe, ORE_SELL_P
 import { shipExtraCargoMult } from "../SRC/DATA/SHIP_EXTRAS.js";
 import { getPetTradeBonusPct } from "../PET/PET_GEARS.js";
 import { CRAFTING_ENABLED, getCraftingRecipe } from "../SRC/DATA/CRAFTING.js";
+import { FIREWORK_TYPES } from "../SRC/DATA/FIREWORKS.js";
 import { isHalloweenEventActive } from "../NPC/NPC_HALLOWEEN.js";
 import { compareWinterStanding, winterFinalStandings, winterFrostPointsFor, winterPeriodFrostPoints, winterRankingPeriods } from "../SRC/CORE/WINTER_CONVOY.js";
 import { LEVIATHAN_GATE_ENABLED, LEVIATHAN_RANKING_PERIODS, compareLeviathanStanding, leviathanFinalStandings, leviathanPeriodPoints, leviathanPointsFor } from "../SRC/CORE/LEVIATHAN_GATE.js";
@@ -2485,6 +2486,12 @@ export function getMyClan(userId) {
 // --- Stats des membres, classement, annonce et banque de clan ---
 // Présence fournie par MULTI_SERVER (même processus) : userId -> { online, map }.
 let clanPresenceProvider = null;
+// Feux d'artifice : MULTI_SERVER (même processus) vérifie que le vaisseau
+// peut poser le feu et renvoie { ok, fire } ; fire() diffuse après COMMIT.
+let fireworkLauncher = null;
+export function setFireworkLauncher(fn) {
+  fireworkLauncher = typeof fn === "function" ? fn : null;
+}
 export function setClanPresenceProvider(fn) {
   clanPresenceProvider = typeof fn === "function" ? fn : null;
 }
@@ -5060,6 +5067,7 @@ export function handleAccountApi(req, res) {
       const requested = Math.floor(Number(body?.quantity ?? 1));
       if (action !== "refineChain" && (!recipeId || !Number.isSafeInteger(requested) || requested < 1 || requested > 1_000_000)) return json(res, 400, { ok: false, error: "Operation invalide." });
       let inTx = false;
+      let afterCommit = null;
       try {
         db.exec("BEGIN IMMEDIATE"); inTx = true;
         const row = db.prepare("SELECT * FROM users WHERE id = ?").get(me.id);
@@ -5131,6 +5139,17 @@ export function handleAccountApi(req, res) {
           if (!recipe) throw Object.assign(new Error("Recette introuvable."), { client: true });
           result = applyServerCraft(data, recipe, requested);
           if (result.error) throw Object.assign(new Error(result.error), { client: true });
+        } else if (action === "firework") {
+          if (!Object.hasOwn(FIREWORK_TYPES, recipeId)) throw Object.assign(new Error("Feu d'artifice inconnu."), { client: true });
+          data.inventory ||= {}; data.inventory.resources ||= {};
+          const owned = Math.max(0, Math.floor(Number(data.inventory.resources[recipeId]) || 0));
+          if (owned < 1) throw Object.assign(new Error("Aucun feu d'artifice de ce type."), { client: true });
+          if (!fireworkLauncher) throw Object.assign(new Error("Serveur de jeu indisponible."), { client: true });
+          const launch = fireworkLauncher(String(me.id), recipeId);
+          if (!launch?.ok) throw Object.assign(new Error(launch?.error || "Impossible de poser le feu ici."), { client: true });
+          data.inventory.resources[recipeId] = owned - 1;
+          afterCommit = launch.fire;
+          result = { firework: recipeId, stock: owned - 1 };
         } else throw Object.assign(new Error("Operation inconnue."), { client: true });
         const now = Date.now();
         const revision = Math.max(Math.floor(Number(data.revision) || 0), Number(row.revision) || 0) + 1;
@@ -5138,6 +5157,7 @@ export function handleAccountApi(req, res) {
         db.prepare("UPDATE users SET data = ?, revision = ?, updated_at = ? WHERE id = ?")
           .run(accountDataJson(data, row.id), revision, now, row.id);
         db.exec("COMMIT"); inTx = false;
+        if (afterCommit) { try { afterCommit(); } catch {} }
         return json(res, 200, { ok: true, user: data, ...result });
       } catch (error) {
         if (inTx) { try { db.exec("ROLLBACK"); } catch {} }

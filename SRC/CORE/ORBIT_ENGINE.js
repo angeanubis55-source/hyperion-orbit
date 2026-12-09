@@ -92,6 +92,7 @@ import {
   deployCurrentUserGalaxyGateOnline,
   armCurrentUserGalaxyGateMultiplierOnline,
   craftCurrentUserRecipeOnline,
+  launchFireworkOnline,
   refineCurrentUserOreOnline,
   refineChainCurrentUserOresOnline,
   sellCurrentUserOreOnline,
@@ -142,7 +143,7 @@ import { activeBoosterMults, boosterTimeLeftMs, formatBoosterCountdown, formatBo
 import { pilotSkillMults } from "../DATA/PILOT_SKILLS.js";
 import { CRAFTING_RECIPES, CRAFTING_ENABLED } from "../DATA/CRAFTING.js";
 import { getFireworkType, FIREWORK_TYPES, FIREWORK_FUSE_MS, FIREWORK_EXPLOSION_SPEED } from "../DATA/FIREWORKS.js";
-import { drainNetFireworkInbox, sendFireworkFx } from "./NETPLAY.js";
+import { drainNetFireworkInbox } from "./NETPLAY.js";
 import { STATION_CORE_HP, STATION_EMPTY_BASE, STATION_HUB, STATION_DESTROYED_SPOT, STATION_INSTALL_CD_SEC, STATION_MODULE_HP, STATION_MODULE_SPRITES, STATION_PRELOAD_SRCS, STATION_RING_COLORS, STATION_DEFLECT_RATE, STATION_DEFLECT_COST } from "../DATA/BATTLESTATION.js";
 import { STATION_CENTERS } from "../DATA/STATION_CENTERS.js";
 import { ensureStationSync, isSharedStation, pumpStationNet, resetSharedStation } from "./STATION_NET.js";
@@ -32077,6 +32078,7 @@ function tintedBox(img, color) {
 }
 
 const activeFireworks = [];
+const fireworkDoneIds = new Set();
 const FIREWORK_BOX_FRAME_COUNT = 35;
 const FIREWORK_BOX_FPS = 20;
 let fireworkBoxFrames;
@@ -32104,23 +32106,31 @@ function fireworkStock(id) {
   return Math.max(0, Math.floor(Number(account?.user?.inventory?.resources?.[id]) || 0));
 }
 
-function launchFirework(id) {
+// Feu d'artifice 100 % serveur : le serveur vérifie le stock, le décompte,
+// pose le feu à la position serveur du vaisseau et le diffuse à la map.
+// Le client n'affiche que ce que le serveur renvoie (drawActiveFireworks).
+let fireworkLaunchBusy = false;
+async function launchFirework(id) {
   const type = getFireworkType(id);
-  if (!type || fireworkStock(id) <= 0 || !player || player.dead) return;
-  account.user.inventory ||= {};
-  account.user.inventory.resources ||= {};
-  account.user.inventory.resources[id] = fireworkStock(id) - 1;
-  // Affichage local immédiat (sans attendre le serveur) ; l'écho serveur
-  // est rattaché à ce feu au lieu d'en dessiner un second.
-  addFireworkVisual(type, player.x, player.y, 0, null, true);
-  try { sendFireworkFx(id); } catch {}
-  try { markProgressDirty(); } catch {}
-  try { updateAmmoUI(); } catch {}
-  try { refreshActiveActionPalette?.(); } catch {}
-  showNotification(`${type.name} posé — explosion dans 5 secondes`, 2.5, "info");
+  if (!type || fireworkLaunchBusy || fireworkStock(id) <= 0 || !player || player.dead) return;
+  fireworkLaunchBusy = true;
+  try {
+    const result = await launchFireworkOnline(id);
+    if (!result?.ok) {
+      if (!result?.ignored && result?.error) showNotification(result.error, 2.5, "info");
+      return;
+    }
+    if (result.user) account.user = result.user;
+    try { syncPlayerFromAccount(); } catch {}
+    try { updateAmmoUI(); } catch {}
+    try { refreshActiveActionPalette?.(); } catch {}
+    showNotification(`${type.name} posé — explosion dans 5 secondes`, 2.5, "info");
+  } finally {
+    fireworkLaunchBusy = false;
+  }
 }
 
-function addFireworkVisual(type, x, y, ageMs = 0, serverId = null, own = false) {
+function addFireworkVisual(type, x, y, ageMs = 0, serverId = null) {
   const sheetImage = new Image();
   sheetImage.src = type.sheet;
   fireworkBoxFrames ??= Array.from({ length: FIREWORK_BOX_FRAME_COUNT }, (_, index) => {
@@ -32128,7 +32138,7 @@ function addFireworkVisual(type, x, y, ageMs = 0, serverId = null, own = false) 
     image.src = `ASSETS/COLLECTABLES/FIREWORKS_BOX/${index + 1}.png`;
     return image;
   });
-  activeFireworks.push({ type, x, y, serverId, own, map: fireworkMapId(), placedAt: performance.now() - ageMs, sheetImage });
+  activeFireworks.push({ type, x, y, serverId, map: fireworkMapId(), placedAt: performance.now() - ageMs, sheetImage });
 }
 
 function fireworkMapId() {
@@ -32141,11 +32151,8 @@ function drawActiveFireworks(ox, oy) {
     if (String(event.map || "").toLowerCase() !== map || !Object.hasOwn(FIREWORK_TYPES, event.firework)) continue;
     if (![event.id, event.x, event.y, event.ageMs].every(Number.isFinite)) continue;
     if (activeFireworks.some(firework => firework.map === map && firework.serverId === event.id)) continue;
-    // Écho de notre propre feu (déjà affiché localement) : on le rattache.
-    const mine = activeFireworks.find(firework => firework.own && firework.serverId == null
-      && firework.map === map && firework.type.id === event.firework
-      && Math.hypot(firework.x - event.x, firework.y - event.y) < 400);
-    if (mine) { mine.serverId = event.id; continue; }
+    // Renvoi périodique d'un feu déjà terminé chez nous : ne pas le rejouer.
+    if (fireworkDoneIds.has(event.id)) continue;
     addFireworkVisual(FIREWORK_TYPES[event.firework], event.x, event.y, event.ageMs, event.id);
   }
   const now = performance.now();
@@ -32173,7 +32180,12 @@ function drawActiveFireworks(ox, oy) {
     }
     const explosionT = elapsed - fuseSeconds;
     const frame = Math.floor(explosionT * firework.type.fps * FIREWORK_EXPLOSION_SPEED);
-    if (frame >= firework.type.frames) { activeFireworks.splice(i, 1); continue; }
+    if (frame >= firework.type.frames) {
+      if (firework.serverId != null) fireworkDoneIds.add(firework.serverId);
+      if (fireworkDoneIds.size > 256) fireworkDoneIds.delete(fireworkDoneIds.values().next().value);
+      activeFireworks.splice(i, 1);
+      continue;
+    }
     const image = firework.sheetImage;
     if (image.complete && image.naturalWidth) {
       const col = frame % firework.type.columns, row = Math.floor(frame / firework.type.columns);

@@ -2517,16 +2517,6 @@ export function drainNetFireworkInbox() {
   return netFireworkInbox.splice(0);
 }
 
-export function sendFireworkFx(id) {
-  if (suspended || instanceMode || !netAuthed || ws?.readyState !== 1) return false;
-  try {
-    ws.send(JSON.stringify({ t: "firework", firework: id }));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 export function sendPcannonFx(ev) {
   if (suspended || instanceMode === true) return;
   if (!ws || ws.readyState !== 1 || !ev || typeof ev !== "object") return;

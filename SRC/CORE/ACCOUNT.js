@@ -4273,6 +4273,12 @@ export function craftCurrentUserRecipe(recipeId, requestedQuantity = 1) {
   return { ok: true, user: u, recipe, quantity };
 }
 
+// Feu d'artifice : uniquement via le serveur (stock + pose + diffusion).
+export async function launchFireworkOnline(fireworkId) {
+  if (!netActive()) return { ok: false, error: "Connexion au serveur requise." };
+  return apiProduction("firework", String(fireworkId || ""), 1);
+}
+
 export async function craftCurrentUserRecipeOnline(recipeId, requestedQuantity = 1) {
   if (netActive()) {
     const out = await apiProduction("craft", recipeId, Math.min(100, Math.max(1, Math.floor(Number(requestedQuantity) || 1))));

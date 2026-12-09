@@ -34,7 +34,7 @@ import { tickWinterGate, getWinterGateState, persistWinterGate, winterGateRejoin
 import { tickLeviathanGate, getLeviathanGateState, persistLeviathanGate, leviathanGateRejoin } from "./LEVIATHAN_GATE.js";
 import { leviathanGateArrival } from "../SRC/CORE/LEVIATHAN_GATE.js";
 import { damagePlayerLayers } from "../COMBAT/COMBAT_RULES.js";
-import { handleAccountApi, getAccountGameplayData, verifyWsToken, recordPvpKill, recordPvpPetKill, awardNpcKill, awardPvpKill, flushNpcRewards, grantSundayModule, grantSundayTickets, grantSundayAmmo, grantStrikeConsolation, listFriends, friendFollowers, findUserByPseudo, hasFriendRequest, isBlockedBy, clanIdOfUser, clanTagOfUser, clanMemberUserIds, setClanPresenceProvider, setClanBasesProvider, onClanTagRenamed, recordClanWarKill, adminGiveCredits, adminGiveExperience, adminGiveHonor, adminGiveModule, adminGiveTitle, adminListAccounts, adminDebugAccount, adminDeleteAccount, adminResetGalaxyGate, adminGiveGalaxyGate, adminDroneDesigns, adminGiveDroneDesign, adminShipFamilies, adminCatalog, adminInventory, adminGiveItem, adminAdjustStock, adminRemoveOwned, adminSetPosition, adminRename, adminSetFaction, adminResetPassword, adminGenerateAccount, appendPlayerLogs, adminPlayerLogs, adminLogAction, adminActionLog, adminStats } from "./ACCOUNT_SERVER.js";
+import { handleAccountApi, getAccountGameplayData, verifyWsToken, recordPvpKill, recordPvpPetKill, awardNpcKill, awardPvpKill, flushNpcRewards, grantSundayModule, grantSundayTickets, grantSundayAmmo, grantStrikeConsolation, setFireworkLauncher, listFriends, friendFollowers, findUserByPseudo, hasFriendRequest, isBlockedBy, clanIdOfUser, clanTagOfUser, clanMemberUserIds, setClanPresenceProvider, setClanBasesProvider, onClanTagRenamed, recordClanWarKill, adminGiveCredits, adminGiveExperience, adminGiveHonor, adminGiveModule, adminGiveTitle, adminListAccounts, adminDebugAccount, adminDeleteAccount, adminResetGalaxyGate, adminGiveGalaxyGate, adminDroneDesigns, adminGiveDroneDesign, adminShipFamilies, adminCatalog, adminInventory, adminGiveItem, adminAdjustStock, adminRemoveOwned, adminSetPosition, adminRename, adminSetFaction, adminResetPassword, adminGenerateAccount, appendPlayerLogs, adminPlayerLogs, adminLogAction, adminActionLog, adminStats } from "./ACCOUNT_SERVER.js";
 import { combatProfile, validateCombatHit, syncDeclaredFormation, accountWithFormation } from "./COMBAT_PROFILE.js";
 import { profileAbilityCooldown } from "../DRONE/DRONE_DESIGNS.js";
 import { selectNpcSnapshot } from "./NPC_SNAPSHOT.js";
@@ -1789,6 +1789,41 @@ const PLAYER_STATIC_REFRESH_TICKS = 10; // garde-fou de resynchronisation : 500 
 const rooms = new Map(); // mapId(lower) -> Map(id -> { ws, state })
 const mapFireworks = new Map();
 let fireworkSequence = 0;
+
+// Pose d'un feu demandée par l'API compte (/api/production action=firework),
+// après vérification du stock. Position = position serveur du vaisseau.
+setFireworkLauncher((userId, fireworkId) => {
+  const type = FIREWORK_TYPES[fireworkId];
+  if (!type) return { ok: false, error: "Feu d'artifice inconnu." };
+  const pid = `u_${String(userId)}`;
+  for (const [map, room] of rooms) {
+    const entry = room.get(pid);
+    if (!entry?.state) continue;
+    const state = entry.state;
+    if (state.instance === true) return { ok: false, error: "Impossible de poser un feu d'artifice ici." };
+    if (!Number.isFinite(state.x) || !Number.isFinite(state.y)) return { ok: false, error: "Position du vaisseau inconnue." };
+    const now = Date.now();
+    if (!acBucket(state, "FireworkFx", now, 6, 2, 1)) return { ok: false, error: "Trop de feux d'artifice, patiente un instant." };
+    if ((mapFireworks.get(map)?.size || 0) >= 64) return { ok: false, error: "Trop de feux d'artifice sur cette carte." };
+    return {
+      ok: true,
+      fire: () => {
+        const placedAt = Date.now();
+        let fireworks = mapFireworks.get(map);
+        if (!fireworks) mapFireworks.set(map, fireworks = new Map());
+        const firework = {
+          t: "firework", map, firework: fireworkId,
+          id: ++fireworkSequence, x: state.x, y: state.y, placedAt,
+          endsAt: placedAt + FIREWORK_FUSE_MS + 1000 * type.frames / (type.fps * FIREWORK_EXPLOSION_SPEED),
+        };
+        fireworks.set(firework.id, firework);
+        const liveRoom = rooms.get(map);
+        if (liveRoom) broadcastRoom(liveRoom, JSON.stringify({ ...firework, ageMs: 0 }));
+      },
+    };
+  }
+  return { ok: false, error: "Vaisseau introuvable sur la carte." };
+});
 
 setInterval(() => {
   const now = Date.now();
@@ -4118,25 +4153,6 @@ wss.on("connection", (ws) => {
           } catch {}
         }
       } catch {}
-      return;
-    }
-    if (msg.t === "firework") {
-      if (!authed || state.instance === true || !Object.hasOwn(FIREWORK_TYPES, msg.firework)) return;
-      const room = rooms.get(mapId);
-      if (!room?.has(id) || !Number.isFinite(state.x) || !Number.isFinite(state.y)) return;
-      const now = Date.now();
-      if (!acBucket(state, "FireworkFx", now, 6, 2, 1)) return;
-      const type = FIREWORK_TYPES[msg.firework];
-      let fireworks = mapFireworks.get(mapId);
-      if (!fireworks) mapFireworks.set(mapId, fireworks = new Map());
-      if (fireworks.size >= 64) return;
-      const firework = {
-        t: "firework", map: mapId, firework: msg.firework,
-        id: ++fireworkSequence, x: state.x, y: state.y, placedAt: now,
-        endsAt: now + FIREWORK_FUSE_MS + 1000 * type.frames / (type.fps * FIREWORK_EXPLOSION_SPEED),
-      };
-      fireworks.set(firework.id, firework);
-      broadcastRoom(room, JSON.stringify({ ...firework, ageMs: 0 }));
       return;
     }
     if (msg.t === "pcannon") {
