@@ -12,6 +12,14 @@ export const ABILITY_DAMAGE_RULES = Object.freeze({
 });
 
 export const CHARGED_SHOTS = new Set(["ability_retiarus_chs", "ability_retiarus-plus_chsp"]);
+
+// Montant d'un one-shot (Tir chargé, exécution). Joueurs : le serveur traite
+// le coup comme une exécution (abilityDamage, context.execute), le montant
+// n'y sert pas. NPC : vie + bouclier x12, assez pour traverser leurs
+// réductions de dégâts.
+export function executionDamage(target) {
+  return Math.ceil((Math.max(0, Number(target?.hp) || 0) + Math.max(0, Number(target?.sh) || 0)) * 12);
+}
 export function isAbilityDamage(key) { return !!ABILITY_DAMAGE_RULES[key] || CHARGED_SHOTS.has(key) || key === "ability_hyperion_qa"; }
 export function unlimitedAbilityRange(key) { return CHARGED_SHOTS.has(key) || ABILITY_DAMAGE_RULES[key]?.range === Infinity; }
 export function hostileAbility(key, info) {
@@ -27,11 +35,15 @@ export function validateAbilityDamage(profile, message, state, target, now) {
   if (!target || !(target.hp > 0) || !Number.isFinite(raw) || !(raw > 0)) return null;
   if (CHARGED_SHOTS.has(key)) {
     const win = state?._execWindow;
-    if (!win || win.key !== key || win.target !== targetId || win.used || now + 100 < win.readyAt || now >= win.until) return null;
-    const cap = Math.ceil((Number(target.hp) + Math.max(0, Number(target.sh) || 0)) * 1.1);
+    // Tolérance 700 ms avant la fin de charge : la charge démarre à la
+    // réception de l'activation, le tir à l'heure du jeu ; une variation de
+    // ping de plus de 100 ms faisait refuser le one-shot.
+    if (!win || win.key !== key || win.target !== targetId || win.used || now + 700 < win.readyAt || now >= win.until) return null;
     win.used = true;
     state._abilityCds[key] = now + profileAbilityCooldown(key === "ability_retiarus_chs" ? 1200 : 1080, profile) * 1000;
-    return { uid: message.uid, target: message.target, ability: key, dmg: Math.min(raw, cap), kind: "direct", pen: 1, critChance: 0, critMult: 1, variance: 0, execOk: true };
+    // One-shot : montant calculé par le SERVEUR (pas la vie vue par le tireur).
+    // En PvP, execOk = exécution (voir abilityDamage) ; NPC : marge large.
+    return { uid: message.uid, target: message.target, ability: key, dmg: executionDamage(target), kind: "direct", pen: 1, critChance: 0, critMult: 1, variance: 0, execOk: true };
   }
   const rule = ABILITY_DAMAGE_RULES[key], fx = state?._abilityFx?.[key];
   if (!rule || !fx || !(now < fx.until + 2000) || now < fx.from || (fx.target && fx.target !== targetId)) return null;
@@ -39,11 +51,14 @@ export function validateAbilityDamage(profile, message, state, target, now) {
   if (Math.hypot(Number(target.x) - ox, Number(target.y) - oy) > (rule.radius || rule.range || profile.range)) return null;
   const ticks = fx.damageTicks || (fx.damageTicks = {});
   const tick = ticks[targetId] || { count: 0, last: -Infinity, final: false, executed: false };
-  // Une exécution doit réellement être sous le seuil sur le serveur.
+  // Une exécution doit réellement être sous le seuil sur le serveur
+  // (5 % de marge : la vie vue par le jeu a un léger retard). Acceptée
+  // pendant TOUT le canal, comme le jeu la déclenche (avant : seulement
+  // dans les 200 dernières ms -> presque toujours refusée).
   const execution = rule.execute && raw > rule.cap;
   const final = rule.final && raw === rule.final;
   if (execution) {
-    if (tick.executed || target.hp >= rule.execute || now + 200 < fx.until) return null;
+    if (tick.executed || target.hp >= rule.execute * 1.05) return null;
     tick.executed = true;
   } else if (final) {
     if (tick.final || now + 200 < fx.until) return null;
@@ -60,7 +75,7 @@ export function validateAbilityDamage(profile, message, state, target, now) {
     tick.last = now;
   }
   ticks[targetId] = tick;
-  return { uid: message.uid, target: message.target, ability: key, dmg: execution ? Number(target.hp) : raw,
+  return { uid: message.uid, target: message.target, ability: key, dmg: execution ? executionDamage(target) : raw,
     kind: "direct", pen: rule.directHp ? 1 : profile.penetration,
     critChance: 0, critMult: 1, variance: 0, execOk: !!execution, abilityFinal: !!final };
 }

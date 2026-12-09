@@ -33,7 +33,7 @@ import { tickWinterGate, getWinterGateState, persistWinterGate, winterGateRejoin
 import { tickLeviathanGate, getLeviathanGateState, persistLeviathanGate, leviathanGateRejoin } from "./LEVIATHAN_GATE.js";
 import { leviathanGateArrival } from "../SRC/CORE/LEVIATHAN_GATE.js";
 import { damagePlayerLayers } from "../COMBAT/COMBAT_RULES.js";
-import { handleAccountApi, getAccountGameplayData, verifyWsToken, recordPvpKill, recordPvpPetKill, awardNpcKill, flushNpcRewards, grantSundayModule, grantSundayTickets, grantSundayAmmo, grantStrikeConsolation, listFriends, friendFollowers, findUserByPseudo, hasFriendRequest, isBlockedBy, clanIdOfUser, clanTagOfUser, clanMemberUserIds, setClanPresenceProvider, setClanBasesProvider, onClanTagRenamed, recordClanWarKill, adminGiveCredits, adminGiveExperience, adminGiveHonor, adminGiveModule, adminGiveTitle, adminListAccounts, adminDebugAccount, adminDeleteAccount, adminResetGalaxyGate, adminGiveGalaxyGate, adminDroneDesigns, adminGiveDroneDesign, adminShipFamilies, adminCatalog, adminInventory, adminGiveItem, adminAdjustStock, adminRemoveOwned, adminSetPosition, adminRename, adminSetFaction, adminResetPassword, adminGenerateAccount, appendPlayerLogs, adminPlayerLogs, adminLogAction, adminActionLog, adminStats } from "./ACCOUNT_SERVER.js";
+import { handleAccountApi, getAccountGameplayData, verifyWsToken, recordPvpKill, recordPvpPetKill, awardNpcKill, awardPvpKill, flushNpcRewards, grantSundayModule, grantSundayTickets, grantSundayAmmo, grantStrikeConsolation, listFriends, friendFollowers, findUserByPseudo, hasFriendRequest, isBlockedBy, clanIdOfUser, clanTagOfUser, clanMemberUserIds, setClanPresenceProvider, setClanBasesProvider, onClanTagRenamed, recordClanWarKill, adminGiveCredits, adminGiveExperience, adminGiveHonor, adminGiveModule, adminGiveTitle, adminListAccounts, adminDebugAccount, adminDeleteAccount, adminResetGalaxyGate, adminGiveGalaxyGate, adminDroneDesigns, adminGiveDroneDesign, adminShipFamilies, adminCatalog, adminInventory, adminGiveItem, adminAdjustStock, adminRemoveOwned, adminSetPosition, adminRename, adminSetFaction, adminResetPassword, adminGenerateAccount, appendPlayerLogs, adminPlayerLogs, adminLogAction, adminActionLog, adminStats } from "./ACCOUNT_SERVER.js";
 import { combatProfile, validateCombatHit, syncDeclaredFormation, accountWithFormation } from "./COMBAT_PROFILE.js";
 import { profileAbilityCooldown } from "../DRONE/DRONE_DESIGNS.js";
 import { selectNpcSnapshot } from "./NPC_SNAPSHOT.js";
@@ -174,8 +174,21 @@ function npcJamPlayer(state, now, durationMs) {
   state._cloakUntil = 0;
   state._jamxUntil = Math.max(Number(state._jamxUntil) || 0, now + durationMs);
 }
+// Vie / bouclier diffusés aux AUTRES joueurs : pool du serveur (celui qui
+// encaisse réellement les coups), pas la valeur déclarée par le jeu du
+// joueur (en retard, voire jamais mise à jour). Repli : valeur déclarée.
+function serverPoolPct(value, max, declared) {
+  const v = Number(value), m = Number(max);
+  if (Number.isFinite(v) && m > 0) return Math.max(0, Math.min(1, v / m));
+  return declared ?? 1;
+}
 function awardPlayerKill(room, id, victim, now) {
   if (!id || String(id) === String(victim.id)) return;
+  // UNE récompense par mort : plusieurs chemins peuvent constater la même
+  // mort (tir, redirection, transfert, aptitude). Remis à zéro à la
+  // réparation (voir pos : revival) et à la reconnexion.
+  if (victim._killAwarded === true) return;
+  victim._killAwarded = true;
   const total = Math.max(1, Number(victim.hpMax) || 1) + Math.max(0, Number(victim.shMax) || 0);
   const fkey = `${id}|${victim.id}`;
   let farm = pvpFarm.get(fkey);
@@ -193,10 +206,27 @@ function awardPlayerKill(room, id, victim, now) {
       recordClanWarKill(String(id).slice(2), String(victim.id).slice(2));
     }
   } catch {}
+  // XP / honneur crédités par le serveur (bonus équipement, formation et
+  // config en jeu, boosters, pilote) : le jeu du tueur n'ajoute plus rien
+  // lui-même, il adopte les totaux (comme les kills NPC).
+  let reward = null;
+  const killerState = room.get(id)?.state || null;
+  try {
+    if (String(id).startsWith("u_") && (exp > 0 || honneur > 0)) {
+      const live = killerState ? { formation: killerState._declaredFormation || null, config: killerState._config || null } : null;
+      reward = awardPvpKill(String(id).slice(2), exp, honneur,
+        `pvp:${serverRunId}:${String(victim.id)}:${now}:${String(id)}`, String(killerState?.serverMap || ""), live);
+    }
+  } catch { reward = null; }
   try {
     const killer = room.get(id);
     if (killer?.ws?.readyState === 1) {
-      killer.ws.send(JSON.stringify({ t: "pvpKill", exp, honneur, mult, victim: String(victim.pseudo || "Pilote").slice(0, 20) }));
+      const msg = { t: "pvpKill", exp, honneur, mult, victim: String(victim.pseudo || "Pilote").slice(0, 20) };
+      // Récompense déjà créditée : montants réels + totaux après transaction.
+      if (reward && !reward.duplicate) Object.assign(msg, { server: true, exp: reward.exp, honneur: reward.honor,
+        baseExp: reward.baseExp, baseHonor: reward.baseHonor, petExp: reward.petExp, revision: reward.revision,
+        totalExp: reward.totalExp, totalHonor: reward.totalHonor });
+      killer.ws.send(JSON.stringify(msg));
     }
   } catch {}
 }
@@ -302,7 +332,7 @@ function broadcastChargedShot(room, state, hit, now) {
   broadcastRoom(room, JSON.stringify({ t: "skillFx", skill: hit.ability, phase: "fire", by: state.id,
     target: String(hit.target || hit.uid), x: state.x, y: state.y, at: now, until: now + 1200 }));
 }
-function applyServerAbilityDamage(room, sim, victim, damage, pen, now, sourceId, sourceProfile = null, weaken = 0, secondary = false) {
+function applyServerAbilityDamage(room, sim, victim, damage, pen, now, sourceId, sourceProfile = null, weaken = 0, secondary = false, execute = false) {
   // GG d'hiver : aucun PvP (seuls les NPC pourraient toucher un joueur).
   // Leviathan Gate : pas de PvP non plus.
   if (["winter", "leviathan"].includes(String(sim?.mapId || victim?.serverMap || "")) && !sim?.entries?.has(String(sourceId))) {
@@ -310,6 +340,8 @@ function applyServerAbilityDamage(room, sim, victim, damage, pen, now, sourceId,
   }
   const context = {
     room, sourceProfile,
+    // One-shot validé par le serveur (voir abilityDamage).
+    execute: execute === true,
     // Une présence dans la simulation NPC est la preuve serveur de la source.
     // Un identifiant joueur ou station ne peut donc pas déclencher Assimilation.
     npcSource: !!sim?.entries?.has(String(sourceId)),
@@ -3678,6 +3710,8 @@ wss.on("connection", (ws) => {
           if (redirected) {
             foe = redirected;
             if (now < Number(foe.state.ishUntil || 0) || now < Number(foe.state.iemUntil || 0) || tempestBackupActive(foe.state, now)) return;
+            // Joueur redirigé déjà détruit : pas de « re-kill » ni de 2e récompense.
+            if (foe.state.pvpDead === true || foe.state.dead === true || !(Number(foe.state.hp) > 0)) return;
           } else {
             const fx = foe.state._abilityFx?.ability_disruptor_redirect;
             const sim = npcSims.get(mapId);
@@ -3717,12 +3751,22 @@ wss.on("connection", (ws) => {
           foe.state.sh = Math.max(0, Number(foe.state.sh) - drained);
           applied = drained;
         } else {
-          if (Math.random() < evadeEff) return;
+          // Esquive : lasers et roquettes seulement. Les aptitudes (Tir
+          // chargé, exécutions, faisceaux, zones) ne s'esquivent pas — avant,
+          // un one-shot esquivé perdait même sa charge.
+          if (!msg.ability && Math.random() < evadeEff) return;
+          // Lasers : variance ±5 % + critique tirés par le SERVEUR (le jeu du
+          // tireur envoie le montant brut). Avant : aucun critique en PvP.
+          if (!msg.ability && !msg.rocket && dmg > 0) {
+            dmg = dmg * (0.95 + Math.random() * 0.1);
+            const critChance = Math.max(0, Math.min(1, Number(msg.critChance) || 0));
+            if (critChance > 0 && Math.random() < critChance) dmg = dmg * Math.max(1, Number(msg.critMult) || 1);
+          }
           // Diminisher : +50 % au prorata du bouclier restant.
           if (debDmgMult > 1 && dmg > 0) dmg = dmg * debDmgMult;
           let penEff = pen;
           if (debPenBonus > 0) penEff = Math.max(0, Math.min(1, penEff + debPenBonus));
-          const res = applyServerAbilityDamage(room, npcSims.get(mapId), foe.state, dmg, penEff, now, id, profile, debWeaken);
+          const res = applyServerAbilityDamage(room, npcSims.get(mapId), foe.state, dmg, penEff, now, id, profile, debWeaken, false, execBypass);
           applied = Number(res?.total) || 0;
           foe.state.hp = Math.max(0, Number(foe.state.hp) || 0);
           foe.state.sh = Math.max(0, Number(foe.state.sh) || 0);
@@ -4115,6 +4159,9 @@ wss.on("connection", (ws) => {
               state.hp = state.hpMax * Math.max(0, Math.min(1, Number(saved.lastHpPct ?? 1)));
               state.sh = state.shMax * Math.max(0, Math.min(1, Number(saved.lastShPct ?? 1)));
               state.pvpDead = !(state.hp > 0);
+              // Reconnexion : déjà mort = déjà récompensé (pas de 2e prime).
+              state._killAwarded = state.pvpDead;
+              state._deathAck = false;
               // Anti-fantôme : la position restaurée (sauvegarde / base) n'est
               // pas diffusée aux autres tant que le client n'a pas envoyé son
               // premier {t:"pos"} (DÉPART effectif). Sans ça, le vaisseau
@@ -4535,7 +4582,15 @@ wss.on("connection", (ws) => {
       const nx = Number(msg.x), ny = Number(msg.y);
       if (Number.isFinite(nx) && Number.isFinite(ny)) {
         const nowMove = Date.now();
-        const revival = msg.dead !== true && (state.pvpDead === true || !(state.hp > 0))
+        // Mort confirmée par le jeu (pos dead:true) : condition de toute
+        // réparation. Sans ça, les positions parties AVANT que la victime
+        // n'apprenne sa mort (dead:false, toujours en vol) la ressuscitaient
+        // sur place (10 % PV + ISH 3 s) : mort invisible, kills et
+        // récompenses à répétition.
+        const deadOnServer = state.pvpDead === true || !(state.hp > 0);
+        if (!deadOnServer) state._deathAck = false;
+        else if (msg.dead === true) state._deathAck = true;
+        const revival = msg.dead !== true && deadOnServer && state._deathAck === true
           && ((state._arrival?.revive === true && validArrival(state._arrival, nx, ny, nowMove))
             || reviveArrival(serverMaps, state, mapId, state._account.faction, nx, ny));
         const legitJump = validArrival(state._arrival, nx, ny, nowMove) || !!revival;
@@ -4554,6 +4609,9 @@ wss.on("connection", (ws) => {
             state.sh = Math.floor(state.shMax * 0.1);
             state.dead = false;
             state.pvpDead = false;
+            state._deathAck = false;
+            // Nouvelle vie : une nouvelle mort pourra de nouveau être récompensée.
+            state._killAwarded = false;
             state.healBudHp = 0;
             state.healBudSh = 0;
             state.healBudT = nowMove;
@@ -4717,7 +4775,13 @@ wss.on("connection", (ws) => {
           // adoption : chiffres affichés côté tireur, barre immobile.
           // Les baisses restent acceptées. Cohérent avec le jeu (pas de
           // soin efficace sous le feu direct).
-          const blocked = Date.now() < Number(state.dmgBlockUntil || 0);
+          // Coups pas encore pris en compte par le jeu (pvpSeen / npcSeen en
+          // retard sur pvpAt / npcSeq) : sa vie déclarée est périmée, aucune
+          // remontée n'est acceptée. Avant, seuls 500 ms étaient protégés et
+          // un jeu en retard (latence, image ratée) effaçait les dégâts PvP.
+          const hitsPending = (msg.pvpSeen !== undefined && Number(msg.pvpSeen) < Number(state.pvpAt || 0))
+            || (msg.npcSeen !== undefined && Number(msg.npcSeen) < Number(state.npcSeq || 0));
+          const blocked = hitsPending || Date.now() < Number(state.dmgBlockUntil || 0);
           const backupActive = tempestBackupActive(state, nowH);
           const abilityHealCurrent = Number(msg.abilityHealSeq || 0) === Number(state._abilityHealSeq || 0);
           if (!backupActive && abilityHealCurrent && cHp < state.hp) state.hp = cHp;
@@ -4752,6 +4816,9 @@ wss.on("connection", (ws) => {
         triggerTempestBackup(state, rooms.get(mapId), Date.now(), true);
       }
       if (!(state.hp > 0) && !triggerPaladin(state, Date.now(), event => emitAbilityEvent(rooms.get(mapId), event)) && !triggerTempestBackup(state, rooms.get(mapId), Date.now())) { state.pvpDead = true; state.dead = true; }
+      // Mort annoncée par le jeu lui-même dans ce paquet : vaut confirmation
+      // (la réparation suivante est acceptée sans attendre un 2e paquet).
+      if (msg.dead === true && (state.pvpDead === true || !(state.hp > 0))) state._deathAck = true;
       if (msg.peta === 1 || msg.peta === 0) state.peta = profile.petOwned && msg.peta === 1 ? 1 : 0;
       if (Number.isFinite(Number(msg.petl))) state.petl = Math.max(1, Math.min(32, Math.round(Number(msg.petl))));
       if (Number.isFinite(Number(msg.petx)) && Number.isFinite(Number(msg.pety))) {
@@ -5505,7 +5572,7 @@ setInterval(() => {
           delete s._abilityFx[skill];
         }
       }
-      players.push({ id: s.id, pseudo: s.pseudo, clan: cleanClanTag(s.clanTag), shipId: s.shipId, hswap: Math.max(0, Math.min(3, Number(s.hswap) || 0)), x: Math.round(s.x), y: Math.round(s.y), vx: Math.round((Number(s.vx) || 0) * 100) / 100, vy: Math.round((Number(s.vy) || 0) * 100) / 100, moving: s.moving === true, motionBlocked: s.motionBlocked === true, teleportSeq: Number(s.teleportSeq) || 0, mx: Math.round(Number(s.mx) || 0), my: Math.round(Number(s.my) || 0), cloakCpu: s.cloakCpu === true, cloaked: s.cloaked === true, vmax: Math.max(50, Math.min(7500, Math.round(Number(s.vmax) || 400))), angle: Number(s.angle) || 0, dead: s.dead === true, hpPct: s.hpPct ?? 1, shPct: s.shPct ?? 1, collectUid: String(s.collectUid || "").slice(0, 64), collectPet: s.collectPet === true, bg: s.bg === true, atk: s.atk === true, tx: Math.round(Number(s.tx) || 0), ty: Math.round(Number(s.ty) || 0), ammo: String(s.ammo || "x1").slice(0, 16), drones: Number(s.drones) || 0, dform: String(s.dform || "standard").slice(0, 32), fint: Number(s.fint) || 0.25, bspd: Math.round(Number(s.bspd) || 4000), dslots: String(s.dslots || ""), gg: Math.max(0, Math.min(127, Math.floor(Number(s.gg) || 0))), alt: s.alt === true, shots: Math.max(0, Math.floor(Number(s.shots) || 0)), rank: String(s.rank || ""), firm: String(s.firm || ""), title: String(s.title || "").slice(0, 32), showTitle: s.showTitle === true, titleT: String(s.titleT || ""), titleC: String(s.titleC || "").slice(0, 32), dind: String(s.dind || ""), ficon: String(s.ficon || ""), mind: String(s.mind || ""), rseq: Math.max(0, Math.floor(Number(s.rseq) || 0)), rkind: String(s.rkind || "r310").slice(0, 16), rspd: Math.round(Number(s.rspd) || 1500),
+      players.push({ id: s.id, pseudo: s.pseudo, clan: cleanClanTag(s.clanTag), shipId: s.shipId, hswap: Math.max(0, Math.min(3, Number(s.hswap) || 0)), x: Math.round(s.x), y: Math.round(s.y), vx: Math.round((Number(s.vx) || 0) * 100) / 100, vy: Math.round((Number(s.vy) || 0) * 100) / 100, moving: s.moving === true, motionBlocked: s.motionBlocked === true, teleportSeq: Number(s.teleportSeq) || 0, mx: Math.round(Number(s.mx) || 0), my: Math.round(Number(s.my) || 0), cloakCpu: s.cloakCpu === true, cloaked: s.cloaked === true, vmax: Math.max(50, Math.min(7500, Math.round(Number(s.vmax) || 400))), angle: Number(s.angle) || 0, dead: s.dead === true, hpPct: serverPoolPct(s.hp, s.hpMax, s.hpPct), shPct: serverPoolPct(s.sh, s.shMax, s.shPct), collectUid: String(s.collectUid || "").slice(0, 64), collectPet: s.collectPet === true, bg: s.bg === true, atk: s.atk === true, tx: Math.round(Number(s.tx) || 0), ty: Math.round(Number(s.ty) || 0), ammo: String(s.ammo || "x1").slice(0, 16), drones: Number(s.drones) || 0, dform: String(s.dform || "standard").slice(0, 32), fint: Number(s.fint) || 0.25, bspd: Math.round(Number(s.bspd) || 4000), dslots: String(s.dslots || ""), gg: Math.max(0, Math.min(127, Math.floor(Number(s.gg) || 0))), alt: s.alt === true, shots: Math.max(0, Math.floor(Number(s.shots) || 0)), rank: String(s.rank || ""), firm: String(s.firm || ""), title: String(s.title || "").slice(0, 32), showTitle: s.showTitle === true, titleT: String(s.titleT || ""), titleC: String(s.titleC || "").slice(0, 32), dind: String(s.dind || ""), ficon: String(s.ficon || ""), mind: String(s.mind || ""), rseq: Math.max(0, Math.floor(Number(s.rseq) || 0)), rkind: String(s.rkind || "r310").slice(0, 16), rspd: Math.round(Number(s.rspd) || 1500),
         // PvP : PV autoritaires + date du dernier coup recu + attaquant (anneau Ship_damage).
         pvpAt: Number(s.pvpAt) || 0, pvpFrom: s.pvpFrom != null ? String(s.pvpFrom) : null, pvpHp: Math.max(0, Math.round(Number(s.hp) || 0)), pvpSh: Math.max(0, Math.round(Number(s.sh) || 0)),
         npcAt: Number(s.npcAt) || 0, npcSeq: Math.max(0, Math.floor(Number(s.npcSeq) || 0)), npcFrom: s.npcFrom != null ? String(s.npcFrom) : null,

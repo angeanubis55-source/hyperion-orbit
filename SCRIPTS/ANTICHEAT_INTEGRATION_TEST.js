@@ -193,7 +193,12 @@ ZoneNpcSim.prototype.drainPlayerHits = function() { this.playerHits.length = 0; 
   a.send({ t: "pvpHit", target: b.id, dmg: 1000, pen: 1, critChance: 1, critMult: 1e9 });
   const damaged = await b.wait(m => m.t === "snapshot" && m.players.some(p => p.id === b.id && p.pvpHp < original.pvpHp), startHit)
     .then(m => m.players.find(p => p.id === b.id));
-  assert.equal(original.pvpHp - damaged.pvpHp, expectedHpDamage, "pénétration du client ignorée");
+  // Variance ±5 % et critique tirés par le SERVEUR (profil du tireur) : le
+  // critique / la pénétration envoyés par le client restent ignorés.
+  const shooterCritMult = combatProfile(alice.user, "1-1").critMult;
+  const serverDamageOk = (got) => [expectedHpDamage, expectedHpDamage * shooterCritMult]
+    .some(base => got >= Math.floor(base * 0.95) - 1 && got <= Math.ceil(base * 1.05) + 1);
+  assert.ok(serverDamageOk(original.pvpHp - damaged.pvpHp), `pénétration du client ignorée (${original.pvpHp - damaged.pvpHp})`);
   const forgedAt = b.messages.length;
   b.send({ ...b.pos, hpMax: 1e9, shMax: 1e9, evade: 0.9, absorb: 1, range: 5000, hswap: 3 });
   const forged = await b.snapshot(forgedAt);
@@ -202,7 +207,7 @@ ZoneNpcSim.prototype.drainPlayerHits = function() { this.playerHits.length = 0; 
   a.send({ t: "pvpHit", target: b.id, dmg: 1000 });
   const followup = await b.wait(m => m.t === "snapshot" && m.players.some(p => p.id === b.id && p.pvpHp < forged.pvpHp), followupAt)
     .then(m => m.players.find(p => p.id === b.id));
-  assert.equal(forged.pvpHp - followup.pvpHp, expectedHpDamage, "hswap, absorption et esquive forgés ignorés");
+  assert.ok(serverDamageOk(forged.pvpHp - followup.pvpHp), `hswap, absorption et esquive forgés ignorés (${forged.pvpHp - followup.pvpHp})`);
   const oversizedAt = b.messages.length;
   a.send({ t: "pvpHit", target: b.id, dmg: 1e7 });
   assert.equal((await b.snapshot(oversizedAt)).pvpHp, followup.pvpHp, "impact au-delà du profil refusé");

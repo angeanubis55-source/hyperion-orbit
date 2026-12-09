@@ -25,6 +25,9 @@ export function triggerPaladin(state, now, emit) {
   state.hp = state.hpMax;
   state.dead = false;
   state.pvpDead = false;
+  // Survie (Dernier rempart) : vie suivante, nouvelle récompense possible.
+  state._killAwarded = false;
+  state._deathAck = false;
   state._lastStandCdUntil = now + profileAbilityCooldown(600, state._combat) * 1000;
   state._lastStandAt = now;
   emit?.({ t: "skillFx", skill: "ability_paladin_last-stand", phase: "proc", by: state.id,
@@ -39,6 +42,17 @@ export function abilityDamage(state, amount, penetration, now, context, secondar
   if (!state || !(state.hp > 0) || state.dead || state.pvpDead || now < Number(state.ishUntil)
     || now < Number(state.iemUntil) || now < Number(state._tempestBackupUntil)) return empty;
   let damage = Math.max(0, Number(amount) || 0), pen = penetration;
+  // One-shot validé (Tir chargé, exécution Singularité/Venom) : la cible
+  // tombe à 0, sans réduction ni transfert/reflet vers un tiers (un renvoi
+  // x12 tuerait le protecteur ou le tireur). Immunités respectées ci-dessus ;
+  // le Dernier rempart (Paladin) peut toujours sauver.
+  if (context?.execute === true && !secondary) {
+    const hp = Math.max(0, Number(state.hp) || 0);
+    state.hp = 0;
+    const result = { total: hp, hp, sh: 0, bypass: hp };
+    triggerPaladin(state, now, context.emit);
+    return result;
+  }
   if (!secondary && activeAbility(state, "ability_berserker_rvg", now)) {
     context.reflect?.(state, damage, penetration);
     return empty;

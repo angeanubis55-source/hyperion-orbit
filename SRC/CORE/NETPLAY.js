@@ -1431,6 +1431,12 @@ export function ensureNetplayConnection() {
         honneur: Math.max(0, Math.floor(Number(msg.honneur) || 0)),
         mult: Number(msg.mult) > 0 ? Number(msg.mult) : 1,
         victim: String(msg.victim || "Pilote").slice(0, 20),
+        // Récompense déjà créditée par le serveur : totaux après transaction.
+        server: msg.server === true,
+        revision: Math.max(0, Math.floor(Number(msg.revision) || 0)),
+        totalExp: Number.isFinite(Number(msg.totalExp)) ? Math.max(0, Math.floor(Number(msg.totalExp))) : null,
+        totalHonor: Number.isFinite(Number(msg.totalHonor)) ? Math.floor(Number(msg.totalHonor)) : null,
+        petExp: Math.max(0, Number(msg.petExp) || 0),
       });
       return;
     }
@@ -2157,7 +2163,9 @@ export function ensureNetplayConnection() {
         if (!Array.isArray(msg.npc) && Array.isArray(msg.npc.dmg)) {
           for (const d of msg.npc.dmg.slice(0, 24)) {
             if (!d || !d.uid || !(Number(d.total) > 0)) continue;
-            if (d.by != null && String(d.by) === String(myId)) continue;
+            // Nos propres tirs : affichés en local (NPC). Sur un JOUEUR, on
+            // garde le chiffre du serveur (vrais dégâts après défenses).
+            if (d.by != null && String(d.by) === String(myId) && !String(d.uid).startsWith("u_")) continue;
             if (netDmgInbox.length > 48) netDmgInbox.shift();
             netDmgInbox.push({ uid: String(d.uid), by: d.by != null ? String(d.by) : "", total: Math.round(Number(d.total)) });
           }
@@ -2376,6 +2384,8 @@ function sendNow(local, force = false) {
       lockedTarget: String(local.lockedTarget || "").slice(0, 64),
       shieldBuffSeq: Number(local.shieldBuffSeq) || 0,
       abilityHealSeq: Number(local.abilityHealSeq) || 0,
+      pvpSeen: Math.max(0, Number(local.pvpSeen) || 0),
+      npcSeen: Math.max(0, Math.floor(Number(local.npcSeen) || 0)),
       range: Math.max(200, Math.min(5000, Number(local.range) || 800)),
       peta: local.peta === 1 ? 1 : 0,
       petl: Math.max(1, Math.min(32, Math.round(Number(local.petl) || 1))),

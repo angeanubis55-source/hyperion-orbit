@@ -183,9 +183,13 @@ for (const [skill, rule] of Object.entries(ABILITY_DAMAGE_RULES)) {
       assert.equal(validateAbilityDamage(f.profile, message, f.caster, f.target, NOW + 1000), null);
     }
     if (rule.execute) {
-      f.target.hp = rule.execute - 1;
+      // Au-dessus du seuil (+5 % de marge) : refusée.
+      f.target.hp = Math.ceil(rule.execute * 1.06);
       assert.equal(validateAbilityDamage(f.profile, { ...message, dmg: 1e8 }, f.caster, f.target, NOW + 1000), null);
-      assert.ok(validateAbilityDamage(f.profile, { ...message, dmg: 1e8 }, f.caster, f.target, fx.until));
+      // Sous le seuil : acceptée en PLEIN canal (comme le jeu la déclenche).
+      f.target.hp = rule.execute - 1;
+      assert.ok(validateAbilityDamage(f.profile, { ...message, dmg: 1e8 }, f.caster, f.target, NOW + 1000));
+      // Une seule exécution par cible et par cast.
       assert.equal(validateAbilityDamage(f.profile, { ...message, dmg: 1e8 }, f.caster, f.target, fx.until), null);
     }
   });

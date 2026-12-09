@@ -36732,6 +36732,10 @@ function flushVolleyKey(key, v) {
 
 function queueVolleyFloat(target, out, volleyId, volleySize, timeout = VOLLEY_FLOAT_TIMEOUT) {
   if (!target || !out) return;
+  // PvP multi : pas d'estimation locale sur un joueur (montant brut, sans
+  // ses défenses ni le critique serveur) — le chiffre réel arrive du
+  // serveur (feed dmg, fromServer).
+  try { if (target._netPlayer && out.fromServer !== true && isSharedZone()) return; } catch {}
 
   const key = `${volleyId}:${target.id}`;
   let v = pendingVolleys.get(key);
@@ -38106,6 +38110,13 @@ function syncNetNpcs(dt) {
         queueVolleyFloat(petState, { total: f.total, sh: 0, hp: f.total, rawDamage: f.total }, `netdmg${(Math.random() * 1e9) | 0}`, 1, VOLLEY_FLOAT_TIMEOUT);
         continue;
       }
+      // Nos tirs sur un joueur : chiffre réel du serveur (après absorption,
+      // aptitudes défensives, critique serveur). Remplace l'estimation locale.
+      if (myId && String(f.by) === String(myId) && netPlayerProxies.has(String(f.uid))) {
+        const foe = netPlayerProxies.get(String(f.uid));
+        if (foe) queueVolleyFloat(foe, { total: f.total, sh: 0, hp: f.total, rawDamage: f.total, fromServer: true }, `netdmg${(Math.random() * 1e9) | 0}`, 1, VOLLEY_FLOAT_TIMEOUT);
+        continue;
+      }
       // Les degats allies ne s'affichent que sur la cible verrouillee.
       if (!lockedUid || String(f.uid) !== String(lockedUid)) continue;
       const e = netUidToEnemy.get(f.uid) || null;
@@ -38155,8 +38166,43 @@ function syncNetNpcs(dt) {
   try {
     const kills = drainNetPvpKillInbox();
     for (const k of kills) {
-      const gainedXp = awardExperience(Math.max(0, k.exp || 0), "pvp")?.gained ?? 0;
-      const gainedHo = awardHonor(Math.max(0, k.honneur || 0))?.gained ?? 0;
+      let gainedXp = 0, gainedHo = 0;
+      if (k.server === true) {
+        // Crédité par le serveur : adoption des totaux (jamais de double
+        // ajout, même si une synchro du compte a déjà ramené ce gain).
+        gainedXp = Math.max(0, Math.floor(Number(k.exp) || 0));
+        gainedHo = Math.max(0, Math.floor(Number(k.honneur) || 0));
+        const reward = { credits: 0, exp: gainedXp, honor: gainedHo, petExp: k.petExp, revision: k.revision, ownsKill: false, direct: [] };
+        let applyReward = true;
+        try { applyReward = noteNetServerReward(reward); } catch {}
+        if (!account.user) loadAccountUser();
+        if (account.user && applyReward) {
+          account.user.stats ||= { honor: 0, exp: 0, rankPoints: 0, lifetimeKills: 0 };
+          const before = getLevelInfo(Number(account.user.stats.exp || 0)).level;
+          account.user.stats.exp = k.totalExp != null
+            ? Math.max(Math.floor(Number(account.user.stats.exp) || 0), k.totalExp)
+            : Math.floor(Number(account.user.stats.exp) || 0) + gainedXp;
+          account.user.stats.honor = k.totalHonor != null
+            ? Math.max(Math.floor(Number(account.user.stats.honor) || 0), k.totalHonor)
+            : Math.floor(Number(account.user.stats.honor) || 0) + gainedHo;
+          account.user.stats.rankPoints = calculateRankPoints(account.user.stats);
+          for (const drone of account.user.drones?.items || []) {
+            drone.exp = Math.max(0, Number(drone.exp) || 0) + gainedXp * DRONE_XP_SHARE;
+            drone.level = getDroneLevel(drone.exp);
+          }
+          if (account.user.pet?.owned === true && account.user.pet.active === true) {
+            account.user.pet.exp = Math.max(0, Number(account.user.pet.exp) || 0) + Math.max(0, Number(k.petExp) || 0);
+            account.user.pet.level = getPetLevel(account.user.pet.exp);
+          }
+          account.user.revision = Math.max(Math.floor(Number(account.user.revision) || 0), Math.floor(Number(k.revision) || 0));
+          const after = getLevelInfo(Number(account.user.stats.exp || 0)).level;
+          if (after > before) showToast(`Niveau ${after} atteint !`, 2.6);
+        }
+      } else {
+        // Ancien serveur : le jeu crédite lui-même.
+        gainedXp = awardExperience(Math.max(0, k.exp || 0), "pvp")?.gained ?? 0;
+        gainedHo = awardHonor(Math.max(0, k.honneur || 0))?.gained ?? 0;
+      }
       // Pas de +1 sur lifetimeKills : c'est le total des kills NPC (classement
       // des clans). Les kills PvP sont comptés par le serveur (pvp_stats).
       try { if (account.user) markProgressDirty(); } catch {}
@@ -46968,6 +47014,20 @@ if (movementLocked) {
         try { die(); } catch {}
       }
     }
+    // Mort décidée par le serveur : le jeu la suit toujours (avant, une mort
+    // sans changement de pvpAt, ou un coup fatal pas encore adopté, laissait
+    // le joueur « vivant » chez lui alors que le serveur l'avait détruit).
+    // Grâce de 2,5 s après une réparation : le serveur n'a pas encore reçu
+    // la position de réapparition.
+    try {
+      if (player.dead) player._netWasDead = true;
+      else if (player._netWasDead) { player._netWasDead = false; player._netAliveSince = performance.now(); }
+      if (self && self.dead === true && !player.dead && started
+        && performance.now() - Number(player._netAliveSince || 0) > 2500) {
+        player.hp = 0;
+        try { die(); } catch {}
+      }
+    } catch {}
     const npcDamageSeq = Math.max(0, Math.floor(Number(self?.npcSeq) || 0));
     if (self && Number(self.npcAt) > 0 && (
       (npcDamageSeq > 0 && npcDamageSeq !== lastNpcDamageAdoptSeq)
@@ -51809,6 +51869,10 @@ function frame(t) {
         disarraySeq: Number(getNetSelf()?.disarraySeq) || 0,
         shieldBuffSeq: Number(player._netShieldBuffSeq) || 0,
         abilityHealSeq: Number(player._netAbilityHealSeq) || 0,
+        // Derniers coups pris en compte (PvP / NPC) : tant que le serveur en a
+        // de plus récents, il ignore nos remontées de vie (dégâts jamais effacés).
+        pvpSeen: Number(lastPvpAdoptAt) || 0,
+        npcSeen: Number(lastNpcDamageAdoptSeq) || 0,
         absorb: Math.max(0, Math.min(1, Number(player.shAbsorb) || 0.8)),
         evade: Math.max(0, Math.min(0.9, (Number(activeFormationEffects().evasionPct || 0) + Number(player.evasionBonusPct || 0)) / 100)),
         range: Math.max(200, Math.min(5000, Math.round(Number(playerRange) || 800))),

@@ -910,6 +910,96 @@ function bearerToken(req) {
 // annonce par le navigateur n'est accepte. Les gains s'appliquent au compte
 // en memoire, l'ecriture (compte + tx_key, meme transaction) est groupee
 // par flushNpcRewards.
+// Multiplicateurs d'un gain de kill (NPC ou PvP) : équipement + formation
+// et config EN JEU (live), boosters, arbre pilote, passif du vaisseau.
+function killRewardContext(entry, uid, mapId, live, shipPassivesEnabled = true) {
+  const data = entry.data;
+  const hangars = Array.isArray(data.hangars) ? data.hangars : [];
+  const savedHangar = hangars.find((h) => h?.active) || hangars[0] || null;
+  // Config active en jeu (1/2) : chaque config a ses propres modules.
+  const liveConfig = Number(live?.config) === 2 ? 2 : Number(live?.config) === 1 ? 1 : null;
+  const hangar = savedHangar && liveConfig ? { ...savedHangar, activeConfig: liveConfig } : savedHangar;
+  // Formation active en jeu (déjà validée : possédée par le compte).
+  const ownedFormations = Array.isArray(data?.drones?.formations) ? data.drones.formations : [];
+  const liveFormation = typeof live?.formation === "string" && live.formation
+    && (live.formation === "standard" || ownedFormations.includes(live.formation)) ? live.formation : null;
+  const activeFormation = liveFormation || String(data?.drones?.activeFormation || "");
+  let equipment = { bonusExpPct: 0, bonusHonorPct: 0 };
+  // Modules montés : relus régulièrement (reroll / échange de module sans
+  // changement de révision du compte => bonus figé sinon).
+  const nowMounted = Date.now();
+  if (!entry.mounted || nowMounted - Number(entry.mountedAt || 0) > 5000) {
+    entry.mounted = mountedShipModules(uid, data);
+    entry.mountedAt = nowMounted;
+  }
+  const withModules = {
+    ...data,
+    drones: liveFormation ? { ...(data.drones || {}), activeFormation: liveFormation } : data.drones,
+    inventory: { ...(data.inventory || {}), shipModules: entry.mounted },
+  };
+  try { if (hangar) equipment = computeHangarStats(hangar, withModules, { mapId }) || equipment; } catch {}
+  let boosters = { exp: 1, honor: 1, petXp: 1 };
+  try { boosters = activeBoosterMults(data.boosters, Date.now()); } catch {}
+  let pilot = {};
+  try { pilot = pilotSkillMults(data.pilotSkills) || {}; } catch {}
+  const factor = (v) => Math.max(0, 1 + (Number(v) || 0) / 100);
+  const rawShipId = String(hangar?.shipId || data.ship || "");
+  const shipXp = shipPassivesEnabled && String(getShipDesignBaseId(rawShipId) || rawShipId).toLowerCase() === "goliath_x" ? 1.02 : 1;
+  return { data, hangar, activeFormation, equipment, boosters, pilot, factor, shipXp };
+}
+
+// Kill PvP : XP + honneur crédités par le SERVEUR (avant : versés par le jeu
+// du tueur, perdables sur conflit de sauvegarde). Idempotent (txKey), mêmes
+// multiplicateurs que les kills NPC, même écriture groupée (flushNpcRewards).
+export function awardPvpKill(accountId, baseExpIn, baseHonorIn, txKey, mapId = "", live = null) {
+  initAccountDb();
+  const uid = String(accountId || "");
+  const key = String(txKey || "").slice(0, 240);
+  if (!uid || !key) return null;
+  const baseExp = Math.max(0, Math.floor(Number(baseExpIn) || 0));
+  const baseHonor = Math.max(0, Math.floor(Number(baseHonorIn) || 0));
+  try {
+    const entry = npcRewardAccount(uid);
+    if (!entry) return null;
+    if (entry.txKeys.has(key) || rawDb.prepare("SELECT 1 FROM npc_reward_tx WHERE tx_key = ?").get(key)) return { duplicate: true };
+    const { data, activeFormation, equipment, boosters, pilot, factor, shipXp } = killRewardContext(entry, uid, mapId, live, true);
+    const exp = Math.max(0, Math.ceil(baseExp * factor(equipment.bonusExpPct) * Math.max(0, Number(boosters.exp) || 1) * factor(pilot.expPct) * shipXp - Number.EPSILON));
+    const honor = activeFormation.toLowerCase() === "x"
+      ? 0
+      : Math.max(0, Math.ceil(baseHonor * factor(equipment.bonusHonorPct) * Math.max(0, Number(boosters.honor) || 1) * factor(pilot.honorPct) - Number.EPSILON));
+    data.stats ||= { honor: 0, exp: 0, rankPoints: 0, lifetimeKills: 0 };
+    data.stats.exp = Math.max(0, Math.floor(Number(data.stats.exp) || 0)) + exp;
+    data.stats.honor = Math.max(0, Math.floor(Number(data.stats.honor) || 0)) + honor;
+    data.stats.rankPoints = calculateRankPoints(data.stats);
+    for (const drone of data.drones?.items || []) {
+      drone.exp = Math.max(0, Number(drone.exp) || 0) + exp * DRONE_XP_SHARE;
+      drone.level = getDroneLevel(drone.exp);
+    }
+    let petExp = 0;
+    if (data.pet?.owned === true && data.pet.active === true) {
+      petExp = exp * PET_XP_SHARE * Math.max(0, Number(boosters.petXp) || 1);
+      data.pet.exp = Math.max(0, Number(data.pet.exp) || 0) + petExp;
+      data.pet.level = getPetLevel(data.pet.exp);
+    }
+    const now = Date.now();
+    const revision = entry.revision + 1;
+    entry.revision = revision;
+    data.revision = revision;
+    data.updatedAt = now;
+    entry.txKeys.set(key, now);
+    entry.dirtySince ||= now;
+    return {
+      credits: 0, exp, honor, baseExp, baseHonor, petExp, revision, direct: [],
+      totalCredits: Math.max(0, Math.floor(Number(data.credits) || 0)),
+      totalExp: Math.max(0, Math.floor(Number(data.stats?.exp) || 0)),
+      totalHonor: Math.floor(Number(data.stats?.honor) || 0),
+      ownsKill: false, txKey: key,
+    };
+  } catch {
+    return null;
+  }
+}
+
 // live : état en jeu du joueur ({ formation, config }) — la sauvegarde du
 // compte peut avoir plus d'une minute de retard sur un changement de
 // formation ou de config (modules honneur) ; sans ça le bonus honneur suivait
@@ -927,42 +1017,11 @@ export function awardNpcKill(accountId, npcType, mapId, rewardPercent, ownsKill,
     const entry = npcRewardAccount(uid);
     if (!entry) return null;
     if (entry.txKeys.has(key) || rawDb.prepare("SELECT 1 FROM npc_reward_tx WHERE tx_key = ?").get(key)) return { duplicate: true };
-    const data = entry.data;
-    const hangars = Array.isArray(data.hangars) ? data.hangars : [];
-    const savedHangar = hangars.find((h) => h?.active) || hangars[0] || null;
-    // Config active en jeu (1/2) : chaque config a ses propres modules.
-    const liveConfig = Number(live?.config) === 2 ? 2 : Number(live?.config) === 1 ? 1 : null;
-    const hangar = savedHangar && liveConfig ? { ...savedHangar, activeConfig: liveConfig } : savedHangar;
-    // Formation active en jeu (déjà validée : possédée par le compte).
-    const ownedFormations = Array.isArray(data?.drones?.formations) ? data.drones.formations : [];
-    const liveFormation = typeof live?.formation === "string" && live.formation
-      && (live.formation === "standard" || ownedFormations.includes(live.formation)) ? live.formation : null;
-    const activeFormation = liveFormation || String(data?.drones?.activeFormation || "");
-    let equipment = { bonusExpPct: 0, bonusHonorPct: 0 };
-    // Modules montés : relus régulièrement (reroll / échange de module sans
-    // changement de révision du compte => bonus figé sinon).
-    const nowMounted = Date.now();
-    if (!entry.mounted || nowMounted - Number(entry.mountedAt || 0) > 5000) {
-      entry.mounted = mountedShipModules(uid, data);
-      entry.mountedAt = nowMounted;
-    }
-    const withModules = {
-      ...data,
-      drones: liveFormation ? { ...(data.drones || {}), activeFormation: liveFormation } : data.drones,
-      inventory: { ...(data.inventory || {}), shipModules: entry.mounted },
-    };
-    try { if (hangar) equipment = computeHangarStats(hangar, withModules, { mapId }) || equipment; } catch {}
-    let boosters = { exp: 1, honor: 1, petXp: 1 };
-    try { boosters = activeBoosterMults(data.boosters, Date.now()); } catch {}
-    let pilot = {};
-    try { pilot = pilotSkillMults(data.pilotSkills) || {}; } catch {}
-    const factor = (v) => Math.max(0, 1 + (Number(v) || 0) / 100);
+    const { data, activeFormation, equipment, boosters, pilot, factor, shipXp } = killRewardContext(entry, uid, mapId, live, shipPassivesEnabled);
     const baseCredits = Math.max(0, Math.floor(Number(reward.credits) * pct / 100
       * npcMapCreditMultiplier(mapId)));
     const baseExp = Math.max(0, Math.floor(Number(reward.exp) * pct / 100));
     const baseHonor = Math.max(0, Math.floor(Number(reward.honor) * pct / 100));
-    const rawShipId = String(hangar?.shipId || data.ship || "");
-    const shipXp = shipPassivesEnabled && String(getShipDesignBaseId(rawShipId) || rawShipId).toLowerCase() === "goliath_x" ? 1.02 : 1;
     const credits = Math.max(0, Math.floor(baseCredits * factor(pilot.creditPct)));
     const exp = Math.max(0, Math.ceil(baseExp * factor(equipment.bonusExpPct) * Math.max(0, Number(boosters.exp) || 1) * factor(pilot.expPct) * shipXp - Number.EPSILON));
     const zeroHonorFormation = activeFormation.toLowerCase() === "x";
