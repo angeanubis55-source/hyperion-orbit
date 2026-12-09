@@ -1,6 +1,7 @@
 "use strict";
 
 import { getItemRarity } from "./ITEM_RARITIES.js";
+import { FIREWORK_RECIPES } from "./FIREWORKS.js";
 
 // SRC/DATA/CRAFTING.js — Assemblage (atelier).
 // Liste volontairement VIDE : les recettes sont refaites à la main.
@@ -817,6 +818,8 @@ export const CRAFTING_RECIPES = Object.freeze([
     costs: { credits: 50000000, resources: { candy: 400, candy_golden: 80 } },
     output: { formations: { bat: 1 } },
   }),
+  // ---- Feux d'artifice (SRC/DATA/FIREWORKS.js) ----
+  ...FIREWORK_RECIPES,
 ]);
 
 export function getCraftingRecipe(recipeId) {

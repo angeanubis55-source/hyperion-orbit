@@ -141,6 +141,7 @@ import { CATALOG, findCatalogItem } from "./CATALOG.js";
 import { activeBoosterMults, boosterTimeLeftMs, formatBoosterCountdown, formatBoosterDuration, BOOSTERS, getBooster, normalizeBoostersState, GROUP_BOOSTER_IDS, GROUP_BOOSTER_BONUS } from "../DATA/BOOSTERS.js";
 import { pilotSkillMults } from "../DATA/PILOT_SKILLS.js";
 import { CRAFTING_RECIPES, CRAFTING_ENABLED } from "../DATA/CRAFTING.js";
+import { getFireworkType, FIREWORK_TYPES } from "../DATA/FIREWORKS.js";
 import { STATION_CORE_HP, STATION_EMPTY_BASE, STATION_HUB, STATION_DESTROYED_SPOT, STATION_INSTALL_CD_SEC, STATION_MODULE_HP, STATION_MODULE_SPRITES, STATION_PRELOAD_SRCS, STATION_RING_COLORS, STATION_DEFLECT_RATE, STATION_DEFLECT_COST } from "../DATA/BATTLESTATION.js";
 import { STATION_CENTERS } from "../DATA/STATION_CENTERS.js";
 import { ensureStationSync, isSharedStation, pumpStationNet, resetSharedStation } from "./STATION_NET.js";
@@ -8185,7 +8186,7 @@ function initializeCustomActionBar() {
   const palette = document.createElement("div");
   palette.className = "actionPalette";
   palette.hidden = true;
-  palette.innerHTML = `<div class="actionPaletteItems"></div><nav><button class="active" data-action-category="ammo" title="Munitions" aria-label="Munitions">Munitions</button><button data-action-category="rockets" title="Roquettes" aria-label="Roquettes">Roquettes</button><button data-action-category="launchers" title="Lance-roquettes" aria-label="Lance-roquettes">Lance-roquettes</button><button data-action-category="formations" title="Formations" aria-label="Formations">Formations</button><button data-action-category="skills" title="Extras" aria-label="Extras">Extras</button><button data-action-category="abilities" title="Aptitudes" aria-label="Aptitudes">Aptitudes</button><button data-action-category="pet" title="PET" aria-label="PET">PET</button><button data-action-category="tech" title="Tech" aria-label="Tech">Tech</button></nav>`;
+  palette.innerHTML = `<div class="actionPaletteItems"></div><nav><button class="active" data-action-category="ammo" title="Munitions" aria-label="Munitions">Munitions</button><button data-action-category="rockets" title="Roquettes" aria-label="Roquettes">Roquettes</button><button data-action-category="launchers" title="Lance-roquettes" aria-label="Lance-roquettes">Lance-roquettes</button><button data-action-category="formations" title="Formations" aria-label="Formations">Formations</button><button data-action-category="fireworks" title="Feux d'artifice" aria-label="Feux d'artifice">Feux</button><button data-action-category="skills" title="Extras" aria-label="Extras">Extras</button><button data-action-category="abilities" title="Aptitudes" aria-label="Aptitudes">Aptitudes</button><button data-action-category="pet" title="PET" aria-label="PET">PET</button><button data-action-category="tech" title="Tech" aria-label="Tech">Tech</button></nav>`;
   const toggle = document.createElement("button");
   toggle.type = "button"; toggle.className = "actionPaletteToggle"; toggle.textContent = "⌃"; toggle.title = "Configurer la barre rapide";
   const byId = new Map(actions.map((button) => {
@@ -8317,6 +8318,22 @@ function initializeCustomActionBar() {
       // Clic = tir immédiat de la sélection (strict : pas de bascule), auto ou pas.
       tryFireRocket({ strict: true });
     };
+    button.addEventListener("dragstart", event => { event.dataTransfer.setData("application/x-orbit-action", button.dataset.actionId); event.dataTransfer.effectAllowed = "move"; });
+    byId.set(button.dataset.actionId, button);
+    return button;
+  });
+
+  // Feux d'artifice : les miniatures sont les mêmes que dans l'assemblage.
+  const fireworkButtons = Object.values(FIREWORK_TYPES).map(type => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "ammoBtn fireworkActionSlot dockAction";
+    button.dataset.actionCategory = "fireworks";
+    button.dataset.actionId = `firework:${type.id}`;
+    button.draggable = true;
+    button.title = `${type.name} — poser au sol (5 s)`;
+    button.innerHTML = `<img src="${escapeHtml(type.icon)}" alt=""><span>${escapeHtml(type.name.replace(/^Feu d'artifice\\s*/, ""))}</span><small class="fireworkCount">0</small>`;
+    button.onclick = () => launchFirework(type.id);
     button.addEventListener("dragstart", event => { event.dataTransfer.setData("application/x-orbit-action", button.dataset.actionId); event.dataTransfer.effectAllowed = "move"; });
     byId.set(button.dataset.actionId, button);
     return button;
@@ -9035,6 +9052,20 @@ function initializeCustomActionBar() {
         section.appendChild(icons);
         paletteItems.appendChild(section);
       }
+    }
+    else if (category === "fireworks") {
+      fireworkButtons.forEach(button => {
+        const id = button.dataset.actionId.slice("firework:".length);
+        const stock = fireworkStock(id);
+        if (stock <= 0) return;
+        const clone = button.cloneNode(true);
+        clone.className = "ammoBtn fireworkQuickAction dockAction";
+        clone.draggable = true;
+        clone.querySelector("small")?.replaceChildren(String(stock));
+        clone.onclick = () => launchFirework(id);
+        clone.addEventListener("dragstart", event => { event.dataTransfer.setData("application/x-orbit-action", button.dataset.actionId); });
+        paletteItems.appendChild(clone);
+      });
     }
     else if (category === "formations") {
       // Dock rapide : seules les formations possédées sont affichées
@@ -17745,14 +17776,18 @@ function renderCraftingWindow(message = "") {
   const outputs = describeCraftingOutputs(recipe, quantity);
   const mainIcon = craftingRecipeMainIcon(recipe);
   const description = craftingRecipeDescription(recipe);
+  const previewFirework = craftingRecipeFirework(recipe);
   ui.craftingDetail.innerHTML = `<div class="assemblyDetailCard rarity-${rarity.id}">`
     + `<div class="assemblyDetailHead">`
     + `<img class="assemblyMainIcon" src="${escapeHtml(mainIcon)}" alt="" loading="lazy" draggable="false" onerror="this.onerror=null;this.src='${CRAFTING_FALLBACK_ICON}'">`
     + `<div class="assemblyTitleRow"><span class="assemblyRarity">${escapeHtml(rarity.name)}</span><h3>${escapeHtml(recipe.name)}</h3></div>`
-    + `<p class="assemblyDescription" title="${escapeHtml(description)}">${escapeHtml(description).replace(/\n/g, "<br>")}${recipe.event === "halloween" ? `<br><span class="assemblyEventCountdown">Se termine dans <strong id="hwCountdown">${escapeHtml(formatHalloweenCountdown())}</strong></span>` : ``}</p></div>`
+    + `<div class="assemblyDescCol"><p class="assemblyDescription" title="${escapeHtml(description)}">${escapeHtml(description).replace(/\n/g, "<br>")}${recipe.event === "halloween" ? `<br><span class="assemblyEventCountdown">Se termine dans <strong id="hwCountdown">${escapeHtml(formatHalloweenCountdown())}</strong></span>` : ``}</p>`
+    + (previewFirework ? `<button type="button" class="assemblyPreviewBtn" data-firework-preview="${escapeHtml(previewFirework.id)}" >${FIREWORK_PLAY_ICON}<span>Aperçu</span></button>` : ``)
+    + `</div></div>`
     + `<div class="assemblyCols"><div class="assemblySubCard"><h4>Coût ×${formatInteger(quantity)}</h4><ul class="assemblyCosts">${costs}</ul></div>`
     + `<div class="assemblySubCard"><h4>Résultat ×${formatInteger(quantity)}</h4><ul class="assemblyResults">${outputs}</ul></div></div>`
     + `</div>`;
+  attachFireworkPreview();
   const canAfford = canAffordCraftingRecipe(user, recipe, quantity);
   const ownershipBlock = getCraftingOwnershipBlock(user, recipe, quantity);
   if (ui.craftingBuildBtn) ui.craftingBuildBtn.disabled = !canAfford || Boolean(ownershipBlock);
@@ -17783,9 +17818,92 @@ function ensureHalloweenCountdownTick() {
   } catch {}
 }
 
+// ---- Aperçu des feux d'artifice (bouton ▶ de l'assemblage) ----
+function craftingRecipeFirework(recipe) {
+  for (const id of Object.keys(recipe?.output?.resources || {})) {
+    const type = getFireworkType(id);
+    if (type) return type;
+  }
+  return null;
+}
+
+const FIREWORK_PLAY_ICON = '<svg viewBox="0 0 16 16" width="14" height="14"><path d="M4 2 L13 8 L4 14 Z" fill="#eaffff"/></svg>';
+let fireworkPreview = null;
+
+// Mini fenêtre d'aperçu DANS la fenêtre assemblage : non bloquante, le jeu
+// reste jouable pendant la lecture.
+function closeFireworkPreview() {
+  if (!fireworkPreview) return;
+  cancelAnimationFrame(fireworkPreview.raf);
+  fireworkPreview.root.remove();
+  fireworkPreview = null;
+  const cols = ui.craftingDetail?.querySelector(".assemblyCols");
+  if (cols) cols.hidden = false;
+}
+
+// L'aperçu remplace le bloc Coût / Résultat de la carte. Le détail étant
+// reconstruit à chaque rendu, on y replace le même nœud (canvas conservé).
+function attachFireworkPreview() {
+  if (!fireworkPreview) return;
+  const cols = ui.craftingDetail?.querySelector(".assemblyCols");
+  if (!cols) return;
+  cols.hidden = true;
+  if (cols.nextElementSibling !== fireworkPreview.root) cols.after(fireworkPreview.root);
+}
+
+function openFireworkPreview(fireworkId) {
+  const type = getFireworkType(fireworkId);
+  const host = document.getElementById("craftingWindow");
+  if (!type || !host) return;
+  closeFireworkPreview();
+  const root = document.createElement("div");
+  root.className = "fireworkPreviewBox";
+  root.innerHTML = `<div class="fireworkPreviewHead"><button type="button" class="fireworkPreviewClose" aria-label="Fermer" title="Fermer"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M3.5 3.5 L12.5 12.5 M12.5 3.5 L3.5 12.5" stroke="#eaffff" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>`
+    // Taille réelle du feu (S 200, M 250, L 300 px).
+    + `<canvas class="fireworkPreviewCanvas" width="${type.frameSize}" height="${type.frameSize}" style="width:${type.frameSize}px;height:${type.frameSize}px"></canvas>`
+    + `<div class="fireworkPreviewLoading">Chargement…</div>`;
+  const canvas = root.querySelector("canvas");
+  const ctx = canvas.getContext("2d");
+  const loading = root.querySelector(".fireworkPreviewLoading");
+  const image = new Image();
+  const state = { root, raf: 0, start: 0 };
+  root.querySelector(".fireworkPreviewClose").addEventListener("click", closeFireworkPreview);
+  fireworkPreview = state;
+  attachFireworkPreview();
+  // Boucle : l'animation complète puis 0,5 s de noir avant de relancer.
+  const loopFrames = type.frames + Math.round(type.fps * 0.5);
+  const draw = now => {
+    if (fireworkPreview !== state) return;
+    // Fenêtre assemblage fermée : on coupe l'aperçu.
+    // (offsetParent est toujours null pour une fenêtre en position:fixed.)
+    if (!root.isConnected || !host.getClientRects().length) return closeFireworkPreview();
+    if (!state.start) state.start = now;
+    const index = Math.floor(((now - state.start) / 1000) * type.fps) % loopFrames;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (index < type.frames) {
+      const size = type.frameSize;
+      ctx.drawImage(image, (index % type.columns) * size, Math.floor(index / type.columns) * size, size, size, 0, 0, size, size);
+    }
+    state.raf = requestAnimationFrame(draw);
+  };
+  image.onload = () => {
+    if (fireworkPreview !== state) return;
+    loading.remove();
+    state.raf = requestAnimationFrame(draw);
+  };
+  image.onerror = () => { if (fireworkPreview === state) loading.textContent = "Aperçu indisponible."; };
+  image.src = type.sheet;
+}
+
+ui.craftingDetail?.addEventListener("click", event => {
+  const button = event.target.closest("[data-firework-preview]");
+  if (button) openFireworkPreview(button.dataset.fireworkPreview);
+});
+
 ui.craftingRecipes?.addEventListener("click", event => {
   const button = event.target.closest("[data-recipe-id]");
   if (!button) return;
+  if (button.dataset.recipeId !== selectedCraftingRecipeId) closeFireworkPreview();
   selectedCraftingRecipeId = button.dataset.recipeId;
   renderCraftingWindow();
 });
@@ -31957,7 +32075,57 @@ function tintedBox(img, color) {
   return tinted;
 }
 
+const activeFireworks = [];
+const FIREWORK_BOX_SPRITE = "ASSETS/COLLECTABLES/FIREWORKS_BOX/1.png";
+
+function fireworkStock(id) {
+  return Math.max(0, Math.floor(Number(account?.user?.inventory?.resources?.[id]) || 0));
+}
+
+function launchFirework(id) {
+  const type = getFireworkType(id);
+  if (!type || fireworkStock(id) <= 0 || !player || player.dead) return;
+  account.user.inventory ||= {};
+  account.user.inventory.resources ||= {};
+  account.user.inventory.resources[id] = fireworkStock(id) - 1;
+  const sheetImage = new Image();
+  sheetImage.src = type.sheet;
+  activeFireworks.push({ type, x: player.x, y: player.y, placedAt: performance.now(), boxImage: null, sheetImage });
+  try { markProgressDirty(); } catch {}
+  try { updateAmmoUI(); } catch {}
+  try { refreshActiveActionPalette?.(); } catch {}
+  showNotification(`${type.name} posé — explosion dans 5 secondes`, 2.5, "info");
+}
+
+function drawActiveFireworks(ox, oy) {
+  const now = performance.now();
+  for (let i = activeFireworks.length - 1; i >= 0; i--) {
+    const firework = activeFireworks[i];
+    const elapsed = (now - firework.placedAt) / 1000;
+    const x = firework.x + ox, y = firework.y + oy;
+    if (elapsed < 5) {
+      if (!firework.boxImage) { firework.boxImage = new Image(); firework.boxImage.src = FIREWORK_BOX_SPRITE; }
+      const remaining = Math.ceil(5 - elapsed);
+      ctx.save();
+      ctx.globalAlpha = 0.95;
+      if (firework.boxImage.complete && firework.boxImage.naturalWidth) ctx.drawImage(firework.boxImage, x - 34, y - 34, 68, 68);
+      else { ctx.fillStyle = "#23cfff"; ctx.beginPath(); ctx.arc(x, y, 22, 0, Math.PI * 2); ctx.fill(); }
+      ctx.fillStyle = "#fff"; ctx.font = "bold 18px sans-serif"; ctx.textAlign = "center"; ctx.fillText(String(remaining), x, y + 50); ctx.restore();
+      continue;
+    }
+    const explosionT = elapsed - 5;
+    const frame = Math.floor(explosionT * firework.type.fps);
+    if (frame >= firework.type.frames) { activeFireworks.splice(i, 1); continue; }
+    const image = firework.sheetImage;
+    if (image.complete && image.naturalWidth) {
+      const col = frame % firework.type.columns, row = Math.floor(frame / firework.type.columns);
+      ctx.drawImage(image, col * firework.type.frameSize, row * firework.type.frameSize, firework.type.frameSize, firework.type.frameSize, x - firework.type.frameSize / 2, y - firework.type.frameSize / 2, firework.type.frameSize, firework.type.frameSize);
+    }
+  }
+}
+
 function drawCollectables(ox, oy) {
+  drawActiveFireworks(ox, oy);
   const visibleCollectables = spatialCollectablesInRect(-ox - 180, -oy - 180, -ox + viewW + 180, -oy + viewH + 180);
   for (const c of visibleCollectables) {
     // Qualité Désactivé : aucune box, même visée.

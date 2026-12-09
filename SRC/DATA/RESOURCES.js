@@ -1,5 +1,7 @@
 "use strict";
 
+import { FIREWORK_TYPES } from "./FIREWORKS.js";
+
 export const RESOURCE_TYPES = Object.freeze({
   refined_component: Object.freeze({ id: "refined_component", name: "Composant raffiné", plural: "Composants raffinés", icon: "/ASSETS/ORES/REFINED_COMPONENT.png" }),
   npc_debris: Object.freeze({ id: "npc_debris", name: "Débris de NPC", plural: "Débris de NPC", icon: "/ASSETS/ORES/NPC_DEBRIS.png" }),
@@ -58,6 +60,8 @@ export const RESOURCE_TYPES = Object.freeze({
   station_module_exp: Object.freeze({ id: "station_module_exp", name: "Module EXP", plural: "Modules EXP", icon: "/ASSETS/BATTLESTATION/MODULE_EXP.png" }),
   station_module_hon: Object.freeze({ id: "station_module_hon", name: "Module HON", plural: "Modules HON", icon: "/ASSETS/BATTLESTATION/MODULE_HON.png" }),
   station_module_rep: Object.freeze({ id: "station_module_rep", name: "Module REP", plural: "Modules REP", icon: "/ASSETS/BATTLESTATION/MODULE_REP.png" }),
+  // Feux d'artifice (atelier) : voir SRC/DATA/FIREWORKS.js.
+  ...Object.fromEntries(Object.values(FIREWORK_TYPES).map(({ id, name, plural, icon }) => [id, Object.freeze({ id, name, plural, icon })])),
 });
 
 export function getResourceName(resourceId, quantity = 1) {
