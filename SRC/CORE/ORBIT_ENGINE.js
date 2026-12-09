@@ -8187,7 +8187,7 @@ function initializeCustomActionBar() {
   const palette = document.createElement("div");
   palette.className = "actionPalette";
   palette.hidden = true;
-  palette.innerHTML = `<div class="actionPaletteItems"></div><nav><button class="active" data-action-category="ammo" title="Munitions" aria-label="Munitions">Munitions</button><button data-action-category="rockets" title="Roquettes" aria-label="Roquettes">Roquettes</button><button data-action-category="launchers" title="Lance-roquettes" aria-label="Lance-roquettes">Lance-roquettes</button><button data-action-category="formations" title="Formations" aria-label="Formations">Formations</button><button data-action-category="fireworks" title="Feux d'artifice" aria-label="Feux d'artifice">Feux</button><button data-action-category="skills" title="Extras" aria-label="Extras">Extras</button><button data-action-category="abilities" title="Aptitudes" aria-label="Aptitudes">Aptitudes</button><button data-action-category="pet" title="PET" aria-label="PET">PET</button><button data-action-category="tech" title="Tech" aria-label="Tech">Tech</button></nav>`;
+  palette.innerHTML = `<div class="actionPaletteItems"></div><nav><button class="active" data-action-category="ammo" title="Munitions" aria-label="Munitions">Munitions</button><button data-action-category="rockets" title="Roquettes" aria-label="Roquettes">Roquettes</button><button data-action-category="launchers" title="Lance-roquettes" aria-label="Lance-roquettes">Lance-roquettes</button><button data-action-category="formations" title="Formations" aria-label="Formations">Formations</button><button data-action-category="skills" title="Extras" aria-label="Extras">Extras</button><button data-action-category="abilities" title="Aptitudes" aria-label="Aptitudes">Aptitudes</button><button data-action-category="pet" title="PET" aria-label="PET">PET</button><button data-action-category="tech" title="Tech" aria-label="Tech">Tech</button><button data-action-category="fireworks" title="Feux d'artifice" aria-label="Feux d'artifice">Feux</button></nav>`;
   const toggle = document.createElement("button");
   toggle.type = "button"; toggle.className = "actionPaletteToggle"; toggle.textContent = "⌃"; toggle.title = "Configurer la barre rapide";
   const byId = new Map(actions.map((button) => {
@@ -8333,7 +8333,7 @@ function initializeCustomActionBar() {
     button.dataset.actionId = `firework:${type.id}`;
     button.draggable = true;
     button.title = `${type.name} — poser au sol (5 s)`;
-    button.innerHTML = `<img src="${escapeHtml(type.icon)}" alt=""><span>${escapeHtml(type.name.replace(/^Feu d'artifice\\s*/, ""))}</span><small class="fireworkCount">0</small>`;
+    button.innerHTML = `<img src="${escapeHtml(type.icon)}" alt=""><span>${escapeHtml(type.name.replace(/^Feu d'artifice\s*/, ""))}</span><small class="fireworkCount">0</small>`;
     button.onclick = () => launchFirework(type.id);
     button.addEventListener("dragstart", event => { event.dataTransfer.setData("application/x-orbit-action", button.dataset.actionId); event.dataTransfer.effectAllowed = "move"; });
     byId.set(button.dataset.actionId, button);
@@ -32110,14 +32110,17 @@ function launchFirework(id) {
   account.user.inventory ||= {};
   account.user.inventory.resources ||= {};
   account.user.inventory.resources[id] = fireworkStock(id) - 1;
-  if (!sendFireworkFx(id)) addFireworkVisual(type, player.x, player.y);
+  // Affichage local immédiat (sans attendre le serveur) ; l'écho serveur
+  // est rattaché à ce feu au lieu d'en dessiner un second.
+  addFireworkVisual(type, player.x, player.y, 0, null, true);
+  try { sendFireworkFx(id); } catch {}
   try { markProgressDirty(); } catch {}
   try { updateAmmoUI(); } catch {}
   try { refreshActiveActionPalette?.(); } catch {}
   showNotification(`${type.name} posé — explosion dans 5 secondes`, 2.5, "info");
 }
 
-function addFireworkVisual(type, x, y, ageMs = 0, serverId = null) {
+function addFireworkVisual(type, x, y, ageMs = 0, serverId = null, own = false) {
   const sheetImage = new Image();
   sheetImage.src = type.sheet;
   fireworkBoxFrames ??= Array.from({ length: FIREWORK_BOX_FRAME_COUNT }, (_, index) => {
@@ -32125,15 +32128,24 @@ function addFireworkVisual(type, x, y, ageMs = 0, serverId = null) {
     image.src = `ASSETS/COLLECTABLES/FIREWORKS_BOX/${index + 1}.png`;
     return image;
   });
-  activeFireworks.push({ type, x, y, serverId, map: currentMapId(), placedAt: performance.now() - ageMs, sheetImage });
+  activeFireworks.push({ type, x, y, serverId, own, map: fireworkMapId(), placedAt: performance.now() - ageMs, sheetImage });
+}
+
+function fireworkMapId() {
+  return String(currentMapId() || "").toLowerCase();
 }
 
 function drawActiveFireworks(ox, oy) {
-  const map = currentMapId();
+  const map = fireworkMapId();
   for (const event of drainNetFireworkInbox()) {
-    if (event.map !== map || !Object.hasOwn(FIREWORK_TYPES, event.firework)) continue;
+    if (String(event.map || "").toLowerCase() !== map || !Object.hasOwn(FIREWORK_TYPES, event.firework)) continue;
     if (![event.id, event.x, event.y, event.ageMs].every(Number.isFinite)) continue;
     if (activeFireworks.some(firework => firework.map === map && firework.serverId === event.id)) continue;
+    // Écho de notre propre feu (déjà affiché localement) : on le rattache.
+    const mine = activeFireworks.find(firework => firework.own && firework.serverId == null
+      && firework.map === map && firework.type.id === event.firework
+      && Math.hypot(firework.x - event.x, firework.y - event.y) < 400);
+    if (mine) { mine.serverId = event.id; continue; }
     addFireworkVisual(FIREWORK_TYPES[event.firework], event.x, event.y, event.ageMs, event.id);
   }
   const now = performance.now();

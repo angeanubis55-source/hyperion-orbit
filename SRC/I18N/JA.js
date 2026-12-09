@@ -5,6 +5,8 @@
 
 export default {
   texts: {
+    "Feux d'artifice": "花火",
+    "Feux": "花火",
     // Feux d'artifice (assemblage).
     "Feu d'artifice S · Bleu": "花火 S · 青",
     "Feux d'artifice S · Bleu": "花火 S · 青",
@@ -4458,6 +4460,8 @@ export default {
     "Ignore les NPC déjà attaqués par un autre joueur ou un bot (lock gris : pas de récompense pour toi).": "他のプレイヤーやボットが攻撃中のNPCを無視します（グレーのロック：報酬なし）。",
   },
   patterns: {
+    "{0} — poser au sol (5 s)": "{0} — 地面に設置（5秒）",
+    "{0} posé — explosion dans 5 secondes": "{0}を設置 — 5秒後に爆発",
     "Instable : {0}": "不安定：{0}",
     "Contre les NPC : {0}": "NPCに対して：{0}",
     "Contre les Mimesis : {0}": "Mimesisに対して：{0}",

@@ -5,6 +5,8 @@
 
 export default {
   texts: {
+    "Feux d'artifice": "Feuerwerke",
+    "Feux": "Feuerwerk",
     // Feux d'artifice (assemblage).
     "Feu d'artifice S · Bleu": "Feuerwerk S · Blau",
     "Feux d'artifice S · Bleu": "Feuerwerke S · Blau",
@@ -4458,6 +4460,8 @@ export default {
     "Ignore les NPC déjà attaqués par un autre joueur ou un bot (lock gris : pas de récompense pour toi).": "Ignoriert NPC, die bereits von einem anderen Spieler oder Bot angegriffen werden (graues Ziel: keine Belohnung für dich).",
   },
   patterns: {
+    "{0} — poser au sol (5 s)": "{0} — auf den Boden legen (5 s)",
+    "{0} posé — explosion dans 5 secondes": "{0} platziert — Explosion in 5 Sekunden",
     "Instable : {0}": "Instabil: {0}",
     "Contre les NPC : {0}": "Gegen NPCs: {0}",
     "Contre les Mimesis : {0}": "Gegen Mimesis: {0}",

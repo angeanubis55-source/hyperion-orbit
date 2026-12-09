@@ -5,6 +5,8 @@
 
 export default {
   texts: {
+    "Feux d'artifice": "Fyrverkerier",
+    "Feux": "Fyrverkeri",
     // Feux d'artifice (assemblage).
     "Feu d'artifice S · Bleu": "Fyrverkeri S · Blå",
     "Feux d'artifice S · Bleu": "Fyrverkerier S · Blå",
@@ -4458,6 +4460,8 @@ export default {
     "Ignore les NPC déjà attaqués par un autre joueur ou un bot (lock gris : pas de récompense pour toi).": "Ignorerar NPC som redan attackeras av en annan spelare eller bot (grå låsning: ingen belöning för dig).",
   },
   patterns: {
+    "{0} — poser au sol (5 s)": "{0} — placera på marken (5 s)",
+    "{0} posé — explosion dans 5 secondes": "{0} placerad — exploderar om 5 sekunder",
     "Instable : {0}": "Instabil: {0}",
     "Contre les NPC : {0}": "Mot NPC:er: {0}",
     "Contre les Mimesis : {0}": "Mot Mimesis: {0}",

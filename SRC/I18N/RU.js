@@ -5,6 +5,8 @@
 
 export default {
   texts: {
+    "Feux d'artifice": "Фейерверки",
+    "Feux": "Фейерверки",
     // Feux d'artifice (assemblage).
     "Feu d'artifice S · Bleu": "Фейерверк S · синий",
     "Feux d'artifice S · Bleu": "Фейерверки S · синий",
@@ -4458,6 +4460,8 @@ export default {
     "Ignore les NPC déjà attaqués par un autre joueur ou un bot (lock gris : pas de récompense pour toi).": "Игнорирует NPC, уже атакованных другим игроком или ботом (серый захват: награды не будет).",
   },
   patterns: {
+    "{0} — poser au sol (5 s)": "{0} — установить (5 с)",
+    "{0} posé — explosion dans 5 secondes": "{0} установлен — взрыв через 5 секунд",
     "Instable : {0}": "Нестабильный: {0}",
     "Contre les NPC : {0}": "Против NPC: {0}",
     "Contre les Mimesis : {0}": "Против Mimesis: {0}",
