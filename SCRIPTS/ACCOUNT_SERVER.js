@@ -4566,6 +4566,30 @@ function protectServerModuleDailyRolls(serverData, incomingData) {
   return incomingRolls?.day !== day || Math.max(0, Math.floor(Number(incomingRolls?.count) || 0)) !== count;
 }
 
+// Une quête rendue ne redevient jamais "à faire" : aucune action du jeu ne
+// retire une quête terminée. Un client au journal périmé (autre onglet,
+// fusion après 409, moteur pas encore resynchronisé) ne peut donc plus
+// effacer une quête déjà rendue côté serveur.
+function protectServerCompletedQuests(serverData, incomingData) {
+  const kept = Array.isArray(serverData?.quests?.completed) ? serverData.quests.completed : [];
+  if (!kept.length) return false;
+  if (!incomingData.quests || typeof incomingData.quests !== "object" || Array.isArray(incomingData.quests)) incomingData.quests = {};
+  const quests = incomingData.quests;
+  if (!Array.isArray(quests.completed)) quests.completed = [];
+  const have = new Set(quests.completed.map(String));
+  let added = false;
+  for (const raw of kept) {
+    const id = String(raw);
+    if (have.has(id)) continue;
+    have.add(id);
+    quests.completed.push(id);
+    if (quests.active && typeof quests.active === "object") delete quests.active[id];
+    if (quests.abandoned && typeof quests.abandoned === "object") delete quests.abandoned[id];
+    added = true;
+  }
+  return added;
+}
+
 // POST /api/save { user } — plein blob, revision strictement croissante.
 async function handleSave(req, body, res) {
   // Aucun await entre la lecture du compte et l'UPDATE : deux sauvegardes
@@ -4655,6 +4679,8 @@ async function handleSave(req, body, res) {
   // Les tirages sont validés par /api/modules. Une sauvegarde de jeu créée
   // juste avant un tirage ne doit jamais pouvoir remettre un ancien compteur.
   const moduleRollsCorrected = protectServerModuleDailyRolls(serverData, data);
+  const questsCorrected = protectServerCompletedQuests(serverData, data);
+  if (questsCorrected) console.warn(`[account] quêtes terminées restaurées pour ${me.id} (sauvegarde au journal périmé).`);
   // Un client resté ouvert ne doit pas réécrire clés ou progression effacées.
   const battlepassCorrected = clearExpiredBattlepass(data);
   // Journal des tirages : le client ne l'envoie plus (le serveur l'écrit).
@@ -4712,7 +4738,7 @@ async function handleSave(req, body, res) {
   const responseUser = body.compactSave === true && saveId ? data
     : rowToPublic({ id: me.id, pseudo: finalPseudo, email: finalEmail, faction, data: accountDataJson(data, me.id) });
   return json(res, 200, { ok: true, conflict: conflict || undefined,
-    ...(moduleRollsCorrected || battlepassCorrected ? { user: responseUser } : saveResponseUser(body, responseUser)) });
+    ...(moduleRollsCorrected || battlepassCorrected || questsCorrected ? { user: responseUser } : saveResponseUser(body, responseUser)) });
 }
 
 export function handleAccountApi(req, res) {

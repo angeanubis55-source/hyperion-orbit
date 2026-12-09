@@ -1809,6 +1809,14 @@ export function updateCurrentUserProgress(patch = {}, options = {}) {
     // données explicites : abandonner sa dernière mission doit sauvegarder.
     const incomingEmpty = Object.keys(incoming.active).length === 0 && incoming.completed.length === 0 && Object.keys(incoming.abandoned || {}).length === 0;
     const existingHasData = Object.keys(existing.active).length > 0 || existing.completed.length > 0;
+    // Une quête rendue reste rendue : un journal moteur en retard (pas
+    // encore fusionné avec un canon serveur) ne doit jamais la retirer.
+    for (const id of existing.completed) {
+      if (incoming.completed.includes(id)) continue;
+      incoming.completed.push(id);
+      delete incoming.active[id];
+      if (incoming.abandoned) delete incoming.abandoned[id];
+    }
     if (!incomingEmpty || !existingHasData) u.quests = incoming;
   }
 

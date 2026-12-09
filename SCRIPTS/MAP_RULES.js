@@ -1,4 +1,4 @@
-import { getFactionBaseSpawn, getFactionRespawnMap, getFactionUpperBaseMap } from "../SRC/CORE/FACTIONS.js";
+import { getFaction, getFactionBaseSpawn, getFactionRespawnMap, getFactionUpperBaseMap } from "../SRC/CORE/FACTIONS.js";
 
 import { winterGateArrival } from "../SRC/CORE/WINTER_CONVOY.js";
 import { winterGateEntryOpen } from "./WINTER_GATE.js";
@@ -56,11 +56,16 @@ export function mapTransition(maps, state, fromMap, toMap, faction, now) {
   }
   if (now < Number(state.portalCdUntil || 0)) return null;
   // hidden = marqueur d'arrivée d'un aller simple : jamais un départ.
+  // Portail retour Low (factionReturn) : sa destination dépend de la firme
+  // (1-3 / 2-3 / 3-3), pas du toMap déclaré dans les données de la map.
+  const factionSector = String(getFaction(faction)?.sector || "1");
+  const factionReturnMap = `${factionSector}-3`;
   const source = maps.get(fromMap)?.portals.find(p => p?.hidden !== true
-    && String(p.toMap).toLowerCase() === toMap
+    && (p.factionReturn === true ? toMap === factionReturnMap : String(p.toMap).toLowerCase() === toMap)
     && near(state, p, Math.max(450, Number(p.r) || 0) + 150));
   if (!source) return null;
-  const target = maps.get(toMap)?.portals.find(p => String(p.id) === String(source.toPortal))
+  const targetPortalId = source.factionReturn === true ? `p_${factionSector}3_to_low` : source.toPortal;
+  const target = maps.get(toMap)?.portals.find(p => String(p.id) === String(targetPortalId))
     || maps.get(toMap)?.portals.find(p => String(p.toMap).toLowerCase() === fromMap);
   return target ? { x: target.x, y: target.y, radius: 650 }
     : toMap === "winter" ? { ...winterGateArrival(now), radius: 1500 }

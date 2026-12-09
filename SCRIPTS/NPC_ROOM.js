@@ -2244,23 +2244,40 @@ drainPlayerHits() {
       entry.accuracyUntil = Math.max(Number(entry.accuracyUntil) || 0, nowMs + Number(hit.accuracySec) * 1000);
     }
     let applied = 0;
+    let hitCrit = false;
     if (hit?.kind === "sab") {
       // Drain bouclier seul (miroir drainShield) : jamais de coque.
       const drained = Math.min(Math.max(0, entry.sh), buffed);
       entry.sh -= drained;
       applied = drained;
     } else {
+      // Critique : celui tiré par le jeu du tireur (même chiffre chez lui et
+      // chez les autres), accepté dans la limite de SES chances (jetons :
+      // +critChance par coup, 1 jeton par critique) — un jeu modifié ne
+      // peut pas critiquer plus que son profil. Ancien jeu : tirage serveur.
+      const profileCrit = Number.isFinite(Number(hit?.critChance)) ? clamp(Number(hit.critChance), 0, 1) : 0.05;
+      let critChance = profileCrit;
+      if (typeof hit?.crit === "boolean") {
+        const budgets = this.critBudgets || (this.critBudgets = new Map());
+        const b = budgets.get(String(clientId)) || { tokens: 1 };
+        b.tokens = Math.min(3, b.tokens + profileCrit);
+        critChance = 0;
+        if (hit.crit === true && b.tokens >= 1) { b.tokens -= 1; critChance = 1; }
+        budgets.set(String(clientId), b);
+        if (budgets.size > 500) budgets.delete(budgets.keys().next().value);
+      }
       const res = damageEnemyLayers(entry, buffed, {
         shieldPenetration: clamp(Number(hit?.pen ?? 0), 0, 1),
         weakenShields: clamp(Number(hit?.weaken ?? 0), 0, 10),
         shieldSpread: entry.spread,
-        critChance: Number.isFinite(Number(hit?.critChance)) ? clamp(Number(hit.critChance), 0, 1) : 0.05,
+        critChance,
         critMultiplier: Number.isFinite(Number(hit?.critMult)) ? clamp(Number(hit.critMult), 1, 2) : 1.5,
         variance: Number.isFinite(hit?.variance) ? hit.variance : 0.05,
         random: Math.random,
       });
       this.redirectShieldDamage?.(entry, res, String(clientId), nowMs);
       applied = Number(res?.total) || 0;
+      hitCrit = res?.isCrit === true;
     }
     // Cumul des dégâts par joueur et par incarnation (top dégâts Invoke /
     // Mindfire). Reset automatique si l'entrée est recyclée (seq change).
@@ -2284,7 +2301,9 @@ drainPlayerHits() {
     // Feed degats (100 ms) : les autres ecrans voient les chiffres.
     if (applied > 0) {
       const key = `${uid}|${clientId}`;
-      this.feed.set(key, { uid, by: String(clientId), total: Math.round((this.feed.get(key)?.total || 0) + applied) });
+      const prevFeed = this.feed.get(key);
+      // crit : les autres écrans affichent ce chiffre en jaune.
+      this.feed.set(key, { uid, by: String(clientId), total: Math.round((prevFeed?.total || 0) + applied), crit: prevFeed?.crit === true || hitCrit });
     }
     // Preuve console : le x15 dominical est bien appliqué (une fois par UFONIT).
     if (applied > 0 && isSundayBossVariant(entry.type) && !entry._sunLogged) {
@@ -3255,7 +3274,7 @@ drainPlayerHits() {
     const dmg = [];
     try {
       for (const f of this.feed.values()) {
-        if (f && f.total > 0 && dmg.length < 24) dmg.push({ uid: f.uid, by: f.by, total: Math.round(f.total) });
+        if (f && f.total > 0 && dmg.length < 24) dmg.push({ uid: f.uid, by: f.by, total: Math.round(f.total), ...(f.crit ? { crit: true } : null) });
       }
     } catch {}
     this.feed.clear();

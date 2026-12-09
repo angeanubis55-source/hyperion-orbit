@@ -1,6 +1,10 @@
 // Les chiffres restent lisibles en qualité basse, sans flou ni secousse.
-export function drawCombatFloatTexts(ctx, items, { ox, oy, width, height, simple = false, isBeyondSensorRadius = () => false }) {
+// layer : "base" = tout sauf les chiffres au premier plan, "top" = seulement
+// eux (dessinés en dernier) ; absent = tout.
+export function drawCombatFloatTexts(ctx, items, { ox, oy, width, height, simple = false, isBeyondSensorRadius = () => false, layer = null }) {
   for (const ft of items) {
+    if (layer === "base" && ft.onTop) continue;
+    if (layer === "top" && !ft.onTop) continue;
     if (isBeyondSensorRadius(ft.x, ft.y)) continue;
     const p = Math.max(0, Math.min(1, ft.t / ft.life));
     const sx = ft.x + ox, sy = ft.y + oy;

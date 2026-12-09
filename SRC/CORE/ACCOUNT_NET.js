@@ -1344,7 +1344,9 @@ function rebaseValue(base, local, remote, path = "") {
     }
     if (["inventory.modules", "inventory.ships", "inventory.shipDesigns", "inventory.petDesigns", "drones.formations", "quests.completed"].includes(path)) {
       const b = new Set(before), l = new Set(local), r = new Set(remote);
-      for (const id of b) if (!l.has(id)) r.delete(id);
+      // Quêtes rendues : jamais retirées (un journal local en retard ne
+      // doit pas effacer une quête que le serveur a déjà enregistrée).
+      if (path !== "quests.completed") for (const id of b) if (!l.has(id)) r.delete(id);
       for (const id of l) if (!b.has(id)) r.add(id);
       return [...r];
     }

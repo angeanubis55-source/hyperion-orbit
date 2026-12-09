@@ -182,7 +182,7 @@ import { getNpcSpriteFrame, getNpcSpriteBrightness } from "../../NPC/NPC_RENDERE
 import { pushBounded } from "./BOUNDED_COLLECTION.js";
 import { createRadiationSystem } from "./RADIATION_SYSTEM.js";
 import { renderSpeedGuard } from "./SPEED_GUARD_UI.js";
-import { netPortalCooldownLeftMs, netServerMessageAge, netSimulationStep, netGameTimeMs, netSpeedGuardActive, queueGameLogForServer } from "./NETPLAY.js";
+import { sendPetLink, takePetLinkDenied, netPortalCooldownLeftMs, netServerMessageAge, netSimulationStep, netGameTimeMs, netSpeedGuardActive, queueGameLogForServer } from "./NETPLAY.js";
   import { pushNetplayLocal, sendNetplayBackgroundState, netplayLocalUpdateDue, getNetplayRemotes, tickNetplayRemotes, getNetNpcs, getNetDeaths, drainNetGone, getNetBoxes, drainNetBoxInbox, drainNetDmgInbox, drainNetHealInbox, drainNetShotEvents, drainNetSkillInbox, drainNetSkillDenied, clearNetShots, clearNetplayGameplay, sendShotEvent, sendSkillUse, sendHealAlly, sendPvpHit, sendPvpPetHit, getNetSelf, setNetInstanceMode, clearNetBoxes, claimNetBox, requestBoxSync, netBoxSyncAgeMs, netBoxSnapshotReady, netInInstance, sendNetHit, netMyId, netplayStatus, sendPing, netLatencyMs, netPongAge, netHelloAckAge, netServerVersion, netConnected, forceNetReconnect, ensureNetplayConnection, drainNetPvpKillInbox, drainNetPvpPetKillInbox, takeNetNpcReward, sendPvpLoot, sendPvpLootTake, drainNetPvpLootInbox,
   drainNetPvpLootTakeInbox, drainNetAdminKickInbox, drainNetAdminBoomInbox, drainNetBannedInbox, drainNetCheatInbox, netDisconnect, drainNetSunInbox, drainNetSundayInbox, drainNetStrikeInbox, sendStrikeClaim, requestStrikeSync, drainNetPcannonInbox, sendPcannonFx, drainNetDecloakInbox, drainNetIemHitInbox, drainNetStationDmgInbox, getNetClanBases, getNetStationOwners,
   getNetGroup, getNetLowRaid, takeNetLowRaidReward, getNetWinterGate, takeNetWinterGateReward, getNetLeviathanGate, drainNetLeviathanEvents, setNetNpcRewardHandler, getNetServerRestartAt, consumeNetServerRestart, getMyClanTag, getClanRelation, setMyClanTag, setNetDiplo, netIsAuthed, sendStationInstall, sendStationUninstall, sendStationBuild, sendStationReplace, sendStationCancelReplace, sendStationRepair, sendStationDeflectToggle, requestStationSync, sendStationHit, requestStarJumpArrival, requestHangarArrival, finishHangarArrival } from "./NETPLAY.js";
@@ -618,7 +618,7 @@ function applyRadiation(dt) {
     onPetTookDamage();
     markProgressDirty();
     try {
-      addFloatText(petState.x, petState.y - 70, Math.max(1, Math.round(petDmg)), "rgba(255,80,100,0.95)");
+      addTargetCombatFloat(petState, Math.max(1, Math.round(petDmg)), DMG_FLOAT_TAKEN, {});
     } catch {}
     if (pet.hp <= 0) {
       pet.hp = 0;
@@ -1652,9 +1652,7 @@ function techInLocalInstance() {
 }
 function showTechLocalHeal(amount, shield = false) {
   try {
-    addFloatText(player.x + (Math.random() - 0.5) * 60, player.y - (shield ? 110 : 90), amount,
-      shield ? "rgba(70,180,255,0.98)" : "rgba(80,255,125,0.98)",
-      { text: `+${DMG_FMT.format(amount)}`, size: 21, pop: 0.3, shake: 0.6, life: 1, glow: 1, weight: 900, impact: true });
+    addTargetCombatFloat(player, amount, shield ? "rgba(70,180,255,0.98)" : "rgba(80,255,125,0.98)", { text: `+${DMG_FMT.format(amount)}`, size: 21, pop: 0.3, shake: 0.6, life: 1, glow: 1, weight: 900, impact: true });
   } catch {}
 }
 // Correspondance skill serveur <-> bouton dock.
@@ -1850,12 +1848,7 @@ function solHeal(pct) {
   player.hp = Math.min(Number(player.hpMax || 0), old + Number(player.hpMax || 0) * pct);
   const gain = Math.round(Number(player.hp || 0) - old);
   try {
-    addFloatText(
-      Number(player.x || 0) + (Math.random() - 0.5) * 60,
-      Number(player.y || 0) - 90 - Math.random() * 20,
-      gain, "rgba(80,255,125,0.98)",
-      { text: `+${DMG_FMT.format(gain)}`, size: 21, pop: 0.3, shake: 0.6, life: 1, glow: 1, weight: 900, impact: true },
-    );
+    addTargetCombatFloat(player, gain, "rgba(80,255,125,0.98)", { text: `+${DMG_FMT.format(gain)}`, size: 21, pop: 0.3, shake: 0.6, life: 1, glow: 1, weight: 900, impact: true });
   } catch {}
 }
 function droneAbilityCooldown(seconds) {
@@ -2619,12 +2612,7 @@ function sentShieldTick() {
   player.sentBonus = Number(player.sentBonus || 0) + add;
   const gain = Math.round(add);
   try {
-    addFloatText(
-      Number(player.x || 0) + (Math.random() - 0.5) * 60,
-      Number(player.y || 0) - 110 - Math.random() * 20,
-      gain, "rgba(70,180,255,0.98)",
-      { text: `+${DMG_FMT.format(gain)}`, size: 21, pop: 0.3, shake: 0.6, life: 1, glow: 1, weight: 900, impact: true },
-    );
+    addTargetCombatFloat(player, gain, "rgba(70,180,255,0.98)", { text: `+${DMG_FMT.format(gain)}`, size: 21, pop: 0.3, shake: 0.6, life: 1, glow: 1, weight: 900, impact: true });
   } catch {}
   // Shimmer officiel rejoué + son, chaque seconde.
   try {
@@ -3001,11 +2989,7 @@ function tryLastStand() {
     }
   } catch {}
   try {
-    addFloatText(
-      Number(player.x || 0), Number(player.y || 0) - 90,
-      Number(player.hpMax || 0), "rgba(80,255,125,0.98)",
-      { text: `+${DMG_FMT.format(Math.round(Number(player.hpMax || 0)))}`, size: 24, pop: 0.3, shake: 0.6, life: 1.2, glow: 1, weight: 900, impact: true },
-    );
+    addTargetCombatFloat(player, Number(player.hpMax || 0), "rgba(80,255,125,0.98)", { text: `+${DMG_FMT.format(Math.round(Number(player.hpMax || 0)))}`, size: 24, pop: 0.3, shake: 0.6, life: 1.2, glow: 1, weight: 900, impact: true });
   } catch {}
   showNotification("Dernier rempart : coque restaurée !", 2.5, "info");
   reportAbilityCast("ability_paladin_last-stand");
@@ -5488,12 +5472,7 @@ function libRepHealTick() {
   // Notification visuelle du tick ; les PV passent toujours par l'état local.
   try { sendSkillUse("ability_liberator-plus_self-repair", { phase: "heal", amount: gain }); } catch {}
   try {
-    addFloatText(
-      Number(player.x || 0) + (Math.random() - 0.5) * 60,
-      Number(player.y || 0) - 90 - Math.random() * 20,
-      gain, "rgba(80,255,125,0.98)",
-      { text: `+${DMG_FMT.format(gain)}`, size: 21, pop: 0.3, shake: 0.6, life: 1, glow: 1, weight: 900, impact: true },
-    );
+    addTargetCombatFloat(player, gain, "rgba(80,255,125,0.98)", { text: `+${DMG_FMT.format(gain)}`, size: 21, pop: 0.3, shake: 0.6, life: 1, glow: 1, weight: 900, impact: true });
   } catch {}
 }
 function activateLibRep() {
@@ -6867,9 +6846,7 @@ function aegisRepairTick(shield) {
     player[key] = Math.min(Number(player[maxKey]) || 0, before + (shield ? SH_REPAIR_SELF : HP_REPAIR_SELF));
     const gain = Math.max(0, Math.round(player[key] - before));
     try { sendSkillUse(skill, { phase: "heal", amount: gain }); } catch {}
-    addFloatText(player.x + (Math.random() - 0.5) * 60, player.y - (shield ? 110 : 90) - Math.random() * 20,
-      gain, shield ? "rgba(70,180,255,0.98)" : "rgba(80,255,125,0.98)",
-      { text: `+${DMG_FMT.format(gain)}`, size: 21, pop: 0.3, shake: 0.6, life: 1, glow: 1, weight: 900, impact: true });
+    addTargetCombatFloat(player, gain, shield ? "rgba(70,180,255,0.98)" : "rgba(80,255,125,0.98)", { text: `+${DMG_FMT.format(gain)}`, size: 21, pop: 0.3, shake: 0.6, life: 1, glow: 1, weight: 900, impact: true });
   }
   healLockedRepairTarget(skill);
 }
@@ -7005,13 +6982,7 @@ function healRepairPodTick() {
     const gain = Math.round(player.hp - old);
     try { sendSkillUse("ability_aegis_repair-pod", { phase: "heal", amount: gain }); } catch {}
     // +X vert sur le vaisseau, même à +0.
-    addFloatText(
-      player.x + (Math.random() - 0.5) * 60,
-      player.y - 90 - Math.random() * 20,
-      gain,
-      "rgba(80,255,125,0.98)",
-      { text: `+${DMG_FMT.format(gain)}`, size: 21, pop: 0.3, shake: 0.6, life: 1, glow: 1, weight: 900, impact: true },
-    );
+    addTargetCombatFloat(player, gain, "rgba(80,255,125,0.98)", { text: `+${DMG_FMT.format(gain)}`, size: 21, pop: 0.3, shake: 0.6, life: 1, glow: 1, weight: 900, impact: true });
   }
   // Membres du groupe dans le pod (le serveur vérifie et confirme le gain).
   try {
@@ -7271,13 +7242,7 @@ function reallocDistribute() {
     dst.hp = Math.min(Number(dst.hpMax || 0), old + share);
     const gain = Math.round(dst.hp - old);
     try {
-      addFloatText(
-        Number(dst.x || 0) + (Math.random() - 0.5) * 60,
-        Number(dst.y || 0) - 90 - Math.random() * 20,
-        gain,
-        "rgba(80,255,125,0.98)",
-        { text: `+${DMG_FMT.format(gain)}`, size: 21, pop: 0.3, shake: 0.6, life: 1, glow: 1, weight: 900, impact: true },
-      );
+      addTargetCombatFloat(dst, gain, "rgba(80,255,125,0.98)", { text: `+${DMG_FMT.format(gain)}`, size: 21, pop: 0.3, shake: 0.6, life: 1, glow: 1, weight: 900, impact: true });
     } catch {}
   }
   showNotification(`Réallocation : +${DMG_FMT.format(share)} PV à ${list.length} vaisseau${list.length > 1 ? "x" : ""}`, 2.5, "info");
@@ -7348,13 +7313,7 @@ function healHammerPodTick(plus) {
     const old = Number(player.hp || 0);
     player.hp = Math.min(Number(player.hpMax || 0), old + amt);
     const gain = Math.round(player.hp - old);
-    addFloatText(
-      player.x + (Math.random() - 0.5) * 60,
-      player.y - 90 - Math.random() * 20,
-      gain,
-      "rgba(80,255,125,0.98)",
-      { text: `+${DMG_FMT.format(gain)}`, size: 21, pop: 0.3, shake: 0.6, life: 1, glow: 1, weight: 900, impact: true },
-    );
+    addTargetCombatFloat(player, gain, "rgba(80,255,125,0.98)", { text: `+${DMG_FMT.format(gain)}`, size: 21, pop: 0.3, shake: 0.6, life: 1, glow: 1, weight: 900, impact: true });
   }
   try {
     for (const esc of escortShips) {
@@ -27405,12 +27364,15 @@ function startHplLink() {
   setPetMode("combat");
   setPetActiveGear("hpl");
   loadAccountUser();
+  // Multi : le serveur applique la redirection (et la recharge).
+  try { if (isSharedZone()) sendPetLink(true); } catch {}
   showToast("Lien HP : dégâts coque redirigés 20 s", 2);
 }
 
 function endHplLink(reason) {
   if (petLink.until <= 0) return;
   petLink.until = 0;
+  try { if (isSharedZone() && reason !== "expired" && reason !== "denied") sendPetLink(false); } catch {}
   petLink.configKey = null;
   setPetGearCd("hpl", PET_GEAR_HPLINK_COOLDOWN_SEC);
   if (String(account.user?.pet?.activeGear || "").toLowerCase() === "hpl") {
@@ -27437,6 +27399,7 @@ function endHplLink(reason) {
     config: "Lien rompu : configuration changée — cooldown 240 s",
     emp: "Lien rompu : IEM — cooldown 240 s",
     off: "Lien rompu : P.E.T désactivé — cooldown 240 s",
+    denied: "Lien HP refusé par le serveur (recharge ou P.E.T indisponible)",
   };
   showToast(messages[reason] || messages.expired, 2);
 }
@@ -28219,13 +28182,7 @@ function tickPetRecovery(dt, pet, gears) {
         pet.hp = Math.min(max, old + max * repPct / 100);
         const gain = Math.round(pet.hp - old);
         if (gain > 0) {
-          addFloatText(
-            petState.x + (Math.random() - 0.5) * 60,
-            petState.y - 90 - Math.random() * 20,
-            gain,
-            "rgba(80,255,125,0.98)",
-            { text: `+${DMG_FMT.format(gain)}`, size: 21, pop: 0.3, shake: 0.6, life: 1, glow: 1, weight: 900, impact: true },
-          );
+          addTargetCombatFloat(petState, gain, "rgba(80,255,125,0.98)", { text: `+${DMG_FMT.format(gain)}`, size: 21, pop: 0.3, shake: 0.6, life: 1, glow: 1, weight: 900, impact: true });
         }
         markProgressDirty();
       }
@@ -28257,13 +28214,7 @@ function tickPetRecovery(dt, pet, gears) {
         pet.sh = Math.min(petShMax, oldSh + petShMax * PET_SHIELD_REGEN_PCT_PER_SEC / 100);
         const shGain = Math.round(pet.sh - oldSh);
         if (shGain > 0) {
-          addFloatText(
-            petState.x + (Math.random() - 0.5) * 60,
-            petState.y - 110 - Math.random() * 20,
-            shGain,
-            "rgba(70,180,255,0.98)",
-            { text: `+${DMG_FMT.format(shGain)}`, size: 21, pop: 0.3, shake: 0.6, life: 1, glow: 1, weight: 900, impact: true },
-          );
+          addTargetCombatFloat(petState, shGain, "rgba(70,180,255,0.98)", { text: `+${DMG_FMT.format(shGain)}`, size: 21, pop: 0.3, shake: 0.6, life: 1, glow: 1, weight: 900, impact: true });
         }
         markProgressDirty();
       }
@@ -29907,20 +29858,11 @@ function addFloatText(x, y, n, color, opts = {}) {
   // Chiffre accroché à une cible (opts.follow) : il la suit pendant sa vie.
   const follow = opts.follow && Number.isFinite(Number(opts.follow.x)) && Number.isFinite(Number(opts.follow.y)) ? opts.follow : null;
   if (follow) {
-    // Pile : chaque nouveau chiffre sur la même cible pousse les précédents
-    // d'un cran vers le haut-droite (glissement doux, voir tickFloatingTexts).
-    const k = worldUiScale();
-    const stack = [];
-    for (const ft of floatTexts) {
-      if (ft.follow !== follow || ft.t >= ft.life) continue;
-      ft.oyT = (Number.isFinite(ft.oyT) ? ft.oyT : ft.oy) - FLOAT_STACK_STEP_Y * k;
-      ft.oxT = (Number.isFinite(ft.oxT) ? ft.oxT : ft.ox) + FLOAT_STACK_STEP_X * k;
-      stack.push(ft);
-    }
-    // Zone de fin : seuls les FLOAT_STACK_MAX - 1 plus récents restent, les
-    // autres finissent leur fondu tout de suite (pas 20 lignes empilées).
-    for (let i = 0; i < stack.length - (FLOAT_STACK_MAX - 1); i++) {
-      stack[i].t = Math.max(stack[i].t, stack[i].life - 0.18);
+    // Au plus FLOAT_STACK_MAX chiffres par cible : les plus anciens
+    // finissent leur fondu tout de suite (pas 20 lignes à l'écran).
+    const alive = floatTexts.filter((ft) => ft.follow === follow && ft.t < ft.life);
+    for (let i = 0; i < alive.length - (FLOAT_STACK_MAX - 1); i++) {
+      alive[i].t = Math.max(alive[i].t, alive[i].life - 0.18);
     }
   }
   // Pas de plafond : les textes expirent par eux-mêmes (life), et chaque
@@ -29931,8 +29873,13 @@ function addFloatText(x, y, n, color, opts = {}) {
     ...(follow ? { follow, ax: Number(follow.x), ay: Number(follow.y), ox: x - Number(follow.x), oy: y - Number(follow.y), rx: 0, ry: 0 } : null),
     // Accroché : départ vers le haut-droite, sans jamais redescendre sur la
     // cible ni sur ses barres.
-    vx: follow ? base * 0.55 : vx0,
-    vy: follow ? -base * 0.75 : vy0,
+    // Accroché : montée verticale qui ralentit (freinage naturel), sans
+    // dérive latérale (le couloir donne déjà l'écart).
+    vx: follow ? 0 : vx0,
+    vy: follow ? -base * 1.05 : vy0,
+    // Chiffres sur NOTRE vaisseau (dégâts reçus, MISS, soins) : dessinés en
+    // dernier, par-dessus tout (vaisseaux, NPC, effets).
+    onTop: follow === player,
     t: 0,
     life: o.life,
     text: o.text ?? DMG_FMT.format(Math.round(n)),
@@ -29947,28 +29894,45 @@ function addFloatText(x, y, n, color, opts = {}) {
 }
 
 // Chiffres de combat : rouge doux = dégâts infligés, violet = dégâts reçus.
-// Ils partent du coin haut-droite du sprite de la cible (vaisseau ou NPC,
-// à côté de ses barres sans les recouvrir), accrochés à elle, montent vers
-// le haut-droite, et chaque nouveau coup pousse les précédents d'un cran.
+// Ils apparaissent juste au-dessus des barres de la cible (accrochés à elle),
+// avec un petit « pop », puis montent en ralentissant avant de s'effacer.
 const DMG_FLOAT_DEALT = "rgba(255,96,96,0.96)";
 const DMG_FLOAT_TAKEN = "rgba(186,85,255,0.98)";
-const DMG_FLOAT_LIFE = 1.8;
-// Pile de chiffres sur une cible : décalage (taille écran) à chaque nouveau coup.
-const FLOAT_STACK_STEP_Y = 15;
-const FLOAT_STACK_STEP_X = 5;
+// Critique infligé : jaune (comme avant), plus gros.
+const DMG_FLOAT_CRIT = "rgba(255,220,50,0.98)";
+const DMG_FLOAT_LIFE = 1.3;
 // Pile limitée : au-delà, les plus anciens s'effacent aussitôt (zone de fin).
 const FLOAT_STACK_MAX = 5;
 
-// Point de départ (décalage monde par rapport à la cible) : coin haut-droite
-// de la BARRE de vie (NPC : barre r x 2,6 à r + 39 ; vaisseau / joueur :
-// plaque de 120 px à r + 72, voyants drones au-dessus), en taille écran.
+// Point de départ (décalage monde par rapport à la cible) : centré juste
+// au-dessus des barres (NPC : barres à r + 39 ; vaisseau / joueur : plaque à
+// r + 72, voyants drones au-dessus), en taille écran. Trois couloirs
+// alternés (centre, droite, gauche) pour que les coups successifs se
+// chevauchent moins.
+const FLOAT_LANES = [0, 26, -26];
 function combatFloatStart(target) {
   const k = worldUiScale();
   const r = Math.max(10, Number(target?.r) || 18);
-  if (target === player || target?._netPlayer != null) {
-    return { ox: 60 * k + 10 * k, oy: -(r + 72) - 16 * k };
-  }
-  return { ox: r * 1.3 * k + 10 * k, oy: -r - 39 * k - 8 * k };
+  let lane = 0;
+  try {
+    lane = ((Number(target._floatLane) || 0) + 1) % FLOAT_LANES.length;
+    target._floatLane = lane;
+  } catch {}
+  const ox = FLOAT_LANES[lane] * k + (Math.random() - 0.5) * 8 * k;
+  if (target === player || target?._netPlayer != null) return { ox, oy: -(r + 72) - 20 * k };
+  return { ox, oy: -r - 39 * k - 14 * k };
+}
+
+// Chiffre au nouveau style sur n'importe quelle cible (NPC, joueur, notre
+// vaisseau) : au-dessus de ses barres, accroché à elle.
+function addTargetCombatFloat(target, amount, color, opts = {}) {
+  if (!target || !Number.isFinite(Number(target.x)) || !Number.isFinite(Number(target.y))) return;
+  const shown = Math.max(0, Math.round(Number(amount) || 0));
+  const st = combatFloatStart(target);
+  addFloatText(Number(target.x) + st.ox, Number(target.y) + st.oy, shown, color, {
+    size: Number(opts.size) > 0 ? Number(opts.size) : 21, pop: 0.4, shake: 0, glow: 1, weight: 900, impact: true,
+    life: DMG_FLOAT_LIFE, ...(opts.text != null ? { text: opts.text } : null), follow: target,
+  });
 }
 
 function addPlayerCombatFloat(amount, color, prefix = "") {
@@ -33183,6 +33147,9 @@ e._pendingSpawn = Math.max(1, Math.floor(Number(e.cubikonMinions?.refill) || 20)
         pen,
         critChance: crit?.chance,
         critMult: crit?.mult,
+        // Critique tiré ici : le serveur applique le même (dans la limite du
+        // profil) et le montre en jaune aux autres joueurs.
+        crit: result?.isCrit === true,
         weaken: weakened ? DIMINISH_WEAKEN : 0,
         slowPct: opts.slowPct,
         slowSec: opts.slowSec,
@@ -33520,7 +33487,7 @@ function hurtPlayer(amount, source = null) {
     const evade = Math.min(0.9, Math.max(0, (Number(playerPilotMults().evade) || 0) + (Number(player.evasionBonusPct || 0) / 100)));
     if (evade > 0 && Math.random() < evade) {
       try {
-        addFloatText(player.x, player.y - 70, 0, "rgba(120,200,255,0.95)", { text: "ESQUIVE" });
+        addTargetCombatFloat(player, 0, "rgba(120,200,255,0.95)", { text: "ESQUIVE" });
       } catch {}
       return;
     }
@@ -33536,13 +33503,7 @@ function hurtPlayer(amount, source = null) {
       if (rdmg > 0) {
         try { damageEnemy(dst, rdmg, undefined, undefined, { fromRedirect: true }); } catch {}
         try {
-          addFloatText(
-            dst.x + (Math.random() - 0.5) * 60,
-            dst.y - 90 - Math.random() * 20,
-            rdmg,
-            "rgba(255,235,170,0.96)",
-            { text: `${DMG_FMT.format(rdmg)}`, size: 19, pop: 0.3, shake: 0.6, life: 1, glow: 1, weight: 900, impact: true },
-          );
+          addTargetCombatFloat(dst, rdmg, "rgba(255,235,170,0.96)", { size: 19 });
         } catch {}
       }
       player.attackedT = REPAIR.cooldown;
@@ -33557,13 +33518,7 @@ function hurtPlayer(amount, source = null) {
     if (source && source.hp > 0) {
       const rdmg = Math.max(0, Math.round(Number(amount) || 0));
       try { damageEnemy(source, rdmg, undefined, undefined, { fromRedirect: true }); } catch {}
-      addFloatText(
-        source.x + (Math.random() - 0.5) * 60,
-        source.y - 90 - Math.random() * 20,
-        rdmg,
-        "rgba(255,235,170,0.96)",
-        { text: `${DMG_FMT.format(rdmg)}`, size: 19, pop: 0.3, shake: 0.6, life: 1, glow: 1, weight: 900, impact: true },
-      );
+      addTargetCombatFloat(source, rdmg, "rgba(255,235,170,0.96)", { size: 19 });
     }
     player.attackedT = REPAIR.cooldown;
     return;
@@ -33579,12 +33534,7 @@ function hurtPlayer(amount, source = null) {
       player.hp = Math.min(Number(player.hpMax || 0), oldHp + conv);
       const gain = Math.round(Number(player.hp || 0) - oldHp);
       try {
-        addFloatText(
-          Number(player.x || 0) + (Math.random() - 0.5) * 60,
-          Number(player.y || 0) - 90 - Math.random() * 20,
-          gain, "rgba(80,255,125,0.98)",
-          { text: `+${DMG_FMT.format(gain)}`, size: 21, pop: 0.3, shake: 0.6, life: 1, glow: 1, weight: 900, impact: true },
-        );
+        addPlayerCombatFloat(gain, "rgba(80,255,125,0.98)", "+");
       } catch {}
     }
     amount = Math.max(0, Number(amount) || 0) * (1 - ORCUS_ABSORB);
@@ -33628,13 +33578,7 @@ function hurtPlayer(amount, source = null) {
       if (rdmg > 0) {
         try { damageEnemy(source, rdmg, undefined, undefined, { fromRedirect: true }); } catch {}
         try {
-          addFloatText(
-            source.x + (Math.random() - 0.5) * 60,
-            source.y - 90 - Math.random() * 20,
-            rdmg,
-            "rgba(255,235,170,0.96)",
-            { text: `${DMG_FMT.format(rdmg)}`, size: 19, pop: 0.3, shake: 0.6, life: 1, glow: 1, weight: 900, impact: true },
-          );
+          addTargetCombatFloat(source, rdmg, "rgba(255,235,170,0.96)", { size: 19 });
         } catch {}
       }
     }
@@ -36764,9 +36708,9 @@ function flushVolleyKey(key, v) {
   const st = combatFloatStart(target || { r: v.r });
 
   if (v.hasRocketBreakdown) {
-    const opts = { size: v.isCrit ? 25 : 21, pop: 0.3, shake: 0.6, life: DMG_FLOAT_LIFE, glow: v.isCrit ? 1.6 : 1, weight: 900, impact: true, follow: target };
+    const opts = { size: v.isCrit ? 27 : 21, pop: v.isCrit ? 0.75 : 0.4, shake: 0, life: DMG_FLOAT_LIFE, glow: v.isCrit ? 1.6 : 1, weight: 900, impact: true, follow: target };
     if (v.rocketDirectRaw > 0) {
-      addFloatText(baseX + st.ox, baseY + st.oy, v.rocketDirectRaw, taken ? DMG_FLOAT_TAKEN : DMG_FLOAT_DEALT, opts);
+      addFloatText(baseX + st.ox, baseY + st.oy, v.rocketDirectRaw, taken ? DMG_FLOAT_TAKEN : (v.isCrit ? DMG_FLOAT_CRIT : DMG_FLOAT_DEALT), opts);
     }
     if (v.rocketShieldDrainRaw > 0) {
       addFloatText(baseX + st.ox, baseY + st.oy - 24 * worldUiScale(), v.rocketShieldDrainRaw, "rgba(124,240,255,0.95)", opts);
@@ -36775,13 +36719,13 @@ function flushVolleyKey(key, v) {
   }
 
   const n = Math.max(1, Math.round(v.rawDamage));
-  const col = taken ? DMG_FLOAT_TAKEN : DMG_FLOAT_DEALT;
+  const col = taken ? DMG_FLOAT_TAKEN : (v.isCrit ? DMG_FLOAT_CRIT : DMG_FLOAT_DEALT);
 
   const opts = {
     // Critique : même couleur, plus gros et plus lumineux.
-    size: v.isCrit ? 26 : 21,
-    pop: 0.3,
-    shake: 0.6,
+    size: v.isCrit ? 27 : 21,
+    pop: v.isCrit ? 0.75 : 0.4,
+    shake: 0,
     life: DMG_FLOAT_LIFE,
     glow: v.isCrit ? 1.8 : 1.0,
     weight: 900,
@@ -38165,7 +38109,7 @@ function syncNetNpcs(dt) {
     for (const f of feed) {
       if (!f || !(f.total > 0)) continue;
       if (myId && String(f.uid) === String(myId)) {
-        queueVolleyFloat(player, { total: f.total, sh: 0, hp: f.total, rawDamage: f.total }, `netdmg${(Math.random() * 1e9) | 0}`, 1, VOLLEY_FLOAT_TIMEOUT);
+        queueVolleyFloat(player, { total: f.total, sh: 0, hp: f.total, rawDamage: f.total, isCrit: f.crit === true }, `netdmg${(Math.random() * 1e9) | 0}`, 1, VOLLEY_FLOAT_TIMEOUT);
         continue;
       }
       // Degats subis par notre PET : chiffres sur le REX.
@@ -38177,14 +38121,22 @@ function syncNetNpcs(dt) {
       // aptitudes défensives, critique serveur). Remplace l'estimation locale.
       if (myId && String(f.by) === String(myId) && netPlayerProxies.has(String(f.uid))) {
         const foe = netPlayerProxies.get(String(f.uid));
-        if (foe) queueVolleyFloat(foe, { total: f.total, sh: 0, hp: f.total, rawDamage: f.total, fromServer: true }, `netdmg${(Math.random() * 1e9) | 0}`, 1, VOLLEY_FLOAT_TIMEOUT);
+        if (foe) queueVolleyFloat(foe, { total: f.total, sh: 0, hp: f.total, rawDamage: f.total, fromServer: true, isCrit: f.crit === true }, `netdmg${(Math.random() * 1e9) | 0}`, 1, VOLLEY_FLOAT_TIMEOUT);
         continue;
+      }
+      // Tirs d'un allié sur le JOUEUR qu'on a verrouillé : même affichage.
+      {
+        const lockedFoe = Target.get();
+        if (lockedFoe?._netPlayer != null && String(lockedFoe._netPlayer) === String(f.uid)) {
+          queueVolleyFloat(lockedFoe, { total: f.total, sh: 0, hp: f.total, rawDamage: f.total, fromServer: true, isCrit: f.crit === true }, `netdmg${(Math.random() * 1e9) | 0}`, 1, VOLLEY_FLOAT_TIMEOUT);
+          continue;
+        }
       }
       // Les degats allies ne s'affichent que sur la cible verrouillee.
       if (!lockedUid || String(f.uid) !== String(lockedUid)) continue;
       const e = netUidToEnemy.get(f.uid) || null;
       if (!e || !(e.hp > 0)) continue;
-      queueVolleyFloat(e, { total: f.total, sh: 0, hp: f.total, rawDamage: f.total }, `netdmg${(Math.random() * 1e9) | 0}`, 1, VOLLEY_FLOAT_TIMEOUT);
+      queueVolleyFloat(e, { total: f.total, sh: 0, hp: f.total, rawDamage: f.total, isCrit: f.crit === true }, `netdmg${(Math.random() * 1e9) | 0}`, 1, VOLLEY_FLOAT_TIMEOUT);
     }
   } catch {}
   // Degats allies sur la station : chiffres flottants sur le cœur/module
@@ -40608,10 +40560,8 @@ function showRemoteAbilityHeal(ev, remote) {
   const amount = Number(ev.amount);
   if (!Number.isFinite(amount) || amount < 0) return;
   const shield = ev.shield === true;
-  addFloatText(Number(remote.rx ?? remote.x) + (Math.random() - 0.5) * 60,
-    Number(remote.ry ?? remote.y) - (shield ? 110 : 90) - Math.random() * 20,
-    amount, shield ? "rgba(70,180,255,0.98)" : "rgba(80,255,125,0.98)",
-    { text: `+${DMG_FMT.format(amount)}`, size: 21, pop: 0.3, shake: 0.6, life: 1, glow: 1, weight: 900, impact: true });
+  addTargetCombatFloat(selected, amount, shield ? "rgba(70,180,255,0.98)" : "rgba(80,255,125,0.98)",
+    { text: `+${DMG_FMT.format(amount)}` });
 }
 
 function applyNetHeal(ev) {
@@ -40639,10 +40589,7 @@ function applyNetHeal(ev) {
   }
   // Les Solace affichent déjà leur réparation instantanée au clic.
   if (String(ev.by) === String(netMyId()) && ev.skill.startsWith("ability_solace")) return;
-  addFloatText(Number(player.x) + (Math.random() - 0.5) * 60,
-    Number(player.y) - (shield ? 110 : 90) - Math.random() * 20,
-    gain, shield ? "rgba(70,180,255,0.98)" : "rgba(80,255,125,0.98)",
-    { text: `+${DMG_FMT.format(gain)}`, size: 21, pop: 0.3, shake: 0.6, life: 1, glow: 1, weight: 900, impact: true });
+  addTargetCombatFloat(player, gain, shield ? "rgba(70,180,255,0.98)" : "rgba(80,255,125,0.98)", { text: `+${DMG_FMT.format(gain)}`, size: 21, pop: 0.3, shake: 0.6, life: 1, glow: 1, weight: 900, impact: true });
 }
 
 function applyTechVisualEvent(ev) {
@@ -40726,6 +40673,13 @@ function tickNetplayVisuals(dt) {
     for (const denied of drainNetSkillDenied()) {
       try { cancelMovementAbilityByServer(String(denied?.skill || ""), denied.cooldown); } catch {}
     }
+    // Lien PV refusé par le serveur (recharge, P.E.T détruit...) : le lien
+    // local est coupé, la recharge suit celle du serveur.
+    const linkDenied = takePetLinkDenied();
+    if (linkDenied && petLink.until > 0) {
+      endHplLink("denied");
+      setPetGearCd("hpl", Number(linkDenied.cd) || 0);
+    }
   } catch {}
   try {
     for (const ev of drainNetSkillInbox()) {
@@ -40774,8 +40728,7 @@ function tickNetplayVisuals(dt) {
           const fresh = Number(ev.healSeq) > Number(player._netAbilityHealSeq || 0);
           player._netAbilityHealSeq = Math.max(Number(player._netAbilityHealSeq) || 0, Number(ev.healSeq) || 0);
           if (fresh) player.hp = Math.min(player.hpMax, Number(ev.hp) || player.hpMax);
-          addFloatText(player.x, player.y - 90, ev.amount, "rgba(80,255,125,0.98)",
-            { text: `+${DMG_FMT.format(ev.amount)}`, size: 21, life: 1, weight: 900, impact: true });
+          addTargetCombatFloat(player, ev.amount, "rgba(80,255,125,0.98)", { text: `+${DMG_FMT.format(ev.amount)}`, size: 21, life: 1, weight: 900, impact: true });
           player.lastStandCd = droneAbilityCooldown(LASTSTAND_COOLDOWN);
           player.lastStandAnimT = LASTSTAND_FRAMES / LASTSTAND_FPS;
           player.lastStandFxOff = true;
@@ -42021,8 +41974,7 @@ function drawNetplayRemotes(ox, oy) {
           const isLockedRemote = locked?._netPlayer != null
             && String(locked._netPlayer) === String(r.id);
           if (shown > 0 && isLockedRemote) {
-            addFloatText(wx + (Math.random() - 0.5) * 50, wy - 85, shown, "rgba(255,90,90,0.98)",
-              { size: 21, pop: 0.3, shake: 0.6, life: 1, glow: 1, weight: 900, impact: true });
+            addTargetCombatFloat(locked, shown, DMG_FLOAT_DEALT);
           }
         }
       }
@@ -42116,6 +42068,9 @@ function drawNetplayRemotes(ox, oy) {
       if (r.peta === 1) {
         const prx = Number(r.petrx ?? r.petx) + ox, pry = Number(r.petry ?? r.pety) + oy;
         // Meme marge que le vaisseau (260) : pas de clipping au bord.
+        // Lien PV actif chez ce joueur : même éclair vaisseau <-> P.E.T que le
+        // nôtre (repère centré sur son vaisseau).
+        if (r.hpl === true && displayHalosOn()) { try { petLinkBeam(0, 0, prx - x, pry - y); } catch {} }
         if (prx > -260 && pry > -260 && prx < viewW + 260 && pry < viewH + 260) {
           // Le proxy contient les pools autoritaires du serveur. Comme pour
           // notre REX, sa coque et son bouclier ne s'affichent que lorsqu'il
@@ -47029,12 +46984,7 @@ if (movementLocked) {
           lastOrcusHealAt = ohAt;
           if (ohAmt > 0 && !player.dead && Number(player.hpMax) > 0) {
             player.hp = Math.max(0, Math.min(Number(player.hpMax), Number(player.hp || 0) + ohAmt));
-            addFloatText(
-              Number(player.x || 0) + (Math.random() - 0.5) * 60,
-              Number(player.y || 0) - 90 - Math.random() * 20,
-              ohAmt, "rgba(80,255,125,0.98)",
-              { text: `+${DMG_FMT.format(ohAmt)}`, size: 21, pop: 0.3, shake: 0.6, life: 1, glow: 1, weight: 900, impact: true },
-            );
+            addTargetCombatFloat(player, ohAmt, "rgba(80,255,125,0.98)", { text: `+${DMG_FMT.format(ohAmt)}`, size: 21, pop: 0.3, shake: 0.6, life: 1, glow: 1, weight: 900, impact: true });
           }
         }
       } catch {}
@@ -50588,11 +50538,12 @@ function draw() {
   // Canon à particules en cours : les chiffres sont dessinés après le
   // rayon (sinon il les recouvre).
   const floatsAfterRaygun = raygunFx.length > 0;
-  const drawFloatsNow = () => drawCombatFloatTexts(ctx, floatTexts, {
+  const floatOpts = (layer) => ({
     ox, oy, width: viewW, height: viewH,
     simple: gfxQualityOff() || fxDensityMult() <= 0.35 || GAME_SETTINGS.npcExplosions === false,
-    isBeyondSensorRadius,
+    isBeyondSensorRadius, layer,
   });
+  const drawFloatsNow = () => drawCombatFloatTexts(ctx, floatTexts, floatOpts("base"));
   if (!floatsAfterRaygun) drawFloatsNow();
 
   const px = player.x + ox, py = player.y + oy;
@@ -51112,6 +51063,8 @@ function draw() {
   // Canon à particules : par-dessus tout (vaisseaux, NPC, explosions).
   try { drawRaygunFx(ox, oy); } catch {}
   if (floatsAfterRaygun) { try { drawFloatsNow(); } catch {} }
+  // Dégâts reçus (et autres chiffres sur notre vaisseau) : par-dessus tout.
+  try { drawCombatFloatTexts(ctx, floatTexts, floatOpts("top")); } catch {}
 
   const t = Target.get();
   if (t) {

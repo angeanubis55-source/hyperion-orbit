@@ -1424,6 +1424,10 @@ export function ensureNetplayConnection() {
       netPvpLootTakeInbox.push(String(msg.uid).slice(0, 64));
       return;
     }
+    if (msg.t === "petLinkDenied") {
+      petLinkDenied = { cd: Math.max(0, Number(msg.cd) || 0) };
+      return;
+    }
     if (msg.t === "pvpKill") {
       if (netPvpKillInbox.length > 8) netPvpKillInbox.shift();
       netPvpKillInbox.push({
@@ -2106,6 +2110,8 @@ export function ensureNetplayConnection() {
           _abilityFxAt: now,
           // PET allie : actif, niveau, position.
           peta: p.peta === 1 ? 1 : 0,
+          // Lien PV du P.E.T actif (éclair vaisseau <-> P.E.T chez les autres).
+          hpl: p.hpl === 1,
           tbrClones: p.peta === 1 && Number(p.tbrT) > 0 ? readTbrClones(p.tbrClones, prev?.tbrClones) : [],
           tbrUntil: now + Math.max(0, Math.min(60, Number(p.tbrT) || 0)) * 1000,
           petl: Math.max(1, Math.min(32, Math.round(Number(p.petl ?? prev?.petl) || 1))),
@@ -2167,7 +2173,7 @@ export function ensureNetplayConnection() {
             // garde le chiffre du serveur (vrais dégâts après défenses).
             if (d.by != null && String(d.by) === String(myId) && !String(d.uid).startsWith("u_")) continue;
             if (netDmgInbox.length > 48) netDmgInbox.shift();
-            netDmgInbox.push({ uid: String(d.uid), by: d.by != null ? String(d.by) : "", total: Math.round(Number(d.total)) });
+            netDmgInbox.push({ uid: String(d.uid), by: d.by != null ? String(d.by) : "", total: Math.round(Number(d.total)), crit: d.crit === true });
           }
         }
         if (!Array.isArray(msg.npc) && Array.isArray(msg.npc.heal)) {
@@ -2729,6 +2735,8 @@ export function sendNetHit(hit) {
     // entre-temps (sinon les tirs en vol tuaient le nouveau NPC = récompense
     // reçue plusieurs fois pour un seul kill).
     if (Number(hit.seq) > 0) h.seq = Math.floor(Number(hit.seq));
+    // Critique tiré localement (affiché pareil chez les autres).
+    if (typeof hit.crit === "boolean") h.crit = hit.crit;
     const ability = abilityHitTag(hit.ability);
     if (ability) h.ability = ability;
     if (hit.fromPet === true) h.pet = true;
@@ -3033,6 +3041,19 @@ export function sendHealAlly(heal) {
       amt, ability, sh: heal.shield === true ? 1 : 0 }));
     return true;
   } catch { return false; }
+}
+
+// Lien PV du P.E.T (G-HPL) : activation / coupure, tranchées par le serveur.
+let petLinkDenied = null;
+export function sendPetLink(enabled) {
+  if (suspended || instanceMode === true) return false;
+  if (!ws || ws.readyState !== 1) return false;
+  try { ws.send(JSON.stringify({ t: "petLink", enabled: enabled === true })); return true; } catch { return false; }
+}
+export function takePetLinkDenied() {
+  const d = petLinkDenied;
+  petLinkDenied = null;
+  return d;
 }
 
 export function sendSkillUse(skill, details = {}) {

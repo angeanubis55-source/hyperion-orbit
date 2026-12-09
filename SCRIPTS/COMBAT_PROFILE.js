@@ -9,6 +9,7 @@ import { UPGRADE_ORE_BONUS } from "../SRC/DATA/RESOURCES.js";
 import { findCatalogItem } from "../SRC/CORE/CATALOG.js";
 import { upgradeMult } from "../SRC/DATA/UPGRADES.js";
 import { getPetVitalLimits } from "../PET/PET_VITALS.js";
+import { getPetEquippedGearLevels } from "../PET/PET_GEARS.js";
 import { ROCKET_TYPES } from "../COMBAT/ROCKET_TYPES.js";
 import { abilityShipKeyFor, getAbilitiesForShip, HYPERION_QA_DAMAGE, HYPERION_QA_BURST_SEC, HYPERION_QA_SALVOS } from "../SHIP/SHIP_ABILITIES.js";
 import { acBucket } from "./ANTICHEAT.js";
@@ -116,6 +117,8 @@ export function combatProfile(user, mapId, configNo = null, groupBoosters = {}) 
     particleDamage: particleCannonDamage(fit.particle),
     cloakSkill: abilities.find(a => /cloak/.test(a.id)) || null,
     petOwned: !!pet?.owned,
+    // Lien PV (G-HPL) équipé sur le P.E.T de cette config.
+    petHplLevel: pet?.owned ? Math.max(0, Number(getPetEquippedGearLevels(petFit, findCatalogItem).hpl) || 0) : 0,
     // Le PET et les deux clones de Triple barrage peuvent recolter ensemble.
     petCollectors: pet?.owned ? (abilities.some(a => a.id === "ability_zephyr_tbr") ? 3 : 1) : 0,
     petHpMax: pet?.owned ? clamp(petLimits.hpMax, 1, 5e7) : 0,

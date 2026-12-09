@@ -115,10 +115,6 @@ export function tickFloatingTexts(items, dt) {
       // suivant si elle bouge (dernière position gardée si elle disparaît).
       item.rx = (item.rx || 0) + (item.vx || 0) * dt;
       item.ry = (item.ry || 0) + (item.vy || 0) * dt;
-      // Pile : glissement doux vers le cran demandé par les chiffres suivants.
-      const ease = Math.min(1, dt * 5);
-      if (Number.isFinite(item.oyT)) item.oy += (item.oyT - item.oy) * ease;
-      if (Number.isFinite(item.oxT)) item.ox += (item.oxT - item.ox) * ease;
       const f = item.follow;
       if (Number.isFinite(Number(f.x)) && Number.isFinite(Number(f.y))) { item.ax = Number(f.x); item.ay = Number(f.y); }
       item.x = item.ax + item.ox + item.rx;

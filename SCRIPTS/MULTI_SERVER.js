@@ -174,6 +174,46 @@ function npcJamPlayer(state, now, durationMs) {
   state._cloakUntil = 0;
   state._jamxUntil = Math.max(Number(state._jamxUntil) || 0, now + durationMs);
 }
+// Lien PV du P.E.T (G-HPL) : 20 s, recharge 240 s, tenu par le SERVEUR.
+// Pendant le lien, les dégâts de coque (toutes sources) vont sur le pool
+// PV du P.E.T. Avant : seulement dans le jeu du joueur, sans effet en multi.
+const PET_LINK_MS = 20_000;
+const PET_LINK_COOLDOWN_MS = 240_000;
+function petLinkActive(state, now = Date.now()) {
+  return !!state && now < Number(state._hplUntil || 0) && state.peta === 1 && state.petDead !== true
+    && Number(state.petPoolHp) > 0 && state.dead !== true && state.pvpDead !== true;
+}
+function endPetLink(state, now = Date.now()) {
+  if (!(Number(state?._hplUntil) > now)) return;
+  state._hplUntil = 0;
+  state._hplCdUntil = now + PET_LINK_COOLDOWN_MS;
+}
+// Transfère la part coque d'un coup vers le P.E.T lié. Mute `result`
+// (hp/total) pour que les jeux n'appliquent que ce qui reste sur la coque.
+function redirectHullToPetLink(room, victim, result, sourceId, now) {
+  if (!result || !(Number(result.hp) > 0) || !petLinkActive(victim, now)) return;
+  const moved = Math.min(Number(result.hp), Number(victim.petPoolHp) || 0);
+  if (!(moved > 0)) return;
+  victim.hp = Math.min(Number(victim.hpMax) || Infinity, (Number(victim.hp) || 0) + moved);
+  victim.petPoolHp = Math.max(0, Number(victim.petPoolHp) - moved);
+  result.hp -= moved;
+  result.total = Math.max(0, Number(result.total) - moved);
+  victim.petPvpAt = Math.max(now, Number(victim.petPvpAt || 0) + 1);
+  victim._petHpRegenBudget = 0;
+  victim._petRegenAt = now;
+  try {
+    const map = String(victim.serverMap || "");
+    let feed = pvpFeeds.get(map);
+    if (!feed) { feed = new Map(); pvpFeeds.set(map, feed); }
+    const fkey = `${victim.id}|pet|${sourceId}|hpl`, prev = feed.get(fkey);
+    feed.set(fkey, { uid: `pet:${String(victim.id)}`, by: String(sourceId), total: Math.round((prev?.total || 0) + moved) });
+  } catch {}
+  if (!(victim.petPoolHp > 0)) {
+    victim.petDead = true;
+    endPetLink(victim, now);
+  }
+}
+
 // Vie / bouclier diffusés aux AUTRES joueurs : pool du serveur (celui qui
 // encaisse réellement les coups), pas la valeur déclarée par le jeu du
 // joueur (en retard, voire jamais mise à jour). Repli : valeur déclarée.
@@ -392,7 +432,11 @@ function applyServerAbilityDamage(room, sim, victim, damage, pen, now, sourceId,
         critChance: 0, critMult: 1, variance: 0, execOk: true });
     }
   };
-  return abilityDamage(victim, damage, pen, now, context, secondary, weaken);
+  const result = abilityDamage(victim, damage, pen, now, context, secondary, weaken);
+  // Lien PV : la part coque part sur le P.E.T (jamais sur une exécution :
+  // un one-shot validé reste mortel).
+  if (!execute) { try { redirectHullToPetLink(room, victim, result, sourceId, now); } catch {} }
+  return result;
 }
 function trackAbilityFx(state, profile, skill, msg, room, id, now, sim = null) {
   const key = String(skill || "").toLowerCase();
@@ -3238,9 +3282,13 @@ wss.on("connection", (ws) => {
         // Incarnation visée (seq) : validateCombatHit reconstruit le message,
         // on la rattache pour que la simu ignore les impacts sur un NPC respawné.
         const hitSeq = Math.floor(Number(msg.seq) || 0);
+        const rawCrit = typeof msg.crit === "boolean" ? msg.crit : undefined;
         msg = validateCombatHit(profile, msg, shooter, now, simTarget);
         if (!msg) return;
         if (hitSeq > 0) msg = { ...msg, seq: hitSeq };
+        // Critique tiré par le jeu (lasers hors aptitude) : contrôlé par la
+        // simu NPC (jetons selon les chances du profil).
+        if (typeof rawCrit === "boolean" && !msg.ability && !msg.rocket && msg.kind !== "sab") msg = { ...msg, crit: rawCrit };
         broadcastChargedShot(rooms.get(mapId), shooter, msg, now);
         msg.unlimitedRange = unlimitedAbilityRange(msg.ability);
         try {
@@ -3732,6 +3780,7 @@ wss.on("connection", (ws) => {
         }
         const pen = Math.max(0, Math.min(1, Number(msg.pen ?? 0)));
         let applied = 0;
+        let pvpCrit = false;
         // Les dégâts PvP passent normalement : Assimilation est réservée aux NPC.
         let debWeaken = 0, debDmgMult = 1, debPenBonus = 0;
         try {
@@ -3768,7 +3817,7 @@ wss.on("connection", (ws) => {
           if (!msg.ability && !msg.rocket && dmg > 0) {
             dmg = dmg * (0.95 + Math.random() * 0.1);
             const critChance = Math.max(0, Math.min(1, Number(msg.critChance) || 0));
-            if (critChance > 0 && Math.random() < critChance) dmg = dmg * Math.max(1, Number(msg.critMult) || 1);
+            if (critChance > 0 && Math.random() < critChance) { dmg = dmg * Math.max(1, Number(msg.critMult) || 1); pvpCrit = true; }
           }
           // Diminisher : +50 % au prorata du bouclier restant.
           if (debDmgMult > 1 && dmg > 0) dmg = dmg * debDmgMult;
@@ -3841,7 +3890,7 @@ wss.on("connection", (ws) => {
           let feed = pvpFeeds.get(mapId);
           if (!feed) { feed = new Map(); pvpFeeds.set(mapId, feed); }
           const prev = feed.get(fkey);
-          feed.set(fkey, { uid: String(foe.state.id), by: String(id), total: Math.round((prev?.total || 0) + applied) });
+          feed.set(fkey, { uid: String(foe.state.id), by: String(id), total: Math.round((prev?.total || 0) + applied), crit: prev?.crit === true || pvpCrit });
         }
         // Dernier attaquant : affichage de l'anneau de degats (Ship_damage)
         // sur les autres ecrans (victime + observateurs).
@@ -3944,6 +3993,25 @@ wss.on("connection", (ws) => {
         if (!Number.isFinite(x) || !Number.isFinite(y)) return;
         if (typeof msg.onlyBy !== "string" || !msg.onlyBy) return;
         broadcastRoom(room, JSON.stringify({ t: "pvpLoot", uid: msg.uid.slice(0, 64), x, y, onlyBy: String(msg.onlyBy).slice(0, 64) }), id);
+      } catch {}
+      return;
+    }
+    if (msg.t === "petLink") {
+      // Lien PV du P.E.T : activation / coupure demandée par le jeu, durée et
+      // recharge tranchées ici. Refus -> le jeu coupe son lien local.
+      try {
+        if (!authed || !accountId || state.instance === true) return;
+        const now = Date.now();
+        if (msg.enabled === false) { endPetLink(state, now); return; }
+        const profile = refreshCombatProfile(state, accountId, mapId);
+        const ok = profile && profile.petHplLevel > 0 && state.peta === 1 && state.petDead !== true
+          && Number(state.petPoolHp) > 0 && !state.dead && !state.pvpDead && now >= Number(state._hplCdUntil || 0);
+        if (!ok) {
+          try { if (ws.readyState === 1) ws.send(JSON.stringify({ t: "petLinkDenied", cd: Math.max(0, (Number(state._hplCdUntil || 0) - now) / 1000) })); } catch {}
+          return;
+        }
+        state._hplUntil = now + PET_LINK_MS;
+        state._hplCdUntil = state._hplUntil + PET_LINK_COOLDOWN_MS;
       } catch {}
       return;
     }
@@ -5534,7 +5602,7 @@ setInterval(() => {
         const base = Array.isArray(npc.dmg) ? npc.dmg : [];
         for (const f of pf.values()) {
           if (base.length >= 24) break;
-          if (f && f.total > 0) base.push({ uid: f.uid, by: f.by, total: f.total });
+          if (f && f.total > 0) base.push({ uid: f.uid, by: f.by, total: f.total, ...(f.crit ? { crit: true } : null) });
         }
         npc.dmg = base;
         pf.clear();
@@ -5604,6 +5672,8 @@ setInterval(() => {
         range: Math.max(200, Math.min(5000, Number(s.range) || 800)),
         peta: s.peta === 1 ? 1 : 0, petl: Math.max(1, Math.min(32, Math.round(Number(s.petl) || 1))),
         petx: Math.round(Number(s.petx) || 0), pety: Math.round(Number(s.pety) || 0),
+        // Lien PV actif : les autres écrans tracent l'éclair vaisseau <-> P.E.T.
+        hpl: petLinkActive(s) ? 1 : 0,
         petd: Math.round(Number(s.petd || 0) * 100) / 100,
         tbrClones: s.peta === 1 && !s.dead && !s.pvpDead && s.petDead !== true
           && s._abilityFx?.ability_zephyr_tbr?.until > now ? s.tbrClones || [] : [],
