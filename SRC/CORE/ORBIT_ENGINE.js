@@ -29529,7 +29529,8 @@ function showPlayerMissOnce(b, t) {
 
   addMissText(
     t.x + (Math.random() - 0.5) * 50,
-    t.y - 85 - Math.random() * 20
+    t.y - 85 - Math.random() * 20,
+    t,
   );
 }
 
@@ -29556,7 +29557,17 @@ function cleanupPlayerMissVolley(b) {
   }
 }
 
-function addMissText(x, y) {
+function addMissText(x, y, target = null) {
+  // Cible connue : MISS intégré aux chiffres de combat (coin haut-droite de
+  // la barre de vie, accroché à la cible, même pile que les dégâts).
+  if (target && Number.isFinite(Number(target.x)) && Number.isFinite(Number(target.y))) {
+    const st = combatFloatStart(target);
+    addFloatText(Number(target.x) + st.ox, Number(target.y) + st.oy, 0, "rgba(180,220,255,0.96)", {
+      text: "MISS", size: 18, pop: 0.35, shake: 0.5, glow: 1.0, weight: 900, impact: true,
+      life: DMG_FLOAT_LIFE, follow: target,
+    });
+    return;
+  }
   const base = 70 + Math.random() * 35;
 
   // Pas de plafond (cf. addFloatText) : les MISS s'affichent tous.
@@ -47943,7 +47954,7 @@ for (let i = enemyBullets.length - 1; i >= 0; i--) {
       const scrambleEvasion = (bulletTarget === player && (player.scrambleT || 0) > 0 && !player.dead) ? SCRAMBLE_EVA : 0;
       const effectiveMiss = b.miss || (formationEvasion + scrambleEvasion > 0 && Math.random() < Math.min(1, formationEvasion + scrambleEvasion));
       if (effectiveMiss) {
-        if (bulletTarget === player) addMissText(player.x + (Math.random() - 0.5) * 50, player.y - 85 - Math.random() * 20);
+        if (bulletTarget === player) addMissText(player.x, player.y - 85, player);
         if (b.isRocket) spawnExplosion(bulletTarget.x, bulletTarget.y, 0.2, "rocket");
       } else {
         if (bulletTarget === player) {
