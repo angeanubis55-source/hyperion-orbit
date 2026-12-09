@@ -3703,6 +3703,7 @@ export default {
     "+185 % bouclier · -10 % vitesse · -35 % dégâts laser": "シールド +185 % · 速度 -10 % · レーザーダメージ -35 %",
     "+5 % dégâts laser NPC · +5 % expérience · +30 % HP · -100 % honneur (soit 0 par destruction)": "NPCへのレーザーダメージ +5 % · 経験値 +5 % · HP +30 % · 名誉 -100 %（撃破ごとに0）",
     "+100 % cadence de tir laser · -70 % vitesse · Portée réduite de 100": "レーザー連射速度 +100 % · 速度 -70 % · 射程 -100",
+    "+100 % cadence de tir laser · -70 % vitesse · Portée réduite de 100 · -30 % absorption de bouclier (30 % des dégâts en plus directement dans la vie)": "レーザー連射速度 +100 % · 速度 -70 % · 射程 -100 · シールド吸収 -30 %（ダメージの30 %が追加で直接船体へ）",
     "Mode combat": "戦闘モード",
     "— tu n'as pas encore de clan. Postule dans un clan existant ou fonde le tien.": "— まだクランに所属していません。既存のクランに申請するか、自分で設立しましょう。",
     "Retirer": "削除",

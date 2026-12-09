@@ -3703,6 +3703,7 @@ export default {
     "+185 % bouclier · -10 % vitesse · -35 % dégâts laser": "+185 % Schild · -10 % Geschwindigkeit · -35 % Laserschaden",
     "+5 % dégâts laser NPC · +5 % expérience · +30 % HP · -100 % honneur (soit 0 par destruction)": "+5 % NPC-Laserschaden · +5 % Erfahrung · +30 % HP · -100 % Ehre (also 0 pro Zerstörung)",
     "+100 % cadence de tir laser · -70 % vitesse · Portée réduite de 100": "+100 % Laserfeuerrate · -70 % Geschwindigkeit · Reichweite um 100 reduziert",
+    "+100 % cadence de tir laser · -70 % vitesse · Portée réduite de 100 · -30 % absorption de bouclier (30 % des dégâts en plus directement dans la vie)": "+100 % Laserfeuerrate · -70 % Geschwindigkeit · Reichweite um 100 reduziert · -30 % Schildabsorption (30 % mehr Schaden direkt auf die Hülle)",
     "Mode combat": "Kampfmodus",
     "— tu n'as pas encore de clan. Postule dans un clan existant ou fonde le tien.": "— du hast noch keinen Clan. Bewirb dich bei einem bestehenden Clan oder gründe deinen eigenen.",
     "Retirer": "Entfernen",

@@ -3703,6 +3703,7 @@ export default {
     "+185 % bouclier · -10 % vitesse · -35 % dégâts laser": "+185 % escudo · -10 % velocidad · -35 % daño láser",
     "+5 % dégâts laser NPC · +5 % expérience · +30 % HP · -100 % honneur (soit 0 par destruction)": "+5 % daño láser NPC · +5 % experiencia · +30 % HP · -100 % honor (o sea 0 por destrucción)",
     "+100 % cadence de tir laser · -70 % vitesse · Portée réduite de 100": "+100 % cadencia de disparo láser · -70 % velocidad · Alcance reducido en 100",
+    "+100 % cadence de tir laser · -70 % vitesse · Portée réduite de 100 · -30 % absorption de bouclier (30 % des dégâts en plus directement dans la vie)": "+100 % cadencia de disparo láser · -70 % velocidad · Alcance reducido en 100 · -30 % absorción de escudo (30 % más de daño directo al casco)",
     "Mode combat": "Modo combate",
     "— tu n'as pas encore de clan. Postule dans un clan existant ou fonde le tien.": "— aún no tienes clan. Postúlate en un clan existente o funda el tuyo.",
     "Retirer": "Quitar",

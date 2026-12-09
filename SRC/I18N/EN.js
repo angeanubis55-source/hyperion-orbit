@@ -3704,6 +3704,7 @@ export default {
     "+185 % bouclier · -10 % vitesse · -35 % dégâts laser": "+185 % shield · -10 % speed · -35 % laser damage",
     "+5 % dégâts laser NPC · +5 % expérience · +30 % HP · -100 % honneur (soit 0 par destruction)": "+5 % NPC laser damage · +5 % experience · +30 % HP · -100 % honor (i.e. 0 per destruction)",
     "+100 % cadence de tir laser · -70 % vitesse · Portée réduite de 100": "+100 % laser fire rate · -70 % speed · Range reduced by 100",
+    "+100 % cadence de tir laser · -70 % vitesse · Portée réduite de 100 · -30 % absorption de bouclier (30 % des dégâts en plus directement dans la vie)": "+100 % laser fire rate · -70 % speed · Range reduced by 100 · -30 % shield absorption (30 % more damage straight to hull)",
     "Mode combat": "Combat mode",
     "— tu n'as pas encore de clan. Postule dans un clan existant ou fonde le tien.": "— you don't have a clan yet. Apply to an existing clan or found your own.",
     "Retirer": "Remove",

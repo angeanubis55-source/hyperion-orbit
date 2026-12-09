@@ -3703,6 +3703,7 @@ export default {
     "+185 % bouclier · -10 % vitesse · -35 % dégâts laser": "+185 % щита · -10 % скорости · -35 % урона лазеров",
     "+5 % dégâts laser NPC · +5 % expérience · +30 % HP · -100 % honneur (soit 0 par destruction)": "+5 % урона лазеров по NPC · +5 % опыта · +30 % HP · -100 % чести (т.е. 0 за уничтожение)",
     "+100 % cadence de tir laser · -70 % vitesse · Portée réduite de 100": "+100 % скорострельности лазеров · -70 % скорости · Дальность снижена на 100",
+    "+100 % cadence de tir laser · -70 % vitesse · Portée réduite de 100 · -30 % absorption de bouclier (30 % des dégâts en plus directement dans la vie)": "+100 % скорострельности лазеров · -70 % скорости · Дальность снижена на 100 · -30 % поглощения щита (на 30 % больше урона сразу по корпусу)",
     "Mode combat": "Боевой режим",
     "— tu n'as pas encore de clan. Postule dans un clan existant ou fonde le tien.": "— у вас пока нет клана. Подайте заявку в существующий клан или основайте свой.",
     "Retirer": "Удалить",

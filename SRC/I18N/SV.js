@@ -3703,6 +3703,7 @@ export default {
     "+185 % bouclier · -10 % vitesse · -35 % dégâts laser": "+185 % sköld · -10 % hastighet · -35 % laserskada",
     "+5 % dégâts laser NPC · +5 % expérience · +30 % HP · -100 % honneur (soit 0 par destruction)": "+5 % NPC-laserskada · +5 % erfarenhet · +30 % HP · -100 % ära (dvs. 0 per förstöring)",
     "+100 % cadence de tir laser · -70 % vitesse · Portée réduite de 100": "+100 % lasereldhastighet · -70 % hastighet · Räckvidd minskad med 100",
+    "+100 % cadence de tir laser · -70 % vitesse · Portée réduite de 100 · -30 % absorption de bouclier (30 % des dégâts en plus directement dans la vie)": "+100 % lasereldhastighet · -70 % hastighet · Räckvidd minskad med 100 · -30 % sköldabsorption (30 % mer skada direkt på skrovet)",
     "Mode combat": "Stridsläge",
     "— tu n'as pas encore de clan. Postule dans un clan existant ou fonde le tien.": "— du har ingen klan ännu. Ansök till en befintlig klan eller grunda din egen.",
     "Retirer": "Ta bort",
