@@ -1456,6 +1456,12 @@ export function ensureNetplayConnection() {
       for (const m of msg.list.slice(-50)) pushChatMessage(m);
       return;
     }
+    if (msg.t === "firework") {
+      if (instanceMode || String(msg.map || "").toLowerCase() !== currentMapId()) return;
+      if (netFireworkInbox.length >= 64) netFireworkInbox.shift();
+      netFireworkInbox.push(msg);
+      return;
+    }
     if (msg.t === "pcannon") {
       try {
         const m = String(msg.map || "").toLowerCase();
@@ -2505,6 +2511,22 @@ export function drainNetPcannonInbox() {
 }
 
 // Canon à particules : annonce l'animation aux joueurs de la map.
+const netFireworkInbox = [];
+
+export function drainNetFireworkInbox() {
+  return netFireworkInbox.splice(0);
+}
+
+export function sendFireworkFx(id) {
+  if (suspended || instanceMode || !netAuthed || ws?.readyState !== 1) return false;
+  try {
+    ws.send(JSON.stringify({ t: "firework", firework: id }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function sendPcannonFx(ev) {
   if (suspended || instanceMode === true) return;
   if (!ws || ws.readyState !== 1 || !ev || typeof ev !== "object") return;

@@ -1,5 +1,6 @@
 // En premier : capture la console (journal serveur du panneau admin).
 import { readServerLog } from "./SERVER_LOG.js";
+import { FIREWORK_TYPES, FIREWORK_FUSE_MS, FIREWORK_EXPLOSION_SPEED } from "../SRC/DATA/FIREWORKS.js";
 import { createServer } from "node:http";
 import { readFile, stat, mkdir, writeFile, rename } from "node:fs/promises";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -1786,6 +1787,26 @@ const NPC_NEAR_PLAYER_RADIUS = 2000;
 const PLAYER_NEAR_PLAYER_RADIUS = 2600;
 const PLAYER_STATIC_REFRESH_TICKS = 10; // garde-fou de resynchronisation : 500 ms
 const rooms = new Map(); // mapId(lower) -> Map(id -> { ws, state })
+const mapFireworks = new Map();
+let fireworkSequence = 0;
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [map, fireworks] of mapFireworks) {
+    for (const [id, firework] of fireworks) {
+      if (firework.endsAt <= now) fireworks.delete(id);
+    }
+    if (!fireworks.size) {
+      mapFireworks.delete(map);
+      continue;
+    }
+    const room = rooms.get(map);
+    if (!room?.size) continue;
+    for (const firework of fireworks.values()) {
+      broadcastRoom(room, JSON.stringify({ ...firework, ageMs: now - firework.placedAt }));
+    }
+  }
+}, 500).unref?.();
 const npcSims = new Map(); // mapId(lower) -> ZoneNpcSim | null | Promise
 const NPC_RESPAWNS_FILE = join(dataRoot, "npc_respawns.json");
 let savedNpcRespawns = {};
@@ -4099,6 +4120,25 @@ wss.on("connection", (ws) => {
       } catch {}
       return;
     }
+    if (msg.t === "firework") {
+      if (!authed || state.instance === true || !Object.hasOwn(FIREWORK_TYPES, msg.firework)) return;
+      const room = rooms.get(mapId);
+      if (!room?.has(id) || !Number.isFinite(state.x) || !Number.isFinite(state.y)) return;
+      const now = Date.now();
+      if (!acBucket(state, "FireworkFx", now, 6, 2, 1)) return;
+      const type = FIREWORK_TYPES[msg.firework];
+      let fireworks = mapFireworks.get(mapId);
+      if (!fireworks) mapFireworks.set(mapId, fireworks = new Map());
+      if (fireworks.size >= 64) return;
+      const firework = {
+        t: "firework", map: mapId, firework: msg.firework,
+        id: ++fireworkSequence, x: state.x, y: state.y, placedAt: now,
+        endsAt: now + FIREWORK_FUSE_MS + 1000 * type.frames / (type.fps * FIREWORK_EXPLOSION_SPEED),
+      };
+      fireworks.set(firework.id, firework);
+      broadcastRoom(room, JSON.stringify({ ...firework, ageMs: 0 }));
+      return;
+    }
     if (msg.t === "pcannon") {
       // Canon à particules : animation relayée à la room (CPU équipé requis,
       // cadence bornée, coordonnées proches du tireur).
@@ -5841,3 +5881,4 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
     setTimeout(() => process.exit(0), 3000).unref?.();
   });
 }
+

@@ -141,7 +141,8 @@ import { CATALOG, findCatalogItem } from "./CATALOG.js";
 import { activeBoosterMults, boosterTimeLeftMs, formatBoosterCountdown, formatBoosterDuration, BOOSTERS, getBooster, normalizeBoostersState, GROUP_BOOSTER_IDS, GROUP_BOOSTER_BONUS } from "../DATA/BOOSTERS.js";
 import { pilotSkillMults } from "../DATA/PILOT_SKILLS.js";
 import { CRAFTING_RECIPES, CRAFTING_ENABLED } from "../DATA/CRAFTING.js";
-import { getFireworkType, FIREWORK_TYPES } from "../DATA/FIREWORKS.js";
+import { getFireworkType, FIREWORK_TYPES, FIREWORK_FUSE_MS, FIREWORK_EXPLOSION_SPEED } from "../DATA/FIREWORKS.js";
+import { drainNetFireworkInbox, sendFireworkFx } from "./NETPLAY.js";
 import { STATION_CORE_HP, STATION_EMPTY_BASE, STATION_HUB, STATION_DESTROYED_SPOT, STATION_INSTALL_CD_SEC, STATION_MODULE_HP, STATION_MODULE_SPRITES, STATION_PRELOAD_SRCS, STATION_RING_COLORS, STATION_DEFLECT_RATE, STATION_DEFLECT_COST } from "../DATA/BATTLESTATION.js";
 import { STATION_CENTERS } from "../DATA/STATION_CENTERS.js";
 import { ensureStationSync, isSharedStation, pumpStationNet, resetSharedStation } from "./STATION_NET.js";
@@ -32076,8 +32077,9 @@ function tintedBox(img, color) {
 }
 
 const activeFireworks = [];
-const FIREWORK_BOX_SPRITE = "ASSETS/COLLECTABLES/FIREWORKS_BOX/1.png";
-const FIREWORK_EXPLOSION_SPEED = 1.5;
+const FIREWORK_BOX_FRAME_COUNT = 35;
+const FIREWORK_BOX_FPS = 20;
+let fireworkBoxFrames;
 
 function drawBoxTimer(remaining, x, y) {
   const hours = Math.floor(remaining / 3600);
@@ -32108,33 +32110,56 @@ function launchFirework(id) {
   account.user.inventory ||= {};
   account.user.inventory.resources ||= {};
   account.user.inventory.resources[id] = fireworkStock(id) - 1;
-  const sheetImage = new Image();
-  sheetImage.src = type.sheet;
-  activeFireworks.push({ type, x: player.x, y: player.y, placedAt: performance.now(), boxImage: null, sheetImage });
+  if (!sendFireworkFx(id)) addFireworkVisual(type, player.x, player.y);
   try { markProgressDirty(); } catch {}
   try { updateAmmoUI(); } catch {}
   try { refreshActiveActionPalette?.(); } catch {}
   showNotification(`${type.name} posé — explosion dans 5 secondes`, 2.5, "info");
 }
 
+function addFireworkVisual(type, x, y, ageMs = 0, serverId = null) {
+  const sheetImage = new Image();
+  sheetImage.src = type.sheet;
+  fireworkBoxFrames ??= Array.from({ length: FIREWORK_BOX_FRAME_COUNT }, (_, index) => {
+    const image = new Image();
+    image.src = `ASSETS/COLLECTABLES/FIREWORKS_BOX/${index + 1}.png`;
+    return image;
+  });
+  activeFireworks.push({ type, x, y, serverId, map: currentMapId(), placedAt: performance.now() - ageMs, sheetImage });
+}
+
 function drawActiveFireworks(ox, oy) {
+  const map = currentMapId();
+  for (const event of drainNetFireworkInbox()) {
+    if (event.map !== map || !Object.hasOwn(FIREWORK_TYPES, event.firework)) continue;
+    if (![event.id, event.x, event.y, event.ageMs].every(Number.isFinite)) continue;
+    if (activeFireworks.some(firework => firework.map === map && firework.serverId === event.id)) continue;
+    addFireworkVisual(FIREWORK_TYPES[event.firework], event.x, event.y, event.ageMs, event.id);
+  }
   const now = performance.now();
   for (let i = activeFireworks.length - 1; i >= 0; i--) {
     const firework = activeFireworks[i];
+    if (firework.map !== map) {
+      activeFireworks.splice(i, 1);
+      continue;
+    }
     const elapsed = (now - firework.placedAt) / 1000;
     const x = firework.x + ox, y = firework.y + oy;
-    if (elapsed < 5) {
-      if (!firework.boxImage) { firework.boxImage = new Image(); firework.boxImage.src = FIREWORK_BOX_SPRITE; }
-      const remaining = Math.ceil(5 - elapsed);
+    const fuseSeconds = FIREWORK_FUSE_MS / 1000;
+    if (elapsed < fuseSeconds) {
+      const frame = GAME_SETTINGS.boxAnims === false ? 0
+        : Math.floor(elapsed * FIREWORK_BOX_FPS) % FIREWORK_BOX_FRAME_COUNT;
+      const boxImage = isImgReady(fireworkBoxFrames[frame]) ? fireworkBoxFrames[frame] : fireworkBoxFrames[0];
+      const remaining = Math.ceil(fuseSeconds - elapsed);
       ctx.save();
       ctx.globalAlpha = 0.95;
-      if (firework.boxImage.complete && firework.boxImage.naturalWidth) ctx.drawImage(firework.boxImage, x - 34, y - 34, 68, 68);
+      if (isImgReady(boxImage)) ctx.drawImage(boxImage, x - 34, y - 34, 68, 68);
       else { ctx.fillStyle = "#23cfff"; ctx.beginPath(); ctx.arc(x, y, 22, 0, Math.PI * 2); ctx.fill(); }
       ctx.restore();
       drawBoxTimer(remaining, x, y + 34 + 4);
       continue;
     }
-    const explosionT = elapsed - 5;
+    const explosionT = elapsed - fuseSeconds;
     const frame = Math.floor(explosionT * firework.type.fps * FIREWORK_EXPLOSION_SPEED);
     if (frame >= firework.type.frames) { activeFireworks.splice(i, 1); continue; }
     const image = firework.sheetImage;

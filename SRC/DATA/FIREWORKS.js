@@ -9,6 +9,9 @@
 const SHEET_COLUMNS = 10;
 const FPS = 12;
 
+export const FIREWORK_FUSE_MS = 5000;
+export const FIREWORK_EXPLOSION_SPEED = 1.5;
+
 // [id, nom, taille de frame (px), nombre de frames, rareté]
 const DEFINITIONS = [
   ["firework_small_blue", "Feu d'artifice S · Bleu", 200, 80, "rare"],
