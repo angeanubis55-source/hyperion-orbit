@@ -29896,16 +29896,26 @@ function addFloatText(x, y, n, color, opts = {}) {
 
   // Chiffre accroché à une cible (opts.follow) : il la suit pendant sa vie.
   const follow = opts.follow && Number.isFinite(Number(opts.follow.x)) && Number.isFinite(Number(opts.follow.y)) ? opts.follow : null;
+  if (follow) {
+    // Pile : chaque nouveau chiffre sur la même cible pousse les précédents
+    // d'un cran vers le haut-droite (glissement doux, voir tickFloatingTexts).
+    const k = worldUiScale();
+    for (const ft of floatTexts) {
+      if (ft.follow !== follow || ft.t >= ft.life) continue;
+      ft.oyT = (Number.isFinite(ft.oyT) ? ft.oyT : ft.oy) - FLOAT_STACK_STEP_Y * k;
+      ft.oxT = (Number.isFinite(ft.oxT) ? ft.oxT : ft.ox) + FLOAT_STACK_STEP_X * k;
+    }
+  }
   // Pas de plafond : les textes expirent par eux-mêmes (life), et chaque
   // gain affiché compte. En farm à 50, aucun affichage ne saute.
   floatTexts.push({
     x,
     y,
     ...(follow ? { follow, ax: Number(follow.x), ay: Number(follow.y), ox: x - Number(follow.x), oy: y - Number(follow.y), rx: 0, ry: 0 } : null),
-    // Accroché : trajectoire continue donnée (haut-droite), sans freinage.
-    vx: follow && Number.isFinite(opts.vx) ? opts.vx : vx0,
-    vy: follow && Number.isFinite(opts.vy) ? opts.vy : vy0,
-    noDrag: !!follow,
+    // Accroché : départ vers le haut-droite, sans jamais redescendre sur la
+    // cible ni sur ses barres.
+    vx: follow ? base * 0.55 : vx0,
+    vy: follow ? -base * 0.75 : vy0,
     t: 0,
     life: o.life,
     text: o.text ?? DMG_FMT.format(Math.round(n)),
@@ -29921,14 +29931,14 @@ function addFloatText(x, y, n, color, opts = {}) {
 
 // Chiffres de combat : rouge doux = dégâts infligés, violet = dégâts reçus.
 // Ils partent du coin haut-droite du sprite de la cible (vaisseau ou NPC,
-// à côté de ses barres sans les recouvrir), accrochés à elle, et filent en
-// continu vers le haut-droite (vitesse constante, sans à-coup). Les
-// suivants partent du même point : ils se chevauchent naturellement, le
-// plus récent toujours devant.
+// à côté de ses barres sans les recouvrir), accrochés à elle, montent vers
+// le haut-droite, et chaque nouveau coup pousse les précédents d'un cran.
 const DMG_FLOAT_DEALT = "rgba(255,96,96,0.96)";
 const DMG_FLOAT_TAKEN = "rgba(186,85,255,0.98)";
 const DMG_FLOAT_LIFE = 1.8;
-const DMG_FLOAT_SPEED = 105; // px/s (taille écran)
+// Pile de chiffres sur une cible : décalage (taille écran) à chaque nouveau coup.
+const FLOAT_STACK_STEP_Y = 24;
+const FLOAT_STACK_STEP_X = 10;
 
 // Demi-dimensions VISIBLES du sprite (SPRITE_TRIM : contenu réel de la frame).
 function spriteHalfExtents(target) {
@@ -29965,19 +29975,10 @@ function combatFloatStart(target) {
   };
 }
 
-// Vitesse constante vers le haut-droite (légère variation, plus naturel).
-function combatFloatVelocity() {
-  const k = worldUiScale();
-  const v = DMG_FLOAT_SPEED * k * (0.92 + Math.random() * 0.16);
-  const ang = (-50 + (Math.random() * 8 - 4)) * Math.PI / 180;
-  return { vx: Math.cos(ang) * v, vy: Math.sin(ang) * v };
-}
-
 function addPlayerCombatFloat(amount, color, prefix = "") {
   const shown = Math.max(1, Math.round(Number(amount) || 0));
   const st = combatFloatStart(player);
   addFloatText(player.x + st.ox, player.y + st.oy, shown, color, {
-    ...combatFloatVelocity(),
     text: `${prefix}${DMG_FMT.format(shown)}`,
     size: 21,
     pop: 0.3,
@@ -36767,12 +36768,12 @@ function flushVolleyKey(key, v) {
   const st = combatFloatStart(target || { r: v.r });
 
   if (v.hasRocketBreakdown) {
-    const opts = { size: v.isCrit ? 25 : 21, pop: 0.3, shake: 0, life: DMG_FLOAT_LIFE, glow: v.isCrit ? 1.6 : 1, weight: 900, impact: true, follow: target };
+    const opts = { size: v.isCrit ? 25 : 21, pop: 0.3, shake: 0.6, life: DMG_FLOAT_LIFE, glow: v.isCrit ? 1.6 : 1, weight: 900, impact: true, follow: target };
     if (v.rocketDirectRaw > 0) {
-      addFloatText(baseX + st.ox, baseY + st.oy, v.rocketDirectRaw, taken ? DMG_FLOAT_TAKEN : DMG_FLOAT_DEALT, { ...opts, ...combatFloatVelocity() });
+      addFloatText(baseX + st.ox, baseY + st.oy, v.rocketDirectRaw, taken ? DMG_FLOAT_TAKEN : DMG_FLOAT_DEALT, opts);
     }
     if (v.rocketShieldDrainRaw > 0) {
-      addFloatText(baseX + st.ox, baseY + st.oy - 24 * worldUiScale(), v.rocketShieldDrainRaw, "rgba(124,240,255,0.95)", { ...opts, ...combatFloatVelocity() });
+      addFloatText(baseX + st.ox, baseY + st.oy - 24 * worldUiScale(), v.rocketShieldDrainRaw, "rgba(124,240,255,0.95)", opts);
     }
     return;
   }
@@ -36784,13 +36785,12 @@ function flushVolleyKey(key, v) {
     // Critique : même couleur, plus gros et plus lumineux.
     size: v.isCrit ? 26 : 21,
     pop: 0.3,
-    shake: 0,
+    shake: 0.6,
     life: DMG_FLOAT_LIFE,
     glow: v.isCrit ? 1.8 : 1.0,
     weight: 900,
     impact: true,
     follow: target,
-    ...combatFloatVelocity(),
   };
 
   addFloatText(baseX + st.ox, baseY + st.oy, n, col, opts);
