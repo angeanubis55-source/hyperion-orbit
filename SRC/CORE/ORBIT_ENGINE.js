@@ -32077,6 +32077,26 @@ function tintedBox(img, color) {
 
 const activeFireworks = [];
 const FIREWORK_BOX_SPRITE = "ASSETS/COLLECTABLES/FIREWORKS_BOX/1.png";
+const FIREWORK_EXPLOSION_SPEED = 1.5;
+
+function drawBoxTimer(remaining, x, y) {
+  const hours = Math.floor(remaining / 3600);
+  const minutes = Math.floor((remaining % 3600) / 60);
+  const seconds = String(remaining % 60).padStart(2, "0");
+  const label = hours > 0
+    ? `${hours}:${String(minutes).padStart(2, "0")}:${seconds}`
+    : `${minutes}:${seconds}`;
+  ctx.save();
+  ctx.globalAlpha = 0.92;
+  ctx.font = "600 13px Arial, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  ctx.fillStyle = "#ffffff";
+  ctx.shadowColor = "rgba(0,0,0,0.9)";
+  ctx.shadowBlur = 3;
+  ctx.fillText(label, x, y);
+  ctx.restore();
+}
 
 function fireworkStock(id) {
   return Math.max(0, Math.floor(Number(account?.user?.inventory?.resources?.[id]) || 0));
@@ -32110,11 +32130,12 @@ function drawActiveFireworks(ox, oy) {
       ctx.globalAlpha = 0.95;
       if (firework.boxImage.complete && firework.boxImage.naturalWidth) ctx.drawImage(firework.boxImage, x - 34, y - 34, 68, 68);
       else { ctx.fillStyle = "#23cfff"; ctx.beginPath(); ctx.arc(x, y, 22, 0, Math.PI * 2); ctx.fill(); }
-      ctx.fillStyle = "#fff"; ctx.font = "bold 18px sans-serif"; ctx.textAlign = "center"; ctx.fillText(String(remaining), x, y + 50); ctx.restore();
+      ctx.restore();
+      drawBoxTimer(remaining, x, y + 34 + 4);
       continue;
     }
     const explosionT = elapsed - 5;
-    const frame = Math.floor(explosionT * firework.type.fps);
+    const frame = Math.floor(explosionT * firework.type.fps * FIREWORK_EXPLOSION_SPEED);
     if (frame >= firework.type.frames) { activeFireworks.splice(i, 1); continue; }
     const image = firework.sheetImage;
     if (image.complete && image.naturalWidth) {
@@ -32228,23 +32249,7 @@ function drawCollectables(ox, oy) {
     // Les slots natifs (Bonus Box, Palladium...) gardent leur respawn normal.
     if ((c.dropUid || c.strikeToken) && Number(c.despawnAfter) > 0) {
       const remaining = Math.max(0, Math.ceil(Number(c.despawnAfter) - Number(c.t || 0)));
-      const hours = Math.floor(remaining / 3600);
-      const minutes = Math.floor((remaining % 3600) / 60);
-      const seconds = String(remaining % 60).padStart(2, "0");
-      const label = hours > 0
-        ? `${hours}:${String(minutes).padStart(2, "0")}:${seconds}`
-        : `${minutes}:${seconds}`;
-      ctx.save();
-      ctx.globalAlpha = 0.92;
-      ctx.font = "600 13px Arial, sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "top";
-      ctx.fillStyle = "#ffffff";
-      ctx.shadowColor = "rgba(0,0,0,0.9)";
-      ctx.shadowBlur = 3;
-      // Taille écran malgré le zoom : géré par worldTextScale (fillText).
-      ctx.fillText(label, x, y + bob + visualH * 0.5 + 4);
-      ctx.restore();
+      drawBoxTimer(remaining, x, y + bob + visualH * 0.5 + 4);
     }
   }
 }
