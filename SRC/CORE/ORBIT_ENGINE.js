@@ -29895,16 +29895,26 @@ function addFloatText(x, y, n, color, opts = {}) {
 
   // Chiffre accroché à une cible (opts.follow) : il la suit pendant sa vie.
   const follow = opts.follow && Number.isFinite(Number(opts.follow.x)) && Number.isFinite(Number(opts.follow.y)) ? opts.follow : null;
+  if (follow) {
+    // Pile : chaque nouveau chiffre sur la même cible pousse les précédents
+    // d'un cran vers le haut-droite (glissement doux, voir tickFloatingTexts).
+    const k = worldUiScale();
+    for (const ft of floatTexts) {
+      if (ft.follow !== follow || ft.t >= ft.life) continue;
+      ft.oyT = (Number.isFinite(ft.oyT) ? ft.oyT : ft.oy) - FLOAT_STACK_STEP_Y * k;
+      ft.oxT = (Number.isFinite(ft.oxT) ? ft.oxT : ft.ox) + FLOAT_STACK_STEP_X * k;
+    }
+  }
   // Pas de plafond : les textes expirent par eux-mêmes (life), et chaque
   // gain affiché compte. En farm à 50, aucun affichage ne saute.
   floatTexts.push({
     x,
     y,
     ...(follow ? { follow, ax: Number(follow.x), ay: Number(follow.y), ox: x - Number(follow.x), oy: y - Number(follow.y), rx: 0, ry: 0 } : null),
-    // Montée seulement vers le haut : le chiffre ne repasse jamais sur la
+    // Accroché : départ vers le haut-droite, sans jamais redescendre sur la
     // cible ni sur ses barres.
-    vx: follow ? vx0 * 0.35 : vx0,
-    vy: vy0,
+    vx: follow ? base * 0.55 : vx0,
+    vy: follow ? -base * 0.75 : vy0,
     t: 0,
     life: o.life,
     text: o.text ?? DMG_FMT.format(Math.round(n)),
@@ -29924,6 +29934,9 @@ function addFloatText(x, y, n, color, opts = {}) {
 const DMG_FLOAT_DEALT = "rgba(255,38,38,0.98)";
 const DMG_FLOAT_TAKEN = "rgba(186,85,255,0.98)";
 const DMG_FLOAT_LIFE = 1.8;
+// Pile de chiffres sur une cible : décalage (taille écran) à chaque nouveau coup.
+const FLOAT_STACK_STEP_Y = 24;
+const FLOAT_STACK_STEP_X = 10;
 // Décalage vertical (monde) du point de départ : juste au-dessus des barres.
 // NPC : barres à r + 39 (taille écran) ; notre vaisseau / un joueur : plaque
 // à r + 72 (+ voyants drones).
@@ -29936,9 +29949,7 @@ function combatFloatAnchorY(target) {
 
 function addPlayerCombatFloat(amount, color, prefix = "") {
   const shown = Math.max(1, Math.round(Number(amount) || 0));
-  const textOffsetX = (Math.random() - 0.5) * 60;
-  const textOffsetY = combatFloatAnchorY(player) - Math.random() * 12;
-  addFloatText(player.x + textOffsetX, player.y + textOffsetY, shown, color, {
+  addFloatText(player.x, player.y + combatFloatAnchorY(player), shown, color, {
     text: `${prefix}${DMG_FMT.format(shown)}`,
     size: 21,
     pop: 0.3,
@@ -36753,10 +36764,7 @@ function flushVolleyKey(key, v) {
     follow: target,
   };
 
-  const offsetX = (Math.random() - 0.5) * 60;
-  const offsetY = anchorY - Math.random() * 12;
-
-  addFloatText(baseX + offsetX, baseY + offsetY, n, col, opts);
+  addFloatText(baseX, baseY + anchorY, n, col, opts);
 }
 
 function queueVolleyFloat(target, out, volleyId, volleySize, timeout = VOLLEY_FLOAT_TIMEOUT) {
