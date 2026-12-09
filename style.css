@@ -11079,14 +11079,14 @@ body #ammoBar .actionPaletteToggle.active {
 }
 
 #ammoBar .actionPalette nav button[data-action-category="fireworks"] {
-  background:url("ASSETS/UI/MENU/fireworks.png") center / contain no-repeat, linear-gradient(135deg,rgba(0,145,190,.38),rgba(0,70,100,.34));
+  background:url("ASSETS/UI/MENU/fireworks.png") center / 33px 33px no-repeat, linear-gradient(135deg,rgba(0,145,190,.38),rgba(0,70,100,.34));
 }
 #ammoBar .actionPalette nav button[data-action-category="fireworks"]:hover:not(.active):not(:disabled) {
-  background:url("ASSETS/UI/MENU/fireworks_hover.png") center / contain no-repeat, rgba(0,140,185,.3);
+  background:url("ASSETS/UI/MENU/fireworks_hover.png") center / 33px 33px no-repeat, rgba(0,140,185,.3);
 }
 #ammoBar .actionPalette nav button[data-action-category="fireworks"].active {
   border-color:rgba(255,209,102,.9);
-  background:url("ASSETS/UI/MENU/fireworks_select.png") center / contain no-repeat, rgba(0,140,185,.3);
+  background:url("ASSETS/UI/MENU/fireworks_select.png") center / 33px 33px no-repeat, rgba(0,140,185,.3);
   box-shadow:0 0 16px rgba(255,209,102,.35);
 }
 .fireworkQuickAction, .fireworkActionSlot {
