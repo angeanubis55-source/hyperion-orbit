@@ -111,14 +111,10 @@ export function tickFloatingTexts(items, dt) {
     const item = items[index];
     item.t += dt;
     if (item.follow) {
-      // Chiffre accroché à sa cible : il monte au-dessus d'elle et la suit
-      // si elle bouge (dernière position gardée si elle disparaît).
+      // Chiffre accroché à sa cible : il file vers le haut-droite en la
+      // suivant si elle bouge (dernière position gardée si elle disparaît).
       item.rx = (item.rx || 0) + (item.vx || 0) * dt;
       item.ry = (item.ry || 0) + (item.vy || 0) * dt;
-      // Pile : glissement doux vers le cran demandé par les chiffres suivants.
-      const ease = Math.min(1, dt * 14);
-      if (Number.isFinite(item.oyT)) item.oy += (item.oyT - item.oy) * ease;
-      if (Number.isFinite(item.oxT)) item.ox += (item.oxT - item.ox) * ease;
       const f = item.follow;
       if (Number.isFinite(Number(f.x)) && Number.isFinite(Number(f.y))) { item.ax = Number(f.x); item.ay = Number(f.y); }
       item.x = item.ax + item.ox + item.rx;
@@ -127,8 +123,11 @@ export function tickFloatingTexts(items, dt) {
       item.x += (item.vx || 0) * dt;
       item.y += (item.vy || 0) * dt;
     }
-    item.vx *= dragX;
-    item.vy *= dragY;
+    // Chiffres accrochés : vitesse constante (mouvement continu, sans à-coup).
+    if (!item.noDrag) {
+      item.vx *= dragX;
+      item.vy *= dragY;
+    }
     if (item.t >= item.life) items.splice(index, 1);
   }
 }

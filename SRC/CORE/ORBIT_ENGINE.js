@@ -149,6 +149,7 @@ import { SHIP_EFFECTS } from "../../SHIP/SHIP_EFFECTS.js";
 import { getShipEffectStats, getShipBonusInfo } from "../../SHIP/SHIP_BONUSES.js";
 import { GAME_VERSION } from "../DATA/VERSION.js";
 import { getShipPackById as getShipPackByIdData, getShipDesignBaseId } from "../../SHIP/SHIP_PACKS.js";
+import { SPRITE_TRIM } from "../../QUEST/SPRITE_TRIM.js";
 import { getAbilityInfo, formatAbilityTiming, policeAbilityIds, abilityIconFile, ABILITY_IDS, HYPERION_QA_DAMAGE, HYPERION_QA_BURST_SEC, HYPERION_QA_SALVOS } from "../../SHIP/SHIP_ABILITIES.js";
 import { abilityFxCodeFor, abilityIdForFxCode, healSpecFor } from "./ABILITY_FX.js";
 import { DRONE_FORMATIONS, DRONE_MAX_LEVEL, DRONE_TYPES, DRONE_XP_SHARE, formationDockIcon, getActiveDroneFormation, getDroneLevel, getDroneShopSpritePath, getDroneSpritePath, isClassicFormation } from "../../DRONE/DRONE_TYPES.js";
@@ -29895,26 +29896,16 @@ function addFloatText(x, y, n, color, opts = {}) {
 
   // Chiffre accroché à une cible (opts.follow) : il la suit pendant sa vie.
   const follow = opts.follow && Number.isFinite(Number(opts.follow.x)) && Number.isFinite(Number(opts.follow.y)) ? opts.follow : null;
-  if (follow) {
-    // Pile : chaque nouveau chiffre sur la même cible pousse les précédents
-    // d'un cran vers le haut-droite (glissement doux, voir tickFloatingTexts).
-    const k = worldUiScale();
-    for (const ft of floatTexts) {
-      if (ft.follow !== follow || ft.t >= ft.life) continue;
-      ft.oyT = (Number.isFinite(ft.oyT) ? ft.oyT : ft.oy) - FLOAT_STACK_STEP_Y * k;
-      ft.oxT = (Number.isFinite(ft.oxT) ? ft.oxT : ft.ox) + FLOAT_STACK_STEP_X * k;
-    }
-  }
   // Pas de plafond : les textes expirent par eux-mêmes (life), et chaque
   // gain affiché compte. En farm à 50, aucun affichage ne saute.
   floatTexts.push({
     x,
     y,
     ...(follow ? { follow, ax: Number(follow.x), ay: Number(follow.y), ox: x - Number(follow.x), oy: y - Number(follow.y), rx: 0, ry: 0 } : null),
-    // Accroché : départ vers le haut-droite, sans jamais redescendre sur la
-    // cible ni sur ses barres.
-    vx: follow ? base * 0.55 : vx0,
-    vy: follow ? -base * 0.75 : vy0,
+    // Accroché : trajectoire continue donnée (haut-droite), sans freinage.
+    vx: follow && Number.isFinite(opts.vx) ? opts.vx : vx0,
+    vy: follow && Number.isFinite(opts.vy) ? opts.vy : vy0,
+    noDrag: !!follow,
     t: 0,
     life: o.life,
     text: o.text ?? DMG_FMT.format(Math.round(n)),
@@ -29928,28 +29919,65 @@ function addFloatText(x, y, n, color, opts = {}) {
   });
 }
 
-// Chiffres de combat : rouge = dégâts infligés, violet = dégâts reçus.
-// Affichés au-dessus des barres de vie / bouclier de la cible et accrochés
-// à elle (ils la suivent), plus longtemps qu'avant.
-const DMG_FLOAT_DEALT = "rgba(255,38,38,0.98)";
+// Chiffres de combat : rouge doux = dégâts infligés, violet = dégâts reçus.
+// Ils partent du coin haut-droite du sprite de la cible (vaisseau ou NPC,
+// à côté de ses barres sans les recouvrir), accrochés à elle, et filent en
+// continu vers le haut-droite (vitesse constante, sans à-coup). Les
+// suivants partent du même point : ils se chevauchent naturellement, le
+// plus récent toujours devant.
+const DMG_FLOAT_DEALT = "rgba(255,96,96,0.96)";
 const DMG_FLOAT_TAKEN = "rgba(186,85,255,0.98)";
 const DMG_FLOAT_LIFE = 1.8;
-// Pile de chiffres sur une cible : décalage (taille écran) à chaque nouveau coup.
-const FLOAT_STACK_STEP_Y = 24;
-const FLOAT_STACK_STEP_X = 10;
-// Décalage vertical (monde) du point de départ : juste au-dessus des barres.
-// NPC : barres à r + 39 (taille écran) ; notre vaisseau / un joueur : plaque
-// à r + 72 (+ voyants drones).
-function combatFloatAnchorY(target) {
+const DMG_FLOAT_SPEED = 105; // px/s (taille écran)
+
+// Demi-dimensions VISIBLES du sprite (SPRITE_TRIM : contenu réel de la frame).
+function spriteHalfExtents(target) {
+  const fromSprite = (sp) => {
+    if (!sp) return null;
+    const key = String(sp.path || "").replace(/\\/g, "/").replace(/\/+$/, "");
+    const trim = key && SPRITE_TRIM[key];
+    const w = Number(trim?.[0]) || Number(sp.w) || 0, h = Number(trim?.[1]) || Number(sp.h) || 0;
+    return w > 0 && h > 0 ? { hw: w / 2, hh: h / 2 } : null;
+  };
+  try {
+    if (target === player) return fromSprite(ACTIVE_SHIP) || null;
+    if (target?._netPlayer != null) {
+      const shipId = getNetplayRemotes().get(String(target._netPlayer))?.shipId;
+      return fromSprite(shipId ? getShipPackByIdData(shipId) : null);
+    }
+    if (target?.type && NPC_TYPES[target.type]?.sprite) return fromSprite(NPC_TYPES[target.type].sprite);
+  } catch {}
+  return null;
+}
+
+// Point de départ (décalage monde par rapport à la cible) : coin haut-droite
+// du sprite, poussé à droite des barres (NPC : largeur r x 2,6 ; joueur :
+// plaque de 120 px) pour ne jamais passer dessus.
+function combatFloatStart(target) {
   const k = worldUiScale();
   const r = Math.max(10, Number(target?.r) || 18);
-  if (target === player || target?._netPlayer != null) return -(r + 72 + 26 * k);
-  return -(r + (39 + 22) * k);
+  const ext = spriteHalfExtents(target) || { hw: r, hh: r };
+  const isShip = target === player || target?._netPlayer != null;
+  const barHalf = isShip ? 60 * k : r * 1.3 * k;
+  return {
+    ox: Math.max(ext.hw * 0.8, barHalf + 10 * k),
+    oy: -Math.max(ext.hh * 0.55, r * 0.6),
+  };
+}
+
+// Vitesse constante vers le haut-droite (légère variation, plus naturel).
+function combatFloatVelocity() {
+  const k = worldUiScale();
+  const v = DMG_FLOAT_SPEED * k * (0.92 + Math.random() * 0.16);
+  const ang = (-50 + (Math.random() * 8 - 4)) * Math.PI / 180;
+  return { vx: Math.cos(ang) * v, vy: Math.sin(ang) * v };
 }
 
 function addPlayerCombatFloat(amount, color, prefix = "") {
   const shown = Math.max(1, Math.round(Number(amount) || 0));
-  addFloatText(player.x, player.y + combatFloatAnchorY(player), shown, color, {
+  const st = combatFloatStart(player);
+  addFloatText(player.x + st.ox, player.y + st.oy, shown, color, {
+    ...combatFloatVelocity(),
     text: `${prefix}${DMG_FMT.format(shown)}`,
     size: 21,
     pop: 0.3,
@@ -36736,15 +36764,15 @@ function flushVolleyKey(key, v) {
   const taken = target === player || target === petState;
   const baseX = target ? Number(target.x) : v.x;
   const baseY = target ? Number(target.y) : v.y;
-  const anchorY = combatFloatAnchorY(target || { r: v.r });
+  const st = combatFloatStart(target || { r: v.r });
 
   if (v.hasRocketBreakdown) {
-    const opts = { size: v.isCrit ? 25 : 21, pop: 0.3, shake: 0.6, life: DMG_FLOAT_LIFE, glow: v.isCrit ? 1.6 : 1, weight: 900, impact: true, follow: target };
+    const opts = { size: v.isCrit ? 25 : 21, pop: 0.3, shake: 0, life: DMG_FLOAT_LIFE, glow: v.isCrit ? 1.6 : 1, weight: 900, impact: true, follow: target };
     if (v.rocketDirectRaw > 0) {
-      addFloatText(baseX - 24, baseY + anchorY, v.rocketDirectRaw, taken ? DMG_FLOAT_TAKEN : DMG_FLOAT_DEALT, opts);
+      addFloatText(baseX + st.ox, baseY + st.oy, v.rocketDirectRaw, taken ? DMG_FLOAT_TAKEN : DMG_FLOAT_DEALT, { ...opts, ...combatFloatVelocity() });
     }
     if (v.rocketShieldDrainRaw > 0) {
-      addFloatText(baseX + 24, baseY + anchorY - 26, v.rocketShieldDrainRaw, "rgba(124,240,255,0.95)", opts);
+      addFloatText(baseX + st.ox, baseY + st.oy - 24 * worldUiScale(), v.rocketShieldDrainRaw, "rgba(124,240,255,0.95)", { ...opts, ...combatFloatVelocity() });
     }
     return;
   }
@@ -36756,15 +36784,16 @@ function flushVolleyKey(key, v) {
     // Critique : même couleur, plus gros et plus lumineux.
     size: v.isCrit ? 26 : 21,
     pop: 0.3,
-    shake: 0.6,
+    shake: 0,
     life: DMG_FLOAT_LIFE,
     glow: v.isCrit ? 1.8 : 1.0,
     weight: 900,
     impact: true,
     follow: target,
+    ...combatFloatVelocity(),
   };
 
-  addFloatText(baseX, baseY + anchorY, n, col, opts);
+  addFloatText(baseX + st.ox, baseY + st.oy, n, col, opts);
 }
 
 function queueVolleyFloat(target, out, volleyId, volleySize, timeout = VOLLEY_FLOAT_TIMEOUT) {
