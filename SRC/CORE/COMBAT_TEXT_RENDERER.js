@@ -19,7 +19,9 @@ export function drawCombatFloatTexts(ctx, items, { ox, oy, width, height, simple
       ctx.shadowColor = ft.color;
       ctx.lineWidth = Math.max(4, Math.min(12, (ft.size || 18) * 0.22));
     }
-    ctx.globalAlpha = 1 - p;
+    // Pleine opacité pendant 60 % de la vie, puis fondu (couleur bien
+    // franche au lieu d'un fondu dès l'apparition).
+    ctx.globalAlpha = p < 0.6 ? 1 : Math.max(0, 1 - (p - 0.6) / 0.4);
     ctx.font = `${ft.weight || 900} ${Math.round(ft.size || 18)}px ui-sans-serif, system-ui`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";

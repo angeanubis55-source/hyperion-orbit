@@ -233,7 +233,8 @@ export class ZoneNpcSim {
             });
           }
         }
-        if (typeof spawns?.getZonePortals === "function") {
+        // Maps PvP (4-1 à 4-5) : les portails ne protègent pas.
+        if (typeof spawns?.getZonePortals === "function" && !/^4-[1-5]$/.test(id)) {
           for (const portal of spawns.getZonePortals(world) || []) {
             if (!portal || portal.hidden === true) continue;
             const destination = String(portal.toMap || "").trim().toLowerCase();

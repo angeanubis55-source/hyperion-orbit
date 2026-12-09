@@ -284,7 +284,15 @@ function relayAbilityHealFx(state, skill, msg, room, id, now) {
 const ZNA_COMBAT_LOCK_MS = 5000;
 function playerZna(s, sim, now) {
   if (!s || s.safeClaim !== true || s.pvpDead === true || !(Number(s.hp) > 0)) { if (s) s._znaPortalAt = 0; return false; }
-  const kind = typeof sim?.safeKindAt === "function" ? sim.safeKindAt(s.x, s.y) : null;
+  let kind = typeof sim?.safeKindAt === "function" ? sim.safeKindAt(s.x, s.y) : null;
+  // Portail sans protection : maps PvP 4-1 à 4-5, ou secteur d'une autre
+  // firme (x-y ennemi). Même règle que le jeu (portalProvidesSafety).
+  if (kind === "portal") {
+    const map = String(sim?.mapId || s.serverMap || "").toLowerCase();
+    const sector = map.match(/^([123])-/)?.[1];
+    const own = { mmo: "1", eic: "2", vru: "3" }[String(s._account?.faction || "").toLowerCase()];
+    if (/^4-[1-5]$/.test(map) || (sector && own && sector !== own)) kind = null;
+  }
   if (kind !== "portal") s._znaPortalAt = 0;
   if (!kind || now < Number(s._znaAttackAt || 0) + ZNA_COMBAT_LOCK_MS) return false;
   if (kind === "base") return true;

@@ -456,6 +456,9 @@ function playerOnPortal() {
   if (player.dead) return false;
   for (const ptl of interactivePortalList()) {
     if (!ptl || ptl.active === false) continue;
+    // Portails sans protection (maps PvP 4-x, secteur ennemi, GG) : on n'y
+    // est pas à l'abri (avant : fausse ZNA annoncée au serveur).
+    try { if (!portalProvidesSafety(ptl)) continue; } catch {}
     const px = Number(ptl.x), py = Number(ptl.y);
     if (!Number.isFinite(px) || !Number.isFinite(py)) continue;
     if (Math.hypot(player.x - px, player.y - py) < NPC_PORTAL_KEEPOUT_RADIUS) return true;
@@ -632,7 +635,7 @@ function applyRadiation(dt) {
   if (radRest > 0) {
     onPlayerPreparationDamage(radRest, 0);
     const shown = Math.max(1, Math.round(radRest));
-    addPlayerCombatFloat(shown, "rgba(255,80,100,0.95)");
+    addPlayerCombatFloat(shown, DMG_FLOAT_TAKEN);
   }
 
   if (player.hp <= 0) {
@@ -29890,12 +29893,17 @@ function addFloatText(x, y, n, color, opts = {}) {
   const vx0 = (Math.random() * 2 - 1) * base * 0.60;
   const vy0 = -(base * (0.85 + Math.random() * 0.35));
 
+  // Chiffre accroché à une cible (opts.follow) : il la suit pendant sa vie.
+  const follow = opts.follow && Number.isFinite(Number(opts.follow.x)) && Number.isFinite(Number(opts.follow.y)) ? opts.follow : null;
   // Pas de plafond : les textes expirent par eux-mêmes (life), et chaque
   // gain affiché compte. En farm à 50, aucun affichage ne saute.
   floatTexts.push({
     x,
     y,
-    vx: vx0,
+    ...(follow ? { follow, ax: Number(follow.x), ay: Number(follow.y), ox: x - Number(follow.x), oy: y - Number(follow.y), rx: 0, ry: 0 } : null),
+    // Montée seulement vers le haut : le chiffre ne repasse jamais sur la
+    // cible ni sur ses barres.
+    vx: follow ? vx0 * 0.35 : vx0,
     vy: vy0,
     t: 0,
     life: o.life,
@@ -29910,19 +29918,36 @@ function addFloatText(x, y, n, color, opts = {}) {
   });
 }
 
+// Chiffres de combat : rouge = dégâts infligés, violet = dégâts reçus.
+// Affichés au-dessus des barres de vie / bouclier de la cible et accrochés
+// à elle (ils la suivent), plus longtemps qu'avant.
+const DMG_FLOAT_DEALT = "rgba(255,38,38,0.98)";
+const DMG_FLOAT_TAKEN = "rgba(186,85,255,0.98)";
+const DMG_FLOAT_LIFE = 1.8;
+// Décalage vertical (monde) du point de départ : juste au-dessus des barres.
+// NPC : barres à r + 39 (taille écran) ; notre vaisseau / un joueur : plaque
+// à r + 72 (+ voyants drones).
+function combatFloatAnchorY(target) {
+  const k = worldUiScale();
+  const r = Math.max(10, Number(target?.r) || 18);
+  if (target === player || target?._netPlayer != null) return -(r + 72 + 26 * k);
+  return -(r + (39 + 22) * k);
+}
+
 function addPlayerCombatFloat(amount, color, prefix = "") {
   const shown = Math.max(1, Math.round(Number(amount) || 0));
   const textOffsetX = (Math.random() - 0.5) * 60;
-  const textOffsetY = -90 - Math.random() * 20;
+  const textOffsetY = combatFloatAnchorY(player) - Math.random() * 12;
   addFloatText(player.x + textOffsetX, player.y + textOffsetY, shown, color, {
     text: `${prefix}${DMG_FMT.format(shown)}`,
     size: 21,
     pop: 0.3,
     shake: 0.6,
-    life: 1,
+    life: DMG_FLOAT_LIFE,
     glow: 1,
     weight: 900,
     impact: true,
+    follow: player,
   });
 }
 
@@ -33597,7 +33622,7 @@ function hurtPlayer(amount, source = null) {
   }
 
   onPlayerPreparationDamage(Math.max(0, dmgRes.hp - redirected), dmgRes.sh);
-  addPlayerCombatFloat(Math.max(0, Math.round(amount - redirected)), "rgba(255,80,100,0.95)");
+  addPlayerCombatFloat(Math.max(0, Math.round(amount - redirected)), DMG_FLOAT_TAKEN);
 
   if (player.hp <= 0) {
     player.hp = 0;
@@ -36694,40 +36719,44 @@ function tickPendingEscortSalvo(dt) {
 function flushVolleyKey(key, v) {
   pendingVolleys.delete(key);
   if (!v || v.rawDamage <= 0) return;
+  // Cible gardée : le chiffre la suit. Couleur : violet si c'est nous (ou
+  // notre P.E.T) qui encaissons, rouge pour les dégâts infligés.
+  const target = v.target && Number.isFinite(Number(v.target.x)) ? v.target : null;
+  const taken = target === player || target === petState;
+  const baseX = target ? Number(target.x) : v.x;
+  const baseY = target ? Number(target.y) : v.y;
+  const anchorY = combatFloatAnchorY(target || { r: v.r });
 
   if (v.hasRocketBreakdown) {
-    const opts = { size: v.isCrit ? 25 : 21, pop: 0.3, shake: 0.6, life: 1, glow: v.isCrit ? 1.6 : 1, weight: 900, impact: true };
+    const opts = { size: v.isCrit ? 25 : 21, pop: 0.3, shake: 0.6, life: DMG_FLOAT_LIFE, glow: v.isCrit ? 1.6 : 1, weight: 900, impact: true, follow: target };
     if (v.rocketDirectRaw > 0) {
-      addFloatText(v.x - 24, v.y - 52, v.rocketDirectRaw, "rgba(255,107,122,0.95)", opts);
+      addFloatText(baseX - 24, baseY + anchorY, v.rocketDirectRaw, taken ? DMG_FLOAT_TAKEN : DMG_FLOAT_DEALT, opts);
     }
     if (v.rocketShieldDrainRaw > 0) {
-      addFloatText(v.x + 24, v.y - 82, v.rocketShieldDrainRaw, "rgba(124,240,255,0.95)", opts);
+      addFloatText(baseX + 24, baseY + anchorY - 26, v.rocketShieldDrainRaw, "rgba(124,240,255,0.95)", opts);
     }
     return;
   }
 
   const n = Math.max(1, Math.round(v.rawDamage));
-
-  const col = v.isCrit 
-    ? "rgba(255,220,50,0.98)"
-    : (v.hp > 0 
-        ? "rgba(255,107,122,0.95)"
-        : "rgba(124,240,255,0.95)");
+  const col = taken ? DMG_FLOAT_TAKEN : DMG_FLOAT_DEALT;
 
   const opts = {
-    size: v.isCrit ? 25 : 21,
+    // Critique : même couleur, plus gros et plus lumineux.
+    size: v.isCrit ? 26 : 21,
     pop: 0.3,
     shake: 0.6,
-    life: 1,
-    glow: v.isCrit ? 1.6 : 1.0,
+    life: DMG_FLOAT_LIFE,
+    glow: v.isCrit ? 1.8 : 1.0,
     weight: 900,
-    impact: true
+    impact: true,
+    follow: target,
   };
 
   const offsetX = (Math.random() - 0.5) * 60;
-  const offsetY = -40 - Math.random() * 20;
+  const offsetY = anchorY - Math.random() * 12;
 
-  addFloatText(v.x + offsetX, v.y + offsetY, n, col, opts);
+  addFloatText(baseX + offsetX, baseY + offsetY, n, col, opts);
 }
 
 function queueVolleyFloat(target, out, volleyId, volleySize, timeout = VOLLEY_FLOAT_TIMEOUT) {
@@ -36755,6 +36784,7 @@ function queueVolleyFloat(target, out, volleyId, volleySize, timeout = VOLLEY_FL
       x: target.x,
       y: target.y,
       r: target.r || 18,
+      target,
       isCrit: false
     };
     pendingVolleys.set(key, v);
@@ -47074,7 +47104,7 @@ if (movementLocked) {
           notePetAttacker(source);
         }
         const shown = Math.max(0, Math.round(Number(self.npcDamage) || 0));
-        if (shown > 0) addFloatText(player.x + (Math.random() - 0.5) * 50, player.y - 85, shown, "rgba(255,90,90,0.98)");
+        if (shown > 0) addPlayerCombatFloat(shown, DMG_FLOAT_TAKEN);
       } catch {}
       if (player.hp <= 0 && !player.dead) {
         try { die(); } catch {}

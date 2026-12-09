@@ -110,8 +110,19 @@ export function tickFloatingTexts(items, dt) {
   for (let index = items.length - 1; index >= 0; index--) {
     const item = items[index];
     item.t += dt;
-    item.x += (item.vx || 0) * dt;
-    item.y += (item.vy || 0) * dt;
+    if (item.follow) {
+      // Chiffre accroché à sa cible : il monte au-dessus d'elle et la suit
+      // si elle bouge (dernière position gardée si elle disparaît).
+      item.rx = (item.rx || 0) + (item.vx || 0) * dt;
+      item.ry = (item.ry || 0) + (item.vy || 0) * dt;
+      const f = item.follow;
+      if (Number.isFinite(Number(f.x)) && Number.isFinite(Number(f.y))) { item.ax = Number(f.x); item.ay = Number(f.y); }
+      item.x = item.ax + item.ox + item.rx;
+      item.y = item.ay + item.oy + item.ry;
+    } else {
+      item.x += (item.vx || 0) * dt;
+      item.y += (item.vy || 0) * dt;
+    }
     item.vx *= dragX;
     item.vy *= dragY;
     if (item.t >= item.life) items.splice(index, 1);
