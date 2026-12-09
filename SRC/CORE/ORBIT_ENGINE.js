@@ -149,7 +149,6 @@ import { SHIP_EFFECTS } from "../../SHIP/SHIP_EFFECTS.js";
 import { getShipEffectStats, getShipBonusInfo } from "../../SHIP/SHIP_BONUSES.js";
 import { GAME_VERSION } from "../DATA/VERSION.js";
 import { getShipPackById as getShipPackByIdData, getShipDesignBaseId } from "../../SHIP/SHIP_PACKS.js";
-import { SPRITE_TRIM } from "../../QUEST/SPRITE_TRIM.js";
 import { getAbilityInfo, formatAbilityTiming, policeAbilityIds, abilityIconFile, ABILITY_IDS, HYPERION_QA_DAMAGE, HYPERION_QA_BURST_SEC, HYPERION_QA_SALVOS } from "../../SHIP/SHIP_ABILITIES.js";
 import { abilityFxCodeFor, abilityIdForFxCode, healSpecFor } from "./ABILITY_FX.js";
 import { DRONE_FORMATIONS, DRONE_MAX_LEVEL, DRONE_TYPES, DRONE_XP_SHARE, formationDockIcon, getActiveDroneFormation, getDroneLevel, getDroneShopSpritePath, getDroneSpritePath, isClassicFormation } from "../../DRONE/DRONE_TYPES.js";
@@ -29900,10 +29899,17 @@ function addFloatText(x, y, n, color, opts = {}) {
     // Pile : chaque nouveau chiffre sur la même cible pousse les précédents
     // d'un cran vers le haut-droite (glissement doux, voir tickFloatingTexts).
     const k = worldUiScale();
+    const stack = [];
     for (const ft of floatTexts) {
       if (ft.follow !== follow || ft.t >= ft.life) continue;
       ft.oyT = (Number.isFinite(ft.oyT) ? ft.oyT : ft.oy) - FLOAT_STACK_STEP_Y * k;
       ft.oxT = (Number.isFinite(ft.oxT) ? ft.oxT : ft.ox) + FLOAT_STACK_STEP_X * k;
+      stack.push(ft);
+    }
+    // Zone de fin : seuls les FLOAT_STACK_MAX - 1 plus récents restent, les
+    // autres finissent leur fondu tout de suite (pas 20 lignes empilées).
+    for (let i = 0; i < stack.length - (FLOAT_STACK_MAX - 1); i++) {
+      stack[i].t = Math.max(stack[i].t, stack[i].life - 0.18);
     }
   }
   // Pas de plafond : les textes expirent par eux-mêmes (life), et chaque
@@ -29937,42 +29943,21 @@ const DMG_FLOAT_DEALT = "rgba(255,96,96,0.96)";
 const DMG_FLOAT_TAKEN = "rgba(186,85,255,0.98)";
 const DMG_FLOAT_LIFE = 1.8;
 // Pile de chiffres sur une cible : décalage (taille écran) à chaque nouveau coup.
-const FLOAT_STACK_STEP_Y = 24;
-const FLOAT_STACK_STEP_X = 10;
-
-// Demi-dimensions VISIBLES du sprite (SPRITE_TRIM : contenu réel de la frame).
-function spriteHalfExtents(target) {
-  const fromSprite = (sp) => {
-    if (!sp) return null;
-    const key = String(sp.path || "").replace(/\\/g, "/").replace(/\/+$/, "");
-    const trim = key && SPRITE_TRIM[key];
-    const w = Number(trim?.[0]) || Number(sp.w) || 0, h = Number(trim?.[1]) || Number(sp.h) || 0;
-    return w > 0 && h > 0 ? { hw: w / 2, hh: h / 2 } : null;
-  };
-  try {
-    if (target === player) return fromSprite(ACTIVE_SHIP) || null;
-    if (target?._netPlayer != null) {
-      const shipId = getNetplayRemotes().get(String(target._netPlayer))?.shipId;
-      return fromSprite(shipId ? getShipPackByIdData(shipId) : null);
-    }
-    if (target?.type && NPC_TYPES[target.type]?.sprite) return fromSprite(NPC_TYPES[target.type].sprite);
-  } catch {}
-  return null;
-}
+const FLOAT_STACK_STEP_Y = 15;
+const FLOAT_STACK_STEP_X = 5;
+// Pile limitée : au-delà, les plus anciens s'effacent aussitôt (zone de fin).
+const FLOAT_STACK_MAX = 5;
 
 // Point de départ (décalage monde par rapport à la cible) : coin haut-droite
-// du sprite, poussé à droite des barres (NPC : largeur r x 2,6 ; joueur :
-// plaque de 120 px) pour ne jamais passer dessus.
+// de la BARRE de vie (NPC : barre r x 2,6 à r + 39 ; vaisseau / joueur :
+// plaque de 120 px à r + 72, voyants drones au-dessus), en taille écran.
 function combatFloatStart(target) {
   const k = worldUiScale();
   const r = Math.max(10, Number(target?.r) || 18);
-  const ext = spriteHalfExtents(target) || { hw: r, hh: r };
-  const isShip = target === player || target?._netPlayer != null;
-  const barHalf = isShip ? 60 * k : r * 1.3 * k;
-  return {
-    ox: Math.max(ext.hw * 0.8, barHalf + 10 * k),
-    oy: -Math.max(ext.hh * 0.55, r * 0.6),
-  };
+  if (target === player || target?._netPlayer != null) {
+    return { ox: 60 * k + 10 * k, oy: -(r + 72) - 16 * k };
+  }
+  return { ox: r * 1.3 * k + 10 * k, oy: -r - 39 * k - 8 * k };
 }
 
 function addPlayerCombatFloat(amount, color, prefix = "") {
