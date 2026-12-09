@@ -3044,6 +3044,13 @@ const DDOL_DURATION = 5;
 const DDOL_COOLDOWN = 60;
 const DDOL_FRAMES = 40;
 const DDOL_FPS = 30;
+// Miss de base d'un NPC : 15 % (NPC_SHOT_RULES), sauf type qui fixe le sien
+// (GG Awakened : 3 %, cf. NPC_TYPES.missChance).
+function npcBaseMissChance(e) {
+  const own = e && typeof NPC_TYPES !== "undefined" ? NPC_TYPES[e.type]?.missChance : null;
+  return own != null && Number.isFinite(Number(own)) ? Number(own) : NPC_SHOT_RULES.missChance;
+}
+
 function npcLaserAccuracyPenalty(target) {
   return Math.max((target.rocketAccuracyT || 0) > 0 ? Number(target.rocketAccuracyPenaltyPct || 0) / 100 : 0,
     player.ddolT > 0 && player.ddolTarget === target ? ROCKET_TYPES.pld8.effect.accuracyPenaltyPct / 100 : 0);
@@ -33445,7 +33452,11 @@ function npcEffectiveSpeed(e, fallback = 320) {
       : 0;
     const delta = Number.isFinite(Number(e?.playerSpeedDelta)) ? Number(e.playerSpeedDelta) : 0;
     const playerSpeed = Math.max(0, (Number(player?.baseSpeed) || fallback) + delta);
-    return (playerSpeed / (Number(NPC_DIRECT_SPEED_FACTOR) || 0.75)) * (1 - slowPct / 100);
+    // Plancher : jamais plus lent qu'un Blighted Kristallon, même si le
+    // joueur est très lent (les roquettes de ralentissement s'appliquent après).
+    const floor = Math.max(0, Number(NPC_TYPES?.npc_Blighted_Kristallon?.speed) || 450);
+    const matched = Math.max(floor, playerSpeed / (Number(NPC_DIRECT_SPEED_FACTOR) || 0.75));
+    return matched * (1 - slowPct / 100);
   }
   const raw = Number(e?.speed);
   let baseSpeed = Number.isFinite(raw) ? Math.max(0, raw) : fallback;
@@ -36573,7 +36584,7 @@ function spawnPendingNpcFaux(entry) {
     // téléguidés, sans collision. Sinon comportement police classique.
     const visualOnly = entry.visualOnly === true;
     const willMiss = visualOnly ? false
-      : Math.random() < Math.min(1, NPC_SHOT_RULES.missChance + npcLaserAccuracyPenalty(npc));
+      : Math.random() < Math.min(1, npcBaseMissChance(npc) + npcLaserAccuracyPenalty(npc));
     addCappedProjectile(enemyBullets, {
       x: sx, y: sy,
       vx: dx / len * spd, vy: dy / len * spd,
@@ -45248,7 +45259,7 @@ function enemyShoot(e, dt, combatTarget = player) {
           targetId: null,
           homing: true,
           ownerId: e.id,
-          miss: Math.random() < Math.min(1, NPC_SHOT_RULES.missChance
+          miss: Math.random() < Math.min(1, npcBaseMissChance(e)
             + npcLaserAccuracyPenalty(e)),
           hitRadiusBonus: NPC_SHOT_RULES.hitRadiusBonus,
           longRange: true,
@@ -45314,7 +45325,7 @@ function enemyShoot(e, dt, combatTarget = player) {
         ownerId: e.id,
         _jpcShot: e.isJpcBot === true,
         // Maladresse JPC (0 en 1-8/BL, +15 % en 1-1) par-dessus les 15 % de base.
-        miss: visual ? false : (Math.random() < Math.min(1, NPC_SHOT_RULES.missChance + npcLaserAccuracyPenalty(e) + (e.isJpcBot === true ? (Number(e.jpcMissBonus) || 0) : 0))),
+        miss: visual ? false : (Math.random() < Math.min(1, npcBaseMissChance(e) + npcLaserAccuracyPenalty(e) + (e.isJpcBot === true ? (Number(e.jpcMissBonus) || 0) : 0))),
         visual: visual === true,
         hitRadiusBonus: NPC_SHOT_RULES.hitRadiusBonus,
       }, ENTITY_LIMITS.enemyBullets);
@@ -45356,7 +45367,7 @@ function enemyShoot(e, dt, combatTarget = player) {
 
   for (let k = 0; k < burst; k++) {
     const accuracyPenalty = npcLaserAccuracyPenalty(e);
-    const willMiss = Math.random() < Math.min(1, NPC_SHOT_RULES.missChance + accuracyPenalty);
+    const willMiss = Math.random() < Math.min(1, npcBaseMissChance(e) + accuracyPenalty);
 
     // Plus de spread ici : le tir part directement vers le joueur.
     const ang = ang0;

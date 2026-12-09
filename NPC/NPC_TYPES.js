@@ -3821,3 +3821,9 @@ for (const type of Object.keys(NPC_TYPES)) {
   NPC_TYPES[type].exp = reward.exp;
   NPC_TYPES[type].honor = reward.honor;
 }
+// GG Awakened : les NPC ne ratent presque jamais (3 % au lieu des 15 % de base).
+// Lu par le serveur (NPC_ROOM) et le client solo (npcBaseMissChance).
+export const AWAKENED_NPC_MISS_CHANCE = 0.03;
+for (const type of Object.keys(NPC_TYPES)) {
+  if (type.startsWith("npc_Awakened_") && NPC_TYPES[type].missChance == null) NPC_TYPES[type].missChance = AWAKENED_NPC_MISS_CHANCE;
+}

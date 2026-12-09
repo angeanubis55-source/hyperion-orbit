@@ -3185,7 +3185,7 @@ drainPlayerHits() {
             const accuracyPenalty = Math.max(nowMs < Number(e._ddolUntil || 0) ? DDOL_ACCURACY_PENALTY : 0,
               nowMs < Number(e.accuracyUntil || 0) ? Number(e.accuracyPenaltyPct) || 0 : 0);
             // Maladresse JPC (15 % en 1-8/BL, 30 % en 1-1) par-dessus les 15 % de base.
-            const missBase = e.jpc ? jpcMissChance(e.jpcSkill) : 0.15;
+            const missBase = e.jpc ? jpcMissChance(e.jpcSkill) : (Number(NPC_TYPES[e.type]?.missChance ?? 0.15) || 0);
             if (Math.random() < Math.min(1, missBase + accuracyPenalty / 100)) continue;
             // Riposte JPC : x2 en 1-1 … x4 en 1-8/BL (×1.5 en salve x6),
             // PLUS les dégâts des drones comme un vrai joueur équipé.

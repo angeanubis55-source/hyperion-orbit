@@ -832,7 +832,7 @@ function shotHarness({ shared = true, active = true, shots = false, impacts = fa
     addCappedProjectile: (list, bullet) => list.push(bullet), enemyBullets: projectiles,
     NPC_SHOT_RULES: { missChance: 0, homing: true, hitRadiusBonus: 0 }, ENTITY_LIMITS: { enemyBullets: 500 },
   });
-  vm.runInContext(engineFunction("npcLaserAccuracyPenalty") + "\n" + engineFunction("enemyShoot"), context);
+  vm.runInContext(engineFunction("npcBaseMissChance") + "\n" + engineFunction("npcLaserAccuracyPenalty") + "\n" + engineFunction("enemyShoot"), context);
   context.enemyShoot({ hp: 100, _netUid: shared ? "npc1" : null, x: 0, y: 0, shootRange: 1000, shootRate: 1, bulletDmg: 10 }, .016, combatTarget);
   return projectiles;
 }
