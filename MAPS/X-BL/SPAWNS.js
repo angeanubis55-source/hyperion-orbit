@@ -112,8 +112,8 @@ export function getZoneSpawns(WORLD) {
   const nearPortal = (x, y) => keepOut.some(p => Math.hypot(x - p.x, y - p.y) < portalMargin);
 
   const quota = [
-    { type: "npc_SteadFast_III", left: 35 },
-    { type: "npc_Abide_I", left: 40 },
+    { type: "npc_SteadFast_III_X", left: 35 },
+    { type: "npc_Abide_I_X", left: 40 },
   ];
 
   const camps = [];

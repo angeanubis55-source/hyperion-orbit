@@ -15,7 +15,7 @@ export function isMindfireType(type) {
 // Mindfire X : aucun Attend, uniquement des SteadFast III (2 x4 = 8).
 export function mindfireWaveFor(type) {
   return String(type || "") === MINDFIRE_X_TYPE
-    ? { type: "npc_SteadFast_III", count: 8 }
+    ? { type: "npc_SteadFast_III_X", count: 8 } // SteadFast jaunes X-BL
     : { type: "npc_Attend_IX", count: 2 };
 }
 

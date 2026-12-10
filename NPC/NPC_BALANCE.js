@@ -365,6 +365,9 @@ export const NPC_REWARDS = Object.freeze({
   npc_Capital_I: { credits: 50000, exp: 25000, honor: 100 },
   npc_Abide_I: { credits: 155000, exp: 15000, honor: 55 },
   npc_SteadFast_III: { credits: 155000, exp: 15000, honor: 55 },
+  // Variantes X-BL (sprites jaunes) : mêmes récompenses.
+  npc_Abide_I_X: { credits: 155000, exp: 15000, honor: 55 },
+  npc_SteadFast_III_X: { credits: 155000, exp: 15000, honor: 55 },
   npc_Regard_CXI: { credits: 50000, exp: 25000, honor: 100 },
   npc_Observe_X: { credits: 50000, exp: 25000, honor: 100 },
   npc_Find_VII: { credits: 50000, exp: 25000, honor: 100 },

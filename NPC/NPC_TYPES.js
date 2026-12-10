@@ -2399,7 +2399,7 @@ export const NPC_TYPES = {
     spriteSpeed: 0,
     bulletSprite: { src: "COMBAT/MUNITIONS/ABL.png", w: 43, h: 12, glow: true, invert: true },
     r: 180, hp: 540000000, shield: 0, speed: 0, bulletDmg: 580000, bulletSpeed: 4500, shootRange: 1400,
-    onKill: { spawn: [{ type: "npc_SteadFast_III", count: 20, radius: 600 }] }, // pas d'Attend IX
+    onKill: { spawn: [{ type: "npc_SteadFast_III_X", count: 20, radius: 600 }] }, // pas d'Attend IX, SteadFast jaunes X-BL
   },
   npc_Unidentified_Destroyer: {
     name: "-=[ Unidentified Destroyer ]=-",
@@ -2964,6 +2964,16 @@ export const NPC_TYPES = {
     bulletSprite: { src: "COMBAT/MUNITIONS/ABL.png", w: 43, h: 12, glow: true, invert: true },
     r: 18, hp: 600000, shield: 0, speed: 600, bulletDmg: 9000, bulletSpeed: 4500, shootRange: 550, // 290 : orbite trop serrée, tirait par à-coups
   },
+  // Variante X-BL : sprite jaune (black_light1_yellow) pré-agrandi, mêmes stats.
+  npc_Abide_I_X: {
+    name: "\\\\ Ultra Abide I //",
+    sprite: { path: "NPC/NPC_SPRITES/ABIDE_I/", frames: 32, firstNumber: 1, ext: ".png", w: 190, h: 152 }, // black_light1_yellow pré-agrandi (Lanczos)
+    playSprite: false,
+    passiveNative: false,
+    spriteSpeed: 0,
+    bulletSprite: { src: "COMBAT/MUNITIONS/ABL.png", w: 43, h: 12, glow: true, invert: true },
+    r: 23, hp: 600000, shield: 0, speed: 600, bulletDmg: 9000, bulletSpeed: 4500, shootRange: 550, // 290 : orbite trop serrée, tirait par à-coups
+  },
   npc_SteadFast_III: {
     name: "\\\\ SteadFast III //",
     sprite: { path: "NPC/NPC_SPRITES/ATTEND_IX/", frames: 32, firstNumber: 1, ext: ".png", w: 180, h: 144 },
@@ -2972,6 +2982,16 @@ export const NPC_TYPES = {
     spriteSpeed: 0,
     bulletSprite: { src: "COMBAT/MUNITIONS/ABL.png", w: 43, h: 12, glow: true, invert: true },
     r: 18, hp: 300000, shield: 300000, speed: 600, bulletDmg: 15000, bulletSpeed: 4500, shootRange: 700,
+  },
+  // Variante X-BL : sprite jaune (black_light2_yellow) pré-agrandi, mêmes stats.
+  npc_SteadFast_III_X: {
+    name: "\\\\ Ultra SteadFast III //",
+    sprite: { path: "NPC/NPC_SPRITES/STEADFAST_III/", frames: 32, firstNumber: 1, ext: ".png", w: 225, h: 180 }, // black_light2_yellow pré-agrandi (Lanczos)
+    playSprite: false,
+    passiveNative: false,
+    spriteSpeed: 0,
+    bulletSprite: { src: "COMBAT/MUNITIONS/ABL.png", w: 43, h: 12, glow: true, invert: true },
+    r: 23, hp: 300000, shield: 300000, speed: 600, bulletDmg: 15000, bulletSpeed: 4500, shootRange: 700,
   },
   npc_Regard_CXI: {
     name: "Regard CXI",
