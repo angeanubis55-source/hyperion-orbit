@@ -1990,6 +1990,16 @@ export function buyItem(itemId, requestedQuantity = 1, options = {}) {
     incCount(u, item.id, quantity);
   }
 
+  // mines (stock réel dans u.mines)
+  if (item.give?.mines) {
+    u.mines ??= {};
+    for (const k of Object.keys(item.give.mines)) {
+      const add = Number(item.give.mines[k] || 0) * quantity;
+      u.mines[k] = Math.max(0, Math.floor(Number(u.mines[k] || 0) + add));
+    }
+    incCount(u, item.id, quantity);
+  }
+
   // ressources (ex : pièces Base de Combat : pas de compteur, le stock
   // réel vit dans inventory.resources et s'affiche dans l'aperçu).
   if (item.give?.resources) {
@@ -4274,6 +4284,13 @@ export function craftCurrentUserRecipe(recipeId, requestedQuantity = 1) {
 }
 
 // Feu d'artifice : uniquement via le serveur (stock + pose + diffusion).
+// Pose de mine : le serveur vérifie et décompte le stock (data.mines),
+// pose la mine à la position serveur du vaisseau et gère ses effets.
+export async function layMineOnline(mineId) {
+  if (!netActive()) return { ok: false, error: "Connexion au serveur requise." };
+  return apiProduction("mine", String(mineId || ""), 1);
+}
+
 export async function launchFireworkOnline(fireworkId) {
   if (!netActive()) return { ok: false, error: "Connexion au serveur requise." };
   return apiProduction("firework", String(fireworkId || ""), 1);

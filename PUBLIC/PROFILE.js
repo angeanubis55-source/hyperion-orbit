@@ -801,7 +801,7 @@ function getShopListFor(cat) {
   const direct = CATALOG?.[cat];
   if (Array.isArray(direct) && direct.length) {
     // Onglet Munitions : prix croissant (moins cher en haut).
-    if (cat === "ammo") {
+    if (cat === "ammo" || cat === "mines") {
       return [...direct].sort((a, b) => Number(a?.price || 0) - Number(b?.price || 0));
     }
     // Onglet Roquettes : manuelles d'abord, lance-roquettes ensuite
@@ -939,11 +939,14 @@ function getHangarActionAccess(action) {
 function getAmmoQtyForShopItem(u, it) {
   const ammoGive = it?.give?.ammo;
   const rocketGive = it?.give?.rockets;
+  const mineGive = it?.give?.mines;
   const give = (ammoGive && typeof ammoGive === "object")
     ? { store: u?.ammo, give: ammoGive }
     : (rocketGive && typeof rocketGive === "object")
       ? { store: u?.rockets, give: rocketGive }
-      : null;
+      : (mineGive && typeof mineGive === "object")
+        ? { store: u?.mines, give: mineGive }
+        : null;
 
   if (!give) return null;
 
@@ -4305,26 +4308,26 @@ if (isDrone) {
   } else {
     const previewFallback = it?.preview ? ` onerror="this.onerror=null;this.src='${iconForItem(it, cat)}'"` : "";
     previewHtml = `
-      <img src="${imgSrc}" alt="${it?.name || it?.id}"${previewFallback} class="${(isDrone || isPet) ? "stillPreviewImg" : `bigImg ${isFormation ? "formationShopImage" : ""}${["ammo", "rockets", "launchers", "speedGen", "shieldGen", "generators", "lasers", "extras", "cpuExtras", "station", "pets", "petGears", "petProtocols", "petEquipment", "boosters"].includes(cat) ? " equipShopImage" : ""}`}" />
+      <img src="${imgSrc}" alt="${it?.name || it?.id}"${previewFallback} class="${(isDrone || isPet) ? "stillPreviewImg" : `bigImg ${isFormation ? "formationShopImage" : ""}${["ammo", "rockets", "launchers", "mines", "speedGen", "shieldGen", "generators", "lasers", "extras", "cpuExtras", "station", "pets", "petGears", "petProtocols", "petEquipment", "boosters"].includes(cat) ? " equipShopImage" : ""}`}" />
     `;
   }
   // Preview uniforme : card 105x105, item 100x100 centré (hors vaisseaux,
   // qui gardent leur grand conteneur d'aperçu). Munitions : badge "x1000".
-  const isAmmoPreview = !isShipLike && (cat === "ammo" || it?.give?.rockets);
+  const isAmmoPreview = !isShipLike && !it?.give?.mines && (cat === "ammo" || it?.give?.rockets);
   const previewCard = isShipLike ? previewHtml : (isDrone || isPet) ? `<div class="stillPreviewWrap">${previewHtml}</div>` : `<div class="shopPreviewCard${isAmmoPreview ? " ammoCard" : ""}">${previewHtml}${isAmmoPreview ? `<img class="shopPackBadge big" src="/ASSETS/ITEMS/CARD_1000.png" alt="x1000" onerror="this.onerror=null;this.style.display='none'" />` : ""}</div>`;
 
   // Munitions / roquettes : 1 achat = 1 pack (ex : ×1 000 / ×10).
   // Unités reçues = quantité × pack.
   const ammoUnitsPerPack = (() => {
     try {
-      const v = Object.values(it?.give?.ammo || it?.give?.rockets || {})[0];
+      const v = Object.values(it?.give?.ammo || it?.give?.rockets || it?.give?.mines || {})[0];
       return Math.max(1, Math.floor(Number(v) || 1000));
     } catch { return 1000; }
   })();
   // Générateurs / lasers / boosters : 1 achat = 1 unité (même mise en page que les munitions).
   const previewUnitsPerPack = isAmmo ? ammoUnitsPerPack : 1;
   const previewUnitWord = isAmmo
-    ? (it?.give?.rockets
+    ? (it?.give?.mines ? "Mine(s)" : it?.give?.rockets
       ? (it?.manual === false ? "Roquette de Lance-Roquette(s)" : "Roquette(s)")
       : "Munition(s) Laser")
     : isBoosterPreview ? "boosters"

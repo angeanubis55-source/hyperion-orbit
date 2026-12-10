@@ -1456,6 +1456,17 @@ export function ensureNetplayConnection() {
       for (const m of msg.list.slice(-50)) pushChatMessage(m);
       return;
     }
+    if (msg.t === "mine" || msg.t === "mines" || msg.t === "mineBoom" || msg.t === "mineGone") {
+      if (instanceMode || String(msg.map || "").toLowerCase() !== currentMapId()) return;
+      if (netMineInbox.length >= 256) netMineInbox.shift();
+      netMineInbox.push(msg);
+      return;
+    }
+    if (msg.t === "mineDecloak") {
+      if (netDecloakInbox.length > 16) netDecloakInbox.shift();
+      netDecloakInbox.push({ uid: "", src: "mine" });
+      return;
+    }
     if (msg.t === "firework") {
       if (instanceMode || String(msg.map || "").toLowerCase() !== currentMapId()) return;
       if (netFireworkInbox.length >= 64) netFireworkInbox.shift();
@@ -1599,7 +1610,7 @@ export function ensureNetplayConnection() {
     }
     if (msg.t === "mindfireDecloak" && msg && typeof msg === "object") {
       if (netDecloakInbox.length > 16) netDecloakInbox.shift();
-      netDecloakInbox.push({ uid: String(msg.uid || "") });
+      netDecloakInbox.push({ uid: String(msg.uid || ""), src: "mindfire" });
       return;
     }
     if (msg.t === "iemHit" && msg && typeof msg === "object") {
@@ -2512,6 +2523,11 @@ export function drainNetPcannonInbox() {
 
 // Canon à particules : annonce l'animation aux joueurs de la map.
 const netFireworkInbox = [];
+// Mines (pose / explosion / expiration), diffusées par le serveur.
+const netMineInbox = [];
+export function drainNetMineInbox() {
+  return netMineInbox.splice(0);
+}
 
 export function drainNetFireworkInbox() {
   return netFireworkInbox.splice(0);

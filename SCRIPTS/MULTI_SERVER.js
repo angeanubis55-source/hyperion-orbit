@@ -1,6 +1,7 @@
 // En premier : capture la console (journal serveur du panneau admin).
 import { readServerLog } from "./SERVER_LOG.js";
 import { FIREWORK_TYPES, FIREWORK_FUSE_MS, FIREWORK_EXPLOSION_SPEED } from "../SRC/DATA/FIREWORKS.js";
+import { MINE_TYPES, MINE_EFFECTS, MINE_ARM_MS, MINE_TRIGGER_RADIUS, MINE_BLAST_RADIUS, MINE_LIFETIME_MS, MINE_PLACE_COOLDOWN_MS, MINE_MAX_PER_PLAYER } from "../SRC/DATA/MINES.js";
 import { createServer } from "node:http";
 import { readFile, stat, mkdir, writeFile, rename } from "node:fs/promises";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -34,7 +35,7 @@ import { tickWinterGate, getWinterGateState, persistWinterGate, winterGateRejoin
 import { tickLeviathanGate, getLeviathanGateState, persistLeviathanGate, leviathanGateRejoin } from "./LEVIATHAN_GATE.js";
 import { leviathanGateArrival } from "../SRC/CORE/LEVIATHAN_GATE.js";
 import { damagePlayerLayers } from "../COMBAT/COMBAT_RULES.js";
-import { handleAccountApi, getAccountGameplayData, verifyWsToken, recordPvpKill, recordPvpPetKill, awardNpcKill, awardPvpKill, flushNpcRewards, grantSundayModule, grantSundayTickets, grantSundayAmmo, grantStrikeConsolation, setFireworkLauncher, listFriends, friendFollowers, findUserByPseudo, hasFriendRequest, isBlockedBy, clanIdOfUser, clanTagOfUser, clanMemberUserIds, setClanPresenceProvider, setClanBasesProvider, onClanTagRenamed, recordClanWarKill, adminGiveCredits, adminGiveExperience, adminGiveHonor, adminGiveModule, adminGiveTitle, adminListAccounts, adminDebugAccount, adminDeleteAccount, adminResetGalaxyGate, adminGiveGalaxyGate, adminDroneDesigns, adminGiveDroneDesign, adminShipFamilies, adminCatalog, adminInventory, adminGiveItem, adminAdjustStock, adminRemoveOwned, adminSetPosition, adminRename, adminSetFaction, adminResetPassword, adminGenerateAccount, appendPlayerLogs, adminPlayerLogs, adminLogAction, adminActionLog, adminStats } from "./ACCOUNT_SERVER.js";
+import { handleAccountApi, getAccountGameplayData, verifyWsToken, recordPvpKill, recordPvpPetKill, awardNpcKill, awardPvpKill, flushNpcRewards, grantSundayModule, grantSundayTickets, grantSundayAmmo, grantStrikeConsolation, setFireworkLauncher, setMineLayer, listFriends, friendFollowers, findUserByPseudo, hasFriendRequest, isBlockedBy, clanIdOfUser, clanTagOfUser, clanMemberUserIds, setClanPresenceProvider, setClanBasesProvider, onClanTagRenamed, recordClanWarKill, adminGiveCredits, adminGiveExperience, adminGiveHonor, adminGiveModule, adminGiveTitle, adminListAccounts, adminDebugAccount, adminDeleteAccount, adminResetGalaxyGate, adminGiveGalaxyGate, adminDroneDesigns, adminGiveDroneDesign, adminShipFamilies, adminCatalog, adminInventory, adminGiveItem, adminAdjustStock, adminRemoveOwned, adminSetPosition, adminRename, adminSetFaction, adminResetPassword, adminGenerateAccount, appendPlayerLogs, adminPlayerLogs, adminLogAction, adminActionLog, adminStats } from "./ACCOUNT_SERVER.js";
 import { combatProfile, validateCombatHit, syncDeclaredFormation, accountWithFormation } from "./COMBAT_PROFILE.js";
 import { profileAbilityCooldown } from "../DRONE/DRONE_DESIGNS.js";
 import { selectNpcSnapshot } from "./NPC_SNAPSHOT.js";
@@ -1842,6 +1843,252 @@ setInterval(() => {
     }
   }
 }, 500).unref?.();
+
+// ============================================================
+// MINES : 100 % serveur. Pose via /api/production action=mine (stock
+// vérifié et décompté en base), position = position serveur du vaisseau.
+// Le serveur détecte le passage d'un ennemi, applique les effets
+// (MINE_EFFECTS) et diffuse l'explosion. Les jeux n'affichent que ça.
+// ============================================================
+const mapMines = new Map(); // map -> Map(id -> mine)
+let mineSequence = 0;
+const MINE_NO_PVP_MAPS = new Set(["winter", "leviathan"]);
+// Une mine posée ne dépend plus de son poseur (déconnexion, changement de
+// carte) : elle reste 24 h, sauvegardée sur disque (survit au redémarrage).
+const MINES_FILE = join(dataRoot, "mines.json");
+let minesDirty = false;
+try {
+  const saved = JSON.parse(readFileSync(MINES_FILE, "utf8") || "{}");
+  const now = Date.now();
+  for (const m of Array.isArray(saved?.mines) ? saved.mines : []) {
+    if (!m || !MINE_TYPES[m.mine] || !(Number(m.endsAt) > now) || !Number.isFinite(m.x) || !Number.isFinite(m.y)) continue;
+    const map = String(m.map || "").toLowerCase();
+    if (!map) continue;
+    let list = mapMines.get(map);
+    if (!list) mapMines.set(map, list = new Map());
+    const mine = { map, id: Math.floor(Number(m.id)) || 0, mine: m.mine, owner: String(m.owner || ""), firm: String(m.firm || ""),
+      x: Number(m.x), y: Number(m.y), placedAt: Number(m.placedAt) || now, armAt: Number(m.armAt) || now, endsAt: Number(m.endsAt) };
+    list.set(mine.id, mine);
+    mineSequence = Math.max(mineSequence, mine.id);
+  }
+  mineSequence = Math.max(mineSequence, Math.floor(Number(saved?.seq) || 0));
+} catch {}
+function saveMines() {
+  if (!minesDirty) return;
+  minesDirty = false;
+  try {
+    const mines = [];
+    for (const list of mapMines.values()) for (const m of list.values()) mines.push(m);
+    mkdirSync(dirname(MINES_FILE), { recursive: true });
+    const temporary = `${MINES_FILE}.tmp`;
+    writeFileSync(temporary, JSON.stringify({ v: 1, savedAt: Date.now(), seq: mineSequence, mines }));
+    renameSync(temporary, MINES_FILE);
+  } catch { minesDirty = true; }
+}
+setInterval(saveMines, 5000).unref?.();
+
+function minePublic(mine, now) {
+  return { t: "mine", map: mine.map, id: mine.id, mine: mine.mine, x: mine.x, y: mine.y,
+    owner: mine.owner, ageMs: now - mine.placedAt, armMs: MINE_ARM_MS,
+    lifeMs: Math.max(0, mine.endsAt - now) };
+}
+
+// Allié = même groupe ; sans groupe, même firme (même règle que les
+// transferts de dégâts d'aptitude). Le poseur n'est jamais touché.
+function mineSpares(mine, victim) {
+  if (String(victim.id) === mine.owner) return true;
+  const group = socialGroupOf(mine.owner);
+  if (group) return socialGroupOf(String(victim.id)) === group;
+  return !!mine.firm && mine.firm === String(victim.firm || "");
+}
+
+function mineVictimOk(victim, now) {
+  return victim && victim.instance !== true && victim.safe !== true && victim.dead !== true
+    && victim.pvpDead !== true && Number(victim.hp) > 0
+    && Number.isFinite(victim.x) && Number.isFinite(victim.y);
+}
+
+function mineFeed(map, victim, by, amount) {
+  if (!(amount > 0)) return;
+  let feed = pvpFeeds.get(map);
+  if (!feed) { feed = new Map(); pvpFeeds.set(map, feed); }
+  const key = `${victim.id}|${by}`, prior = feed.get(key);
+  feed.set(key, { uid: String(victim.id), by: String(by), total: Math.round((prior?.total || 0) + amount) });
+}
+
+function mineKillCheck(room, victim, by, now) {
+  if (Number(victim.hp) > 0 || victim.pvpDead === true) return;
+  if (triggerTempestBackup(victim, room, now)) return;
+  victim.dead = true;
+  victim.pvpDead = true;
+  clearAbilityFxOnDeath(victim);
+  if (room.has(String(by))) awardPlayerKill(room, String(by), victim, now);
+}
+
+// Dégâts de mine : passent par le même pipeline que les aptitudes
+// (ISH/IEM, réductions, lien P.E.T), en coup secondaire (pas de reflet).
+function mineDamage(room, map, victim, amount, pen, by, now) {
+  if (!(amount > 0)) return 0;
+  const result = applyServerAbilityDamage(room, npcSims.get(map), victim, amount, pen, now, by, null, 0, true, false);
+  const applied = Number(result?.total) || 0;
+  victim.hp = Math.max(0, Number(victim.hp) || 0);
+  victim.sh = Math.max(0, Number(victim.sh) || 0);
+  victim.pvpAt = now;
+  victim.pvpFrom = String(by);
+  victim.dmgBlockUntil = now + 500;
+  mineFeed(map, victim, by, applied);
+  mineKillCheck(room, victim, by, now);
+  return applied;
+}
+
+function mineApplyEffect(room, map, mine, victim, now) {
+  const fx = MINE_EFFECTS[mine.mine] || {};
+  const hpMax = Math.max(0, Number(victim.hpMax) || 0);
+  const shMax = Math.max(0, Number(victim.shMax) || 0);
+  // ISH / IEM / Tempête : immunisé comme contre toute attaque.
+  if (now < Number(victim.ishUntil || 0) || now < Number(victim.iemUntil || 0) || tempestBackupActive(victim, now)) return;
+  if (fx.damagePct > 0) mineDamage(room, map, victim, hpMax * fx.damagePct, 0, mine.owner, now);
+  if (fx.hullPct > 0) mineDamage(room, map, victim, hpMax * fx.hullPct, 1, mine.owner, now);
+  if (fx.shieldPct > 0) {
+    const drained = Math.min(Math.max(0, Number(victim.sh) || 0), shMax * fx.shieldPct);
+    if (drained > 0) {
+      victim.sh = Math.max(0, Number(victim.sh) - drained);
+      victim.pvpAt = now;
+      victim.pvpFrom = mine.owner;
+      victim.dmgBlockUntil = now + 500;
+      mineFeed(map, victim, mine.owner, drained);
+    }
+  }
+  if (fx.slowPct > 0 && fx.slowSec > 0) {
+    takeMovement(victim, victim._combat, victim.x, victim.y, now);
+    victim.slowPct = Math.max(now < Number(victim.slowUntil || 0) ? Number(victim.slowPct) || 0 : 0, fx.slowPct);
+    victim.slowUntil = Math.max(Number(victim.slowUntil) || 0, now + fx.slowSec * 1000);
+  }
+  if (fx.decloak && (victim.cloaked === true || victim.cloakCpu === true)) {
+    if (victim.cloaked && victim._combat?.cloakSkill) {
+      victim._cloakCdUntil = now + profileAbilityCooldown(Number(victim._combat.cloakSkill.cooldownSec || 240), victim._combat) * 1000;
+    }
+    victim.cloaked = false;
+    victim._cloakUntil = 0;
+    victim.cloakCpu = false;
+    sendToPeer(String(victim.id), { t: "mineDecloak", mine: mine.mine });
+  }
+  if (fx.infectSec > 0 && Number(victim.hp) > 0) {
+    victim._mineInfect = { by: mine.owner, until: now + fx.infectSec * 1000, next: now + 1000,
+      pct: Number(fx.infectPctPerSec) || 0 };
+  }
+}
+
+function detonateMine(room, map, mine, now) {
+  const hits = [];
+  const r2 = MINE_BLAST_RADIUS * MINE_BLAST_RADIUS;
+  for (const [, entry] of room) {
+    const victim = entry?.state;
+    if (!mineVictimOk(victim, now) || mineSpares(mine, victim)) continue;
+    const dx = victim.x - mine.x, dy = victim.y - mine.y;
+    if (dx * dx + dy * dy > r2) continue;
+    mineApplyEffect(room, map, mine, victim, now);
+    hits.push(String(victim.id));
+  }
+  broadcastRoom(room, JSON.stringify({ t: "mineBoom", map, id: mine.id, mine: mine.mine,
+    x: mine.x, y: mine.y, owner: mine.owner, hits,
+    infectMs: (MINE_EFFECTS[mine.mine]?.infectSec || 0) * 1000 }));
+}
+
+setMineLayer((userId, mineId) => {
+  if (!MINE_TYPES[mineId]) return { ok: false, error: "Mine inconnue." };
+  const pid = `u_${String(userId)}`;
+  for (const [map, room] of rooms) {
+    const entry = room.get(pid);
+    if (!entry?.state) continue;
+    const state = entry.state;
+    if (state.instance === true || MINE_NO_PVP_MAPS.has(map)) return { ok: false, error: "Impossible de poser une mine ici." };
+    if (state.safe === true) return { ok: false, error: "Pas de mine en zone de non-agression." };
+    if (state.dead === true || state.pvpDead === true || !(Number(state.hp) > 0)) return { ok: false, error: "Vaisseau détruit." };
+    if (!Number.isFinite(state.x) || !Number.isFinite(state.y)) return { ok: false, error: "Position du vaisseau inconnue." };
+    const now = Date.now();
+    if (now < Number(state._mineCdUntil || 0)) return { ok: false, error: "Mine en recharge, patiente un instant." };
+    const mines = mapMines.get(map);
+    let mine_count = 0;
+    for (const m of mines?.values() || []) if (m.owner === pid) mine_count++;
+    if (mine_count >= MINE_MAX_PER_PLAYER) return { ok: false, error: `Maximum ${MINE_MAX_PER_PLAYER} mines posées sur la carte.` };
+    if ((mines?.size || 0) >= 500) return { ok: false, error: "Trop de mines sur cette carte." };
+    state._mineCdUntil = now + MINE_PLACE_COOLDOWN_MS;
+    return {
+      ok: true,
+      fire: () => {
+        const placedAt = Date.now();
+        let list = mapMines.get(map);
+        if (!list) mapMines.set(map, list = new Map());
+        const mine = { map, id: ++mineSequence, mine: mineId, owner: pid, firm: String(state.firm || ""),
+          x: state.x, y: state.y, placedAt, armAt: placedAt + MINE_ARM_MS, endsAt: placedAt + MINE_LIFETIME_MS };
+        list.set(mine.id, mine);
+        minesDirty = true;
+        const liveRoom = rooms.get(map);
+        if (liveRoom) broadcastRoom(liveRoom, JSON.stringify(minePublic(mine, placedAt)));
+      },
+    };
+  }
+  return { ok: false, error: "Vaisseau introuvable sur la carte." };
+});
+
+// Déclenchement (100 ms) + infections en cours.
+setInterval(() => {
+  const now = Date.now();
+  for (const [map, mines] of mapMines) {
+    const room = rooms.get(map);
+    for (const [id, mine] of mines) {
+      if (mine.endsAt <= now) {
+        mines.delete(id);
+        minesDirty = true;
+        if (room?.size) broadcastRoom(room, JSON.stringify({ t: "mineGone", map, id }));
+        continue;
+      }
+      if (!room?.size || now < mine.armAt) continue;
+      const t2 = MINE_TRIGGER_RADIUS * MINE_TRIGGER_RADIUS;
+      let triggered = false;
+      for (const [, entry] of room) {
+        const victim = entry?.state;
+        if (!mineVictimOk(victim, now) || mineSpares(mine, victim)) continue;
+        const dx = victim.x - mine.x, dy = victim.y - mine.y;
+        if (dx * dx + dy * dy <= t2) { triggered = true; break; }
+      }
+      if (!triggered) continue;
+      mines.delete(id);
+      minesDirty = true;
+      try { detonateMine(room, map, mine, now); } catch {}
+    }
+    if (!mines.size) mapMines.delete(map);
+  }
+  for (const [map, room] of rooms) {
+    for (const [, entry] of room) {
+      const victim = entry?.state;
+      const inf = victim?._mineInfect;
+      if (!inf) continue;
+      if (now >= inf.until || !mineVictimOk(victim, now)) { victim._mineInfect = null; continue; }
+      if (now < inf.next) continue;
+      inf.next += 1000;
+      mineDamage(room, map, victim, Math.max(0, Number(victim.hpMax) || 0) * inf.pct, 1, inf.by, now);
+    }
+  }
+}, 100).unref?.();
+
+// Rattrapage (joueur qui arrive, rechargement, message perdu) : liste
+// complète des mines de la carte en un seul message, toutes les 2 s.
+setInterval(() => {
+  const now = Date.now();
+  for (const [map, room] of rooms) {
+    if (!room?.size) continue;
+    const mines = mapMines.get(map);
+    const list = [];
+    for (const mine of mines?.values() || []) {
+      const { t, map: _m, ...pub } = minePublic(mine, now);
+      list.push(pub);
+    }
+    broadcastRoom(room, JSON.stringify({ t: "mines", map, list }));
+  }
+}, 2000).unref?.();
+
 const npcSims = new Map(); // mapId(lower) -> ZoneNpcSim | null | Promise
 const NPC_RESPAWNS_FILE = join(dataRoot, "npc_respawns.json");
 let savedNpcRespawns = {};
@@ -5881,6 +6128,7 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
     // puis ferme toutes les sockets avec le code standard "service restart".
     try { broadcastAll(JSON.stringify({ t: "maintenance", reason: "deploy", retryMs: 3000 })); } catch {}
     try { saveNpcRespawns(); } catch {}
+    try { minesDirty = true; saveMines(); } catch {}
     try { flushNpcRewards(); } catch {}
     try { persistWinterGate(Date.now(), { final: true }); } catch {}
     try { persistLeviathanGate(Date.now(), { final: true }); } catch {}

@@ -93,6 +93,7 @@ import {
   armCurrentUserGalaxyGateMultiplierOnline,
   craftCurrentUserRecipeOnline,
   launchFireworkOnline,
+  layMineOnline,
   refineCurrentUserOreOnline,
   refineChainCurrentUserOresOnline,
   sellCurrentUserOreOnline,
@@ -143,7 +144,8 @@ import { activeBoosterMults, boosterTimeLeftMs, formatBoosterCountdown, formatBo
 import { pilotSkillMults } from "../DATA/PILOT_SKILLS.js";
 import { CRAFTING_RECIPES, CRAFTING_ENABLED } from "../DATA/CRAFTING.js";
 import { getFireworkType, FIREWORK_TYPES, FIREWORK_FUSE_MS, FIREWORK_EXPLOSION_SPEED } from "../DATA/FIREWORKS.js";
-import { drainNetFireworkInbox } from "./NETPLAY.js";
+import { drainNetFireworkInbox, drainNetMineInbox } from "./NETPLAY.js";
+import { MINE_TYPES, getMineType } from "../DATA/MINES.js";
 import { STATION_CORE_HP, STATION_EMPTY_BASE, STATION_HUB, STATION_DESTROYED_SPOT, STATION_INSTALL_CD_SEC, STATION_MODULE_HP, STATION_MODULE_SPRITES, STATION_PRELOAD_SRCS, STATION_RING_COLORS, STATION_DEFLECT_RATE, STATION_DEFLECT_COST } from "../DATA/BATTLESTATION.js";
 import { STATION_CENTERS } from "../DATA/STATION_CENTERS.js";
 import { ensureStationSync, isSharedStation, pumpStationNet, resetSharedStation } from "./STATION_NET.js";
@@ -7905,7 +7907,7 @@ function breakCpuCloak(reason) {
   persistCpuCloak();
   // 1 s anti-spam à la sortie (comme à l'activation manuelle).
   cloakCd = Math.max(cloakCd, CPU_CLOAK_COOLDOWN);
-  showNotification(reason === "iem" ? "CPU CL04K-XL dévoilé par une IEM !" : reason === "mindfire" ? "CPU CL04K-XL dissipé par le Mindfire !" : reason === "creed" ? "CPU CL04K-XL dissipé par le JAMX Creed !" : "CPU CL04K-XL désactivé (attaque)", 2, "info");
+  showNotification(reason === "iem" ? "CPU CL04K-XL dévoilé par une IEM !" : reason === "mindfire" ? "CPU CL04K-XL dissipé par le Mindfire !" : reason === "creed" ? "CPU CL04K-XL dissipé par le JAMX Creed !" : reason === "mine" ? "CPU CL04K-XL dissipé par une mine EMP-M01 !" : "CPU CL04K-XL désactivé (attaque)", 2, "info");
   try { updateSkillUI(); } catch {}
 }
 // ✅ Galaxy Gates : le camouflage ne suit pas dans la gate. Suspendu à
@@ -7975,6 +7977,18 @@ function stripCloakByMindfire() {
   }
   if (player.cpuCloak === true) {
     try { breakCpuCloak("mindfire"); } catch {}
+  }
+}
+// Mine EMP-M01 : le serveur a dissipé notre camouflage (ultime + CPU).
+function stripCloakByMine() {
+  if (player.dead) return;
+  if ((player.cloakT || 0) > 0) {
+    player.cloakT = 0;
+    try { startPoliceCloakCooldown(); } catch {}
+    showNotification("Camouflage dissipé par une mine EMP-M01 !", 2, "info");
+  }
+  if (player.cpuCloak === true) {
+    try { breakCpuCloak("mine"); } catch {}
   }
 }
 // JAMX Creed du Hitac Givré : dissipe le camouflage (ultime + CPU).
@@ -8188,7 +8202,7 @@ function initializeCustomActionBar() {
   const palette = document.createElement("div");
   palette.className = "actionPalette";
   palette.hidden = true;
-  palette.innerHTML = `<div class="actionPaletteItems"></div><nav><button class="active" data-action-category="ammo" title="Munitions" aria-label="Munitions">Munitions</button><button data-action-category="rockets" title="Roquettes" aria-label="Roquettes">Roquettes</button><button data-action-category="launchers" title="Lance-roquettes" aria-label="Lance-roquettes">Lance-roquettes</button><button data-action-category="formations" title="Formations" aria-label="Formations">Formations</button><button data-action-category="skills" title="Extras" aria-label="Extras">Extras</button><button data-action-category="abilities" title="Aptitudes" aria-label="Aptitudes">Aptitudes</button><button data-action-category="pet" title="PET" aria-label="PET">PET</button><button data-action-category="tech" title="Tech" aria-label="Tech">Tech</button><button data-action-category="fireworks" title="Feux d'artifice" aria-label="Feux d'artifice">Feux</button></nav>`;
+  palette.innerHTML = `<div class="actionPaletteItems"></div><nav><button class="active" data-action-category="ammo" title="Munitions" aria-label="Munitions">Munitions</button><button data-action-category="rockets" title="Roquettes" aria-label="Roquettes">Roquettes</button><button data-action-category="launchers" title="Lance-roquettes" aria-label="Lance-roquettes">Lance-roquettes</button><button data-action-category="mines" title="Mines" aria-label="Mines">Mines</button><button data-action-category="formations" title="Formations" aria-label="Formations">Formations</button><button data-action-category="skills" title="Extras" aria-label="Extras">Extras</button><button data-action-category="abilities" title="Aptitudes" aria-label="Aptitudes">Aptitudes</button><button data-action-category="pet" title="PET" aria-label="PET">PET</button><button data-action-category="tech" title="Tech" aria-label="Tech">Tech</button><button data-action-category="fireworks" title="Feux d'artifice" aria-label="Feux d'artifice">Feux</button></nav>`;
   const toggle = document.createElement("button");
   toggle.type = "button"; toggle.className = "actionPaletteToggle"; toggle.textContent = "⌃"; toggle.title = "Configurer la barre rapide";
   const byId = new Map(actions.map((button) => {
@@ -8336,6 +8350,22 @@ function initializeCustomActionBar() {
     button.title = `${type.name} — poser au sol (5 s)`;
     button.innerHTML = `<img src="${escapeHtml(type.icon)}" alt=""><span>${escapeHtml(type.name.replace(/^Feu d'artifice\s*/, ""))}</span><small class="fireworkCount">0</small>`;
     button.onclick = () => launchFirework(type.id);
+    button.addEventListener("dragstart", event => { event.dataTransfer.setData("application/x-orbit-action", button.dataset.actionId); event.dataTransfer.effectAllowed = "move"; });
+    byId.set(button.dataset.actionId, button);
+    return button;
+  });
+
+  // Mines : icônes officielles du menu (CONTROL_MENU), pose gérée par le serveur.
+  const mineButtons = Object.values(MINE_TYPES).map(type => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "ammoBtn fireworkActionSlot mineActionSlot dockAction";
+    button.dataset.actionCategory = "mines";
+    button.dataset.actionId = `mine:${type.id}`;
+    button.draggable = true;
+    button.title = `${type.code} — ${type.name}`;
+    button.innerHTML = `<img src="${escapeHtml(mineMenuIcon(type))}" alt=""><span>${escapeHtml(type.code)}</span><small class="fireworkCount">0</small>`;
+    button.onclick = () => layMine(type.id);
     button.addEventListener("dragstart", event => { event.dataTransfer.setData("application/x-orbit-action", button.dataset.actionId); event.dataTransfer.effectAllowed = "move"; });
     byId.set(button.dataset.actionId, button);
     return button;
@@ -8905,6 +8935,27 @@ function initializeCustomActionBar() {
   });
   bar.addEventListener("dragend", () => bar.querySelectorAll(".isDragging").forEach(item => item.classList.remove("isDragging")));
   const paletteItems = palette.querySelector(".actionPaletteItems");
+  // Onglet sans aucun objet : message (comme « P.E.T non possédé »).
+  // Aptitudes exclues : l'onglet disparaît si le vaisseau n'en a pas.
+  const PALETTE_EMPTY_TEXT = {
+    ammo: "Aucune munition — achète-en dans la boutique (onglet Munitions lasers).",
+    rockets: "Aucune roquette — achète-en dans la boutique (onglet Roquettes).",
+    launchers: "Aucune roquette de lance-roquettes — achète-en dans la boutique (onglet Roquettes).",
+    mines: "Aucune mine — achète-en dans la boutique (onglet Mines).",
+    formations: "Aucune formation — achète-en dans la boutique (onglet Formations).",
+    skills: "Aucun extra — achète-en dans la boutique (onglet Extras).",
+    pet: "P.E.T non possédé",
+    tech: "Aucune tech disponible.",
+    fireworks: "Aucun feu d'artifice — fabrique-en dans l'assemblage.",
+  };
+  function paletteEmptyCheck(category) {
+    const text = PALETTE_EMPTY_TEXT[category];
+    if (!text || paletteItems.querySelector("[data-action-id], .abilityEmpty")) return;
+    const empty = document.createElement("div");
+    empty.className = "abilityEmpty";
+    empty.textContent = text;
+    paletteItems.appendChild(empty);
+  }
   function renderPalette(category) {
     paletteItems.replaceChildren();
     paletteItems.classList.toggle("abilitiesView", category === "abilities");
@@ -9011,6 +9062,14 @@ function initializeCustomActionBar() {
         clone.onclick = () => button.click(); paletteItems.appendChild(clone);
       });
       refreshRocketPaletteCounts();
+      // Le bouton UTILISER du lance-roquettes porte un data-action-id : il ne
+      // compte pas comme une roquette en stock.
+      if (!paletteItems.querySelector(".rocketQuickAction[data-action-id^='rocket:']")) {
+        const empty = document.createElement("div");
+        empty.className = "abilityEmpty";
+        empty.textContent = PALETTE_EMPTY_TEXT[category];
+        paletteItems.appendChild(empty);
+      }
       return;
     }
     if (category === "abilities") {
@@ -9054,6 +9113,20 @@ function initializeCustomActionBar() {
         section.appendChild(icons);
         paletteItems.appendChild(section);
       }
+    }
+    else if (category === "mines") {
+      mineButtons.forEach(button => {
+        const id = button.dataset.actionId.slice("mine:".length);
+        const stock = mineStock(id);
+        if (stock <= 0) return;
+        const clone = button.cloneNode(true);
+        clone.className = "ammoBtn fireworkQuickAction mineQuickAction dockAction";
+        clone.draggable = true;
+        clone.querySelector("small")?.replaceChildren(String(stock));
+        clone.onclick = () => layMine(id);
+        clone.addEventListener("dragstart", event => { event.dataTransfer.setData("application/x-orbit-action", button.dataset.actionId); });
+        paletteItems.appendChild(clone);
+      });
     }
     else if (category === "fireworks") {
       fireworkButtons.forEach(button => {
@@ -9165,6 +9238,7 @@ function initializeCustomActionBar() {
       clone.addEventListener("dragstart", event => { event.dataTransfer.setData("application/x-orbit-action", clone.dataset.actionId); });
       clone.onclick = () => button.click(); paletteItems.appendChild(clone);
     });
+    paletteEmptyCheck(category);
     // Le DOM du dock a changé : le cache de sync pointe des nÅ“uds détachés.
     // Invalidation synchrone (l'observer MutationObserver ne passe qu'après).
     // À l'init les `let` du cache sont en TDZ : pas grave, cache déjà vide/dirty.
@@ -10433,6 +10507,7 @@ const DEFAULT_SFX_VOLUMES = Object.freeze({
   sfx_shot_lance_roquettes: 25, rocketLoad: 25, rocketsLoadStart: 25, rocketsLoaded: 25,
   pShotSab: 30,
   pulseIEM: 20, ishShield: 20,
+  fireworkBoom0: 30, fireworkBoom1: 30, fireworkBoom2: 30,
   deathPlayer: 30, deathPlayer2: 30,
   respawnPlayer: 25,
   radiationLoop: 25,
@@ -10521,6 +10596,7 @@ const SFX_ROWS = [
   { id: "sfx_shot_roquettes", label: "Tir de roquettes", members: ["sfx_shot_roquettes"] },
   { id: "launcher", label: "Lance-roquettes", members: ["sfx_shot_lance_roquettes", "rocketLoad", "rocketsLoadStart", "rocketsLoaded"] },
   { id: "pulseIsh", label: "IEM / ISH / SMB", members: ["pulseIEM", "ishShield", "smbBomb"] },
+  { id: "fireworks", label: "Feux d'artifice", members: ["fireworkBoom0", "fireworkBoom1", "fireworkBoom2"] },
   { id: "death", label: "Mort du joueur", members: ["deathPlayer", "deathPlayer2"] },
   { id: "respawnPlayer", label: "Réapparition", members: ["respawnPlayer"] },
   { id: "radiationLoop", label: "Radiation", members: ["radiationLoop"] },
@@ -32102,6 +32178,123 @@ function drawBoxTimer(remaining, x, y) {
   ctx.restore();
 }
 
+// ============================================================
+// MINES : le serveur pose, déclenche et applique les effets.
+// Le jeu n'affiche que ce que le serveur diffuse (mine / mineBoom / mineGone).
+// ============================================================
+// Déclaration de fonction (hissée) : appelée dès la construction de la
+// barre d'actions, avant l'initialisation des const de cette partie du module.
+function mineMenuIcon(type) {
+  const key = { mine_acm: "acm-01", mine_ddm: "ddm-01", mine_sabm: "sabm-01", mine_emp: "empm-01", mine_slm: "slm-01", mine_im: "im-01" }[type?.id];
+  return key ? `ASSETS/CONTROL_MENU/ammunition_mine_${key}.png` : type?.icon || "";
+}
+function mineStock(id) {
+  return Math.max(0, Math.floor(Number(account?.user?.mines?.[id]) || 0));
+}
+
+let mineLayBusy = false;
+async function layMine(id) {
+  const type = getMineType(id);
+  if (!type || mineLayBusy || mineStock(id) <= 0 || !player || player.dead) return;
+  mineLayBusy = true;
+  try {
+    const result = await layMineOnline(id);
+    if (!result?.ok) {
+      if (!result?.ignored && result?.error) showNotification(result.error, 2.5, "info");
+      return;
+    }
+    if (result.user) account.user = result.user;
+    try { syncPlayerFromAccount(); } catch {}
+    try { refreshActiveActionPalette?.(); } catch {}
+    showNotification(`Mine ${type.code} posée`, 2, "info");
+  } finally {
+    mineLayBusy = false;
+  }
+}
+
+const activeMines = new Map(); // id serveur -> mine affichée
+const mineGoneIds = new Set();
+const mineSheets = new Map();
+function mineSheet(type) {
+  let image = mineSheets.get(type.id);
+  if (!image) { image = new Image(); image.src = type.sheet; mineSheets.set(type.id, image); }
+  return image;
+}
+function mineSelfId() {
+  const id = account?.user?.id;
+  return id != null ? `u_${id}` : "";
+}
+function forgetMine(id) {
+  activeMines.delete(id);
+  mineGoneIds.add(id);
+  if (mineGoneIds.size > 512) mineGoneIds.delete(mineGoneIds.values().next().value);
+}
+
+function drawActiveMines(ox, oy) {
+  const map = fireworkMapId();
+  const now = performance.now();
+  const upsertMine = (ev) => {
+    if (mineGoneIds.has(ev.id)) return;
+    const type = getMineType(ev.mine);
+    if (!type || ![ev.id, ev.x, ev.y, ev.ageMs].every(Number.isFinite)) return;
+    const known = activeMines.get(ev.id);
+    const placedAt = now - Math.max(0, Number(ev.ageMs) || 0);
+    const endsAt = now + Math.max(0, Number(ev.lifeMs) || 0);
+    if (known) { known.placedAt = placedAt; known.endsAt = endsAt; return; }
+    activeMines.set(ev.id, { id: ev.id, type, x: Number(ev.x), y: Number(ev.y), map, owner: String(ev.owner || ""),
+      placedAt, armMs: Math.max(0, Number(ev.armMs) || 0), endsAt });
+  };
+  for (const ev of drainNetMineInbox()) {
+    if (String(ev.map || "").toLowerCase() !== map) continue;
+    // Liste complète de la carte (serveur, toutes les 2 s) : fait foi.
+    if (ev.t === "mines" && Array.isArray(ev.list)) {
+      const live = new Set();
+      for (const m of ev.list) { if (Number.isFinite(m?.id)) { live.add(m.id); upsertMine(m); } }
+      for (const id of activeMines.keys()) if (!live.has(id)) activeMines.delete(id);
+      continue;
+    }
+    if (!Number.isFinite(ev.id)) continue;
+    if (ev.t === "mineGone") { forgetMine(ev.id); continue; }
+    if (ev.t === "mineBoom") {
+      forgetMine(ev.id);
+      const type = getMineType(ev.mine);
+      const x = Number(ev.x), y = Number(ev.y);
+      if (!type || !Number.isFinite(x) || !Number.isFinite(y)) continue;
+      try { spawnSmbFx(x, y, 0.55, false); } catch {}
+      try { playNetSpatialSound("smbBomb", x, y); } catch {}
+      const self = mineSelfId();
+      if (self && Array.isArray(ev.hits) && ev.hits.includes(self)) {
+        const label = ev.mine === "mine_slm" ? "ralenti"
+          : ev.mine === "mine_emp" ? "camouflage dissipé"
+          : ev.mine === "mine_im" ? "infecté" : "touché";
+        showNotification(`Mine ${type.code} : ${label} !`, 2.2, "info");
+      }
+      continue;
+    }
+    if (ev.t === "mine") upsertMine(ev);
+  }
+  for (const [id, mine] of activeMines) {
+    if (mine.map !== map || now >= mine.endsAt + 1500) { activeMines.delete(id); continue; }
+    const x = mine.x + ox, y = mine.y + oy;
+    if (x < -120 || y < -120 || x > viewW + 120 || y > viewH + 120) continue;
+    const type = mine.type;
+    const image = mineSheet(type);
+    const elapsed = (now - mine.placedAt) / 1000;
+    const frame = type.frames > 1 && GAME_SETTINGS.boxAnims !== false ? Math.floor(elapsed * type.fps) % type.frames : 0;
+    const armed = now - mine.placedAt >= mine.armMs;
+    ctx.save();
+    ctx.globalAlpha = armed ? 1 : 0.45 + 0.25 * Math.sin(elapsed * 12);
+    if (image.complete && image.naturalWidth) {
+      const col = frame % type.columns, row = Math.floor(frame / type.columns);
+      ctx.drawImage(image, col * type.frameW, row * type.frameH, type.frameW, type.frameH,
+        x - type.frameW / 2, y - type.frameH / 2, type.frameW, type.frameH);
+    } else {
+      ctx.fillStyle = "#ffcf3a"; ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
 function fireworkStock(id) {
   return Math.max(0, Math.floor(Number(account?.user?.inventory?.resources?.[id]) || 0));
 }
@@ -32179,6 +32372,12 @@ function drawActiveFireworks(ox, oy) {
       continue;
     }
     const explosionT = elapsed - fuseSeconds;
+    // Son d'explosion (1 des 3, au hasard), une seule fois, spatialisé.
+    // Pas de son si on arrive sur un feu déjà bien entamé.
+    if (!firework.boomPlayed) {
+      firework.boomPlayed = true;
+      if (explosionT < 0.6) playNetSpatialSound(`fireworkBoom${Math.floor(Math.random() * 3)}`, firework.x, firework.y);
+    }
     const frame = Math.floor(explosionT * firework.type.fps * FIREWORK_EXPLOSION_SPEED);
     if (frame >= firework.type.frames) {
       if (firework.serverId != null) fireworkDoneIds.add(firework.serverId);
@@ -32195,6 +32394,7 @@ function drawActiveFireworks(ox, oy) {
 }
 
 function drawCollectables(ox, oy) {
+  drawActiveMines(ox, oy);
   drawActiveFireworks(ox, oy);
   const visibleCollectables = spatialCollectablesInRect(-ox - 180, -oy - 180, -ox + viewW + 180, -oy + viewH + 180);
   for (const c of visibleCollectables) {
@@ -34583,7 +34783,9 @@ function processDeaths() {
     let dec = null;
     try { dec = drainNetDecloakInbox(); } catch { dec = null; }
     if (dec && dec.length && !player.dead) {
-      try { stripCloakByMindfire(); } catch {}
+      // Mine EMP-M01 (serveur) ou halo Mindfire.
+      if (dec.some((d) => d?.src === "mine")) { try { stripCloakByMine(); } catch {} }
+      else { try { stripCloakByMindfire(); } catch {} }
     }
   } catch {}
   // IEM d'un bot JPC (multi) : miroir de npcIemBlast — delock + anti-relock.

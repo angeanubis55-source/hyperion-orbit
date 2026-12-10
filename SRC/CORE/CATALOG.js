@@ -8,6 +8,7 @@ import { PET_DESIGNS, PET_DESIGN_PRICE } from "../../PET/PET_DESIGNS.js";
 import { ammoDescription } from "../../COMBAT/AMMO_TYPES.js";
 import { ROCKET_TYPES, rocketDescription, rocketShopIcon } from "../../COMBAT/ROCKET_TYPES.js";
 import { BOOSTERS } from "../DATA/BOOSTERS.js";
+import { MINE_TYPES } from "../DATA/MINES.js";
 import { isUpgradableItem, parseUpgradeId } from "../DATA/UPGRADES.js";
 import { designHasOwnAbility, designHasOwnEffect, getShipEffectStats } from "../../SHIP/SHIP_BONUSES.js";
 
@@ -141,6 +142,14 @@ export const CATALOG = {
     desc: rocketDescription(r.id),
     // R-IC3 / RC-100 / SHG retirés de la vente (assemblage uniquement).
     ...(r.id === "ric3" || r.id === "rc100" || r.id === "shg01" || r.id === "shg02" ? { shopHidden: true } : {}),
+  })),
+
+  // Mines : 1 achat = 1 mine (stock réel dans u.mines). Effets : à venir.
+  mines: Object.values(MINE_TYPES).map((m) => ({
+    id: m.id, name: m.code, code: m.code, fullName: m.name, price: m.price,
+    give: { mines: { [m.id]: 1 } },
+    icon: `/${m.icon}`, desc: m.desc,
+    ...(m.preview ? { preview: `/${m.preview}` } : {}),
   })),
 
   // Générateurs de vitesse officiels (darkorbitwiki.com/equipment/generators).

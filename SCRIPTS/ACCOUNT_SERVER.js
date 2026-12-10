@@ -32,6 +32,7 @@ import { shipExtraCargoMult } from "../SRC/DATA/SHIP_EXTRAS.js";
 import { getPetTradeBonusPct } from "../PET/PET_GEARS.js";
 import { CRAFTING_ENABLED, getCraftingRecipe } from "../SRC/DATA/CRAFTING.js";
 import { FIREWORK_TYPES } from "../SRC/DATA/FIREWORKS.js";
+import { MINE_TYPES } from "../SRC/DATA/MINES.js";
 import { isHalloweenEventActive } from "../NPC/NPC_HALLOWEEN.js";
 import { compareWinterStanding, winterFinalStandings, winterFrostPointsFor, winterPeriodFrostPoints, winterRankingPeriods } from "../SRC/CORE/WINTER_CONVOY.js";
 import { LEVIATHAN_GATE_ENABLED, LEVIATHAN_RANKING_PERIODS, compareLeviathanStanding, leviathanFinalStandings, leviathanPeriodPoints, leviathanPointsFor } from "../SRC/CORE/LEVIATHAN_GATE.js";
@@ -1199,6 +1200,10 @@ function applyCatalogPurchase(data, item, requestedQuantity, options = {}) {
     data.rockets ||= {};
     data.rockets[rocketId] = Math.max(0, Math.floor(Number(data.rockets[rocketId]) || 0)) + Math.max(0, Math.floor(Number(amount) || 0)) * quantity;
   }
+  for (const [mineId, amount] of Object.entries(item.give?.mines || {})) {
+    data.mines ||= {};
+    data.mines[mineId] = Math.max(0, Math.floor(Number(data.mines[mineId]) || 0)) + Math.max(0, Math.floor(Number(amount) || 0)) * quantity;
+  }
   for (const [resourceId, amount] of Object.entries(item.give?.resources || {})) {
     data.inventory.resources ||= {};
     data.inventory.resources[resourceId] = Math.max(0, Math.floor(Number(data.inventory.resources[resourceId]) || 0)) + Math.max(0, Math.floor(Number(amount) || 0)) * quantity;
@@ -1209,7 +1214,7 @@ function applyCatalogPurchase(data, item, requestedQuantity, options = {}) {
     data.pilotSkills.disks = Math.max(0, Math.floor(Number(data.pilotSkills.disks) || 0))
       + Math.max(0, Math.floor(Number(item.give.logDisks) || 0)) * quantity;
   }
-  if (item.give?.ammo || item.give?.rockets || item.module || item.petGear || item.petProtocol || item.ticket?.kind || item.petFuel) {
+  if (item.give?.ammo || item.give?.rockets || item.give?.mines || item.module || item.petGear || item.petProtocol || item.ticket?.kind || item.petFuel) {
     addInventoryCount(data, item.id, quantity);
   }
   if (item.petFuel) data.pet.fuel = Math.min(PET_FUEL_MAX, Math.max(0, Math.floor(Number(data.pet.fuel) || 0)) + quantity);
@@ -2489,6 +2494,10 @@ let clanPresenceProvider = null;
 // Feux d'artifice : MULTI_SERVER (même processus) vérifie que le vaisseau
 // peut poser le feu et renvoie { ok, fire } ; fire() diffuse après COMMIT.
 let fireworkLauncher = null;
+let mineLayer = null;
+export function setMineLayer(fn) {
+  mineLayer = typeof fn === "function" ? fn : null;
+}
 export function setFireworkLauncher(fn) {
   fireworkLauncher = typeof fn === "function" ? fn : null;
 }
@@ -4683,6 +4692,10 @@ async function handleSave(req, body, res) {
   if (serverData.pet?.owned === true && data.pet && typeof data.pet === "object") {
     data.pet.pseudo = String(serverData.pet.pseudo || PET_DEFAULT_NAME);
   }
+  // Mines : stock tenu par le serveur seul (achat boutique / pose). Une
+  // sauvegarde du jeu ne peut ni le créer ni le gonfler.
+  if (serverData.mines && typeof serverData.mines === "object") data.mines = serverData.mines;
+  else delete data.mines;
   // Les tirages sont validés par /api/modules. Une sauvegarde de jeu créée
   // juste avant un tirage ne doit jamais pouvoir remettre un ancien compteur.
   const moduleRollsCorrected = protectServerModuleDailyRolls(serverData, data);
@@ -5150,6 +5163,18 @@ export function handleAccountApi(req, res) {
           data.inventory.resources[recipeId] = owned - 1;
           afterCommit = launch.fire;
           result = { firework: recipeId, stock: owned - 1 };
+        } else if (action === "mine") {
+          // Mine : stock serveur (data.mines), pose par le serveur de jeu.
+          if (!Object.hasOwn(MINE_TYPES, recipeId)) throw Object.assign(new Error("Mine inconnue."), { client: true });
+          data.mines ||= {};
+          const owned = Math.max(0, Math.floor(Number(data.mines[recipeId]) || 0));
+          if (owned < 1) throw Object.assign(new Error("Aucune mine de ce type."), { client: true });
+          if (!mineLayer) throw Object.assign(new Error("Serveur de jeu indisponible."), { client: true });
+          const lay = mineLayer(String(me.id), recipeId);
+          if (!lay?.ok) throw Object.assign(new Error(lay?.error || "Impossible de poser la mine ici."), { client: true });
+          data.mines[recipeId] = owned - 1;
+          afterCommit = lay.fire;
+          result = { mine: recipeId, stock: owned - 1 };
         } else throw Object.assign(new Error("Operation inconnue."), { client: true });
         const now = Date.now();
         const revision = Math.max(Math.floor(Number(data.revision) || 0), Number(row.revision) || 0) + 1;

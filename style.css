@@ -11011,6 +11011,7 @@ body #ammoBar .actionPaletteToggle.active {
 #ammoBar .actionPalette nav button[data-action-category="launchers"],
 #ammoBar .actionPalette nav button[data-action-category="formations"],
 #ammoBar .actionPalette nav button[data-action-category="fireworks"],
+#ammoBar .actionPalette nav button[data-action-category="mines"],
 #ammoBar .actionPalette nav button[data-action-category="skills"],
 #ammoBar .actionPalette nav button[data-action-category="abilities"],
 #ammoBar .actionPalette nav button[data-action-category="pet"],
@@ -11031,6 +11032,8 @@ body #ammoBar .actionPaletteToggle.active {
 #ammoBar .actionPalette nav button[data-action-category="formations"].active::after,
 #ammoBar .actionPalette nav button[data-action-category="fireworks"].active::before,
 #ammoBar .actionPalette nav button[data-action-category="fireworks"].active::after,
+#ammoBar .actionPalette nav button[data-action-category="mines"].active::before,
+#ammoBar .actionPalette nav button[data-action-category="mines"].active::after,
 #ammoBar .actionPalette nav button[data-action-category="skills"].active::before,
 #ammoBar .actionPalette nav button[data-action-category="skills"].active::after,
 #ammoBar .actionPalette nav button[data-action-category="abilities"].active::before,
@@ -11087,6 +11090,17 @@ body #ammoBar .actionPaletteToggle.active {
 #ammoBar .actionPalette nav button[data-action-category="fireworks"].active {
   border-color:rgba(255,209,102,.9);
   background:url("ASSETS/UI/MENU/fireworks_select.png") center / 33px 33px no-repeat, rgba(0,140,185,.3);
+  box-shadow:0 0 16px rgba(255,209,102,.35);
+}
+#ammoBar .actionPalette nav button[data-action-category="mines"] {
+  background:url("ASSETS/CONTROL_MENU/mines_normal.png") center / contain no-repeat, linear-gradient(135deg,rgba(0,145,190,.38),rgba(0,70,100,.34));
+}
+#ammoBar .actionPalette nav button[data-action-category="mines"]:hover:not(.active):not(:disabled) {
+  background:url("ASSETS/CONTROL_MENU/mines_hover.png") center / contain no-repeat, rgba(0,140,185,.3);
+}
+#ammoBar .actionPalette nav button[data-action-category="mines"].active {
+  border-color:rgba(255,209,102,.9);
+  background:url("ASSETS/CONTROL_MENU/mines_select.png") center / contain no-repeat, rgba(0,140,185,.3);
   box-shadow:0 0 16px rgba(255,209,102,.35);
 }
 .fireworkQuickAction, .fireworkActionSlot {
@@ -17982,6 +17996,47 @@ body #shopOverlay .profileTabs .tabBtn.active::after {
 @keyframes shopTabDotBlink{
   0%,100%{ opacity:1; }
   50%{ opacity:.25; }
+}
+/* Onglets boutique : se partagent toute la hauteur de la colonne
+   (grandissent sur grand écran, rétrécissent sur petit écran / téléphone). */
+body #shopOverlay .profileTabs .tabBtn {
+  flex:1 1 0 !important;
+  min-height:24px !important;
+  max-height:56px !important;
+  padding-top:0 !important;
+  padding-bottom:0 !important;
+}
+/* Barre de défilement visible si les onglets ne tiennent plus en hauteur
+   (overflow-y:auto => n'apparaît que quand c'est nécessaire). */
+html body #shopOverlay .profileTabs {
+  scrollbar-width:thin !important;
+  scrollbar-color:rgba(0,217,255,.45) rgba(255,255,255,.05) !important;
+}
+html body #shopOverlay .profileTabs::-webkit-scrollbar {
+  display:block !important;
+  width:6px !important;
+}
+html body #shopOverlay .profileTabs::-webkit-scrollbar-track {
+  background:rgba(255,255,255,.05) !important;
+  border-radius:10px !important;
+}
+html body #shopOverlay .profileTabs::-webkit-scrollbar-thumb {
+  background:rgba(0,217,255,.45) !important;
+  border-radius:10px !important;
+}
+/* La fenêtre ne doit jamais dépasser le bas de l'écran. */
+@media (max-width: 900px) {
+  #shopOverlay #shopWindow.gameWindow { height: calc(100vh - 78px) !important; height: calc(100dvh - 78px) !important; }
+}
+@media (max-height: 640px) {
+  #shopOverlay #shopWindow.gameWindow { min-height: 0 !important; height: calc(100vh - 78px) !important; height: calc(100dvh - 78px) !important; }
+  body #shopOverlay .profileHeaderCard { margin:8px 0 8px 8px !important; padding:8px !important; }
+  body #shopOverlay .profileTabs { gap:4px !important; }
+  body #shopOverlay .profileTabs .tabBtn { min-height:20px !important; font-size:10px !important; }
+}
+@media (max-height: 420px) {
+  html body #shopOverlay #shopWindow.gameWindow:not(.floating) { top: 8px !important; }
+  #shopOverlay #shopWindow.gameWindow { height: calc(100vh - 16px) !important; height: calc(100dvh - 16px) !important; }
 }
 body #shopOverlay .profileMainCard {
   grid-column:2 !important;
