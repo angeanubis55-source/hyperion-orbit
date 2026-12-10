@@ -10508,6 +10508,7 @@ const DEFAULT_SFX_VOLUMES = Object.freeze({
   pShotSab: 30,
   pulseIEM: 20, ishShield: 20,
   fireworkBoom0: 30, fireworkBoom1: 30, fireworkBoom2: 30,
+  mineSlm: 30,
   deathPlayer: 30, deathPlayer2: 30,
   respawnPlayer: 25,
   radiationLoop: 25,
@@ -10597,6 +10598,7 @@ const SFX_ROWS = [
   { id: "launcher", label: "Lance-roquettes", members: ["sfx_shot_lance_roquettes", "rocketLoad", "rocketsLoadStart", "rocketsLoaded"] },
   { id: "pulseIsh", label: "IEM / ISH / SMB", members: ["pulseIEM", "ishShield", "smbBomb"] },
   { id: "fireworks", label: "Feux d'artifice", members: ["fireworkBoom0", "fireworkBoom1", "fireworkBoom2"] },
+  { id: "mines", label: "Mines", members: ["mineSlm"] },
   { id: "death", label: "Mort du joueur", members: ["deathPlayer", "deathPlayer2"] },
   { id: "respawnPlayer", label: "Réapparition", members: ["respawnPlayer"] },
   { id: "radiationLoop", label: "Radiation", members: ["radiationLoop"] },
@@ -32260,8 +32262,19 @@ function drawActiveMines(ox, oy) {
       const type = getMineType(ev.mine);
       const x = Number(ev.x), y = Number(ev.y);
       if (!type || !Number.isFinite(x) || !Number.isFinite(y)) continue;
-      try { spawnSmbFx(x, y, 0.55, false); } catch {}
-      try { playNetSpatialSound("smbBomb", x, y); } catch {}
+      if (ev.mine === "mine_emp") {
+        // EMP-M01 : impulsion de la SMB à taille normale + son de la SMB.
+        try { spawnSmbFx(x, y, 1, false); } catch {}
+        try { playNetSpatialSound("smbBomb", x, y); } catch {}
+      } else {
+        // Autres mines : explosion de NPC à l'échelle de la mine (~3× sa
+        // taille, sprite 300 px) + son d'explosion de NPC. Type "player" :
+        // toujours visible, même si les explosions de NPC sont coupées.
+        const size = Math.max(Number(type.frameW) || 0, Number(type.frameH) || 0, 24);
+        try { spawnExplosion(x, y, Math.max(0.25, (size * 3) / (EXPLOSION_PACK.w || 300)), "player"); } catch {}
+        // SLM-01 : son propre (sabshot pirate) ; les autres : explosion de NPC.
+        try { playNetSpatialSound(ev.mine === "mine_slm" ? "mineSlm" : "npcDeath", x, y, { cooldown: 0 }); } catch {}
+      }
       const self = mineSelfId();
       // SLM-01 : ralenti + sprite officiel SLOW_EFFECT sur notre vaisseau dès
       // l'explosion. Le serveur applique le ralenti ; son snapshot (slowT)
