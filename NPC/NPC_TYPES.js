@@ -2397,7 +2397,7 @@ export const NPC_TYPES = {
     playSprite: false,
     passiveNative: false,
     spriteSpeed: 0,
-    bulletSprite: { src: "COMBAT/MUNITIONS/ABL.png", w: 43, h: 12, glow: true, invert: true },
+    bulletSprite: { src: "COMBAT/MUNITIONS/X4_DORE.png", w: 58, h: 18, glow: true, rotateOffset: Math.PI }, // munition x4 en doré (Ultra)
     r: 180, hp: 540000000, shield: 0, speed: 0, bulletDmg: 580000, bulletSpeed: 4500, shootRange: 1400,
     onKill: { spawn: [{ type: "npc_SteadFast_III_X", count: 20, radius: 600 }] }, // pas d'Attend IX, SteadFast jaunes X-BL
   },
@@ -2966,12 +2966,12 @@ export const NPC_TYPES = {
   },
   // Variante X-BL : sprite jaune (black_light1_yellow) pré-agrandi, mêmes stats.
   npc_Abide_I_X: {
-    name: "\\\\ Ultra Abide I //",
+    name: "\\\\ Ultra Abide //",
     sprite: { path: "NPC/NPC_SPRITES/ABIDE_I/", frames: 32, firstNumber: 1, ext: ".png", w: 190, h: 152 }, // black_light1_yellow pré-agrandi (Lanczos)
     playSprite: false,
     passiveNative: false,
     spriteSpeed: 0,
-    bulletSprite: { src: "COMBAT/MUNITIONS/ABL.png", w: 43, h: 12, glow: true, invert: true },
+    bulletSprite: { src: "COMBAT/MUNITIONS/X4_DORE.png", w: 58, h: 18, glow: true, rotateOffset: Math.PI }, // munition x4 en doré (Ultra)
     r: 23, hp: 4800000, shield: 0, speed: 450, bulletDmg: 12000, bulletSpeed: 4500, shootRange: 550, // 290 : orbite trop serrée, tirait par à-coups
   },
   npc_SteadFast_III: {
@@ -2985,12 +2985,12 @@ export const NPC_TYPES = {
   },
   // Variante X-BL : sprite jaune (black_light2_yellow) pré-agrandi, mêmes stats.
   npc_SteadFast_III_X: {
-    name: "\\\\ Ultra SteadFast III //",
+    name: "\\\\ Ultra SteadFast //",
     sprite: { path: "NPC/NPC_SPRITES/STEADFAST_III/", frames: 32, firstNumber: 1, ext: ".png", w: 225, h: 180 }, // black_light2_yellow pré-agrandi (Lanczos)
     playSprite: false,
     passiveNative: false,
     spriteSpeed: 0,
-    bulletSprite: { src: "COMBAT/MUNITIONS/ABL.png", w: 43, h: 12, glow: true, invert: true },
+    bulletSprite: { src: "COMBAT/MUNITIONS/X4_DORE.png", w: 58, h: 18, glow: true, rotateOffset: Math.PI }, // munition x4 en doré (Ultra)
     r: 23, hp: 2400000, shield: 2400000, speed: 450, bulletDmg: 22000, bulletSpeed: 4500, shootRange: 700,
   },
   npc_Regard_CXI: {

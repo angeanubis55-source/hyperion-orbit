@@ -279,7 +279,8 @@ import { getNpcCargoOres } from "../../NPC/NPC_CARGO.js";
 import { rollNpcAssemblyBox, rollNpcAssemblyDirect } from "../../NPC/NPC_ASSEMBLY.js";
 import { appendHalloweenCamps, applyHalloweenKill, halloweenCampBlocked, halloweenCountdown, halloweenPreloadTypes, halloweenRoleOf, isHalloweenBossVariant, isHalloweenEventActive, isHalloweenMap, isHalloweenMapActive, isHalloweenVariantType, normalizeHalloweenState, stripInactiveEventSlots, HALLOWEEN_DROP_NORMAL_RATE } from "../../NPC/NPC_HALLOWEEN.js";
 import { SUNDAY_DMG_MULT, SUNDAY_UFONIT_TYPE } from "../../NPC/NPC_SUNDAY.js";
-import { isMindfireType, mindfireSunType, mindfireWaveFor, MINDFIRE_X_TYPE } from "../../NPC/NPC_MINDFIRE.js";
+import { isMindfireType, isUltraNpcType, mindfireSunType, mindfireWaveFor, MINDFIRE_X_TYPE } from "../../NPC/NPC_MINDFIRE.js";
+import { LOCK_GOLD_SPR, LOCK_VIOLET_SPR } from "../../UI/UI_SPRITES.js";
 import { ROCKET_IDS, ROCKET_TYPES, getRocketType, rocketDockIcon, rocketFlightLife, rocketLaunchSpeed, rocketShopIcon } from "../../COMBAT/ROCKET_TYPES.js";
 import { SFX_SOUND_NAMES } from "./SFX.js";
 import { createWorldClock } from "../SIM/WORLD_CLOCK.js";
@@ -12112,11 +12113,11 @@ function botMapLabel(id) {
   return String(id || "").toLowerCase() === "winter" ? "GG d'hiver" : String(id || "").toUpperCase();
 }
 // Munitions laser sélectionnables par NPC (vide = auto / ne pas changer).
-const BOT_AMMO_IDS = ["x1", "x2", "x3", "x4", "x6", "sab", "rcb", "cbo", "job", "rb", "pib", "idb", "vb", "emaa", "sbl", "abl", "tent", "ice"];
+const BOT_AMMO_IDS = ["x1", "x2", "x3", "x4", "x6", "sab", "rcb", "cbo", "job", "rb", "pib", "idb", "vb", "emaa", "sbl", "abl", "tent", "ice", "xbl"];
 const BOT_AMMO_NAMES = Object.freeze({
   x1: "LCB-10", x2: "MCB-25", x3: "MCB-50", x4: "UCB-100", x6: "RSB-75",
   sab: "SAB-50", rcb: "RCB-140", cbo: "CBO-100", job: "JOB-100", rb: "RB-214",
-  pib: "PIB-100", idb: "IDB-125", vb: "VB-142", emaa: "EMAA-20", sbl: "SBL-100", abl: "A-BL", tent: "TENT-100", ice: "ICE-100",
+  pib: "PIB-100", idb: "IDB-125", vb: "VB-142", emaa: "EMAA-20", sbl: "SBL-100", abl: "A-BL", tent: "TENT-100", ice: "ICE-100", xbl: "XBL-900",
 });
 // Modules du bot (façon fenêtre Général) : chaque module dérive un mode
 // de farm (kill/collect/both) + un comportement (quêtes, galaxy gates).
@@ -17581,7 +17582,7 @@ function craftingAmmoAmount(user, ammoId) {
   return Math.max(0, Math.floor(Number(user?.ammo?.[id] || 0)));
 }
 
-const CRAFTING_AMMO_NAMES = { x1: "LCB-10", x2: "MCB-25", x3: "MCB-50", x4: "UCB-100", x6: "RSB-75", sab: "SAB-50", rcb: "RCB-140", cbo: "CBO-100", job: "JOB-100", rb: "RB-214", pib: "PIB-100", idb: "IDB-125", vb: "VB-142", emaa: "EMAA-20", sbl: "SBL-100", abl: "A-BL", tent: "TENT-100", ice: "ICE-100" };
+const CRAFTING_AMMO_NAMES = { x1: "LCB-10", x2: "MCB-25", x3: "MCB-50", x4: "UCB-100", x6: "RSB-75", sab: "SAB-50", rcb: "RCB-140", cbo: "CBO-100", job: "JOB-100", rb: "RB-214", pib: "PIB-100", idb: "IDB-125", vb: "VB-142", emaa: "EMAA-20", sbl: "SBL-100", abl: "A-BL", tent: "TENT-100", ice: "ICE-100", xbl: "XBL-900" };
 function craftingAmmoName(ammoId) {
   const id = String(ammoId || "");
   return CRAFTING_AMMO_NAMES[id] || `Munitions ${id.toUpperCase()}`;
@@ -20904,7 +20905,7 @@ function claimQuestReward(questId) {
       renderGalaxyGateWindow();
     }
   }
-  const AMMO_REWARD_NAMES = { x6: "RSB-75", rcb: "RCB-140", cbo: "CBO-100", job: "JOB-100", rb: "RB-214", pib: "PIB-100", idb: "IDB-125", vb: "VB-142", emaa: "EMAA-20", sbl: "SBL-100", abl: "A-BL", tent: "TENT-100", ice: "ICE-100", sab: "SAB-50", x2: "MCB-25", x3: "MCB-50", x4: "UCB-100", x1: "LCB-10" };
+  const AMMO_REWARD_NAMES = { x6: "RSB-75", rcb: "RCB-140", cbo: "CBO-100", job: "JOB-100", rb: "RB-214", pib: "PIB-100", idb: "IDB-125", vb: "VB-142", emaa: "EMAA-20", sbl: "SBL-100", abl: "A-BL", tent: "TENT-100", ice: "ICE-100", xbl: "XBL-900", sab: "SAB-50", x2: "MCB-25", x3: "MCB-50", x4: "UCB-100", x1: "LCB-10" };
   const ammoMessages = ammoGained.map(([type, gained]) => `Vous avez reçu ${formatInteger(gained)} munitions ${AMMO_REWARD_NAMES[type] || String(type).toUpperCase()}`);
   const energyMessage = galaxyEnergy > 0 ? `Vous avez reçu ${formatInteger(galaxyEnergy)} énergies pour les portails intergalactiques (GG)` : "";
   addGameLog(`Mission ${quest?.title || questId} · +${formatInteger(creditsGained)} crédits · +${formatInteger(gainedXp)} XP · +${formatInteger(gainedHonor)} honneur${ammoMessages.length ? ` · ${ammoMessages.join(" · ")}` : ""}${laserMessages.length ? ` · ${laserMessages.join(" · ")}` : ""}${resourceMessages.length ? ` · ${resourceMessages.join(" · ")}` : ""}${energyMessage ? ` · ${energyMessage}` : ""}${titleMessages.length ? ` · ${titleMessages.join(" · ")}` : ""}`, "reward");
@@ -21029,6 +21030,7 @@ hangarState: !player.dead && started && !hangarLocationTransferPending() ? {
     abl: player.ammo.abl || 0,
     tent: player.ammo.tent || 0,
     ice: player.ammo.ice || 0,
+    xbl: player.ammo.xbl || 0,
   },
   // Sélections (munition/roquette/lanceur actifs, modes AUTO) : JAMAIS ici.
   // Elles persistent en écriture immédiate au moment du choix (setAmmo,
@@ -21459,6 +21461,7 @@ function syncPlayerStocksFromAccount(fresh) {
     abl: Math.max(0, Number(a.abl || 0)),
     tent: Math.max(0, Number(a.tent || 0)),
     ice: Math.max(0, Number(a.ice || 0)),
+    xbl: Math.max(0, Number(a.xbl || 0)),
   };
 
   // Roquettes : appliquer aussi les diminutions confirmées.
@@ -22136,11 +22139,116 @@ function isOnScreenWorld(x, y, margin = 120) {
   return isWorldPointVisible(x, y, camera, viewW, viewH, margin);
 }
 
+// ============================================================
+// Lock à la forme pour TOUT ce qui se verrouille (NPC, autres joueurs,
+// PET, cœur et modules de base) : le rectangle du PNG faisait une zone
+// énorme, cliquable même dans le vide autour. On teste l'image RÉELLEMENT
+// affichée : pixels visibles + une légère marge autour + les creux
+// intérieurs (entourés par la coque). Joueurs / PET / base : l'image et sa
+// taille sont mémorisées au dessin (entité._lockShape / stationLockShapes).
+// ============================================================
+const NPC_SHAPE_LOCK_MARGIN = 14;    // marge autour de la forme (px monde)
+const NPC_SHAPE_LOCK_CELL = 4;       // résolution du masque (px image par case)
+const NPC_SHAPE_LOCK_ALPHA = 24;     // opacité mini (0-255) pour compter comme « coque »
+const npcShapeLockMasks = new WeakMap();
+const stationLockShapes = new Map(); // "hub" / id d'emplacement -> { img, w, h } (dernier dessin)
+
+// Image ou canvas (PET composés) dessinable et lisible.
+function lockShapeImgReady(img) {
+  if (!img) return false;
+  if (typeof HTMLCanvasElement !== "undefined" && img instanceof HTMLCanvasElement) return img.width > 0 && img.height > 0;
+  return isImgReady(img);
+}
+
+// Test forme d'une image affichée en w x h centrée : true / false, ou null
+// si l'image n'est pas exploitable (l'appelant garde alors son ancienne zone).
+function lockShapeHit(img, w, h, dx, dy) {
+  if (!lockShapeImgReady(img) || !(w > 0) || !(h > 0)) return null;
+  const mask = getNpcShapeLockMask(img, w);
+  if (!mask) return null;
+  const u = (dx + w / 2) / w;
+  const v = (dy + h / 2) / h;
+  if (u < 0 || u >= 1 || v < 0 || v >= 1) return false;
+  return mask.bits[Math.floor(v * mask.ch) * mask.cw + Math.floor(u * mask.cw)] === 1;
+}
+function entityLockShapeHit(shape, dx, dy) {
+  return shape ? lockShapeHit(shape.img, Number(shape.w) || 0, Number(shape.h) || 0, dx, dy) : null;
+}
+
+// Masque binaire d'une frame (cases de 4 px), dilaté de la marge. Calculé
+// une seule fois par image puis mis en cache. null si l'image est
+// illisible (canvas « tainted ») : on retombe alors sur le rectangle.
+function getNpcShapeLockMask(img, drawW) {
+  if (npcShapeLockMasks.has(img)) return npcShapeLockMasks.get(img);
+  let mask = null;
+  try {
+    const nw = Number(img.naturalWidth || img.width) || 0;
+    const nh = Number(img.naturalHeight || img.height) || 0;
+    if (nw > 0 && nh > 0 && drawW > 0) {
+      const cw = Math.max(1, Math.ceil(nw / NPC_SHAPE_LOCK_CELL));
+      const ch = Math.max(1, Math.ceil(nh / NPC_SHAPE_LOCK_CELL));
+      const cv = document.createElement("canvas");
+      cv.width = cw;
+      cv.height = ch;
+      const c2 = cv.getContext("2d", { willReadFrequently: true });
+      c2.imageSmoothingEnabled = true;
+      c2.drawImage(img, 0, 0, cw, ch);
+      const data = c2.getImageData(0, 0, cw, ch).data;
+      let solid = new Uint8Array(cw * ch);
+      for (let i = 0; i < solid.length; i++) solid[i] = data[i * 4 + 3] >= NPC_SHAPE_LOCK_ALPHA ? 1 : 0;
+      // Marge monde -> cases du masque (l'image est affichée à drawW px).
+      const r = Math.max(0, Math.round(NPC_SHAPE_LOCK_MARGIN * (nw / drawW) / NPC_SHAPE_LOCK_CELL));
+      if (r > 0) {
+        // Dilatation séparable (horizontale puis verticale).
+        const tmp = new Uint8Array(cw * ch);
+        for (let y = 0; y < ch; y++) {
+          for (let x = 0; x < cw; x++) {
+            let on = 0;
+            for (let k = Math.max(0, x - r), end = Math.min(cw - 1, x + r); k <= end && !on; k++) on = solid[y * cw + k];
+            tmp[y * cw + x] = on;
+          }
+        }
+        const out = new Uint8Array(cw * ch);
+        for (let y = 0; y < ch; y++) {
+          for (let x = 0; x < cw; x++) {
+            let on = 0;
+            for (let k = Math.max(0, y - r), end = Math.min(ch - 1, y + r); k <= end && !on; k++) on = tmp[k * cw + x];
+            out[y * cw + x] = on;
+          }
+        }
+        solid = out;
+      }
+      // Creux intérieurs cliquables : on remplit depuis les bords le vide
+      // « extérieur » ; tout vide non atteint est enfermé par la coque.
+      const outside = new Uint8Array(cw * ch);
+      const stack = [];
+      const seed = (i) => { if (!solid[i] && !outside[i]) { outside[i] = 1; stack.push(i); } };
+      for (let x = 0; x < cw; x++) { seed(x); seed((ch - 1) * cw + x); }
+      for (let y = 0; y < ch; y++) { seed(y * cw); seed(y * cw + cw - 1); }
+      while (stack.length) {
+        const i = stack.pop();
+        const x = i % cw;
+        if (x > 0) seed(i - 1);
+        if (x < cw - 1) seed(i + 1);
+        if (i >= cw) seed(i - cw);
+        if (i < cw * (ch - 1)) seed(i + cw);
+      }
+      for (let i = 0; i < solid.length; i++) if (!outside[i]) solid[i] = 1;
+      mask = { cw, ch, bits: solid };
+    }
+  } catch { mask = null; }
+  npcShapeLockMasks.set(img, mask);
+  return mask;
+}
+
 function enemySpriteContainsPoint(e, dx, dy) {
   const cfg = NPC_TYPES[e.type];
   const sp = cfg?.sprite;
   if (sp?._ready && sp._imgs?.length) {
     const size = enemySpriteSize(e);
+    const img = sp._imgs[getEnemySpriteFrame(e, cfg, sp)] || sp._imgs[0];
+    const hit = lockShapeHit(img, size.w, size.h, dx, dy);
+    if (hit !== null) return hit;
     // ✅ zone cliquable pleine (sprite + anneau 30 px monde) : aucun clic
     // à travers, même dans les trous transparents. Tous les NPC se
     // verrouillent facilement, même les plus petits.
@@ -22176,7 +22284,8 @@ function pickEnemyAtScreen(sx, sy) {
   if (!best && petLockValid()) {
     const dx = w.x - petState.x;
     const dy = w.y - petState.y;
-    if (Math.abs(dx) <= PET_DRAW_W / 2 && Math.abs(dy) <= PET_DRAW_H / 2) {
+    const shapeHit = entityLockShapeHit(petTargetProxy._lockShape, dx, dy);
+    if (shapeHit === true || (shapeHit === null && Math.abs(dx) <= PET_DRAW_W / 2 && Math.abs(dy) <= PET_DRAW_H / 2)) {
       best = petTargetProxy;
     }
   }
@@ -22191,7 +22300,8 @@ function pickEnemyAtScreen(sx, sy) {
         if (e._netCloaked === true) continue;
         const dx = w.x - e.x;
         const dy = w.y - e.y;
-        if (Math.abs(dx) > 85 || Math.abs(dy) > 85) continue;
+        const shapeHit = entityLockShapeHit(e._lockShape, dx, dy);
+        if (shapeHit === false || (shapeHit === null && (Math.abs(dx) > 85 || Math.abs(dy) > 85))) continue;
         const d2 = dx * dx + dy * dy;
         if (d2 < bestD2) {
           best = e;
@@ -22205,7 +22315,8 @@ function pickEnemyAtScreen(sx, sy) {
   if (!best) {
     for (const e of stationCombatTargets()) {
       const dx = w.x - e.x, dy = w.y - e.y;
-      if (Math.abs(dx) > e.r || Math.abs(dy) > e.r) continue;
+      const shapeHit = entityLockShapeHit(stationLockShapes.get(String(e._stationTarget)), dx, dy);
+      if (shapeHit === false || (shapeHit === null && (Math.abs(dx) > e.r || Math.abs(dy) > e.r))) continue;
       const d2 = dx * dx + dy * dy;
       if (d2 < bestD2) { best = e; bestD2 = d2; }
     }
@@ -22220,7 +22331,8 @@ function pickEnemyAtScreen(sx, sy) {
         if (!e || !(e.hp > 0)) continue;
         const dx = w.x - e.x;
         const dy = w.y - e.y;
-        if (Math.abs(dx) > hw || Math.abs(dy) > hh) continue;
+        const shapeHit = entityLockShapeHit(e._lockShape, dx, dy);
+        if (shapeHit === false || (shapeHit === null && (Math.abs(dx) > hw || Math.abs(dy) > hh))) continue;
         const d2 = dx * dx + dy * dy;
         if (d2 < bestD2) {
           best = e;
@@ -24813,6 +24925,7 @@ function restorePlayerStockFromUser(u) {
     abl: Math.max(0, Number(a.abl || 0)),
     tent: Math.max(0, Number(a.tent || 0)),
     ice: Math.max(0, Number(a.ice || 0)),
+    xbl: Math.max(0, Number(a.xbl || 0)),
   };
   const rk0 = (u.rockets && typeof u.rockets === "object") ? u.rockets : {};
   player.rockets = Object.fromEntries(ROCKET_IDS.map((id) => [id, Math.max(0, Math.floor(Number(rk0[id] || 0)))]));
@@ -29411,6 +29524,7 @@ function drawPet(ox, oy) {
     // Lissage du rendu graphique (suivi continu en mouvement).
     const [petW, petH] = petDrawSize(designId, sprite);
     drawCenteredImage(ctx, sprite, petW, petH, renderSmoothingOn());
+    petTargetProxy._lockShape = { img: sprite, w: petW, h: petH };
     if (GAME_SETTINGS.shipSmoke) petEngine.draw(ctx, petState, sprite, frame, isImgReady);
   }
   else { ctx.fillStyle = "#79f5ff"; ctx.beginPath(); ctx.arc(0, 0, 20, 0, TAU); ctx.fill(); }
@@ -30316,14 +30430,106 @@ function addPlayerCombatFloat(amount, color, prefix = "") {
   });
 }
 
-// Fumée roquette : chaque bouffée mémorise le point de la précédente (coords
-// seules, aucune référence) pour dessiner un ruban continu au lieu de points.
-function pushSmokePuff(b, color) {
-  const s = { x: b.x, y: b.y, t: 0, big: false, smoke: true, color };
-  if (Number.isFinite(b._smokePx)) { s.px = b._smokePx; s.py = b._smokePy; }
-  b._smokePx = b.x;
-  b._smokePy = b.y;
+// Fumée roquette : bouffées douces (sprite flou pré-rendu) qui gonflent,
+// dérivent légèrement vers l'arrière et s'estompent. kind : "rocket"
+// (fumée blanche chaude), "launcher" (gris plus dense), "station" (rouge).
+const ROCKET_SMOKE_TINTS = Object.freeze({
+  rocket: [222, 222, 230],
+  launcher: [176, 180, 188],
+  station: [235, 96, 88],
+});
+const rocketSmokeSprites = new Map();
+// Roquettes normales : fumée arc-en-ciel (teinte par bouffée, 24 paliers).
+function rocketHueRgb(hue) {
+  const h = ((Number(hue) || 0) % 360 + 360) % 360 / 60, s = 1, l = 0.65;
+  const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs(h % 2 - 1)), m = l - c / 2;
+  const [r, g, b] = h < 1 ? [c, x, 0] : h < 2 ? [x, c, 0] : h < 3 ? [0, c, x] : h < 4 ? [0, x, c] : h < 5 ? [x, 0, c] : [c, 0, x];
+  return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
+}
+function rocketSmokeSprite(kind, hue) {
+  const rainbow = kind === "rocket";
+  const bucket = rainbow ? Math.round((((Number(hue) || 0) % 360) + 360) % 360 / 15) % 24 : 0;
+  const key = rainbow ? `rocket_${bucket}` : kind;
+  let spr = rocketSmokeSprites.get(key);
+  if (spr) return spr;
+  const [r, g, bl] = rainbow ? rocketHueRgb(bucket * 15) : (ROCKET_SMOKE_TINTS[kind] || ROCKET_SMOKE_TINTS.rocket);
+  const S = 64;
+  spr = document.createElement("canvas");
+  spr.width = spr.height = S;
+  const c = spr.getContext("2d");
+  // Quelques lobes flous superposés : nuage irrégulier au lieu d'un rond net.
+  const lobes = [[32, 32, 26, 0.55], [24, 28, 16, 0.35], [40, 26, 15, 0.3], [36, 40, 17, 0.32], [26, 39, 13, 0.28]];
+  for (const [x, y, rad, a] of lobes) {
+    const grd = c.createRadialGradient(x, y, 0, x, y, rad);
+    grd.addColorStop(0, `rgba(${r},${g},${bl},${a})`);
+    grd.addColorStop(0.55, `rgba(${r},${g},${bl},${a * 0.45})`);
+    grd.addColorStop(1, `rgba(${r},${g},${bl},0)`);
+    c.fillStyle = grd;
+    c.fillRect(0, 0, S, S);
+  }
+  rocketSmokeSprites.set(key, spr);
+  return spr;
+}
+let rocketGlowSprite = null;
+function rocketHotGlowSprite() {
+  if (rocketGlowSprite) return rocketGlowSprite;
+  const S = 48;
+  rocketGlowSprite = document.createElement("canvas");
+  rocketGlowSprite.width = rocketGlowSprite.height = S;
+  const c = rocketGlowSprite.getContext("2d");
+  const grd = c.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+  grd.addColorStop(0, "rgba(255,245,210,0.95)");
+  grd.addColorStop(0.3, "rgba(255,180,80,0.6)");
+  grd.addColorStop(1, "rgba(255,90,20,0)");
+  c.fillStyle = grd;
+  c.fillRect(0, 0, S, S);
+  return rocketGlowSprite;
+}
+function pushSmokePuff(b, kind) {
+  const sp = Math.hypot(b.vx || 0, b.vy || 0) || 1;
+  const back = 10 + Math.random() * 10;
+  const s = {
+    x: b.x, y: b.y, t: 0, big: false, smoke: true,
+    kind: ROCKET_SMOKE_TINTS[kind] ? kind : "rocket",
+    size: 0.8 + Math.random() * 0.45,
+    dx: -(b.vx || 0) / sp * back + (Math.random() - 0.5) * 14,
+    dy: -(b.vy || 0) / sp * back + (Math.random() - 0.5) * 14,
+    rot: Math.random() * Math.PI * 2,
+    hue: Number(b.smokeHue) || 0,
+  };
   pushBounded(sparks, s, fxDensityCap(ENTITY_LIMITS.sparks));
+}
+// Flamme de réacteur : filet chaud court et effilé sur les derniers points
+// de la traînée (additif), à la place de l'ancien filet arc-en-ciel.
+function drawRocketExhaust(b, ox, oy) {
+  const tr = b.trail;
+  if (!tr || tr.length < 2) return;
+  const n = Math.min(7, tr.length);
+  const station = b.stationSmoke === true;
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  ctx.lineCap = "round";
+  let prev = { x: b.x, y: b.y };
+  for (let k = 0; k < n; k++) {
+    const p = tr[tr.length - 1 - k];
+    const f = 1 - k / n;
+    ctx.globalAlpha = 0.85 * f * f;
+    ctx.strokeStyle = station ? "rgba(255,90,70,1)"
+      : (b.isLauncherRocket ? (k < 2 ? "rgba(255,236,190,1)" : "rgba(255,160,70,1)") : `hsla(${p.hue || 0},100%,65%,1)`);
+    ctx.lineWidth = 0.6 + 2.6 * f;
+    ctx.beginPath();
+    ctx.moveTo(prev.x + ox, prev.y + oy);
+    ctx.lineTo(p.x + ox, p.y + oy);
+    ctx.stroke();
+    prev = p;
+  }
+  const g = rocketHotGlowSprite();
+  const sp = Math.hypot(b.vx || 0, b.vy || 0) || 1;
+  const gx = b.x - (b.vx || 0) / sp * 10 + ox, gy = b.y - (b.vy || 0) / sp * 10 + oy;
+  ctx.globalAlpha = 0.55;
+  ctx.drawImage(g, gx - 9, gy - 9, 18, 18);
+  ctx.restore();
+  ctx.globalAlpha = 1;
 }
 
 function spawnSpark(x, y, big = false) {
@@ -33239,6 +33445,11 @@ function resolveAmmoMult(ammoKey, target) {
   if (ammoKey === "job") return targetType.startsWith("npc_") ? Number(cfg.vsNpcMult || 3.5) : base;
   // Bonus conditionnels (RB/Demaners, SBL/Sibelons, VB/Styxus-Charopos,
   // EMAA/Mimesis, A-BL/Invoke-Mindfire).
+  // Bonus par cible (XBL-900 : x12 Ultra Mindfire, x8 Ultra Abide/SteadFast).
+  if (Array.isArray(cfg.vsTable)) {
+    const hit = cfg.vsTable.find((row) => row?.re?.test?.(targetType));
+    if (hit) return Number(hit.mult || base);
+  }
   if (Array.isArray(cfg.vsMatch) && cfg.vsMatch.some((re) => re.test(targetType))) {
     return Number(cfg.vsMult || base);
   }
@@ -36552,7 +36763,10 @@ function tryFireRocket(opts = {}) {
   if (personalCooldown > 0) {
     personalRocketCooldowns.set(String(rocket.id).toLowerCase(), personalCooldown);
   } else {
-    rocketCooldownMax = (rocket?.cooldown || 1.0) * formationRocketCooldownMult();
+    // CPU Double roquette : 1 roquette toutes les 0,5 s (cadence x2) au lieu
+    // de 2 roquettes simultanées toutes les 1 s — même débit, tirs espacés.
+    const doubleRocketCpu = hasShipExtra("rocket2") ? 0.5 : 1;
+    rocketCooldownMax = (rocket?.cooldown || 1.0) * formationRocketCooldownMult() * doubleRocketCpu;
     rocketCooldown = rocketCooldownMax;
   }
   // Arme comme les lasers : lève la zone de non-agression pendant 5 s.
@@ -36563,20 +36777,16 @@ function tryFireRocket(opts = {}) {
   // Tir réel : toute attaque casse le camouflage ultime.
   breakPoliceCloak();
   noteQuestTargetHit(t, "rocket");
-  // CPU Double roquette : une 2e roquette part en même temps (s'il en reste),
-  // roquettes standard uniquement (celles à cooldown propre : 1 seule).
-  if (hasShipExtra("rocket2") && !(personalCooldown > 0) && rocketCount(rocket.id) > 0) {
-    player.rockets[rocket.id] = rocketCount(rocket.id) - 1;
-    noteNetConsumption("rockets", rocket.id, 1);
-    mirrorConsumedStock("rockets", rocket.id, player.rockets[rocket.id]);
-    updateAmmoUI();
-    const vid = volleySeq++;
-    spawnRocketProjectile(rocket, t, { volleyId: vid, volleySize: 2, arcDir: 1 });
-    spawnRocketProjectile(rocket, t, { volleyId: vid, volleySize: 2, arcDir: -1 });
-    return true;
-  }
   spawnRocketProjectile(rocket, t, { volleyId: volleySeq++, volleySize: 1 });
   return true;
+}
+
+// OBR-100 : x16 (effect.ultraMult) contre les NPC Ultra, en X-BL uniquement.
+function ultraRocketMultForTarget(rocket, t) {
+  const mult = Number(rocket?.effect?.ultraMult) || 0;
+  if (!(mult > 1) || !t || t._netPlayer || t._netPet) return 1;
+  if (String(currentMapId() || "").toLowerCase() !== "x-bl") return 1;
+  return isUltraNpcType(t.type) ? mult : 1;
 }
 
 // Fabrique un projectile roquette (tir unique ou salve) : centre du vaisseau,
@@ -36598,15 +36808,26 @@ function spawnRocketProjectile(rocket, t, { spread = 0, volleyId = 0, volleySize
     * modulePvpDamageMult(t)
     * moduleRocketDamageMult()
     * rocketBoosterMults.dmg * playerPilotMults().rocketDmg * playerUpgradeMults().rocket
-    * leonovRocketMultForTarget(t);
+    * leonovRocketMultForTarget(t)
+    * ultraRocketMultForTarget(rocket, t);
   consumeUpgradeStock("rocket");
   const shotMiss = techPrecisionActive() ? false
     : typeof miss === "boolean"
       ? miss
       : Math.random() < Math.max(0, PLAYER_SHOTS.missChance - ((Number(player.rocketHitBonusPct || 0) + Number(rocketBoosterMults.hit || 0) + playerPilotMults().rocketHit) / 100)) * playerMissMult();
-  const ang = rocket.manual === false
+  // Variation propre à chaque roquette (même à l'arrêt) : angle de départ,
+  // point de sortie sur la coque, ampleur et inclinaison de l'arc. Envoyée
+  // telle quelle aux alliés via rshot (mêmes trajectoires chez eux).
+  const jitterAng = (Math.random() - 0.5) * 0.22;
+  const ang = (rocket.manual === false
     ? launcherRocketLaunchAngle(player.angle, arcDir, spread)
-    : player.angle + spread;
+    : player.angle + spread) + jitterAng;
+  const sideOff = (Math.random() - 0.5) * 26;
+  const fwdOff = (Math.random() - 0.5) * 12;
+  const startX = player.x + Math.cos(player.angle) * fwdOff - Math.sin(player.angle) * sideOff;
+  const startY = player.y + Math.sin(player.angle) * fwdOff + Math.cos(player.angle) * sideOff;
+  arcScale = (Number(arcScale) || 1) * (0.78 + Math.random() * 0.44);
+  arcBoost = (Number(arcBoost) || 0) + (Math.random() - 0.5) * 10;
   // Precision Targeter : aucun miss + marqueur pour le cercle rouge
   // (soi + autres via le flag prec du tir).
   const precise = techPrecisionActive() === true;
@@ -36614,8 +36835,8 @@ function spawnRocketProjectile(rocket, t, { spread = 0, volleyId = 0, volleySize
   const arcDirEff = arcDir ?? (Math.random() < 0.5 ? -1 : 1);
 
   addCappedProjectile(bullets, {
-    x: player.x,
-    y: player.y,
+    x: startX,
+    y: startY,
     vx: Math.cos(ang) * speed,
     vy: Math.sin(ang) * speed,
     r: 8.0,
@@ -36655,7 +36876,7 @@ function spawnRocketProjectile(rocket, t, { spread = 0, volleyId = 0, volleySize
       ability,
       petTarget: t?.isPetTarget === true ? "owner" : (t?._netPet || undefined),
       stationTarget: t?._stationTarget || undefined,
-      x: Math.round(player.x), y: Math.round(player.y), ang,
+      x: Math.round(startX), y: Math.round(startY), ang,
       tx: Math.round(t.x), ty: Math.round(t.y), spd: Math.round(speed),
       arcDir: arcDirEff, arcScale: Number(arcScale) || 1, arcBoost: Number(arcBoost) || 0,
       prange: Math.round(playerRange),
@@ -42490,6 +42711,11 @@ function drawNetplayRemotes(ox, oy) {
           }
           // Lissage du rendu graphique (suivi continu en mouvement).
           drawCenteredImage(ctx, img, pack.w ?? 170, pack.h ?? 170, renderSmoothingOn());
+          // Lock à la forme : image affichée mémorisée sur le proxy du joueur.
+          try {
+            const lockProxy = netPlayerProxies.get(String(r.id)) || netPlayerProxies.get(r.id);
+            if (lockProxy) lockProxy._lockShape = { img, w: pack.w ?? 170, h: pack.h ?? 170 };
+          } catch {}
           drawPoliceGyro(r.shipId, idx, pack.w ?? 170, pack.h ?? 170);
           drawCustomDesignParticles(r.shipId, r.id);
           drawn = true;
@@ -42799,6 +43025,7 @@ function drawNetplayRemotes(ox, oy) {
             // Lissage du rendu graphique (suivi continu en mouvement).
             const [remotePetW, remotePetH] = petDrawSize(pdesign, psprite);
             drawCenteredImage(ctx, psprite, remotePetW, remotePetH, renderSmoothingOn());
+            try { if (remotePetProxy) remotePetProxy._lockShape = { img: psprite, w: remotePetW, h: remotePetH }; } catch {}
             try { if (GAME_SETTINGS.shipSmoke) petEngine.draw(ctx, peng.holder, psprite, pframe, isImgReady); } catch {}
             // Etiquette du REX distant : pseudo + firme, comme sur son ecran.
             try {
@@ -43266,6 +43493,8 @@ function drawRocketDebuffEffect(e) {  const slowed = (e.rocketSlowT || 0) > 0;
 // ============================================================
 loadImage(LOCK_SPR.src, { priority: true });
 loadImage((LOCK_GREY_SPR || { src: "ASSETS/UI/LOCK_DEJAPRIS.png" }).src, { priority: true });
+loadImage(LOCK_GOLD_SPR.src, { priority: true });
+loadImage(LOCK_VIOLET_SPR.src, { priority: true });
 loadImage(PORTAL_IDLE_SPR.src, { priority: true });
 loadImage(PORTAL_OPEN_SPR.src, { priority: true });
 
@@ -43565,32 +43794,8 @@ function stationTickCooldowns() {
       if (num && num.textContent !== label) num.textContent = label;
     }
   } catch {}
-  // Bouton Réparation : décompte en direct pendant le cycle.
-  try {
-    const rbtn = document.getElementById("stationRepairBtn");
-    if (rbtn) {
-      const left = Math.max(0, Math.ceil((Number(zoneStation?.repair?.until) - serverNow()) / 1000));
-      if (left > 0) {
-        rbtn.disabled = true;
-        const label = `Réparation ${left}s`;
-        if (rbtn.textContent !== label) rbtn.textContent = label;
-      } else if (rbtn.disabled || rbtn.textContent !== "Réparation") {
-        try { renderStationWindow(); } catch {}
-      }
-    }
-  } catch {}
-  // Bouton Déflecteur : coupure 30 min (désactivé = en coupure).
-  try {
-    const dbtn = document.getElementById("stationDeflectBtn");
-    if (dbtn) {
-      const dd = (() => { try { return stationDeflectDisplay(); } catch { return null; } })();
-      const off = !!(dd && dd.phase === "charge" && dd.disabled);
-      const label = off ? "Déflecteur : OFF" : "Désactiver 30 min";
-      if (dbtn.textContent !== label) dbtn.textContent = label;
-      if (dbtn.classList.contains("off") !== off) dbtn.classList.toggle("off", off);
-      dbtn.title = off && dd ? `Coupé — reprise dans ${formatDeflectCountdown(dd.offMs)}` : "Couper le bouclier 30 min (la réserve continue de se charger)";
-    }
-  } catch {}
+  // Boutons Réparation / Déflecteur : mis à jour en place (jamais recréés).
+  try { syncStationFooterButtons(); } catch {}
   // Déflecteur : décompte en direct dans la fenêtre.
   try {
     const ddiv = document.getElementById("stationDeflect");
@@ -43608,6 +43813,28 @@ function stationTickCooldowns() {
       }
     }
   } catch {}
+}
+
+// Source unique du texte / état des boutons Réparation et Déflecteur
+// (rendu complet ET mise à jour continue) : plus d'alternance de libellés.
+function syncStationFooterButtons() {
+  const rbtn = document.getElementById("stationRepairBtn");
+  if (rbtn) {
+    const left = Math.max(0, Math.ceil((Number(zoneStation?.repair?.until) - serverNow()) / 1000));
+    const label = left > 0 ? `Réparation ${left}s` : "Réparation";
+    if (rbtn.textContent !== label) rbtn.textContent = label;
+    if (rbtn.disabled !== (left > 0)) rbtn.disabled = left > 0;
+  }
+  const dbtn = document.getElementById("stationDeflectBtn");
+  if (dbtn) {
+    const dd = (() => { try { return stationDeflectDisplay(); } catch { return null; } })();
+    const off = !!(dd && dd.disabled);
+    const label = off ? "Déflecteur : OFF" : "Désactiver 30 min";
+    if (dbtn.textContent !== label) dbtn.textContent = label;
+    if (dbtn.classList.contains("off") !== off) dbtn.classList.toggle("off", off);
+    const title = off && dd ? `Coupé — reprise dans ${formatDeflectCountdown(dd.offMs)}` : "Couper le bouclier 30 min (la réserve continue de se charger)";
+    if (dbtn.title !== title) dbtn.title = title;
+  }
 }
 
 function renderStationWindow(message = "") {
@@ -43663,11 +43890,14 @@ function renderStationWindow(message = "") {
   // Sinon lignes par clan (Clan + barre + %).
   if (ui.stationClans) {
     if (st?.built) {
-      const repLeft = Math.max(0, Math.ceil((Number(st?.repair?.until) - serverNow()) / 1000));
-      const defOff = !!(st?.deflect && Number(st.deflect.disabledUntil || 0) > serverNow());
-      ui.stationClans.innerHTML = `<div class="stationDeflectRow"><button id="stationRepairBtn" class="stationRepairBtn" type="button"${repLeft > 0 ? " disabled" : ""}>`
-        + `${repLeft > 0 ? `Réparation ${repLeft}s` : "Réparation"}</button>`
-        + `<button id="stationDeflectBtn" class="stationDeflectBtn${defOff ? " off" : ""}" type="button" title="Couper le bouclier 30 min (la réserve continue de se charger)">Déflecteur : ${defOff ? "OFF" : "Désactiver 30 min"}</button></div>`;
+      // Boutons créés UNE fois puis mis à jour en place : les recréer à
+      // chaque rendu faisait clignoter le survol/l'appui et perdait parfois
+      // le clic (bouton remplacé entre l'appui et le relâchement).
+      if (!ui.stationClans.querySelector("#stationRepairBtn") || !ui.stationClans.querySelector("#stationDeflectBtn")) {
+        ui.stationClans.innerHTML = `<div class="stationDeflectRow"><button id="stationRepairBtn" class="stationRepairBtn" type="button">Réparation</button>`
+          + `<button id="stationDeflectBtn" class="stationDeflectBtn" type="button">Désactiver 30 min</button></div>`;
+      }
+      syncStationFooterButtons();
     } else {
       const total = 1 + (st?.slots || []).length;
       let rows;
@@ -45090,10 +45320,12 @@ function drawZoneStation(ox, oy) {
     if (isBeyondSensorRadius(sx, sy, 650)) return;
   } catch {}
   const blinkFrame = Math.floor(performance.now() / 500) % 2;
-  const drawSprite = (src, w, h, wx, wy) => {
+  const drawSprite = (src, w, h, wx, wy, lockKey = null) => {
     if (!src) return;
     const img = getCachedImage(src);
     if (!isImgReady(img)) return;
+    // Lock à la forme : cœur / modules mémorisés (image et taille affichées).
+    if (lockKey) stationLockShapes.set(lockKey, { img, w, h });
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.imageSmoothingQuality = "low";
@@ -45105,7 +45337,7 @@ function drawZoneStation(ox, oy) {
   // seul le caillou est visible (comme une base vide).
   const built = !!zoneStation.built;
   const base = built && zoneStation.hub ? STATION_HUB : STATION_EMPTY_BASE;
-  drawSprite(base.src, base.w, base.h, sx, sy);
+  drawSprite(base.src, base.w, base.h, sx, sy, built && zoneStation.hub ? "hub" : null);
   // Bouton CBS au-dessus de la base (comme quêtes/commerce) : idle /
   // survol / clic, atténué si le vaisseau est loin. Masqué sans clan.
   try {
@@ -45146,7 +45378,7 @@ function drawZoneStation(ox, oy) {
     const src = Array.isArray(def.frames) && def.frames.length
       ? def.frames[blinkFrame % def.frames.length]
       : def.src;
-    drawSprite(src, def.w, def.h, wx, wy);
+    drawSprite(src, def.w, def.h, wx, wy, String(slot.id));
   }
   // Emplacements détruits : animation 59 frames en boucle continue tant que
   // l'emplacement est vide. Construite + slot vide = détruit (10/10 requis
@@ -45525,6 +45757,14 @@ function npcClaimedByOther(e) {
 
 function targetLockSprite(e) {
   if (npcClaimedByOther(e)) return LOCK_GREY_SPR || { ...LOCK_SPR, src: "ASSETS/UI/LOCK_DEJAPRIS.png" };
+  // Blacklight : lock coloré sur les NPC uniquement (joueurs, PET et station
+  // gardent le rouge) — doré en X-BL, violet en 1-BL / 2-BL / 3-BL.
+  const isNpc = e && !e._netPlayer && !e._netPet && !e._stationTarget && e !== petTargetProxy;
+  if (isNpc) {
+    const mapId = String(currentMapId() || "").toLowerCase();
+    if (mapId === "x-bl") return LOCK_GOLD_SPR;
+    if (mapId === "1-bl" || mapId === "2-bl" || mapId === "3-bl") return LOCK_VIOLET_SPR;
+  }
   return LOCK_SPR;
 }
 
@@ -48182,12 +48422,7 @@ for (let i = bullets.length - 1; i >= 0; i--) {
       if (rocketFxOn && fxDensityMult() > 0 && b.smokeDist >= 12 / fxDensityMult()) {
         b.smokeDist = 0;
         b.smokeHue = ((b.smokeHue || 0) + 8) % 360;
-        const smokeColor = b.stationSmoke
-          ? "rgba(255,70,80,0.9)"
-          : b.isLauncherRocket
-          ? "rgba(190,200,205,0.82)"
-          : `hsla(${b.smokeHue},100%,65%,0.9)`;
-        pushSmokePuff(b, smokeColor);
+        pushSmokePuff(b, b.stationSmoke ? "station" : b.isLauncherRocket ? "launcher" : "rocket");
         b.trail ??= [];
         b.trail.push({ x: b.x, y: b.y, hue: b.smokeHue || 0, color: b.stationSmoke ? "rgba(255,70,80,0.9)" : b.isLauncherRocket ? "rgba(205,215,220,0.9)" : null });
         if (b.trail.length > 110) b.trail.shift();
@@ -48528,10 +48763,7 @@ for (let i = enemyBullets.length - 1; i >= 0; i--) {
     if (jpcRocketFxOn && fxDensityMult() > 0 && b.smokeDist >= 12 / fxDensityMult()) {
       b.smokeDist = 0;
       b.smokeHue = ((b.smokeHue || 0) + 8) % 360;
-      const smokeColor = b.isLauncherRocket
-        ? "rgba(190,200,205,0.82)"
-        : `hsla(${b.smokeHue},100%,65%,0.9)`;
-      pushSmokePuff(b, smokeColor);
+      pushSmokePuff(b, b.isLauncherRocket ? "launcher" : "rocket");
       b.trail ??= [];
       b.trail.push({ x: b.x, y: b.y, hue: b.smokeHue || 0, color: b.isLauncherRocket ? "rgba(205,215,220,0.9)" : null });
       if (b.trail.length > 110) b.trail.shift();
@@ -51124,22 +51356,7 @@ function draw() {
     // pour les roquettes normales. Coupé par l'option roquettes.
     let rocketTrailOn = true;
     try { rocketTrailOn = GAME_SETTINGS.rocketSmoke !== false; } catch {}
-    if (rocketTrailOn && b.isRocket && b.trail?.length > 1) {
-      ctx.save();
-      ctx.lineWidth = 1;
-      ctx.lineCap = "round";
-      for (let i = 1; i < b.trail.length; i++) {
-        const p0 = b.trail[i - 1], p1 = b.trail[i];
-        ctx.globalAlpha = 0.75 * (i / b.trail.length);
-        ctx.strokeStyle = p1.color || `hsla(${p1.hue || 0},100%,62%,1)`;
-        ctx.beginPath();
-        ctx.moveTo(p0.x + ox, p0.y + oy);
-        ctx.lineTo(p1.x + ox, p1.y + oy);
-        ctx.stroke();
-      }
-      ctx.restore();
-      ctx.globalAlpha = 1;
-    }
+    if (rocketTrailOn && b.isRocket && b.trail?.length > 1) drawRocketExhaust(b, ox, oy);
     const ang = Math.atan2(b.vy, b.vx);
     drawBulletSprite(x, y, ang, b.key || "x1", "player", 1.6);
   }
@@ -51155,22 +51372,7 @@ function draw() {
     // (comme les roquettes joueur, même option roquettes).
     let jpcTrailOn = true;
     try { jpcTrailOn = GAME_SETTINGS.rocketSmoke !== false; } catch {}
-    if (jpcTrailOn && b.isRocket === true && b.trail?.length > 1) {
-      ctx.save();
-      ctx.lineWidth = 1;
-      ctx.lineCap = "round";
-      for (let i = 1; i < b.trail.length; i++) {
-        const p0 = b.trail[i - 1], p1 = b.trail[i];
-        ctx.globalAlpha = 0.75 * (i / b.trail.length);
-        ctx.strokeStyle = p1.color || `hsla(${p1.hue || 0},100%,62%,1)`;
-        ctx.beginPath();
-        ctx.moveTo(p0.x + ox, p0.y + oy);
-        ctx.lineTo(p1.x + ox, p1.y + oy);
-        ctx.stroke();
-      }
-      ctx.restore();
-      ctx.globalAlpha = 1;
-    }
+    if (jpcTrailOn && b.isRocket === true && b.trail?.length > 1) drawRocketExhaust(b, ox, oy);
     const ang = Math.atan2(b.vy, b.vx);
     const scale = b.scale ?? 1.5;
     drawBulletSprite(x, y, ang, b.key || "x1", b._jpcShot === true ? "player" : "npc", b._jpcShot === true ? 1.6 : scale, b.sprite || null);
@@ -51180,26 +51382,34 @@ function draw() {
   // on ne dessine plus les cercles jaunes, seule la fumée de traînée reste.
   // Fumée : ruban net (segment bouffée précédente -> bouffée) qui s'élargit
   // et s'efface en vieillissant. Un stroke par bouffée, aucun flou.
+  // Fumée roquette : bouffées floues qui gonflent, dérivent et s'effacent,
+  // avec une lueur chaude juste à la sortie du réacteur.
   ctx.save();
-  ctx.lineCap = "butt";
   for (const s of sparks) {
-    if (!s.smoke || !Number.isFinite(s.px)) continue;
+    if (!s.smoke) continue;
     if (isBeyondSensorRadius(s.x, s.y)) continue;
-    const x = s.x + ox, y = s.y + oy;
-    if (x < -40 || y < -40 || x > viewW + 40 || y > viewH + 40) continue;
-    const dx = s.x - s.px, dy = s.y - s.py;
-    if (dx * dx + dy * dy > 60 * 60) continue;
     const age = clamp(s.t, 0, 1);
-    const a = 1 - age;
-    ctx.globalAlpha = a * a * 0.6;
-    ctx.strokeStyle = s.color || "rgba(255,210,122,0.9)";
-    ctx.lineWidth = 2 + 6 * age;
-    ctx.beginPath();
-    ctx.moveTo(s.px + ox, s.py + oy);
-    ctx.lineTo(x, y);
-    ctx.stroke();
+    const ease = 1 - (1 - age) * (1 - age);
+    const x = s.x + (s.dx || 0) * ease + ox, y = s.y + (s.dy || 0) * ease + oy;
+    if (x < -60 || y < -60 || x > viewW + 60 || y > viewH + 60) continue;
+    const r = (4 + 17 * Math.sqrt(age)) * (s.size || 1);
+    const fade = 1 - age;
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = Math.min(1, age * 8) * fade * fade * (s.kind === "launcher" ? 0.7 : 0.55);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate((s.rot || 0) + age * 0.8);
+    ctx.drawImage(rocketSmokeSprite(s.kind, s.hue), -r, -r, r * 2, r * 2);
+    ctx.restore();
+    if (age < 0.16 && s.kind === "launcher") {
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = (1 - age / 0.16) * 0.45;
+      const gr = 7 + 10 * age;
+      ctx.drawImage(rocketHotGlowSprite(), x - gr, y - gr, gr * 2, gr * 2);
+    }
   }
   ctx.restore();
+  ctx.globalAlpha = 1;
 
   // Canon à particules en cours : les chiffres sont dessinés après le
   // rayon (sinon il les recouvre).
@@ -52704,6 +52914,7 @@ updateCurrentUserProgress({
     abl: player.ammo.abl || 0,
     tent: player.ammo.tent || 0,
     ice: player.ammo.ice || 0,
+    xbl: player.ammo.xbl || 0,
   },
   // Sélections : voir ci-dessus (écriture immédiate, jamais l'autosave).
   rockets: sanitizeRocketsForSave(),

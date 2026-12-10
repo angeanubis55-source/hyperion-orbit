@@ -286,6 +286,7 @@ function defaultAmmo() {
     abl: 0,
     tent: 0,
     ice: 0,
+    xbl: 0,
 
     // nouveaux types
     ABL: 0,
@@ -848,14 +849,14 @@ function ensureUserShape(u) {
   u.ammo.x1 = Infinity;
 
   // normalise les munitions connues
-  const AMMO_KEYS = ["x2", "x3", "x4", "x6", "sab", "rcb", "cbo", "job", "rb", "pib", "idb", "vb", "emaa", "sbl", "abl", "ABL", "RADION", "tent", "ice"];
+  const AMMO_KEYS = ["x2", "x3", "x4", "x6", "sab", "rcb", "cbo", "job", "rb", "pib", "idb", "vb", "emaa", "sbl", "abl", "ABL", "RADION", "tent", "ice", "xbl"];
   for (const k of AMMO_KEYS) {
     u.ammo[k] = Math.max(0, Number(u.ammo[k] || 0));
   }
 
   // Sélection munition du dock rapide (persistée comme rocketActive).
   // Fallback compat : ancienne sauvegarde avec ammo.active embarqué.
-  const VALID_ACTIVE_AMMO = ["x1", "x2", "x3", "x4", "x6", "sab", "rcb", "cbo", "job", "rb", "pib", "idb", "vb", "emaa", "sbl", "abl", "tent", "ice"];
+  const VALID_ACTIVE_AMMO = ["x1", "x2", "x3", "x4", "x6", "sab", "rcb", "cbo", "job", "rb", "pib", "idb", "vb", "emaa", "sbl", "abl", "tent", "ice", "xbl"];
   const rawAmmoActive = String(u.ammoActive ?? u.ammo?.active ?? "x1").toLowerCase();
   u.ammoActive = VALID_ACTIVE_AMMO.includes(rawAmmoActive) ? rawAmmoActive : "x1";
   u.ammo.active = u.ammoActive;
@@ -1692,14 +1693,14 @@ export function updateCurrentUserProgress(patch = {}, options = {}) {
     if (patch.ammo.x4 != null) u.ammo.x4 = Math.max(0, Number(patch.ammo.x4 || 0));
     if (patch.ammo.x6 != null) u.ammo.x6 = Math.max(0, Number(patch.ammo.x6 || 0));
     if (patch.ammo.sab != null) u.ammo.sab = Math.max(0, Number(patch.ammo.sab || 0));
-    for (const k of ["rcb", "cbo", "job", "rb", "pib", "idb", "vb", "emaa", "sbl", "abl", "tent", "ice"]) {
+    for (const k of ["rcb", "cbo", "job", "rb", "pib", "idb", "vb", "emaa", "sbl", "abl", "tent", "ice", "xbl"]) {
       if (patch.ammo[k] != null) u.ammo[k] = Math.max(0, Number(patch.ammo[k] || 0));
     }
   }
   // Sélection munition du dock rapide (miroir de rocketActive).
   // Acceptée via patch.ammoActive ou patch.ammo.active (compat).
   {
-    const VALID_ACTIVE_AMMO = ["x1", "x2", "x3", "x4", "x6", "sab", "rcb", "cbo", "job", "rb", "pib", "idb", "vb", "emaa", "sbl", "abl", "tent", "ice"];
+    const VALID_ACTIVE_AMMO = ["x1", "x2", "x3", "x4", "x6", "sab", "rcb", "cbo", "job", "rb", "pib", "idb", "vb", "emaa", "sbl", "abl", "tent", "ice", "xbl"];
     const rawAmmoActive = patch.ammoActive ?? patch.ammo?.active;
     if (rawAmmoActive != null) {
       const key = String(rawAmmoActive).toLowerCase();

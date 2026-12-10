@@ -9550,6 +9550,9 @@ tr.clanRankTop3 .clanRankPos { color:#e0a070; }
 .ammoBtn[data-ammo="tent"] {
   --c:#8a7bff;
 }
+.ammoBtn[data-ammo="xbl"] {
+  --c:#ffcd28;
+}
 .ammoBtn[data-ammo="ice"] {
   --c:#96e1ff;
 }
@@ -12420,6 +12423,9 @@ body #profileOverlay #panel_shop .shopLayout {
 #ammoBar img[src*="PLT-2021"] {
   transform:translateY(-7.9%) !important;
 }
+#ammoBar img[src*="OBR-100"] {
+  transform:translateY(-7.9%) !important;
+}
 #ammoBar img[src*="PLT-3030"] {
   transform:translateY(-6.6%) !important;
 }
@@ -12600,6 +12606,9 @@ body #profileOverlay #panel_shop .shopLayout {
 }
 #ammoBar .compactAmmoBtn[data-ammo="tent"]::before {
   background-image:url("ASSETS/ITEMS/AMMO_TENT.png");
+}
+#ammoBar .compactAmmoBtn[data-ammo="xbl"]::before {
+  background-image:url("ASSETS/ITEMS/AMMO_XBL.png");
 }
 #ammoBar .compactAmmoBtn[data-ammo="ice"]::before {
   background-image:url("ASSETS/ITEMS/AMMO_ICE.png");

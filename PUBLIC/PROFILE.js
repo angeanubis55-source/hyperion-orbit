@@ -1008,6 +1008,7 @@ const ITEM_ICONS = {
   ammo_abl: ITEM_ICON_BASE + "AMMO_ABL.png",
   ammo_tent: ITEM_ICON_BASE + "AMMO_TENT.png",
   ammo_ice: ITEM_ICON_BASE + "AMMO_ICE.png",
+  ammo_xbl: ITEM_ICON_BASE + "AMMO_XBL.png",
   // Roquettes : icônes de /COMBAT/ROCKET_SPRITES/ (ton dossier). Fallbacks automatiques si absent.
   rocket_r310: "/COMBAT/ROCKET_SPRITES/R-310_100X100.png",
   ammo_r310: "/COMBAT/ROCKET_SPRITES/R-310_100X100.png",
@@ -1015,6 +1016,8 @@ const ITEM_ICONS = {
   ammo_eco10: "/COMBAT/ROCKET_SPRITES/ECO-10_100X100.png",
   rocket_plt2021: "/COMBAT/ROCKET_SPRITES/PLT-2021_100X100.png",
   ammo_plt2021: "/COMBAT/ROCKET_SPRITES/PLT-2021_100X100.png",
+  rocket_obr100: "/COMBAT/ROCKET_SPRITES/OBR-100_100X100.png",
+  ammo_obr100: "/COMBAT/ROCKET_SPRITES/OBR-100_100X100.png",
   rocket_plt2026: "/COMBAT/ROCKET_SPRITES/PLT-2026_100X100.png",
   ammo_plt2026: "/COMBAT/ROCKET_SPRITES/PLT-2026_100X100.png",
   rocket_plt3030: "/COMBAT/ROCKET_SPRITES/PLT-3030_100X100.png",
@@ -1426,7 +1429,7 @@ const INVENTORY_AMMO_NAMES = Object.freeze({
   job: "Munitions JOB-100", rb: "Munitions RB-214",
   pib: "Munitions PIB-100", idb: "Munitions IDB-125",
   vb: "Munitions VB-142", emaa: "Munitions EMAA-20",
-  sbl: "Munitions SBL-100", abl: "Munitions A-BL", tent: "Munitions TENT-100", ice: "Munitions ICE-100",
+  sbl: "Munitions SBL-100", abl: "Munitions A-BL", tent: "Munitions TENT-100", ice: "Munitions ICE-100", xbl: "Munitions XBL-900 FULGUR",
   r310: "Roquette R-310",
 });
 

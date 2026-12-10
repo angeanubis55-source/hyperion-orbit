@@ -77,7 +77,8 @@ export function combatProfile(user, mapId, configNo = null, groupBoosters = {}) 
       + Math.max(0, Number(m.ggBonus?.damage) || 0), 0);
   const laser = (stats.totalLaserDamage + conditional * pct(stats.droneDesignEffects?.damagePct)) * boost.dmg * pct(pilot.alienDmgPct) * upgrade("laser");
   const rocketIds = Object.keys(ROCKET_TYPES).filter(key => Number(user.rockets?.[key]) > 0);
-  const rocket = rocketIds.reduce((max, key) => Math.max(max, Number(ROCKET_TYPES[key].damage) || 0,
+  // OBR-100 : enveloppe x16 (bonus contre les NPC Ultra de la X-BL).
+  const rocket = rocketIds.reduce((max, key) => Math.max(max, (Number(ROCKET_TYPES[key].damage) || 0) * Math.max(1, Number(ROCKET_TYPES[key].effect?.ultraMult) || 1),
     Number(ROCKET_TYPES[key].effect?.shieldDrain) || 0), 0) * boost.dmg * pct(pilot.rocketDmgPct) * upgrade("rocket") * pct(stats.droneDesignEffects?.damagePct);
   const cfg = String(Number(hangar.activeConfig) === 2 ? 2 : 1);
   const pet = user.pet;
@@ -105,7 +106,7 @@ export function combatProfile(user, mapId, configNo = null, groupBoosters = {}) 
     rocketHitBonusPct: stats.bonusRocketHitPct,
     critChance: osl ? Math.min(0.50, 0.05 + (3 * osl) / 100) : 0.05,
     critMult: osl ? 2 : 1.5,
-    maxDamage: clamp(Math.max(laser * 8 * 4, rocket * 10, petDamage * 8 * 4,
+    maxDamage: clamp(Math.max(laser * (Number(user.ammo?.xbl) > 0 ? 12 : 8) * 4, rocket * 10, petDamage * 8 * 4,
       // SMB + impacts des aptitudes : enveloppe compatible avec les coques.
       50000, hpMax * 0.25), 1, 1e8),
     rocketIds,

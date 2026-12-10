@@ -27,6 +27,12 @@ export const AMMO = {
   // Kristallon et tous les NPC de la GG d'hiver (npc_Convoy_*).
   // + Hitac Givré et Minion Givré (micro-event Hitac enneigée).
   ice: { mult: 4.0, vsMatch: [/Emperor_Kristallon/, /^npc_Convoy_/, /^npc_Hitac(_Minion)?_Frost$/], vsMult: 8.0, color: "rgba(150,225,255,0.95)" },
+  // XBL-900 FULGUR : munition Ultra de la X-BL, x12 contre l'Ultra Mindfire
+  // Behemoth, x8 contre l'Ultra Abide et l'Ultra SteadFast.
+  xbl: { mult: 4.0, vsTable: [
+    { re: /^npc_Mindfire_Behemoth_X$/, mult: 12.0 },
+    { re: /^npc_(Abide_I|SteadFast_III)_X$/, mult: 8.0 },
+  ], color: "rgba(255,205,40,0.95)" },
 };
 
 const AMMO_DESCRIPTIONS = Object.freeze({
@@ -48,6 +54,7 @@ const AMMO_DESCRIPTIONS = Object.freeze({
   abl: "Dégâts ×4, ou ×8 contre Invoke et Mindfire Behemoth.",
   tent: "Dégâts ×4 contre les NPC et les JOUEURS.\nou ×8 contre les Lordakiums (Boss, Uber, Emperor).",
   ice: "Dégâts ×4 contre les NPC et les JOUEURS.\nou ×8 contre l'Emperor Kristallon et tous les NPC de la GG d'hiver.",
+  xbl: "Dégâts ×4 contre les NPC et les JOUEURS.\nou ×12 contre l'Ultra Mindfire Behemoth et ×8 contre l'Ultra Abide et l'Ultra SteadFast.",
 });
 
 export function ammoDescription(id) {
@@ -86,11 +93,13 @@ export const PLAYER_BULLET_SPRITES = {
   abl: { src: "COMBAT/MUNITIONS/ABL.png", w: 43, h: 12, glow: true, rotateOffset: Math.PI },
   tent: { src: "COMBAT/MUNITIONS/TENTACUL.png", w: 78, h: 18, glow: true, rotateOffset: 0 },
   ice: { src: "COMBAT/MUNITIONS/ICE_AMMO.png", w: 78, h: 18, glow: true, rotateOffset: Math.PI },
+  xbl: { src: "COMBAT/MUNITIONS/X4_DORE.png", w: 58, h: 18, glow: true, rotateOffset: Math.PI },
   // Roquettes : sprites officiels extraits des rocketN.swf (voir COMBAT/ROCKET_TYPES.js
 //   pour le mapping). w/h = tailles natives : pas de déformation au rendu.
   r310: { src: "COMBAT/MUNITIONS/R310.png", w: 26, h: 5, glow: true, rotateOffset: Math.PI },
   eco10: { src: "COMBAT/MUNITIONS/ECO10.png", w: 34, h: 9, glow: true, rotateOffset: Math.PI },
   plt2021: { src: "COMBAT/MUNITIONS/PLT2021.png", w: 34, h: 9, glow: true, rotateOffset: Math.PI },
+  obr100: { src: "COMBAT/MUNITIONS/OBR100.png", w: 34, h: 9, glow: true, rotateOffset: Math.PI }, // PLT-2021 gris / violet
   plt2026: { src: "COMBAT/MUNITIONS/PLT2026.png", w: 41, h: 41, glow: true, rotateOffset: Math.PI },
   plt3030: { src: "COMBAT/MUNITIONS/PLT3030.png", w: 25, h: 7, glow: true, rotateOffset: Math.PI },
   ubr100: { src: "COMBAT/MUNITIONS/UBR100.png", w: 25, h: 7, glow: true, rotateOffset: Math.PI },

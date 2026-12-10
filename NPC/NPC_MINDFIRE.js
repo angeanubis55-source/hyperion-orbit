@@ -26,3 +26,10 @@ export const MINDFIRE_X_SUN_TYPE = "Mindfire_X_Sun_Box";
 export function mindfireSunType(type) {
   return String(type || "") === MINDFIRE_X_TYPE ? MINDFIRE_X_SUN_TYPE : MINDFIRE_SUN_TYPE;
 }
+
+// NPC « Ultra » de la X-BL (sprites jaunes, stats renforcées) : cibles du
+// bonus x16 de la roquette OBR-100 (COMBAT/ROCKET_TYPES.js, effect.ultraMult).
+export const ULTRA_NPC_TYPES = Object.freeze([MINDFIRE_X_TYPE, "npc_Abide_I_X", "npc_SteadFast_III_X"]);
+export function isUltraNpcType(type) {
+  return ULTRA_NPC_TYPES.includes(String(type || ""));
+}

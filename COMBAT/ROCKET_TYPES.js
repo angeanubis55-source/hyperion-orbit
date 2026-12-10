@@ -41,6 +41,10 @@ export const ROCKET_TYPES = Object.freeze({
   // Standards : tirables au lanceur natif (ESPACE).
   r310: def("r310", "Roquette R-310", "310", "R-310_100X100.png", 1000, 1.0, 100000),
   plt2021: def("plt2021", "Roquette PLT-2021", "021", "PLT-2021_100X100.png", 4000, 1.0, 400000),
+  // OBR-100 (custom) : base PLT-2021 (4000, 1 s, 400 000 le pack), dégâts x16
+  // contre les NPC Ultra de la X-BL (NPC/NPC_MINDFIRE.js : isUltraNpcType).
+  // En vol : sprite PLT-2021 recoloré gris / violet (COMBAT/MUNITIONS/OBR100.png).
+  obr100: def("obr100", "Roquette OBR-100", "OBR", "OBR-100_100X100.png", 4000, 1.0, 400000, true, 1000, { ultraMult: 16 }),
   plt2026: def("plt2026", "Roquette PLT-2026", "026", "PLT-2026_100X100.png", 2000, 1.0, 200000),
   plt3030: def("plt3030", "Roquette PLT-3030", "030", "PLT-3030_100X100.png", 6000, 1.0, 600000),
   dcr250: def("dcr250", "Roquette DCR-250", "DCR", "DCR-250_100X100.png", 0, 30, 120000, true, 1000, { slowPct: 30, duration: 5 }),
@@ -96,6 +100,7 @@ export function rocketEffectLabel(rocketOrId) {
     return `${format(rocket.damage)} dégâts + ${format(effect.shieldDrain)} de bouclier volé par roquette`;
   }
   if (effect?.shieldDrain) return `Vole ${format(effect.shieldDrain)} de bouclier par roquette`;
+  if (effect?.ultraMult) return `${format(rocket.damage)} dégâts par roquette, x${format(effect.ultraMult)} contre les NPC Ultra de la X-BL`;
   return `${format(rocket.damage)} dégâts par roquette`;
 }
 

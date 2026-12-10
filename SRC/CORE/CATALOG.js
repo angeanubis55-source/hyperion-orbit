@@ -125,6 +125,9 @@ export const CATALOG = {
   { id: "ammo_ice", name: "ICE-100", price: 55000000, give: { ammo: { ice: 1000 } },
     code: "ICE-100", mult: 4, laser: "glace",
     desc: "Dégâts quadruplés (×4), ×8 contre l'Emperor Kristallon et tous les NPC de la GG d'hiver.", effect: "Tirs glacés." },
+  { id: "ammo_xbl", name: "XBL-900 FULGUR", price: 125000000, give: { ammo: { xbl: 1000 } },
+    code: "XBL-900", mult: 4, laser: "or",
+    desc: "Dégâts quadruplés (×4), ×12 contre l'Ultra Mindfire Behemoth, ×8 contre l'Ultra Abide et l'Ultra SteadFast.", effect: "Tirs dorés." },
   ].map((item) => {
     const ammoId = Object.keys(item.give.ammo)[0];
     return { ...item, desc: ammoDescription(ammoId) };
@@ -232,7 +235,7 @@ export const CATALOG = {
     { id: "extra_cargo_cpu", name: "CPU Soute", price: 30000000000, icon: "/ASSETS/ITEMS/EXTRAS/CPU_SOUTE.png", module: { type: "extra", key: "cargo2x" }, desc: "Double la soute du vaisseau.\nUn seul peut être équipé." },
     { id: "extra_fuel_cpu", name: "CPU Carburant", price: 10000000000, icon: "/ASSETS/ITEMS/EXTRAS/CPU_CARBURANT.png", module: { type: "extra", key: "petfuel" }, desc: "Achète automatiquement 1 000 carburant P.E.T\ndès que le réservoir passe sous 1 000.\nUn seul peut être équipé." },
     { id: "extra_radar_cpu", name: "CPU Radar", price: 20000000000, icon: "/ASSETS/ITEMS/EXTRAS/CPU_RADAR.png", module: { type: "extra", key: "radar" }, desc: "+500 de portée sur la mini-carte et dans la map.\nUn seul peut être équipé." },
-    { id: "extra_double_rocket_cpu", name: "CPU Double roquette", price: 50000000000, icon: "/ASSETS/ITEMS/EXTRAS/CPU_DOUBLE_ROQUETTE.png", module: { type: "extra", key: "rocket2" }, desc: "Envoie 2 roquettes en même temps.\nUn seul peut être équipé." },
+    { id: "extra_double_rocket_cpu", name: "CPU Double roquette", price: 50000000000, icon: "/ASSETS/ITEMS/EXTRAS/CPU_DOUBLE_ROQUETTE.png", module: { type: "extra", key: "rocket2" }, desc: "Lance 1 roquette toutes les 0,5 s (cadence doublée).\nUn seul peut être équipé." },
     { id: "extra_repair_cpu_02", name: "CPU Réparation 02", price: 40000000000, icon: "/ASSETS/ITEMS/EXTRAS/CPU_REPARATION_02.png", module: { type: "extra", key: "repair2" }, desc: "Le robot réparateur se lance 2 s plus tôt.\nUn seul CPU de réparation peut être équipé." },
     { id: "extra_repair_cpu_01", name: "CPU Réparation 01", price: 20000000000, icon: "/ASSETS/ITEMS/EXTRAS/CPU_REPARATION_01.png", module: { type: "extra", key: "repair1" }, desc: "Le robot réparateur se lance 1 s plus tôt.\nUn seul CPU de réparation peut être équipé." },
     { id: "extra_aim_cpu_01", name: "CPU Visée 01", price: 30000000000, icon: "/ASSETS/ITEMS/EXTRAS/CPU_VISEE_01.png", module: { type: "extra", key: "aim1" }, desc: "Évite 25 % des MISS (lasers et roquettes).\nUn seul CPU de visée peut être équipé." },
