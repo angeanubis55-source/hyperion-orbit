@@ -132,6 +132,15 @@ export function getZoneSpawns(WORLD) {
 
 export function getZonePortals(WORLD) {
   return [
+    // Portail central vers X-BL (skin Leviathan).
+    {
+      id: "p_2BL_to_XBL",
+      x: 11000,
+      y: 6000,
+      r: 260,
+      toMap: "X-BL",
+      toPortal: "p_XBL_to_2BL",
+    },
     {
       id: "p_2BL_to_1BL",
       x: 10895,

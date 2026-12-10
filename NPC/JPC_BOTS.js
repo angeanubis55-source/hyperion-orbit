@@ -78,7 +78,7 @@ const SMALL_SHIPS = new Set(["liberator", "nostromo", "piranha", "yamato"]);
 export function tierForMap(mapId) {
   const id = String(mapId || "").trim().toLowerCase();
   if (id === "5-2") return 2;
-  if (/^[123]-bl$/.test(id)) return 3;
+  if (/^[123x]-bl$/.test(id)) return 3;
   const m = id.match(/^([123])-(\d)/);
   if (m) {
     const zone = Number(m[2]);
@@ -179,7 +179,7 @@ export function jpcRoleFormation(e, role) {
 export function tierProgressForMap(mapId) {
   const id = String(mapId || "").trim().toLowerCase();
   if (id === "5-2") return 0.5;
-  if (/^[123]-bl$/.test(id)) return 1;
+  if (/^[123x]-bl$/.test(id)) return 1;
   const m = id.match(/^([123])-(\d)/);
   if (m) return Number(m[2]) % 2 === 1 ? 0 : 1;
   return 0.5;
@@ -217,7 +217,7 @@ export function tierListPick(list, progress, rng = Math.random) {
 // x4 + salves x6, IEM/ISH, bonnes formations).
 export function jpcSkillForMap(mapId) {
   const id = String(mapId || "").trim().toLowerCase();
-  if (/^[123]-bl$/.test(id)) return 1;
+  if (/^[123x]-bl$/.test(id)) return 1;
   const m = id.match(/^([123])-(\d)/);
   if (m) return (Number(m[2]) - 1) / 7;
   return 0.5;
@@ -284,7 +284,7 @@ export function jpcShipSpeed(shipId, mapId, rng = Math.random) {
 // maps normales gardent ×1 (200k en 1-8 vaporiserait tout).
 export function jpcFarmDmgMult(mapId) {
   const id = String(mapId || "").trim().toLowerCase();
-  return /^[123]-bl$/.test(id) ? 18 : 1;
+  return /^[123x]-bl$/.test(id) ? 18 : 1;
 }
 
 // Roquettes façon vrai joueur : standards + lance-roquettes par tier, comme
@@ -536,7 +536,7 @@ export function jpcRosterCount(mapId, epochMs = Date.now()) {
 export function jpcCountFromRng(mapId, rng = Math.random) {
   const r = typeof rng === "function" ? rng : Math.random;
   const id = String(mapId || "").trim().toLowerCase();
-  const bl = /^[123]-bl$/.test(id);
+  const bl = /^[123x]-bl$/.test(id);
   return (bl ? 4 : 2) + ((r() * 5) | 0);
 }
 

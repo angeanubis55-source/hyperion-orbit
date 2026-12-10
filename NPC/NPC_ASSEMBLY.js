@@ -75,6 +75,7 @@ export const ASSEMBLY_BOX_TABLE = Object.freeze([
     resource: "kyhalon", box: "Kyhalon_Box",
     rates: Object.freeze({
       npc_Mindfire_Behemoth: RATE_075,
+      npc_Mindfire_Behemoth_X: RATE_075,
     }),
   }),
 ]);
@@ -89,20 +90,20 @@ export const ASSEMBLY_DIRECT_TABLE = Object.freeze([
     drops: Object.freeze({
       npc_Impulse_II: [15, 25], npc_Attend_IX: [80, 90],
       npc_Invoke_XVI: [55, 80],
-      npc_Mindfire_Behemoth: [3, 5], npc_Strokelight_Barrage: [100, 120],
+      npc_Mindfire_Behemoth: [3, 5], npc_Mindfire_Behemoth_X: [12, 20], npc_Strokelight_Barrage: [100, 120],
     }),
   }),
   Object.freeze({
     resource: "blacklight_trace",
     drops: Object.freeze({
       npc_Attend_IX: [5, 15], npc_Invoke_XVI: [30, 40],
-      npc_Mindfire_Behemoth: [2, 3],
+      npc_Mindfire_Behemoth: [2, 3], npc_Mindfire_Behemoth_X: [8, 12],
       npc_Strokelight_Barrage: [120, 140],
     }),
   }),
   Object.freeze({
     resource: "mindfire_cerebrum",
-    drops: Object.freeze({ npc_Mindfire_Behemoth: [1, 2] }),
+    drops: Object.freeze({ npc_Mindfire_Behemoth: [1, 2], npc_Mindfire_Behemoth_X: [4, 8] }),
   }),
 ]);
 

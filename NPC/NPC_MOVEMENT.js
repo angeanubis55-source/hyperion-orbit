@@ -11,6 +11,7 @@ const ANCHORED_NPC_TYPES = new Set([
   "npc_Cubikon_maudite",
   "npc_Invoke_XVI",
   "npc_Mindfire_Behemoth",
+  "npc_Mindfire_Behemoth_X",
   "npc_Strokelight_Barrage",
 ]);
 

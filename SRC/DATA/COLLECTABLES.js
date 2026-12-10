@@ -2,7 +2,7 @@
 
 export function collectableBotRewardMultiplier(type, botActive) {
   if (botActive !== true) return 1;
-  const exempt = new Set(["Palladium_Ore", "Sun_Box", "Mindfire_Sun_Box"]);
+  const exempt = new Set(["Palladium_Ore", "Sun_Box", "Mindfire_Sun_Box", "Mindfire_X_Sun_Box"]);
   return exempt.has(String(type || "")) ? 1 : 0.25;
 }
 
@@ -39,7 +39,7 @@ export const COLLECTABLE_TYPES = Object.freeze({
     name: "Bonus Box",
     maps: "*",
     // GG / Low / QZ : aucune box ambiente, uniquement cargo + drops NPC.
-    denyMaps: ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "low", "qz", "5-2", "1-bl", "2-bl", "3-bl"],
+    denyMaps: ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "low", "qz", "5-2", "1-bl", "2-bl", "3-bl", "x-bl"],
     qty: 50,
     spawnBatch: 50,
     minSpacing: 100,
@@ -441,7 +441,7 @@ export const COLLECTABLE_TYPES = Object.freeze({
     maps: "*",
     // Mêmes exclusions que les Bonus Box (GG / Low / QZ / 5-2 / BL...).
     // MAUDITE exclue : pas de box Halloween sur la map maudite.
-    denyMaps: ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "low", "qz", "5-2", "1-bl", "2-bl", "3-bl", "maudite"],
+    denyMaps: ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "low", "qz", "5-2", "1-bl", "2-bl", "3-bl", "x-bl", "maudite"],
     event: "halloween",
     qty: 50,
     spawnBatch: 50,
@@ -487,7 +487,7 @@ export const COLLECTABLE_TYPES = Object.freeze({
     name: "Winter Gift Box",
     maps: "*",
     // Mêmes exclusions que les Pumpkin Box (GG / Low / QZ / 5-2 / BL / MAUDITE).
-    denyMaps: ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "low", "qz", "5-2", "1-bl", "2-bl", "3-bl", "maudite"],
+    denyMaps: ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "low", "qz", "5-2", "1-bl", "2-bl", "3-bl", "x-bl", "maudite"],
     event: "winter",
     qty: 25,
     spawnBatch: 25,
@@ -527,7 +527,7 @@ export const COLLECTABLE_TYPES = Object.freeze({
   Thanksgiving_Box: {
     name: "Thanksgiving Box",
     maps: "*",
-    denyMaps: ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "low", "qz", "5-2", "1-bl", "2-bl", "3-bl", "maudite"],
+    denyMaps: ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "low", "qz", "5-2", "1-bl", "2-bl", "3-bl", "x-bl", "maudite"],
     event: "thanksgiving",
     qty: 25,
     spawnBatch: 25,
@@ -775,6 +775,39 @@ export const COLLECTABLE_TYPES = Object.freeze({
       exp: [8500000, 12500000],
       honor: [52500, 72500],
       resources: { rinusk: [1500, 2500], blacklight_trace: [120, 140], mindfire_cerebrum: [30, 45], eternal_fragment: [250, 350] },
+    },
+  },
+
+  // Box lâchée par l'Ultra Mindfire Behemoth (centre de X-BL) : contenu x4
+  // de la Sun Box du Mindfire.
+  Mindfire_X_Sun_Box: {
+    name: "Sun Box Ultra",
+    maps: "*",
+    qty: 0,
+    spawnBatch: 1,
+    minSpacing: 100,
+    avoidPlayer: 0,
+    npcDespawnAfter: 0,
+    r: 30,
+    pickupRadius: 50,
+    bob: 5,
+    sprite: {
+      path: "ASSETS/COLLECTABLES/BONUS_BOX_SUN/",
+      frames: 20,
+      firstNumber: 1,
+      ext: ".png",
+      fps: 12,
+      w: 96,
+      h: 96,
+      scale: 1,
+      randomStart: true,
+      glow: false,
+    },
+    rewards: {
+      credits: [282000000, 326000000],
+      exp: [34000000, 50000000],
+      honor: [210000, 290000],
+      resources: { rinusk: [6000, 10000], blacklight_trace: [480, 560], mindfire_cerebrum: [120, 180], eternal_fragment: [1000, 1400] },
     },
   },
 });

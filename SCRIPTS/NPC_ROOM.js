@@ -12,6 +12,7 @@ import { SUNDAY_DMG_MULT, SUNDAY_MAPS, SUNDAY_UFONIT_TYPE, buildSundayCamp, isSu
 import { WINTER_SPAWN_GROUPS, WINTER_TYPES, buildWinterCamp, isWinterEventActive, winterPickMap } from "../NPC/NPC_WINTER.js";
 import { HITAC_SNOW_EVENT, HITAC_SNOW_MAPS, HITAC_SNOW_TYPE, HITAC_SNOW_MINION_TYPE, buildHitacSnowCamp, hitacSnowPickMap, isHitacSnowActive } from "../NPC/NPC_HITAC_SNOW.js";
 import { NPC_TYPES } from "../NPC/NPC_TYPES.js";
+import { isMindfireType, mindfireWaveFor, MINDFIRE_X_TYPE } from "../NPC/NPC_MINDFIRE.js";
 import { damageEnemyLayers } from "../COMBAT/COMBAT_RULES.js";
 import { JPC_LASER, jpcVolleyParts, tickJpcRepair, jpcTravel, jpcCombatMove, jpcCombatDistance, jpcEngageRange } from "../NPC/JPC_BEHAVIOR.js";
 import { buildJpcRoster, ensureJpcTypes, isJpcBotMap, isJpcFarmable, JPC_TIERS, tierForMap, rollJpcFormSet, jpcRoleFormation, jpcSkillForMap, jpcRiposteFormation, jpcRiposteMultForSkill, jpcDroneDmgFactor, JPC_RESPAWN_DELAY_S, jpcFarmDmgMult, rollJpcRockets, jpcRocketDamage, jpcParkingSpot, jpcMissChance, jpcFleeThreshold, rollJpcBreather, jpcHourBucket, jpcRosterCount } from "../NPC/JPC_BOTS.js";
@@ -37,6 +38,7 @@ const ANCHORED_NPC_TYPES = new Set([
   "npc_Cubikon_maudite",
   "npc_Invoke_XVI",
   "npc_Mindfire_Behemoth",
+  MINDFIRE_X_TYPE,
   "npc_Strokelight_Barrage",
 ]);
 function isAnchoredNpcType(type) {
@@ -75,7 +77,7 @@ function minionWaveStart(spec, nowMs) {
 
 // Maps doublées (1-BL / 2-BL / 3-BL / 4-5 : 22000x14000 vs 11000x7000
 // standard) : distance d'aggro et de poursuite x2.
-const DOUBLE_RANGE_MAP_IDS = new Set(["1-bl", "2-bl", "3-bl", "4-5"]);
+const DOUBLE_RANGE_MAP_IDS = new Set(["1-bl", "2-bl", "3-bl", "x-bl", "4-5"]);
 function aggroRangeMultFor(mapId) {
   return DOUBLE_RANGE_MAP_IDS.has(String(mapId || "").trim().toLowerCase()) ? 2 : 1;
 }
@@ -84,6 +86,7 @@ function aggroRangeMultFor(mapId) {
 // retirée au hasard parmi les tapeurs toutes les 3 s.
 const SHUFFLE_THREAT_TYPES = new Set([
   "npc_Mindfire_Behemoth",
+  MINDFIRE_X_TYPE,
   "npc_Invoke_XVI",
   "npc_Protegit",
   "npc_Protegit_maudite",
@@ -100,14 +103,14 @@ const MINDFIRE_HALO_RADIUS = 1200;
 // Bouclier uniquement : Mindfire et Invoke ne régénèrent jamais rien, mais
 // le Strokelight régénère son bouclier (jamais sa coque).
 function isNoShieldRegenBlBossType(type) {
-  return String(type || "") === "npc_Mindfire_Behemoth"
+  return isMindfireType(String(type || ""))
     || String(type || "") === "npc_Invoke_XVI";
 }
 
 // Blacklight : seuls les dégâts des joueurs sont majorés (x1.25, sauf
 // Orcus / Orcus Plus qui restent x1), comme en solo. Les NPC infligent
 // leurs dégâts normaux.
-const BL_MAP_IDS = new Set(["1-bl", "2-bl", "3-bl"]);
+const BL_MAP_IDS = new Set(["1-bl", "2-bl", "3-bl", "x-bl"]);
 function isOrcusShipId(shipId) {
   const s = String(shipId || "").trim().toLowerCase();
   return s === "orcus" || s === "orcus_plus" || s.startsWith("orcus_") || s.startsWith("orcus-plus");
@@ -194,7 +197,7 @@ export class ZoneNpcSim {
     // Alias client -> dossier (casse exacte, systèmes sensibles à la casse) :
     // la Low partagée vit dans MAPS/LOW_MAP, la Maudite dans MAPS/MAUDITE,
     // les BL dans MAPS/1-BL, 2-BL, 3-BL.
-    const MAP_DIR_ALIASES = { low: "LOW_MAP", maudite: "MAUDITE", winter: "WINTER_MAP", leviathan: "LEVIATHAN_MAP", "1-bl": "1-BL", "2-bl": "2-BL", "3-bl": "3-BL" };
+    const MAP_DIR_ALIASES = { low: "LOW_MAP", maudite: "MAUDITE", winter: "WINTER_MAP", leviathan: "LEVIATHAN_MAP", "1-bl": "1-BL", "2-bl": "2-BL", "3-bl": "3-BL", "x-bl": "X-BL" };
     const dir = MAP_DIR_ALIASES[id] || id;
     try {
       const [{ WORLD }, spawns] = await Promise.all([
@@ -1815,17 +1818,18 @@ drainPlayerHits() {
   // Non bloquant : le Mindfire reste vulnérable, les Attend sont indépendants.
   checkMindfireWaves(entry, nowMs) {
     if (nowMs < Number(entry?.jamUntil || 0)) return;
-    if (!entry || String(entry.type || "") !== "npc_Mindfire_Behemoth" || !(entry.hp > 0)) return;
+    if (!entry || !isMindfireType(String(entry.type || "")) || !(entry.hp > 0)) return;
     const max = Math.max(0, Number(entry.hpMax) || 0) + Math.max(0, Number(entry.shMax) || 0);
     if (!(max > 0)) return;
     const frac = (Math.max(0, Number(entry.hp) || 0) + Math.max(0, Number(entry.sh) || 0)) / max;
     entry.mindWaves ||= {};
-    const stats = statsFor("npc_Attend_IX");
+    const wave = mindfireWaveFor(entry.type); // Mindfire X : SteadFast III uniquement
+    const stats = statsFor(wave.type);
     if (!stats) return;
     for (const [threshold, key] of [[0.75, "p75"], [0.50, "p50"], [0.25, "p25"]]) {
       if (frac <= threshold && !entry.mindWaves[key]) {
         entry.mindWaves[key] = true;
-        for (let i = 0; i < 2; i++) {
+        for (let i = 0; i < wave.count; i++) {
           if (this.countCamplessAlive() >= ZoneNpcSim.WAVELESS_MAX) return;
           const ang = Math.random() * TAU;
           const dist = 60 + Math.random() * 400;
@@ -1834,7 +1838,7 @@ drainPlayerHits() {
           const x = clamp(Number(entry.x) + Math.cos(ang) * dist, 80, this.world.w - 80);
           const y = clamp(Number(entry.y) + Math.sin(ang) * dist, 80, this.world.h - 80);
           this.entries.set(uid, {
-            uid, campId: null, type: "npc_Attend_IX",
+            uid, campId: null, type: wave.type,
             masterUid: null, masterSeq: 0,
             x, y, angle: Math.random() * TAU,
             hp: stats.hpMax, sh: stats.shMax,
@@ -2349,7 +2353,7 @@ drainPlayerHits() {
     }
     // Mindfire Behemoth : 2 Attend IX à 75 % / 50 % / 25 % de durabilité.
     // Non bloquant : le Mindfire reste vulnérable (pas d'invulnérabilité).
-    if (applied > 0 && entry.type === "npc_Mindfire_Behemoth" && entry.hp > 0) {
+    if (applied > 0 && isMindfireType(entry.type) && entry.hp > 0) {
       try { this.checkMindfireWaves(entry, nowMs); } catch {}
     }
     // Invoke XVI : 7 Impulse II dès le premier dégât, une seule fois
@@ -2387,7 +2391,7 @@ drainPlayerHits() {
       // dégâts pour les soleils (top 10) et la récompense de destruction
       // proportionnelle (tous les tapeurs). Hitac / Minion Givré : partage
       // proportionnel seul (tous les tapeurs, pas de box top 10).
-      if (entry.type === "npc_Invoke_XVI" || entry.type === "npc_Mindfire_Behemoth" || isHalloweenBossVariant(entry.type) || isSundayBossVariant(entry.type)
+      if (entry.type === "npc_Invoke_XVI" || isMindfireType(entry.type) || isHalloweenBossVariant(entry.type) || isSundayBossVariant(entry.type)
         || entry.type === HITAC_SNOW_TYPE || entry.type === HITAC_SNOW_MINION_TYPE) {
         try {
           const shares = [];
@@ -2650,7 +2654,7 @@ drainPlayerHits() {
       if (!(e.hp > 0)) continue;
       // Halo Mindfire : pulsation toutes les 1 s (rayon 1200). Les joueurs
       // camouflés dedans perdent leur camouflage (ultime comme CPU).
-      if (e.type === "npc_Mindfire_Behemoth") {
+      if (isMindfireType(e.type)) {
         e.haloT = Math.max(0, (Number(e.haloT) || 0) - dt);
         if (e.haloT <= 0) {
           e.haloT = MINDFIRE_HALO_PERIOD_S;

@@ -7,9 +7,9 @@ import { leviathanGateEntryOpen } from "./LEVIATHAN_GATE.js";
 
 export async function loadServerMaps() {
   const ids = ["low", "maudite", "winter", "leviathan", "5-2", ...[1, 2, 3].flatMap(s =>
-    [...Array.from({ length: 8 }, (_, i) => `${s}-${i + 1}`), `${s}-bl`]),
+    [...Array.from({ length: 8 }, (_, i) => `${s}-${i + 1}`), `${s}-bl`]), "x-bl",
     ...Array.from({ length: 5 }, (_, i) => `4-${i + 1}`)];
-  const aliases = { low: "LOW_MAP", maudite: "MAUDITE", winter: "WINTER_MAP", leviathan: "LEVIATHAN_MAP", "1-bl": "1-BL", "2-bl": "2-BL", "3-bl": "3-BL" };
+  const aliases = { low: "LOW_MAP", maudite: "MAUDITE", winter: "WINTER_MAP", leviathan: "LEVIATHAN_MAP", "1-bl": "1-BL", "2-bl": "2-BL", "3-bl": "3-BL", "x-bl": "X-BL" };
   const entries = await Promise.all(ids.map(async id => {
     const dir = aliases[id] || id;
     const [{ WORLD }, spawns] = await Promise.all([

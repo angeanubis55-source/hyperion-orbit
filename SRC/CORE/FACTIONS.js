@@ -50,7 +50,7 @@ export function resolveBaseCenter(zoneSafe, fallback = null) {
 
 export function getFactionRespawnMap(value, currentMapId, { gate = false } = {}) {
   if (gate) return getFactionHomeMap(value);
-  if (/^[123]-bl$/i.test(String(currentMapId || "").trim())) return getFactionUpperBaseMap(value);
+  if (/^[123x]-bl$/i.test(String(currentMapId || "").trim())) return getFactionUpperBaseMap(value);
 
   const match = String(currentMapId || "").trim().match(/^[123]-(\d+(?:\.\d+)?)$/);
   if (!match) return getFactionHomeMap(value);

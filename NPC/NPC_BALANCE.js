@@ -304,6 +304,8 @@ export const NPC_REWARDS = Object.freeze({
   npc_Invoke_XVI: { credits: 29500000, exp: 3500000, honor: 20000 },
   // Mindfire : 20 000 000 + 1000 uridium x 10 000 = 30 000 000 (pas d'uridium en jeu).
   npc_Mindfire_Behemoth: { credits: 30000000, exp: 10000000, honor: 60000 },
+  // Mindfire Behemoth X (X-BL) : x4.
+  npc_Mindfire_Behemoth_X: { credits: 120000000, exp: 40000000, honor: 240000 },
   npc_Unidentified_Destroyer: { credits: 50000, exp: 25000, honor: 100 },
   // Recompenses generiques : les statistiques serveur ne figurent pas dans main.swf.
   npc_P_E_T_Berserker: { credits: 50000, exp: 25000, honor: 100 },

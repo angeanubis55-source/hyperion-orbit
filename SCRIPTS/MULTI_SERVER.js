@@ -10,6 +10,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { WebSocketServer } from "ws";
 import { discordWebhookUrl, startDiscordAnnounce } from "./DISCORD_ANNOUNCE.js";
 import { ZoneNpcSim, syncHitacSnowEvent, syncSundayEvent, syncWinterEvent } from "./NPC_ROOM.js";
+import { isMindfireType, mindfireSunType } from "../NPC/NPC_MINDFIRE.js";
 import { HITAC_SNOW_MAPS, HITAC_SNOW_TYPE, HITAC_SNOW_MINION_TYPE } from "../NPC/NPC_HITAC_SNOW.js";
 import { WINTER_MAPS, isWinterEventActive } from "../NPC/NPC_WINTER.js";
 import { isThanksgivingActive } from "../SRC/DATA/THANKSGIVING.js";
@@ -2457,9 +2458,9 @@ function sendBoxSync(ws, mapId) {
 // suivant est alors un no-op (déjà sur place côté serveur).
 // Refusé : instances, gates, raid Low, même map, cooldowns.
 // Refusé : instances, gates, raid Low, Maudite, 5-2, Blacklight, même map, cooldowns.
-const STAR_JUMP_BLOCKED_MAPS = new Set(["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "qz", "low", "maudite", "winter", "leviathan", "5-2", "1-bl", "2-bl", "3-bl"]);
+const STAR_JUMP_BLOCKED_MAPS = new Set(["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "qz", "low", "maudite", "winter", "leviathan", "5-2", "1-bl", "2-bl", "3-bl", "x-bl"]);
 const STAR_JUMP_REUSE_MS = STARMAP_JUMP_REUSE_SEC * 1000;
-const STAR_JUMP_MAP_ALIASES = { low: "LOW_MAP", maudite: "MAUDITE", "1-bl": "1-BL", "2-bl": "2-BL", "3-bl": "3-BL" };
+const STAR_JUMP_MAP_ALIASES = { low: "LOW_MAP", maudite: "MAUDITE", "1-bl": "1-BL", "2-bl": "2-BL", "3-bl": "3-BL", "x-bl": "X-BL" };
 
 async function handleStarJumpRequest(ws, peer, fromMap, target, setMapId) {
   const now = Date.now();
@@ -2802,7 +2803,7 @@ function removeFromAllRooms(id) {
 // même partis).
 function sunTopIds(death) {
   try {
-    if (death?.type !== "npc_Invoke_XVI" && death?.type !== "npc_Mindfire_Behemoth" && !isHalloweenBossVariant(death?.type) && !isSundayBossVariant(death?.type)) return [];
+    if (death?.type !== "npc_Invoke_XVI" && !isMindfireType(death?.type) && !isHalloweenBossVariant(death?.type) && !isSundayBossVariant(death?.type)) return [];
     if (!Array.isArray(death?.shares) || !death.shares.length) return [];
     return death.shares
       .filter((s) => Array.isArray(s) && String(s[0]).startsWith("u_") && Number(s[1]) > 0)
@@ -2824,7 +2825,7 @@ function npcRewardShares(killerId, mapId, death) {
   // - Invoke / Mindfire / Boss Halloween : box perso au top 10 dégâts.
   // - UFONIT : loterie module du top 10 (voir awardNpcDeaths, sans box).
   // - Hitac / Minion Givré : même partage au prorata, sans box (sun ignoré).
-  if ((death?.type === "npc_Invoke_XVI" || death?.type === "npc_Mindfire_Behemoth"
+  if ((death?.type === "npc_Invoke_XVI" || isMindfireType(death?.type)
     || isHalloweenBossVariant(death?.type) || isSundayBossVariant(death?.type)
     || death?.type === HITAC_SNOW_TYPE || death?.type === HITAC_SNOW_MINION_TYPE)
     && Array.isArray(death?.shares) && death.shares.length) {
@@ -3047,8 +3048,8 @@ function awardNpcDeaths(mapId, deaths) {
       try { rollStrikeDrops(mapId, death); } catch {}
     }
     const killerPseudo = String(findPeerState(killerId)?.pseudo || "");
-    const isSunBoss = death.type === "npc_Invoke_XVI" || death.type === "npc_Mindfire_Behemoth" || isHalloweenBossVariant(death.type) || isSundayBossVariant(death.type);
-    const sunType = death.type === "npc_Mindfire_Behemoth" ? "Mindfire_Sun_Box"
+    const isSunBoss = death.type === "npc_Invoke_XVI" || isMindfireType(death.type) || isHalloweenBossVariant(death.type) || isSundayBossVariant(death.type);
+    const sunType = isMindfireType(death.type) ? mindfireSunType(death.type)
       : death.type === "npc_Invoke_XVI" ? "Sun_Box"
       : isHalloweenBossVariant(death.type) ? "Boss_Cucurbitor_Box" : null;
     // UFONIT : pas de box perso (loterie module dédiée plus bas).

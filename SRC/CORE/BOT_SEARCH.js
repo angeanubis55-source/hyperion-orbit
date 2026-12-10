@@ -1,6 +1,6 @@
 import { isPointInWall } from './BOT_NAVIGATION.js';
 
-const BL_TYPES = new Set(['npc_Invoke_XVI', 'npc_Mindfire_Behemoth', 'npc_Strokelight_Barrage']);
+const BL_TYPES = new Set(['npc_Invoke_XVI', 'npc_Mindfire_Behemoth', 'npc_Mindfire_Behemoth_X', 'npc_Strokelight_Barrage']);
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 // Les habitats connus suffisent : aucune position de NPC invisible n'est lue.
@@ -8,7 +8,7 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 export function blacklightSearchTarget({ mapId, camps, allowed, world, walls = [], player,
   sensorRange = 1800, state, dt = 0, failed = false }) {
   const types = [...allowed].filter(type => BL_TYPES.has(type)).sort();
-  if (!/^[123]-bl$/i.test(mapId) || !types.length) { state.target = null; return null; }
+  if (!/^[123x]-bl$/i.test(mapId) || !types.length) { state.target = null; return null; }
   const signature = `${mapId.toLowerCase()}:${types.join(',')}:${sensorRange}`;
   if (state.signature !== signature || state.camps !== camps || state.walls !== walls) {
     Object.assign(state, { signature, camps, walls, target: null, serial: 0, groups: [] });

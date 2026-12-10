@@ -237,6 +237,8 @@ export function getPortalSkinForMap(toMap) {
   // GG d'hiver : pas (encore) de map enregistrée, normalizeMapId la ramènerait en 1-1.
   if (String(toMap || "").trim().toLowerCase() === "winter") return WINTER_GATE_SKIN;
   if (String(toMap || "").trim().toLowerCase() === "leviathan") return LEVIATHAN_GATE_SKIN;
+  // X-BL : le portail central de 1-BL / 2-BL / 3-BL reprend le skin Leviathan.
+  if (String(toMap || "").trim().toLowerCase() === "x-bl") return LEVIATHAN_GATE_SKIN;
   const id = normalizeMapId(toMap);
   const lower = String(id || "").toLowerCase();
   // Portails spéciaux d'abord (galaxy gates + pirates).

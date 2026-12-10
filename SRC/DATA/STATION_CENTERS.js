@@ -25,4 +25,5 @@ export const STATION_CENTERS = Object.freeze([
   { map: "1-bl", x: 12875, y: 7000 },
   { map: "2-bl", x: 11800, y: 7800 },
   { map: "3-bl", x: 12730, y: 13000 },
+  { map: "x-bl", x: 11000, y: 10300 },
 ]);

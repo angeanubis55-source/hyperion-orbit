@@ -48,6 +48,7 @@ export const MAP_LOADERS = Object.freeze({
   "3-7": () => import("../../MAPS/3-7/MAP.js"),
   "3-8": () => import("../../MAPS/3-8/MAP.js"),
   "3-BL": () => import("../../MAPS/3-BL/MAP.js"),
+  "X-BL": () => import("../../MAPS/X-BL/MAP.js"),
   "4-3": () => import("../../MAPS/4-3/MAP.js"),
   "4-4": () => import("../../MAPS/4-4/MAP.js"),
   "4-5": () => import("../../MAPS/4-5/MAP.js"),

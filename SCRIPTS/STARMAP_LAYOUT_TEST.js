@@ -32,14 +32,14 @@ test('deux liaisons ne partagent aucun segment de ligne', () => {
   assert.deepEqual(overlaps, []);
 });
 
-test('les six cartes annexes sont visibles sans autoriser Jump', () => {
-  assert.equal(nodes.length, 35);
-  for (const id of ['1-BL', '2-BL', '3-BL', '5-2', 'low', 'qz']) assert.equal(nodes.find(n => n.id === id)?.jumpable, false, id);
+test('les sept cartes annexes sont visibles sans autoriser Jump', () => {
+  assert.equal(nodes.length, 36);
+  for (const id of ['1-BL', '2-BL', '3-BL', 'X-BL', '5-2', 'low', 'qz']) assert.equal(nodes.find(n => n.id === id)?.jumpable, false, id);
   assert.equal(nodes.filter(n => n.jumpable).length, 29);
 });
 
 test('chaque portail du jeu vers une carte visible possede sa vraie liaison', () => {
-  assert.equal(layout.routes.length, 59);
+  assert.equal(layout.routes.length, 62);
   for (const node of nodes) for (const portal of maps.get(node.id).portals) {
     if (portal.hidden || portal.factionReturn || !nodes.some(n => n.id.toLowerCase() === String(portal.toMap).toLowerCase())) continue;
     const route = layout.routes.find(r => (r.a === node.id && r.source.id === portal.id) || (r.b === node.id && r.destination.id === portal.id));

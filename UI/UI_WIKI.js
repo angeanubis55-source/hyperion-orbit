@@ -485,7 +485,7 @@ function pageBox() {
       ? (box.maps === "*" ? "Toutes les maps (sauf gates, Low, QZ, BL, 5-2)" : [].concat(box.maps).join(", "))
       : (Array.isArray(box.maps) ? box.maps.join(", ") : (box.maps === "*" ? "Drop de NPC / événement" : String(box.maps)));
     const sprite = box.sprite ? `${box.sprite.path}${box.sprite.firstNumber ?? 1}${box.sprite.ext || ".png"}` : "";
-    rows.push([img(sprite), `<b>${esc(box.name)}</b>`, esc(where), content || "—", id === "Sun_Box" || id === "Mindfire_Sun_Box" ? "Non" : "−75&nbsp;%"]);
+    rows.push([img(sprite), `<b>${esc(box.name)}</b>`, esc(where), content || "—", id === "Sun_Box" || id === "Mindfire_Sun_Box" || id === "Mindfire_X_Sun_Box" ? "Non" : "−75&nbsp;%"]);
   }
   return [
     card("Toutes les box", table(["", "Box", "Où", "Contenu", "BOT"], rows), { span: true, note: "Les pourcentages des bonus-box sont les chances de chaque gain (un seul par box). La colonne BOT indique la réduction quand le BOT ramasse." }),

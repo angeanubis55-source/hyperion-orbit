@@ -2384,6 +2384,23 @@ export const NPC_TYPES = {
     r: 144, hp: 135000000, shield: 0, speed: 0, bulletDmg: 145000, bulletSpeed: 4500, shootRange: 1400,
     onKill: { spawn: [{ type: "npc_SteadFast_III", count: 5, radius: 400 }, { type: "npc_Attend_IX", count: 2, radius: 400 }] },
   },
+  // Ultra Mindfire Behemoth (npc_Mindfire_Behemoth_X, centre de X-BL) : stats x4 du Mindfire (coque,
+  // dégâts, récompenses, drops). Même sprite et même comportement
+  // (NPC/NPC_MINDFIRE.js) ; portée et vitesse de tir inchangées.
+  npc_Mindfire_Behemoth_X: {
+    name: "\\\\ Ultra Mindfire Behemoth //",
+    // Sprite dédié (black_light4_yellow, 800x640) pré-agrandi x1.25 en
+    // Lanczos dans les fichiers (1000x800) : affiché pixel pour pixel. Le
+    // moteur dessine les NPC sans lissage, un étirement x1.25 à l'affichage
+    // dédoublait 1 pixel sur 4 et déformait le sprite. Hitbox x1.25 aussi.
+    sprite: { path: "NPC/NPC_SPRITES/ULTRA_MINDFIRE_BEHEMOTH/", frames: 32, firstNumber: 1, ext: ".png", w: 1000, h: 800 },
+    playSprite: false,
+    passiveNative: false,
+    spriteSpeed: 0,
+    bulletSprite: { src: "COMBAT/MUNITIONS/ABL.png", w: 43, h: 12, glow: true, invert: true },
+    r: 180, hp: 540000000, shield: 0, speed: 0, bulletDmg: 580000, bulletSpeed: 4500, shootRange: 1400,
+    onKill: { spawn: [{ type: "npc_SteadFast_III", count: 20, radius: 600 }] }, // pas d'Attend IX
+  },
   npc_Unidentified_Destroyer: {
     name: "-=[ Unidentified Destroyer ]=-",
     sprite: { path: "NPC/NPC_SPRITES/UNIDENTIFIED_DESTROYER/", frames: 32, firstNumber: 1, ext: ".png", w: 135, h: 120 },
@@ -2945,7 +2962,7 @@ export const NPC_TYPES = {
     passiveNative: false,
     spriteSpeed: 0,
     bulletSprite: { src: "COMBAT/MUNITIONS/ABL.png", w: 43, h: 12, glow: true, invert: true },
-    r: 18, hp: 600000, shield: 0, speed: 600, bulletDmg: 9000, bulletSpeed: 4500, shootRange: 290,
+    r: 18, hp: 600000, shield: 0, speed: 600, bulletDmg: 9000, bulletSpeed: 4500, shootRange: 550, // 290 : orbite trop serrée, tirait par à-coups
   },
   npc_SteadFast_III: {
     name: "\\\\ SteadFast III //",

@@ -38,6 +38,7 @@ export const STARMAP_NODES = Object.freeze([
   // Blacklight MMO au-dessus du losange, avec sa propre marge.
   N("1-BL", 7.8, -2.7, "bl", false),
   N("2-BL", 13.2, 0, "bl", false), N("3-BL", 13.2, 6.0, "bl", false),
+  N("X-BL", 13.2, 3.0, "bl", false),
   N("5-2", 8.9, 7.1, "pirate", false),
   N("low", 1.2, 0.9, "event", false, "LOW_MAP"),
   N("qz", 7.0, 6.5, "event", false, "BLIGHTED_MAP"),

@@ -71,7 +71,7 @@ const CEQ = (id, title, description, objectives, credits, exp, honor, ammo, gala
 // boosters -> 1 Laser Prometheus (inventaire) ; codes secrets -> ressource
 // blacklight_cipher (+2,5 M d'honneur si le document ne précise rien).
 // ---------------------------------------------------------------------------
-const BL_MAPS = ["1-bl", "2-bl", "3-bl"];
+const BL_MAPS = ["1-bl", "2-bl", "3-bl", "x-bl"];
 const BLQ = (num, title, description, objectives, reward, prev) => ({
   id: `bl_${String(num).padStart(2, "0")}`,
   title,

@@ -279,6 +279,7 @@ import { getNpcCargoOres } from "../../NPC/NPC_CARGO.js";
 import { rollNpcAssemblyBox, rollNpcAssemblyDirect } from "../../NPC/NPC_ASSEMBLY.js";
 import { appendHalloweenCamps, applyHalloweenKill, halloweenCampBlocked, halloweenCountdown, halloweenPreloadTypes, halloweenRoleOf, isHalloweenBossVariant, isHalloweenEventActive, isHalloweenMap, isHalloweenMapActive, isHalloweenVariantType, normalizeHalloweenState, stripInactiveEventSlots, HALLOWEEN_DROP_NORMAL_RATE } from "../../NPC/NPC_HALLOWEEN.js";
 import { SUNDAY_DMG_MULT, SUNDAY_UFONIT_TYPE } from "../../NPC/NPC_SUNDAY.js";
+import { isMindfireType, mindfireSunType, mindfireWaveFor, MINDFIRE_X_TYPE } from "../../NPC/NPC_MINDFIRE.js";
 import { ROCKET_IDS, ROCKET_TYPES, getRocketType, rocketDockIcon, rocketFlightLife, rocketLaunchSpeed, rocketShopIcon } from "../../COMBAT/ROCKET_TYPES.js";
 import { SFX_SOUND_NAMES } from "./SFX.js";
 import { createWorldClock } from "../SIM/WORLD_CLOCK.js";
@@ -520,14 +521,14 @@ function npcShelterKeepsAggro(e) {
 // Boss BL sans aucune régénération (ni bouclier en repli ZNA, ni autre) :
 // Mindfire, Invoke, Strokelight.
 function isNoRegenBlBoss(type) {
-  return String(type || "") === "npc_Mindfire_Behemoth"
+  return isMindfireType(String(type || ""))
     || String(type || "") === "npc_Invoke_XVI"
     || String(type || "") === "npc_Strokelight_Barrage";
 }
 // Bouclier uniquement : Mindfire et Invoke ne régénèrent jamais rien, mais
 // le Strokelight régénère son bouclier (jamais sa coque).
 function isNoShieldRegenBlBoss(type) {
-  return String(type || "") === "npc_Mindfire_Behemoth"
+  return isMindfireType(String(type || ""))
     || String(type || "") === "npc_Invoke_XVI";
 }
 // true si le NPC est dans le rayon sans être engagé : pas de nouvel aggro,
@@ -12104,7 +12105,7 @@ const BOT_MAPS = [
   "1-1", "1-2", "1-3", "1-4", "1-5", "1-6", "1-7", "1-8", "4-1",
   "2-1", "2-2", "2-3", "2-4", "2-5", "2-6", "2-7", "2-8", "4-2",
   "3-1", "3-2", "3-3", "3-4", "3-5", "3-6", "3-7", "3-8", "4-3",
-  "4-4", "4-5", "5-2", "MAUDITE", "1-BL", "2-BL", "3-BL", "winter",
+  "4-4", "4-5", "5-2", "MAUDITE", "1-BL", "2-BL", "3-BL", "X-BL", "winter",
 ];
 // Libellé d'une map de travail du bot.
 function botMapLabel(id) {
@@ -29902,6 +29903,7 @@ const ANCHORED_NPC_TYPES = new Set([
   "npc_Cubikon_maudite",
   "npc_Invoke_XVI",
   "npc_Mindfire_Behemoth",
+  MINDFIRE_X_TYPE,
   "npc_Strokelight_Barrage",
 ]);
 function isAnchoredNpcEntity(e) {
@@ -30429,7 +30431,7 @@ function currentMapId() {
 // ✅ Blacklight (1-BL / 2-BL / 3-BL) : seuls les dégâts des JOUEURS sont
 // majorés (x1.25, sauf Orcus / Orcus Plus qui restent x1). Les NPC
 // infligent leurs dégâts normaux.
-const BL_MAP_IDS = new Set(["1-bl", "2-bl", "3-bl"]);
+const BL_MAP_IDS = new Set(["1-bl", "2-bl", "3-bl", "x-bl"]);
 function isBlacklightMap(mapId = currentMapId()) {
   return BL_MAP_IDS.has(String(mapId || "").trim().toLowerCase());
 }
@@ -30462,7 +30464,7 @@ function sundayDamageMult(type) {
 
 // Maps doublées (1-BL / 2-BL / 3-BL / 4-5 : 22000x14000 vs 11000x7000
 // standard) : distance d'aggro et de poursuite x2.
-const DOUBLE_RANGE_MAP_IDS = new Set(["1-bl", "2-bl", "3-bl", "4-5"]);
+const DOUBLE_RANGE_MAP_IDS = new Set(["1-bl", "2-bl", "3-bl", "x-bl", "4-5"]);
 function aggroRangeMult() {
   return DOUBLE_RANGE_MAP_IDS.has(String(currentMapId() || "").trim().toLowerCase()) ? 2 : 1;
 }
@@ -31196,7 +31198,7 @@ function grantPersonalSun(type, x, y, mapId) {
     const jy = (Number(y) || 0) + rand(-70, 70);
     return spawnCollectableAt(type, jx, jy, {
       armed: false,
-      fromNpc: type === "Mindfire_Sun_Box" ? "npc_Mindfire_Behemoth" : type === "Boss_Cucurbitor_Box" ? "npc_Boss_Curcubitor" : "npc_Invoke_XVI",
+      fromNpc: type === "Mindfire_Sun_Box" ? "npc_Mindfire_Behemoth" : type === "Mindfire_X_Sun_Box" ? MINDFIRE_X_TYPE : type === "Boss_Cucurbitor_Box" ? "npc_Boss_Curcubitor" : "npc_Invoke_XVI",
       despawnAfter: 0,
       onlyBy: String(netMyId()),
     });
@@ -31668,7 +31670,7 @@ function applyCollectableReward(c) {
     updateAmmoUI();
     // Box de boss (rares, gros contenu) : sauvegarde immédiate au lieu
     // d'attendre l'autosave de 15 s.
-    if (["Sun_Box", "Mindfire_Sun_Box", "Boss_Cucurbitor_Box"].includes(String(c?.type || ""))) {
+    if (["Sun_Box", "Mindfire_Sun_Box", "Mindfire_X_Sun_Box", "Boss_Cucurbitor_Box"].includes(String(c?.type || ""))) {
       try { saveProgressNow(); } catch {}
       try { if (netActive()) flushNetUser().catch(() => {}); } catch {}
     }
@@ -33108,7 +33110,7 @@ function spawnProtegitOnCubikonHit(cub, count = 20) {
 
 // Mindfire Behemoth : 2 Attend IX à 75 % / 50 % / 25 % de durabilité.
 // Non bloquant : le Mindfire reste vulnérable, les Attend sont indépendants.
-function spawnMindfireAttends(mind, count = 2) {
+function spawnMindfireAttends(mind, count = 2, type = "npc_Attend_IX") {
   if (!mind || mind.hp <= 0) return;
   const wanted = Math.max(0, Math.floor(Number(count) || 2));
   for (let i = 0; i < wanted; i++) {
@@ -33116,7 +33118,7 @@ function spawnMindfireAttends(mind, count = 2) {
     const dist = 150 + Math.random() * 400;
     const sx = clamp(mind.x + Math.cos(ang) * dist, 80, WORLD.w - 80);
     const sy = clamp(mind.y + Math.sin(ang) * dist, 80, WORLD.h - 80);
-    const m = makeEnemy("npc_Attend_IX", sx, sy);
+    const m = makeEnemy(type, sx, sy);
     if (!m) continue;
     m._provoked = true;
     enemies.push(m);
@@ -33124,7 +33126,7 @@ function spawnMindfireAttends(mind, count = 2) {
 }
 
 function checkMindfireWaves(e) {
-  if (!e || String(e.type || "") !== "npc_Mindfire_Behemoth" || !(e.hp > 0)) return;
+  if (!e || !isMindfireType(String(e.type || "")) || !(e.hp > 0)) return;
   // Multi : vague pilotée par le serveur (snapshot), jamais en local.
   if (e._netUid && isSharedZone()) return;
   // Brouillé : pas de spawn (comme Cubikon / onKill).
@@ -33137,7 +33139,8 @@ function checkMindfireWaves(e) {
   for (const [threshold, key] of steps) {
     if (frac <= threshold && !e._mindfireWaves[key]) {
       e._mindfireWaves[key] = true;
-      spawnMindfireAttends(e, 2);
+      const wave = mindfireWaveFor(e.type); // Mindfire X : SteadFast III uniquement
+      spawnMindfireAttends(e, wave.count, wave.type);
     }
   }
 }
@@ -34557,9 +34560,9 @@ function killRewards(e) {
   // les tapeurs au prorata, calculée côté serveur.
   try {
     if (e._netUid && serverReward && serverReward.sun === true
-      && (e.type === "npc_Invoke_XVI" || e.type === "npc_Mindfire_Behemoth" || isHalloweenBossVariant(e.type))) {
-      const sunType = (serverReward.sunType === "Mindfire_Sun_Box" || e.type === "npc_Mindfire_Behemoth")
-        ? "Mindfire_Sun_Box"
+      && (e.type === "npc_Invoke_XVI" || isMindfireType(e.type) || isHalloweenBossVariant(e.type))) {
+      const sunType = (serverReward.sunType === "Mindfire_Sun_Box" || serverReward.sunType === "Mindfire_X_Sun_Box" || isMindfireType(e.type))
+        ? mindfireSunType(e.type)
         : (serverReward.sunType === "Boss_Cucurbitor_Box" || isHalloweenBossVariant(e.type))
           ? "Boss_Cucurbitor_Box" : "Sun_Box";
       const sunKey = `${String(e._netUid || "")}:${Number(e._netSeq) || 0}`;
@@ -34951,7 +34954,7 @@ function processDeaths() {
     try { sunEvs = drainNetSunInbox(); } catch { sunEvs = null; }
     if (sunEvs && sunEvs.length) {
       for (const s of sunEvs) {
-        if (!s || (s.sunType !== "Sun_Box" && s.sunType !== "Mindfire_Sun_Box" && s.sunType !== "Boss_Cucurbitor_Box")) continue;
+        if (!s || (s.sunType !== "Sun_Box" && s.sunType !== "Mindfire_Sun_Box" && s.sunType !== "Mindfire_X_Sun_Box" && s.sunType !== "Boss_Cucurbitor_Box")) continue;
         const key = `${String(s.uid || "")}:${Number(s.seq) || 0}`;
         if (claimedSunKeys.has(key)) continue;
         claimedSunKeys.add(key);
@@ -35095,12 +35098,12 @@ function processDeathsMeasured() {
       // Repli Invoke / Mindfire / Boss Halloween : récompense serveur perdue —
       // le premier attaquant (loot owner) garde au moins sa box personnelle.
       try {
-        if ((e.type === "npc_Invoke_XVI" || e.type === "npc_Mindfire_Behemoth" || isHalloweenBossVariant(e.type)) && e._netLootOwner === true) {
+        if ((e.type === "npc_Invoke_XVI" || isMindfireType(e.type) || isHalloweenBossVariant(e.type)) && e._netLootOwner === true) {
           const sunKey = `${String(e._netUid || "")}:${Number(e._netSeq) || 0}`;
           if (!claimedSunKeys.has(sunKey)) {
             claimedSunKeys.add(sunKey);
             if (claimedSunKeys.size > 64) claimedSunKeys.delete(claimedSunKeys.keys().next().value);
-            grantPersonalSun(e.type === "npc_Mindfire_Behemoth" ? "Mindfire_Sun_Box" : isHalloweenBossVariant(e.type) ? "Boss_Cucurbitor_Box" : "Sun_Box", e.x, e.y, String(window.__CURRENT_MAP_ID__ || ""));
+            grantPersonalSun(isMindfireType(e.type) ? mindfireSunType(e.type) : isHalloweenBossVariant(e.type) ? "Boss_Cucurbitor_Box" : "Sun_Box", e.x, e.y, String(window.__CURRENT_MAP_ID__ || ""));
           }
         }
       } catch {}
@@ -35120,8 +35123,8 @@ if (e.type === "npc_Invoke_XVI") {
   dropType = "Sun_Box";
 }
 
-if (e.type === "npc_Mindfire_Behemoth") {
-  dropType = "Mindfire_Sun_Box";
+if (isMindfireType(e.type)) {
+  dropType = mindfireSunType(e.type);
 }
 
 // GG d'hiver : box de Noël (points givrés) à la place du cargo.
@@ -35170,7 +35173,7 @@ if (
   (hwDropRole !== "normal" || Math.random() < HALLOWEEN_DROP_NORMAL_RATE) &&
   // Invoke / Mindfire / Boss Halloween partagés : pas de box automatique —
   // un soleil/box PERSONNEL est accordé via la récompense serveur (top dégâts).
-  !((e.type === "npc_Invoke_XVI" || e.type === "npc_Mindfire_Behemoth" || isHalloweenBossVariant(e.type)) && !!e._netUid)
+  !((e.type === "npc_Invoke_XVI" || isMindfireType(e.type) || isHalloweenBossVariant(e.type)) && !!e._netUid)
 ) {
   const dropCfg = COLLECTABLE_DEFS[dropType] || {};
 
@@ -48655,12 +48658,14 @@ for (let i = enemyBullets.length - 1; i >= 0; i--) {
     // Halo Mindfire : pulsation violette toutes les 1 s (rayon 1200).
     // Visuel pour tous (solo + multi) ; l'effet anti-camouflage en solo
     // s'applique ici, en multi c'est le serveur qui tranche (inbox).
-    if (e.type === "npc_Mindfire_Behemoth") {
+    if (isMindfireType(e.type)) {
       e._haloT = Math.max(0, (Number(e._haloT) || 0) - dt);
       if (e._haloT <= 0) {
         e._haloT = 1;
         if (displayHalosOn()) {
-          try { spawnHaloPulse(e.x, e.y, 1200, 1, "150,110,255", "190,150,255", null, 1, 6, false); } catch {}
+          // Ultra Mindfire : halo jaune néon (liserés du sprite black_light4_yellow).
+          const ultra = e.type === MINDFIRE_X_TYPE;
+          try { spawnHaloPulse(e.x, e.y, 1200, 1, ultra ? "255,205,20" : "150,110,255", ultra ? "255,235,90" : "190,150,255", null, 1, 6, false); } catch {}
         }
         if (!e._netUid && !player.dead) {
           const dx = player.x - e.x, dy = player.y - e.y;
@@ -49292,7 +49297,7 @@ if ((e.type === "npc_Cubikon" || e.cubikonMinions) && e._animPhase) {
         // (comme le Kristallin), solo comme multi (les PV partagés
         // viennent du snapshot). Reprend à la frame directionnelle
         // actuelle, puis boucle jusqu'à la fin et ainsi de suite.
-        if (e.type === "npc_Mindfire_Behemoth") {
+        if (isMindfireType(e.type)) {
           const duraMax = Math.max(0, Number(e.hpMax) || 0) + Math.max(0, Number(e.shMax) || 0);
           const dura = Math.max(0, Number(e.hp) || 0) + Math.max(0, Number(e.sh) || 0);
           if (duraMax > 0 && dura <= duraMax * 0.25) {

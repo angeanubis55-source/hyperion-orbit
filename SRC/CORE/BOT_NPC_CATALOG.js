@@ -141,7 +141,8 @@ export function botMapsLabel(maps) {
   const lower = new Set(ids.map((m) => m.toLowerCase()));
   const used = new Set();
   const parts = [];
-  for (const level of ["1", "2", "3", "4", "5", "6", "7", "8", "bl"]) {
+  // BL non regroupées : "X-BL" est désormais une vraie map (carrefour BL).
+  for (const level of ["1", "2", "3", "4", "5", "6", "7", "8"]) {
     const trio = ["1", "2", "3"].map((s) => `${s}-${level}`);
     if (trio.every((m) => lower.has(m))) {
       parts.push(`X-${level.toUpperCase()}`);
