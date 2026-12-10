@@ -36,6 +36,7 @@ import { tickLeviathanGate, getLeviathanGateState, persistLeviathanGate, leviath
 import { leviathanGateArrival } from "../SRC/CORE/LEVIATHAN_GATE.js";
 import { damagePlayerLayers } from "../COMBAT/COMBAT_RULES.js";
 import { handleAccountApi, getAccountGameplayData, verifyWsToken, recordPvpKill, recordPvpPetKill, awardNpcKill, awardPvpKill, flushNpcRewards, grantSundayModule, grantSundayTickets, grantSundayAmmo, grantStrikeConsolation, setFireworkLauncher, setMineLayer, listFriends, friendFollowers, findUserByPseudo, hasFriendRequest, isBlockedBy, clanIdOfUser, clanTagOfUser, clanMemberUserIds, setClanPresenceProvider, setClanBasesProvider, onClanTagRenamed, recordClanWarKill, adminGiveCredits, adminGiveExperience, adminGiveHonor, adminGiveModule, adminGiveTitle, adminListAccounts, adminDebugAccount, adminDeleteAccount, adminResetGalaxyGate, adminGiveGalaxyGate, adminDroneDesigns, adminGiveDroneDesign, adminShipFamilies, adminCatalog, adminInventory, adminGiveItem, adminAdjustStock, adminRemoveOwned, adminSetPosition, adminRename, adminSetFaction, adminResetPassword, adminGenerateAccount, appendPlayerLogs, adminPlayerLogs, adminLogAction, adminActionLog, adminStats } from "./ACCOUNT_SERVER.js";
+import { pilotSkillMults } from "../SRC/DATA/PILOT_SKILLS.js";
 import { combatProfile, validateCombatHit, syncDeclaredFormation, accountWithFormation } from "./COMBAT_PROFILE.js";
 import { profileAbilityCooldown } from "../DRONE/DRONE_DESIGNS.js";
 import { selectNpcSnapshot } from "./NPC_SNAPSHOT.js";
@@ -1856,6 +1857,7 @@ const MINE_NO_PVP_MAPS = new Set(["winter", "leviathan"]);
 // Une mine posée ne dépend plus de son poseur (déconnexion, changement de
 // carte) : elle reste 24 h, sauvegardée sur disque (survit au redémarrage).
 const MINES_FILE = join(dataRoot, "mines.json");
+function mineClampMult(v, max) { const n = Number(v); return Number.isFinite(n) ? Math.max(1, Math.min(max, n)) : 1; }
 let minesDirty = false;
 try {
   const saved = JSON.parse(readFileSync(MINES_FILE, "utf8") || "{}");
@@ -1867,7 +1869,8 @@ try {
     let list = mapMines.get(map);
     if (!list) mapMines.set(map, list = new Map());
     const mine = { map, id: Math.floor(Number(m.id)) || 0, mine: m.mine, owner: String(m.owner || ""), firm: String(m.firm || ""),
-      x: Number(m.x), y: Number(m.y), placedAt: Number(m.placedAt) || now, armAt: Number(m.armAt) || now, endsAt: Number(m.endsAt) };
+      x: Number(m.x), y: Number(m.y), placedAt: Number(m.placedAt) || now, armAt: Number(m.armAt) || now, endsAt: Number(m.endsAt),
+      dmgMult: mineClampMult(m.dmgMult, 2), radius: Math.max(MINE_BLAST_RADIUS, Math.min(MINE_BLAST_RADIUS * 1.5, Number(m.radius) || MINE_BLAST_RADIUS)) };
     list.set(mine.id, mine);
     mineSequence = Math.max(mineSequence, mine.id);
   }
@@ -1943,15 +1946,17 @@ function mineDamage(room, map, victim, amount, pen, by, now, green = false) {
 
 function mineApplyEffect(room, map, mine, victim, now) {
   const fx = MINE_EFFECTS[mine.mine] || {};
+  // Détonation I/II du poseur (figé à la pose).
+  const mult = mineClampMult(mine.dmgMult, 2);
   const hpMax = Math.max(0, Number(victim.hpMax) || 0);
   const shMax = Math.max(0, Number(victim.shMax) || 0);
   // ISH / IEM / Tempête : immunisé comme contre toute attaque.
   if (now < Number(victim.ishUntil || 0) || now < Number(victim.iemUntil || 0) || tempestBackupActive(victim, now)) return;
-  if (fx.damagePct > 0) mineDamage(room, map, victim, hpMax * fx.damagePct, 0, mine.owner, now);
-  if (fx.hullPct > 0) mineDamage(room, map, victim, hpMax * fx.hullPct, 1, mine.owner, now, fx.green === true);
-  if (fx.hullFlat > 0) mineDamage(room, map, victim, fx.hullFlat, 1, mine.owner, now, fx.green === true);
+  if (fx.damagePct > 0) mineDamage(room, map, victim, hpMax * fx.damagePct * mult, 0, mine.owner, now);
+  if (fx.hullPct > 0) mineDamage(room, map, victim, hpMax * fx.hullPct * mult, 1, mine.owner, now, fx.green === true);
+  if (fx.hullFlat > 0) mineDamage(room, map, victim, fx.hullFlat * mult, 1, mine.owner, now, fx.green === true);
   if (fx.shieldPct > 0) {
-    const drained = Math.min(Math.max(0, Number(victim.sh) || 0), shMax * fx.shieldPct);
+    const drained = Math.min(Math.max(0, Number(victim.sh) || 0), shMax * Math.min(1, fx.shieldPct * mult));
     if (drained > 0) {
       victim.sh = Math.max(0, Number(victim.sh) - drained);
       victim.pvpAt = now;
@@ -1977,13 +1982,14 @@ function mineApplyEffect(room, map, mine, victim, now) {
   if (fx.infectSec > 0 && Number(victim.hp) > 0) {
     // 1 tic par seconde, infectSec tics (le dernier pile à la fin).
     victim._mineInfect = { by: mine.owner, until: now + fx.infectSec * 1000 + 50, next: now + 1000,
-      amount: Number(fx.infectPerSec) || 0, green: fx.green === true };
+      amount: (Number(fx.infectPerSec) || 0) * mult, green: fx.green === true };
   }
 }
 
 function detonateMine(room, map, mine, now) {
   const hits = [];
-  const r2 = MINE_BLAST_RADIUS * MINE_BLAST_RADIUS;
+  const blast = Number(mine.radius) || MINE_BLAST_RADIUS;
+  const r2 = blast * blast;
   for (const [, entry] of room) {
     const victim = entry?.state;
     if (!mineVictimOk(victim, now) || mineSpares(mine, victim)) continue;
@@ -2016,6 +2022,11 @@ setMineLayer((userId, mineId) => {
     if (mine_count >= MINE_MAX_PER_PLAYER) return { ok: false, error: `Maximum ${MINE_MAX_PER_PLAYER} mines posées sur la carte.` };
     if ((mines?.size || 0) >= 500) return { ok: false, error: "Trop de mines sur cette carte." };
     state._mineCdUntil = now + MINE_PLACE_COOLDOWN_MS;
+    // Arbre de compétences du poseur : Détonation I/II (dégâts) et
+    // Explosifs (rayon), figés sur la mine (valent même s'il se déconnecte).
+    const pilot = pilotSkillMults(state._account?.pilotSkills);
+    const dmgMult = mineClampMult(1 + (Number(pilot.mineDmgPct) || 0) / 100, 2);
+    const radius = MINE_BLAST_RADIUS * mineClampMult(1 + (Number(pilot.mineRadiusPct) || 0) / 100, 1.5);
     return {
       ok: true,
       fire: () => {
@@ -2023,7 +2034,7 @@ setMineLayer((userId, mineId) => {
         let list = mapMines.get(map);
         if (!list) mapMines.set(map, list = new Map());
         const mine = { map, id: ++mineSequence, mine: mineId, owner: pid, firm: String(state.firm || ""),
-          x: state.x, y: state.y, placedAt, armAt: placedAt + MINE_ARM_MS, endsAt: placedAt + MINE_LIFETIME_MS };
+          x: state.x, y: state.y, placedAt, armAt: placedAt + MINE_ARM_MS, endsAt: placedAt + MINE_LIFETIME_MS, dmgMult, radius };
         list.set(mine.id, mine);
         minesDirty = true;
         const liveRoom = rooms.get(map);

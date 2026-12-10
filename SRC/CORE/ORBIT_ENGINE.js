@@ -22010,6 +22010,24 @@ function triggerDeathShake() {
   camShake = { t: 0, dur: 3.2, max: 110 };
 }
 
+// Explosion de mine : même tremblement que la mort, en plus doux et plus
+// court ; touché = pleine force, sinon atténué avec la distance (même
+// portée que le son). N'écrase jamais un tremblement plus fort en cours.
+const MINE_SHAKE_MAX = 55;
+const MINE_SHAKE_DUR = 1.2;
+function triggerMineShake(x, y, hit) {
+  let k = hit ? 1 : 0;
+  if (!hit) { try { k = netAudioVolume(x, y); } catch { k = 0; } }
+  if (!(k > 0.02)) return;
+  const max = MINE_SHAKE_MAX * (hit ? 1 : 0.85 * k * k);
+  if (max < 1.5) return;
+  if (camShake) {
+    const left = camShake.max * Math.pow(1 - Math.min(1, camShake.t / camShake.dur), 3);
+    if (left >= max) return;
+  }
+  camShake = { t: 0, dur: MINE_SHAKE_DUR * (hit ? 1 : 0.6 + 0.4 * k), max };
+}
+
 function tickCamShake(dt) {
   if (!camShake) return;
   camShake.t += dt;
@@ -32321,6 +32339,7 @@ function drawActiveMines(ox, oy) {
         try { playNetSpatialSound(ev.mine === "mine_slm" ? "mineSlm" : "npcDeath", x, y, { cooldown: ev.mine === "mine_slm" ? 0.5 : 0 }); } catch {}
       }
       const self = mineSelfId();
+      try { triggerMineShake(x, y, !!(self && Array.isArray(ev.hits) && ev.hits.includes(self))); } catch {}
       // SLM-01 : ralenti + sprite officiel SLOW_EFFECT sur notre vaisseau dès
       // l'explosion. Le serveur applique le ralenti ; son snapshot (slowT)
       // prend le relais pour la durée exacte et affiche le même sprite sur

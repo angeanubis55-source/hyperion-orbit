@@ -12,8 +12,9 @@
 //   par point repris de la table officielle (30, 33, 36... 3202) ;
 // - reset en crédits doublés (1M, 2M, 4M...) ;
 // - skills sans cible dans le moteur gardés avec leurs VRAIS effets
-//   affichés (branchés plus tard) : Detonation I/II + Explosifs (mines).
-//   Branchés : Bounty I/II (dégâts lasers PvP via pvpPct).
+//   affichés (branchés plus tard).
+//   Branchés : Bounty I/II (dégâts lasers PvP via pvpPct),
+//   Détonation I/II (mineDmgPct) + Explosifs (mineRadiusPct) côté serveur.
 // Ce module ne touche ni DOM ni stockage.
 
 // Total des niveaux de tous les talents : tout l'arbre peut être monté à fond.
@@ -94,11 +95,11 @@ export const PILOT_SKILLS = Object.freeze([
     C(40000, 0, { cargoPct: 18 }),
     C(50000, 0, { cargoPct: 25 }),
   ]),
-  sk("detonation01", "Détonation I", "Dégâts des mines.", 7, true, 2, 0, 2, 0, false, [], [
+  sk("detonation01", "Détonation I", "Dégâts des mines.", 7, true, 2, 0, 2, 0, true, [], [
     C(10000, 0, { mineDmgPct: 7 }),
     C(20000, 0, { mineDmgPct: 14 }),
   ]),
-  sk("explosives", "Explosifs", "Rayon des explosions de mines.", 4, true, 5, 0, 2, 1, false, [
+  sk("explosives", "Explosifs", "Rayon des explosions de mines.", 4, true, 5, 0, 2, 1, true, [
     { type: "anyPP", skills: ["detonation01", "tactics", "shiphull01"], points: 1 },
   ], [
     C(10000, 0, { mineRadiusPct: 4 }),
@@ -230,7 +231,7 @@ export const PILOT_SKILLS = Object.freeze([
     C(2000000, 2000, { evadePct: 8 }),
     C(3000000, 3000, { evadePct: 12 }),
   ]),
-  sk("detonation02", "Détonation II", "Dégâts des mines.", 8, true, 3, 2, 2, 0, false, [
+  sk("detonation02", "Détonation II", "Dégâts des mines.", 8, true, 3, 2, 2, 0, true, [
     { type: "pp", skill: "detonation01", points: 2 },
     { type: "anyPP", skills: ["alienhunter", "tractor01"], points: 3 },
   ], [
@@ -329,7 +330,7 @@ export function pilotSkillMults(ps) {
     expPct: 0, cargoPct: 0, honorPct: 0, creditPct: 0,
     cargoLootPct: 0, bonusLootPct: 0, rocketDmgPct: 0, pvpPct: 0,
     alienDmgPct: 0, laserHitPct: 0, evadePct: 0, luckPct: 0,
-    rocketHitPct: 0,
+    rocketHitPct: 0, mineDmgPct: 0, mineRadiusPct: 0,
   };
   if (!ps?.spent || typeof ps.spent !== "object") return m;
   for (const s of PILOT_SKILLS) {
