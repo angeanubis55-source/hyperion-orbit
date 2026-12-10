@@ -37,7 +37,7 @@ export default {
     "Utilisation(s)": "Uso(s)",
     "Bouclier instantané": "Escudo instantáneo",
     "Camouflage CPU": "CPU de camuflaje",
-    "Aucun CL04K-XL en stock (boutique Mines et équipement)": "No tienes CL04K-XL (tienda Minas y equipo)",
+    "Aucun CL04K en stock (boutique Mines et équipement)": "No tienes CL04K (tienda Minas y equipo)",
     "Mine(s)": "Mina(s)",
     "Inflige 20 % de dégâts directement sur la coque.": "Inflige un 20 % de daño directamente al casco.",
     "Détruit 50 % du bouclier.": "Destruye el 50 % del escudo.",

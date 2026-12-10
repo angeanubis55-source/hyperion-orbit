@@ -10,7 +10,7 @@ const DEFINITIONS = [
     "Invincibilité pendant 3 secondes."],
   ["smb", "extra_smb", "SMB-01", "Smart bomb", 600000, "ASSETS/EXTRAS/extra_smb.png",
     "Inflige 50 000 dégâts autour du vaisseau."],
-  ["cloak", "extra_cloak", "CL04K-XL", "Camouflage CPU", 600000, "ASSETS/EXTRAS/extra_cloak.png",
+  ["cloak", "extra_cloak", "CL04K", "CL04K", 600000, "ASSETS/EXTRAS/extra_cloak.png",
     "Camoufle le vaisseau jusqu'à la prochaine attaque."],
 ];
 

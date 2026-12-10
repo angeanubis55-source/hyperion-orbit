@@ -7908,7 +7908,7 @@ function breakCpuCloak(reason) {
   persistCpuCloak();
   // 1 s anti-spam à la sortie (comme à l'activation manuelle).
   cloakCd = Math.max(cloakCd, CPU_CLOAK_COOLDOWN);
-  showNotification(reason === "iem" ? "CPU CL04K-XL dévoilé par une IEM !" : reason === "mindfire" ? "CPU CL04K-XL dissipé par le Mindfire !" : reason === "creed" ? "CPU CL04K-XL dissipé par le JAMX Creed !" : reason === "mine" ? "CPU CL04K-XL dissipé par une mine EMP-M01 !" : reason === "stock" ? "Aucun CL04K-XL en stock (boutique Mines et équipement)" : "CPU CL04K-XL désactivé (attaque)", 2, "info");
+  showNotification(reason === "iem" ? "CPU CL04K-XL dévoilé par une IEM !" : reason === "mindfire" ? "CPU CL04K-XL dissipé par le Mindfire !" : reason === "creed" ? "CPU CL04K-XL dissipé par le JAMX Creed !" : reason === "mine" ? "CPU CL04K-XL dissipé par une mine EMP-M01 !" : reason === "stock" ? "Aucun CL04K en stock (boutique Mines et équipement)" : "CPU CL04K-XL désactivé (attaque)", 2, "info");
   try { updateSkillUI(); } catch {}
 }
 // ✅ Galaxy Gates : le camouflage ne suit pas dans la gate. Suspendu à

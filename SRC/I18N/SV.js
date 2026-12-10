@@ -37,7 +37,7 @@ export default {
     "Utilisation(s)": "Användning(ar)",
     "Bouclier instantané": "Omedelbar sköld",
     "Camouflage CPU": "Kamouflage-CPU",
-    "Aucun CL04K-XL en stock (boutique Mines et équipement)": "Inga CL04K-XL i lager (butiken Minor & utrustning)",
+    "Aucun CL04K en stock (boutique Mines et équipement)": "Inga CL04K i lager (butiken Minor & utrustning)",
     "Mine(s)": "Min(or)",
     "Inflige 20 % de dégâts directement sur la coque.": "Ger 20 % skada direkt på skrovet.",
     "Détruit 50 % du bouclier.": "Förstör 50 % av skölden.",

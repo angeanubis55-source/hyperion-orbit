@@ -37,7 +37,7 @@ export default {
     "Utilisation(s)": "Nutzung(en)",
     "Bouclier instantané": "Sofortschild",
     "Camouflage CPU": "Tarn-CPU",
-    "Aucun CL04K-XL en stock (boutique Mines et équipement)": "Kein CL04K-XL auf Lager (Shop Minen & Ausrüstung)",
+    "Aucun CL04K en stock (boutique Mines et équipement)": "Kein CL04K auf Lager (Shop Minen & Ausrüstung)",
     "Mine(s)": "Mine(n)",
     "Inflige 20 % de dégâts directement sur la coque.": "Verursacht 20 % Schaden direkt an der Hülle.",
     "Détruit 50 % du bouclier.": "Zerstört 50 % des Schildes.",

@@ -37,7 +37,7 @@ export default {
     "Utilisation(s)": "回分",
     "Bouclier instantané": "インスタントシールド",
     "Camouflage CPU": "クローキングCPU",
-    "Aucun CL04K-XL en stock (boutique Mines et équipement)": "CL04K-XLの在庫なし（ショップ：機雷・装備）",
+    "Aucun CL04K en stock (boutique Mines et équipement)": "CL04Kの在庫なし（ショップ：機雷・装備）",
     "Mine(s)": "機雷",
     "Inflige 20 % de dégâts directement sur la coque.": "船体に直接20%のダメージを与える。",
     "Détruit 50 % du bouclier.": "シールドを50%破壊する。",

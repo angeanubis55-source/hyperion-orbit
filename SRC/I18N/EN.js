@@ -37,7 +37,7 @@ export default {
     "Utilisation(s)": "Use(s)",
     "Bouclier instantané": "Instant shield",
     "Camouflage CPU": "Cloaking CPU",
-    "Aucun CL04K-XL en stock (boutique Mines et équipement)": "No CL04K-XL in stock (Mines & Equipment shop)",
+    "Aucun CL04K en stock (boutique Mines et équipement)": "No CL04K in stock (Mines & Equipment shop)",
     "Mine(s)": "Mine(s)",
     "Inflige 20 % de dégâts directement sur la coque.": "Deals 20% damage directly to the hull.",
     "Détruit 50 % du bouclier.": "Destroys 50% of the shield.",

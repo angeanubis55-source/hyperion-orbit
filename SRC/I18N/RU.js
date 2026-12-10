@@ -37,7 +37,7 @@ export default {
     "Utilisation(s)": "Использований",
     "Bouclier instantané": "Мгновенный щит",
     "Camouflage CPU": "ЦП маскировки",
-    "Aucun CL04K-XL en stock (boutique Mines et équipement)": "Нет CL04K-XL в запасе (магазин «Мины и снаряжение»)",
+    "Aucun CL04K en stock (boutique Mines et équipement)": "Нет CL04K в запасе (магазин «Мины и снаряжение»)",
     "Mine(s)": "Мины",
     "Inflige 20 % de dégâts directement sur la coque.": "Наносит 20 % урона напрямую по корпусу.",
     "Détruit 50 % du bouclier.": "Уничтожает 50 % щита.",
