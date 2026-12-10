@@ -147,6 +147,7 @@ import { getFireworkType, FIREWORK_TYPES, FIREWORK_FUSE_MS, FIREWORK_EXPLOSION_S
 import { drainNetFireworkInbox, drainNetMineInbox } from "./NETPLAY.js";
 import { MINE_TYPES, MINE_EFFECTS, getMineType } from "../DATA/MINES.js";
 import { EXTRA_TYPES, extraStock } from "../DATA/EXTRAS.js";
+import { TECH_TYPES, techStock } from "../DATA/TECHS.js";
 import { STATION_CORE_HP, STATION_EMPTY_BASE, STATION_HUB, STATION_DESTROYED_SPOT, STATION_INSTALL_CD_SEC, STATION_MODULE_HP, STATION_MODULE_SPRITES, STATION_PRELOAD_SRCS, STATION_RING_COLORS, STATION_DEFLECT_RATE, STATION_DEFLECT_COST } from "../DATA/BATTLESTATION.js";
 import { STATION_CENTERS } from "../DATA/STATION_CENTERS.js";
 import { ensureStationSync, isSharedStation, pumpStationNet, resetSharedStation } from "./STATION_NET.js";
@@ -1919,6 +1920,7 @@ function triggerSpeedBurst() {
     }
     player.speedBurstT = SPEED_BURST_DURATION;
     setTechCooldown("speed-burst", TECH_COOLDOWN);
+    payTechIfInstance(SPEED_BURST_ID);
     try { sendSkillUse(SPEED_BURST_ID); } catch {}
     showToast("Speed Burst : 900 pendant 2 s", 1.5);
   } catch {}
@@ -1944,6 +1946,7 @@ function triggerShieldBackup(level) {
     }
     setTechCooldown(id, TECH_COOLDOWN);
     if (techInLocalInstance()) {
+      payTechIfInstance(level >= 2 ? SHIELD_BACKUP_2_ID : SHIELD_BACKUP_ID);
       const before = Number(player.sh) || 0;
       player.sh = Math.min(Number(player.shMax) || 0, before + (level >= 2 ? SHIELD_BACKUP_2_AMOUNT : SHIELD_BACKUP_AMOUNT));
       showTechLocalHeal(Math.max(0, Math.round(player.sh - before)), true);
@@ -1969,6 +1972,7 @@ function triggerBattleRepair(level) {
     }
     setTechCooldown(id, TECH_COOLDOWN);
     if (techInLocalInstance()) {
+      payTechIfInstance(level >= 2 ? BATTLE_REPAIR_2_ID : BATTLE_REPAIR_ID);
       player.techRepairT = level >= 2 ? BATTLE_REPAIR_2_DURATION : BATTLE_REPAIR_DURATION;
       player.techRepairAcc = 0;
       player.techRepairAmount = level >= 2 ? 30000 : 10000;
@@ -2054,6 +2058,7 @@ function fireChainImpulse() {
     }
     setTechCooldown("chain-impulse", TECH_COOLDOWN);
     if (!techInLocalInstance()) { try { sendSkillUse(CHAIN_IMPULSE_ID, { phase: "fire" }); } catch {} }
+    else payTechIfInstance(CHAIN_IMPULSE_ID);
   } catch {}
 }
 function drawChainImpulseFx(ox, oy) {
@@ -2108,6 +2113,7 @@ function fireFrostField() {
     }
     setTechCooldown("frost-field", TECH_COOLDOWN);
     if (!techInLocalInstance()) { try { sendSkillUse(FROST_FIELD_ID, { phase: "fire" }); } catch {} }
+    else payTechIfInstance(FROST_FIELD_ID);
   } catch {}
 }
 function drawFrostHaloFx(ox, oy) {
@@ -2162,6 +2168,7 @@ function triggerNpcBomb() {
     if (!netActive() || techInLocalInstance()) player.npcBombFx = { startedAt: techNpcBombFrom };
     try { persistCdUntil("techAura:npc-bomb", NPC_BOMB_DURATION_MS / 1000, "global"); } catch {}
     if (!techInLocalInstance()) { try { sendSkillUse(NPC_BOMB_ID, { phase: "fire" }); } catch {} }
+    else payTechIfInstance(NPC_BOMB_ID);
     showToast("NPC Bomb : 100k / 10 s pendant 60 s", 1.5);
   } catch {}
 }
@@ -2231,6 +2238,7 @@ function triggerPrecisionTargeter() {
     player.precisionUntil = Date.now() + PRECISION_DURATION_MS;
     try { persistCdUntil("techPrecisionFx", PRECISION_DURATION_MS / 1000, "global"); } catch {}
     try { sendSkillUse(PRECISION_TARGETER_ID, { phase: "fire" }); } catch {}
+    payTechIfInstance(PRECISION_TARGETER_ID);
     showToast("Precision Targeter : 100 % pendant 60 min", 1.5);
   } catch {}
 }
@@ -2253,6 +2261,7 @@ function triggerEnergyLeech() {
       showToast("Energy Leech : connexion serveur indisponible", 1.5);
       return;
     }
+    if (localInstance) payTechIfInstance(ENERGY_LEECH_ID);
     player.energyLeechUntil = Date.now() + ENERGY_LEECH_DURATION_MS;
     player.energyLeechNeedsResync = false;
     try { persistCdUntil("techAura:energy-leech", ENERGY_LEECH_DURATION_MS / 1000, "global"); } catch {}
@@ -2263,8 +2272,28 @@ function triggerEnergyLeech() {
     showToast("Energy Leech : 10 % des dégâts rendus en coque", 1.5);
   } catch {}
 }
+// Techs : stock fabriqué à l'assemblage (1 unité par activation, décomptée
+// par le serveur qui renvoie le stock exact).
+function techCount(key) {
+  try { return techStock(account.user, key); } catch { return 0; }
+}
+// Galaxy Gate (effet local) : le serveur décompte via extraUse.
+function payTechIfInstance(skillId) {
+  if (!techInLocalInstance()) return;
+  try { sendExtraUse(`tech:${skillId}`); } catch {}
+  const key = Object.values(TECH_TYPES).find(t => t.skill === skillId)?.key;
+  if (key) {
+    try { const u = account.user; if (u) { u.techs ||= {}; u.techs[key] = Math.max(0, techCount(key) - 1); } } catch {}
+  }
+}
 function triggerTech(id) {
   const key = String(id || "").toLowerCase();
+  // Chain Impulse armée : le clic la désarme (rien n'est consommé).
+  const disarm = key === "chain-impulse" && player.chainArmed === true;
+  if (TECH_TYPES[key] && !disarm && techCount(key) < 1) {
+    showToast(`Aucun ${TECH_TYPES[key].name} — fabrique-en dans l'assemblage`, 1.8);
+    return;
+  }
   if (key === "speed-burst") return triggerSpeedBurst();
   if (key === "shield-backup") return triggerShieldBackup(1);
   if (key === "shield-backup-2") return triggerShieldBackup(2);
@@ -17135,7 +17164,10 @@ function paintTechNode(el, entry, active, cdLeft, cdMax) {
     el.classList.toggle("active", active);
   }
   const cdSmall = el.querySelector(".techCd");
-  const cdTxt = Number(cdLeft) > 0 ? `${Math.ceil(Number(cdLeft))}s` : "";
+  // Hors recharge : quantité en stock (fabriquée à l'assemblage).
+  const stock = TECH_TYPES[entry.id] ? techCount(entry.id) : null;
+  const cdTxt = Number(cdLeft) > 0 ? `${Math.ceil(Number(cdLeft))}s` : (stock == null ? "" : String(stock));
+  el.classList.toggle("techStockEmpty", stock === 0 && !active);
   if (cdSmall && cdSmall.textContent !== cdTxt) cdSmall.textContent = cdTxt;
   el.dataset.techCd = Number(cdLeft) > 0 ? "1" : "";
 }
@@ -17643,6 +17675,8 @@ function craftingItemIcon(catalogItemId) {
 
 function craftingRecipeMainIcon(recipe) {
   const out = recipe?.output || {};
+  const techKey = Object.keys(out.techs || {})[0];
+  if (techKey && TECH_TYPES[techKey]) return `/${TECH_TYPES[techKey].art}`;
   const resId = Object.keys(out.resources || {})[0];
   if (resId) return getResourceIcon(resId);
   const ammoId = Object.keys(out.ammo || {})[0];
@@ -17781,6 +17815,10 @@ function describeCraftingOutputs(recipe, quantity) {
   }
   for (const [id, amount] of Object.entries(out.ships || {})) {
     rows.push(describeCraftingOutputRow(craftingShipIcon(id), craftingShipName(id), Number(amount) * quantity));
+  }
+  for (const [id, amount] of Object.entries(out.techs || {})) {
+    const t = TECH_TYPES[id];
+    rows.push(describeCraftingOutputRow(t ? `/${t.art}` : CRAFTING_FALLBACK_ICON, t?.name || id, Number(amount) * quantity));
   }
   return rows.join("");
 }
@@ -35900,6 +35938,13 @@ function drainExtraStockReplies() {
   try { list = drainNetExtraInbox(); } catch { list = null; }
   if (!list || !list.length) return;
   for (const ev of list) {
+    if (String(ev.key || "").startsWith("tech:")) {
+      const tkey = String(ev.key).slice(5);
+      if (!TECH_TYPES[tkey]) continue;
+      try { const u = account.user; if (u) { u.techs ||= {}; u.techs[tkey] = Math.max(0, Number(ev.stock) || 0); } } catch {}
+      if (!ev.ok) showToast(`Aucun ${TECH_TYPES[tkey].name} — fabrique-en dans l'assemblage`, 1.8);
+      continue;
+    }
     if (!EXTRA_TYPES[ev.key]) continue;
     try {
       const u = account.user;

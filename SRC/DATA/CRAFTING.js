@@ -2,6 +2,7 @@
 
 import { getItemRarity } from "./ITEM_RARITIES.js";
 import { FIREWORK_RECIPES } from "./FIREWORKS.js";
+import { TECH_RECIPES } from "./TECHS.js";
 
 // SRC/DATA/CRAFTING.js — Assemblage (atelier).
 // Liste volontairement VIDE : les recettes sont refaites à la main.
@@ -820,6 +821,8 @@ export const CRAFTING_RECIPES = Object.freeze([
   }),
   // ---- Feux d'artifice (SRC/DATA/FIREWORKS.js) ----
   ...FIREWORK_RECIPES,
+  // ---- Techs (SRC/DATA/TECHS.js) : recette crédits + recette ressources ----
+  ...TECH_RECIPES,
 ]);
 
 export function getCraftingRecipe(recipeId) {

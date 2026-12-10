@@ -3094,7 +3094,7 @@ export function takePetLinkDenied() {
 export function sendExtraUse(key) {
   if (suspended || !ws || ws.readyState !== 1) return false;
   const k = String(key || "");
-  if (k !== "iem" && k !== "ish" && k !== "smb" && k !== "cloak") return false;
+  if (k !== "iem" && k !== "ish" && k !== "smb" && k !== "cloak" && !/^tech:ability_tech_[a-z0-9_]{1,40}$/.test(k)) return false;
   try { ws.send(JSON.stringify({ t: "extraUse", key: k })); return true; } catch { return false; }
 }
 const netExtraInbox = [];

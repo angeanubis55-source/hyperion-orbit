@@ -34,6 +34,7 @@ import { CRAFTING_ENABLED, getCraftingRecipe } from "../SRC/DATA/CRAFTING.js";
 import { FIREWORK_TYPES } from "../SRC/DATA/FIREWORKS.js";
 import { MINE_TYPES } from "../SRC/DATA/MINES.js";
 import { EXTRA_TYPES } from "../SRC/DATA/EXTRAS.js";
+import { TECH_TYPES } from "../SRC/DATA/TECHS.js";
 import { isHalloweenEventActive } from "../NPC/NPC_HALLOWEEN.js";
 import { compareWinterStanding, winterFinalStandings, winterFrostPointsFor, winterPeriodFrostPoints, winterRankingPeriods } from "../SRC/CORE/WINTER_CONVOY.js";
 import { LEVIATHAN_GATE_ENABLED, LEVIATHAN_RANKING_PERIODS, compareLeviathanStanding, leviathanFinalStandings, leviathanPeriodPoints, leviathanPointsFor } from "../SRC/CORE/LEVIATHAN_GATE.js";
@@ -1715,6 +1716,11 @@ function applyServerCraft(data, recipe, requestedQuantity) {
     if (!item?.pet?.id) continue;
     addInventoryCount(data, item.id, 1); data.pet = createPet(String(item.pet.id), { faction: data.faction });
   }
+  for (const [techKey, amount] of Object.entries(recipe.output?.techs || {})) {
+    if (!Object.hasOwn(TECH_TYPES, techKey)) continue;
+    data.techs ||= {};
+    data.techs[techKey] = Math.max(0, Math.floor(Number(data.techs[techKey]) || 0)) + Math.max(0, Math.floor(Number(amount) || 0)) * quantity;
+  }
   for (const [ammoId, amount] of Object.entries(recipe.output?.ammo || {})) if (ammoId !== "x1") data.ammo[ammoId] = Math.max(0, Math.floor(Number(data.ammo[ammoId]) || 0)) + Math.max(0, Math.floor(Number(amount) || 0)) * quantity;
   return { quantity, recipeId: recipe.id };
 }
@@ -2504,18 +2510,25 @@ let mineLayer = null;
 // Extras en jeu : le serveur de jeu décompte 1 unité à chaque utilisation
 // acceptée (IEM / ISH / SMB / activation du CL04K-XL).
 export function consumeExtra(accountId, key) {
+  return consumeStock(accountId, "extras", key);
+}
+// Techs : 1 unité par activation acceptée (le serveur de jeu appelle).
+export function consumeTech(accountId, key) {
+  return consumeStock(accountId, "techs", key);
+}
+function consumeStock(accountId, store, key) {
   try {
-    if (!Object.hasOwn(EXTRA_TYPES, key)) return { ok: false, stock: 0 };
+    if (!Object.hasOwn(store === "techs" ? TECH_TYPES : EXTRA_TYPES, key)) return { ok: false, stock: 0 };
     initAccountDb();
     const uid = String(accountId || "");
     const row = uid ? db.prepare("SELECT * FROM users WHERE id = ?").get(uid) : null;
     if (!row) return { ok: false, stock: 0 };
     let data = {};
     try { data = JSON.parse(row.data || "{}") || {}; } catch { data = {}; }
-    const owned = Math.max(0, Math.floor(Number(data.extras?.[key]) || 0));
+    const owned = Math.max(0, Math.floor(Number(data[store]?.[key]) || 0));
     if (owned < 1) return { ok: false, stock: 0 };
-    data.extras ||= {};
-    data.extras[key] = owned - 1;
+    data[store] ||= {};
+    data[store][key] = owned - 1;
     const now = Date.now();
     const newRev = Math.max(Math.floor(Number(data.revision) || 0), Number(row.revision) || 0) + 1;
     data.revision = newRev;
@@ -4729,6 +4742,9 @@ async function handleSave(req, body, res) {
   // Extras en jeu (IEM / ISH / SMB / CL04K-XL) : même règle, stock serveur.
   if (serverData.extras && typeof serverData.extras === "object") data.extras = serverData.extras;
   else delete data.extras;
+  // Techs (assemblage / activation) : même règle, stock serveur.
+  if (serverData.techs && typeof serverData.techs === "object") data.techs = serverData.techs;
+  else delete data.techs;
   // Les tirages sont validés par /api/modules. Une sauvegarde de jeu créée
   // juste avant un tirage ne doit jamais pouvoir remettre un ancien compteur.
   const moduleRollsCorrected = protectServerModuleDailyRolls(serverData, data);

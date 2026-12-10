@@ -35,8 +35,9 @@ import { tickWinterGate, getWinterGateState, persistWinterGate, winterGateRejoin
 import { tickLeviathanGate, getLeviathanGateState, persistLeviathanGate, leviathanGateRejoin } from "./LEVIATHAN_GATE.js";
 import { leviathanGateArrival } from "../SRC/CORE/LEVIATHAN_GATE.js";
 import { damagePlayerLayers } from "../COMBAT/COMBAT_RULES.js";
-import { handleAccountApi, getAccountGameplayData, verifyWsToken, recordPvpKill, recordPvpPetKill, awardNpcKill, awardPvpKill, flushNpcRewards, grantSundayModule, grantSundayTickets, grantSundayAmmo, grantStrikeConsolation, setFireworkLauncher, setMineLayer, consumeExtra, listFriends, friendFollowers, findUserByPseudo, hasFriendRequest, isBlockedBy, clanIdOfUser, clanTagOfUser, clanMemberUserIds, setClanPresenceProvider, setClanBasesProvider, onClanTagRenamed, recordClanWarKill, adminGiveCredits, adminGiveExperience, adminGiveHonor, adminGiveModule, adminGiveTitle, adminListAccounts, adminDebugAccount, adminDeleteAccount, adminResetGalaxyGate, adminGiveGalaxyGate, adminDroneDesigns, adminGiveDroneDesign, adminShipFamilies, adminCatalog, adminInventory, adminGiveItem, adminAdjustStock, adminRemoveOwned, adminSetPosition, adminRename, adminSetFaction, adminResetPassword, adminGenerateAccount, appendPlayerLogs, adminPlayerLogs, adminLogAction, adminActionLog, adminStats } from "./ACCOUNT_SERVER.js";
+import { handleAccountApi, getAccountGameplayData, verifyWsToken, recordPvpKill, recordPvpPetKill, awardNpcKill, awardPvpKill, flushNpcRewards, grantSundayModule, grantSundayTickets, grantSundayAmmo, grantStrikeConsolation, setFireworkLauncher, setMineLayer, consumeExtra, consumeTech, listFriends, friendFollowers, findUserByPseudo, hasFriendRequest, isBlockedBy, clanIdOfUser, clanTagOfUser, clanMemberUserIds, setClanPresenceProvider, setClanBasesProvider, onClanTagRenamed, recordClanWarKill, adminGiveCredits, adminGiveExperience, adminGiveHonor, adminGiveModule, adminGiveTitle, adminListAccounts, adminDebugAccount, adminDeleteAccount, adminResetGalaxyGate, adminGiveGalaxyGate, adminDroneDesigns, adminGiveDroneDesign, adminShipFamilies, adminCatalog, adminInventory, adminGiveItem, adminAdjustStock, adminRemoveOwned, adminSetPosition, adminRename, adminSetFaction, adminResetPassword, adminGenerateAccount, appendPlayerLogs, adminPlayerLogs, adminLogAction, adminActionLog, adminStats } from "./ACCOUNT_SERVER.js";
 import { pilotSkillMults } from "../SRC/DATA/PILOT_SKILLS.js";
+import { techKeyForSkill } from "../SRC/DATA/TECHS.js";
 import { combatProfile, validateCombatHit, syncDeclaredFormation, accountWithFormation } from "./COMBAT_PROFILE.js";
 import { profileAbilityCooldown } from "../DRONE/DRONE_DESIGNS.js";
 import { selectNpcSnapshot } from "./NPC_SNAPSHOT.js";
@@ -1859,6 +1860,18 @@ const MINE_NO_PVP_MAPS = new Set(["winter", "leviathan"]);
 // acquise (rechargement de page, suspension en Galaxy Gate) jusqu'à une
 // vraie sortie (désactivation, attaque, mine EMP, mort).
 const cpuCloakPaid = new Set();
+// Techs : 1 unité du stock (assemblage) par activation acceptée. Refus :
+// skillDenied (le client annule son effet local) + stock exact.
+function payTechUse(ws, accountId, skill) {
+  const key = techKeyForSkill(skill);
+  if (!key) return true;
+  const res = consumeTech(accountId, key);
+  sendExtraStock(ws, `tech:${key}`, res);
+  if (!res.ok) {
+    try { if (ws?.readyState === 1) ws.send(JSON.stringify({ t: "skillDenied", skill, cooldown: 0 })); } catch {}
+  }
+  return res.ok;
+}
 function sendExtraStock(ws, key, res) {
   try { if (ws?.readyState === 1) ws.send(JSON.stringify({ t: res.ok ? "extraStock" : "extraDenied", key, stock: Math.max(0, Number(res.stock) || 0) })); } catch {}
 }
@@ -3710,6 +3723,14 @@ wss.on("connection", (ws) => {
           sendExtraStock(ws, key, res);
           return;
         }
+        // Tech utilisée en Galaxy Gate (effet local, pas de skillUse).
+        if (key.startsWith("tech:") && state.instance === true) {
+          const skillT = key.slice(5);
+          const techKey = techKeyForSkill(skillT);
+          if (!techKey) return;
+          sendExtraStock(ws, `tech:${techKey}`, consumeTech(accountId, techKey));
+          return;
+        }
         if (key !== "cloak") return;
         if (cpuCloakPaid.has(String(accountId))) { sendExtraStock(ws, key, { ok: true, stock: Number(state._account?.extras?.cloak) || 0 }); return; }
         if (NO_CLOAK_MAPS.has(String(mapId || "").toLowerCase())) return;
@@ -3761,6 +3782,7 @@ wss.on("connection", (ws) => {
           if (now < Number(cds[skill] || 0)) { deny((Number(cds[skill]) - now) / 1000); return; }
           const hpMax = Math.max(0, Number(state.hpMax) || 0);
           if (!(hpMax > 0) || !(Number(state.hp) < hpMax)) { deny(0); return; }
+if (!payTechUse(ws, accountId, skill)) return;
           const durSec = skill === "ability_tech_battle_repair_2" ? 10 : 15;
           if (!state._abilityFx || typeof state._abilityFx !== "object") state._abilityFx = {};
           state._abilityFx[skill] = { from: now, until: now + durSec * 1000 + 999, x: 0, y: 0, target: "" };
@@ -3787,6 +3809,7 @@ wss.on("connection", (ws) => {
           const cap = skill === "ability_tech_shield_backup_2" ? 300_000 : 150_000;
           const amount = Math.max(0, Math.min(cap, shMax - sh));
           if (!(amount > 0)) { deny(0); return; }
+          if (!payTechUse(ws, accountId, skill)) return;
           state.sh = Math.min(shMax, sh + amount);
           cds[skill] = now + 300_000;
           emitAbilityEvent(room, { t: "skillFx", skill, phase: "heal", by: id, target: id,
@@ -3817,6 +3840,7 @@ wss.on("connection", (ws) => {
             return;
           }
           if (auraUntil > 0 && now < auraUntil + 900000) { deny((auraUntil + 900000 - now) / 1000); return; }
+          if (!payTechUse(ws, accountId, skill)) return;
           state._abilityFx[skill] = { from: now, until: now + 1800000, x: 0, y: 0, target: "" };
           try { console.log(`[leech] fire ${state.pseudo || id} aura jusqu=${new Date(now + 1800000).toISOString()}`); } catch {}
           try {
@@ -3845,6 +3869,7 @@ wss.on("connection", (ws) => {
             deny((Number(cds["ability_tech_speed_burst"]) - now) / 1000);
             return;
           }
+          if (!payTechUse(ws, accountId, skill)) return;
           cds["ability_tech_speed_burst"] = now + 300_000;
           const from = now, until = now + 2000;
           if (!state._abilityFx || typeof state._abilityFx !== "object") state._abilityFx = {};
@@ -3870,6 +3895,7 @@ wss.on("connection", (ws) => {
           if (state.pvpDead === true || !(Number(state.hp) > 0)) { deny(0); return; }
           const cds = (state._techCds && typeof state._techCds === "object") ? state._techCds : (state._techCds = {});
           if (now < Number(cds[skill] || 0)) { deny((Number(cds[skill]) - now) / 1000); return; }
+          if (!payTechUse(ws, accountId, skill)) return;
           const seen = new Set([String(id)]);
           const hits = [];
           const inRange = (x, y) => {
@@ -3926,6 +3952,7 @@ wss.on("connection", (ws) => {
           if (state.pvpDead === true || !(Number(state.hp) > 0)) { deny(0); return; }
           const cds = (state._techCds && typeof state._techCds === "object") ? state._techCds : (state._techCds = {});
           if (now < Number(cds[skill] || 0)) { deny((Number(cds[skill]) - now) / 1000); return; }
+          if (!payTechUse(ws, accountId, skill)) return;
           const seen = new Set([String(id)]);
           let count = 0;
           const inRange = (x, y) => {
@@ -3979,6 +4006,7 @@ wss.on("connection", (ws) => {
           const cds = (state._techCds && typeof state._techCds === "object") ? state._techCds : (state._techCds = {});
           if (now < Number(cds[skill] || 0)) { deny((Number(cds[skill]) - now) / 1000); return; }
           if (now < Number(state._abilityFx?.[skill]?.until) || 0) { deny(0); return; }
+          if (!payTechUse(ws, accountId, skill)) return;
           if (!state._abilityFx || typeof state._abilityFx !== "object") state._abilityFx = {};
           // +999 ms pour couvrir le tick de la 60e seconde (sinon 5 ticks).
           state._abilityFx[skill] = { from: now, until: now + 60000 + 999, x: 0, y: 0, target: "" };
@@ -4005,6 +4033,7 @@ wss.on("connection", (ws) => {
           if (state.pvpDead === true || !(Number(state.hp) > 0)) { deny(0); return; }
           if (now < auraUntil) { deny(0); return; }
           if (auraUntil > 0 && now < auraUntil + 300000) { deny((auraUntil + 300000 - now) / 1000); return; }
+          if (!payTechUse(ws, accountId, skill)) return;
           state._abilityFx[skill] = { from: now, until: now + 3600000, x: 0, y: 0, target: "" };
           return;
         }

@@ -11105,6 +11105,8 @@ body #ammoBar .actionPaletteToggle.active {
 }
 /* Mine / feu d'artifice en slot sans stock : grisé (compteur à 0). */
 #ammoBar .fireworkActionSlot.stockEmpty img { opacity:.4; filter:grayscale(1); }
+/* Techs sans stock (assemblage) : icône grisée, quantité 0. */
+#ammoBar .techStockEmpty img { opacity:.4; filter:grayscale(1); }
 .fireworkQuickAction, .fireworkActionSlot {
   position:relative;
 }

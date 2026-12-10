@@ -4281,6 +4281,10 @@ export function craftCurrentUserRecipe(recipeId, requestedQuantity = 1) {
     if (!u.pet.fit) u.pet.fit = fresh.fit;
     if (!u.pet.fitsByHangar) u.pet.fitsByHangar = {};
   }
+  for (const [techKey, unitAmount] of Object.entries(recipe.output?.techs || {})) {
+    u.techs ??= {};
+    u.techs[techKey] = Math.max(0, Math.floor(Number(u.techs[techKey] || 0) + Number(unitAmount || 0) * quantity));
+  }
   u.ammo ??= defaultAmmo();
   for (const [ammoId, unitAmount] of Object.entries(recipe.output?.ammo || {})) {
     if (ammoId !== "x1") u.ammo[ammoId] = Math.max(0, Number(u.ammo[ammoId] || 0) + Number(unitAmount || 0) * quantity);
