@@ -12117,7 +12117,7 @@ const BOT_AMMO_IDS = ["x1", "x2", "x3", "x4", "x6", "sab", "rcb", "cbo", "job", 
 const BOT_AMMO_NAMES = Object.freeze({
   x1: "LCB-10", x2: "MCB-25", x3: "MCB-50", x4: "UCB-100", x6: "RSB-75",
   sab: "SAB-50", rcb: "RCB-140", cbo: "CBO-100", job: "JOB-100", rb: "RB-214",
-  pib: "PIB-100", idb: "IDB-125", vb: "VB-142", emaa: "EMAA-20", sbl: "SBL-100", abl: "A-BL", tent: "TENT-100", ice: "ICE-100", xbl: "XBL-900",
+  pib: "PIB-100", idb: "IDB-125", vb: "VB-142", emaa: "EMAA-20", sbl: "SBL-100", abl: "A-BL", tent: "TENT-100", ice: "ICE-100", xbl: "AUREUS-12",
 });
 // Modules du bot (façon fenêtre Général) : chaque module dérive un mode
 // de farm (kill/collect/both) + un comportement (quêtes, galaxy gates).
@@ -17582,7 +17582,7 @@ function craftingAmmoAmount(user, ammoId) {
   return Math.max(0, Math.floor(Number(user?.ammo?.[id] || 0)));
 }
 
-const CRAFTING_AMMO_NAMES = { x1: "LCB-10", x2: "MCB-25", x3: "MCB-50", x4: "UCB-100", x6: "RSB-75", sab: "SAB-50", rcb: "RCB-140", cbo: "CBO-100", job: "JOB-100", rb: "RB-214", pib: "PIB-100", idb: "IDB-125", vb: "VB-142", emaa: "EMAA-20", sbl: "SBL-100", abl: "A-BL", tent: "TENT-100", ice: "ICE-100", xbl: "XBL-900" };
+const CRAFTING_AMMO_NAMES = { x1: "LCB-10", x2: "MCB-25", x3: "MCB-50", x4: "UCB-100", x6: "RSB-75", sab: "SAB-50", rcb: "RCB-140", cbo: "CBO-100", job: "JOB-100", rb: "RB-214", pib: "PIB-100", idb: "IDB-125", vb: "VB-142", emaa: "EMAA-20", sbl: "SBL-100", abl: "A-BL", tent: "TENT-100", ice: "ICE-100", xbl: "AUREUS-12" };
 function craftingAmmoName(ammoId) {
   const id = String(ammoId || "");
   return CRAFTING_AMMO_NAMES[id] || `Munitions ${id.toUpperCase()}`;
@@ -20905,7 +20905,7 @@ function claimQuestReward(questId) {
       renderGalaxyGateWindow();
     }
   }
-  const AMMO_REWARD_NAMES = { x6: "RSB-75", rcb: "RCB-140", cbo: "CBO-100", job: "JOB-100", rb: "RB-214", pib: "PIB-100", idb: "IDB-125", vb: "VB-142", emaa: "EMAA-20", sbl: "SBL-100", abl: "A-BL", tent: "TENT-100", ice: "ICE-100", xbl: "XBL-900", sab: "SAB-50", x2: "MCB-25", x3: "MCB-50", x4: "UCB-100", x1: "LCB-10" };
+  const AMMO_REWARD_NAMES = { x6: "RSB-75", rcb: "RCB-140", cbo: "CBO-100", job: "JOB-100", rb: "RB-214", pib: "PIB-100", idb: "IDB-125", vb: "VB-142", emaa: "EMAA-20", sbl: "SBL-100", abl: "A-BL", tent: "TENT-100", ice: "ICE-100", xbl: "AUREUS-12", sab: "SAB-50", x2: "MCB-25", x3: "MCB-50", x4: "UCB-100", x1: "LCB-10" };
   const ammoMessages = ammoGained.map(([type, gained]) => `Vous avez reçu ${formatInteger(gained)} munitions ${AMMO_REWARD_NAMES[type] || String(type).toUpperCase()}`);
   const energyMessage = galaxyEnergy > 0 ? `Vous avez reçu ${formatInteger(galaxyEnergy)} énergies pour les portails intergalactiques (GG)` : "";
   addGameLog(`Mission ${quest?.title || questId} · +${formatInteger(creditsGained)} crédits · +${formatInteger(gainedXp)} XP · +${formatInteger(gainedHonor)} honneur${ammoMessages.length ? ` · ${ammoMessages.join(" · ")}` : ""}${laserMessages.length ? ` · ${laserMessages.join(" · ")}` : ""}${resourceMessages.length ? ` · ${resourceMessages.join(" · ")}` : ""}${energyMessage ? ` · ${energyMessage}` : ""}${titleMessages.length ? ` · ${titleMessages.join(" · ")}` : ""}`, "reward");
@@ -30433,6 +30433,7 @@ function addPlayerCombatFloat(amount, color, prefix = "") {
 // Fumée roquette : bouffées douces (sprite flou pré-rendu) qui gonflent,
 // dérivent légèrement vers l'arrière et s'estompent. kind : "rocket"
 // (fumée blanche chaude), "launcher" (gris plus dense), "station" (rouge).
+const ROCKET_SMOKE_LIFE = 1.5; // s
 const ROCKET_SMOKE_TINTS = Object.freeze({
   rocket: [222, 222, 230],
   launcher: [176, 180, 188],
@@ -30499,12 +30500,37 @@ function pushSmokePuff(b, kind) {
   };
   pushBounded(sparks, s, fxDensityCap(ENTITY_LIMITS.sparks));
 }
+// AUREUS-12 : traînée dorée derrière le tir (additive, effilée), limitée à
+// la distance déjà parcourue pour ne jamais dépasser derrière le canon.
+function drawGoldShotTrail(b, x, y, ang) {
+  if (!Number.isFinite(b._trailSx)) { b._trailSx = b.x; b._trailSy = b.y; }
+  const len = Math.min(110, Math.hypot(b.x - b._trailSx, b.y - b._trailSy));
+  if (len < 4) return;
+  const cx = Math.cos(ang), cy = Math.sin(ang);
+  const tx = x - cx * len, ty = y - cy * len;
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  ctx.lineCap = "round";
+  const outer = ctx.createLinearGradient(tx, ty, x, y);
+  outer.addColorStop(0, "rgba(255,221,110,0)");
+  outer.addColorStop(1, "rgba(255,221,110,0.5)");
+  ctx.strokeStyle = outer;
+  ctx.lineWidth = 6;
+  ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(x, y); ctx.stroke();
+  const core = ctx.createLinearGradient(tx, ty, x, y);
+  core.addColorStop(0, "rgba(255,221,110,0)");
+  core.addColorStop(1, "rgba(255,232,150,0.9)");
+  ctx.strokeStyle = core;
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(x, y); ctx.stroke();
+  ctx.restore();
+}
 // Flamme de réacteur : filet chaud court et effilé sur les derniers points
 // de la traînée (additif), à la place de l'ancien filet arc-en-ciel.
 function drawRocketExhaust(b, ox, oy) {
   const tr = b.trail;
   if (!tr || tr.length < 2) return;
-  const n = Math.min(7, tr.length);
+  const n = Math.min(12, tr.length);
   const station = b.stationSmoke === true;
   ctx.save();
   ctx.globalCompositeOperation = "lighter";
@@ -30513,21 +30539,31 @@ function drawRocketExhaust(b, ox, oy) {
   for (let k = 0; k < n; k++) {
     const p = tr[tr.length - 1 - k];
     const f = 1 - k / n;
-    ctx.globalAlpha = 0.85 * f * f;
+    ctx.globalAlpha = 0.95 * f;
     ctx.strokeStyle = station ? "rgba(255,90,70,1)"
       : (b.isLauncherRocket ? (k < 2 ? "rgba(255,236,190,1)" : "rgba(255,160,70,1)") : `hsla(${p.hue || 0},100%,65%,1)`);
-    ctx.lineWidth = 0.6 + 2.6 * f;
+    ctx.lineWidth = 1 + 4.5 * f;
     ctx.beginPath();
     ctx.moveTo(prev.x + ox, prev.y + oy);
     ctx.lineTo(p.x + ox, p.y + oy);
     ctx.stroke();
+    // Cœur blanc brûlant sur les premiers segments.
+    if (k < 4) {
+      ctx.globalAlpha = 0.9 * (1 - k / 4);
+      ctx.strokeStyle = "rgba(255,255,240,1)";
+      ctx.lineWidth = 1.2 + 1.6 * (1 - k / 4);
+      ctx.beginPath();
+      ctx.moveTo(prev.x + ox, prev.y + oy);
+      ctx.lineTo(p.x + ox, p.y + oy);
+      ctx.stroke();
+    }
     prev = p;
   }
   const g = rocketHotGlowSprite();
   const sp = Math.hypot(b.vx || 0, b.vy || 0) || 1;
   const gx = b.x - (b.vx || 0) / sp * 10 + ox, gy = b.y - (b.vy || 0) / sp * 10 + oy;
-  ctx.globalAlpha = 0.55;
-  ctx.drawImage(g, gx - 9, gy - 9, 18, 18);
+  ctx.globalAlpha = 0.85;
+  ctx.drawImage(g, gx - 15, gy - 15, 30, 30);
   ctx.restore();
   ctx.globalAlpha = 1;
 }
@@ -33445,7 +33481,7 @@ function resolveAmmoMult(ammoKey, target) {
   if (ammoKey === "job") return targetType.startsWith("npc_") ? Number(cfg.vsNpcMult || 3.5) : base;
   // Bonus conditionnels (RB/Demaners, SBL/Sibelons, VB/Styxus-Charopos,
   // EMAA/Mimesis, A-BL/Invoke-Mindfire).
-  // Bonus par cible (XBL-900 : x12 Ultra Mindfire, x8 Ultra Abide/SteadFast).
+  // Bonus par cible (AUREUS-12 : x12 Ultra Mindfire, x8 Ultra Abide/SteadFast).
   if (Array.isArray(cfg.vsTable)) {
     const hit = cfg.vsTable.find((row) => row?.re?.test?.(targetType));
     if (hit) return Number(hit.mult || base);
@@ -48419,7 +48455,7 @@ for (let i = bullets.length - 1; i >= 0; i--) {
       const stepMoved = lastPt ? Math.hypot(b.x - lastPt.x, b.y - lastPt.y) : 99;
       b.smokeDist = (b.smokeDist || 0) + stepMoved;
       // Densité : espacement des bouffées (12 px à densité pleine, rien à Off).
-      if (rocketFxOn && fxDensityMult() > 0 && b.smokeDist >= 12 / fxDensityMult()) {
+      if (rocketFxOn && fxDensityMult() > 0 && b.smokeDist >= 8 / fxDensityMult()) {
         b.smokeDist = 0;
         b.smokeHue = ((b.smokeHue || 0) + 8) % 360;
         pushSmokePuff(b, b.stationSmoke ? "station" : b.isLauncherRocket ? "launcher" : "rocket");
@@ -48760,7 +48796,7 @@ for (let i = enemyBullets.length - 1; i >= 0; i--) {
     const lastPt = b.trail?.length ? b.trail[b.trail.length - 1] : null;
     const stepMoved = lastPt ? Math.hypot(b.x - lastPt.x, b.y - lastPt.y) : 99;
     b.smokeDist = (b.smokeDist || 0) + stepMoved;
-    if (jpcRocketFxOn && fxDensityMult() > 0 && b.smokeDist >= 12 / fxDensityMult()) {
+    if (jpcRocketFxOn && fxDensityMult() > 0 && b.smokeDist >= 8 / fxDensityMult()) {
       b.smokeDist = 0;
       b.smokeHue = ((b.smokeHue || 0) + 8) % 360;
       pushSmokePuff(b, b.isLauncherRocket ? "launcher" : "rocket");
@@ -48836,7 +48872,7 @@ for (let i = enemyBullets.length - 1; i >= 0; i--) {
   if (expired) removeProjectile(enemyBullets, i);
 }
 
-  tickLifetimeItems(sparks, dt, (s) => (s.smoke ? 1 : 0.25));
+  tickLifetimeItems(sparks, dt, (s) => (s.smoke ? ROCKET_SMOKE_LIFE : 0.25));
   tickFloatingTexts(floatTexts, dt);
   attractPickups(pickups, player, dt, pickup => {
     player.credits += pickup.credits || 0;
@@ -51358,6 +51394,7 @@ function draw() {
     try { rocketTrailOn = GAME_SETTINGS.rocketSmoke !== false; } catch {}
     if (rocketTrailOn && b.isRocket && b.trail?.length > 1) drawRocketExhaust(b, ox, oy);
     const ang = Math.atan2(b.vy, b.vx);
+    if (PLAYER_BULLET_SPRITES[b.key]?.trail === "gold") drawGoldShotTrail(b, x, y, ang);
     drawBulletSprite(x, y, ang, b.key || "x1", "player", 1.6);
   }
 
@@ -51388,14 +51425,14 @@ function draw() {
   for (const s of sparks) {
     if (!s.smoke) continue;
     if (isBeyondSensorRadius(s.x, s.y)) continue;
-    const age = clamp(s.t, 0, 1);
+    const age = clamp(s.t / ROCKET_SMOKE_LIFE, 0, 1);
     const ease = 1 - (1 - age) * (1 - age);
     const x = s.x + (s.dx || 0) * ease + ox, y = s.y + (s.dy || 0) * ease + oy;
     if (x < -60 || y < -60 || x > viewW + 60 || y > viewH + 60) continue;
-    const r = (4 + 17 * Math.sqrt(age)) * (s.size || 1);
+    const r = (6 + 28 * Math.sqrt(age)) * (s.size || 1);
     const fade = 1 - age;
     ctx.globalCompositeOperation = "source-over";
-    ctx.globalAlpha = Math.min(1, age * 8) * fade * fade * (s.kind === "launcher" ? 0.7 : 0.55);
+    ctx.globalAlpha = Math.min(1, age * 10) * Math.pow(fade, 1.4) * (s.kind === "launcher" ? 0.95 : 0.85);
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate((s.rot || 0) + age * 0.8);

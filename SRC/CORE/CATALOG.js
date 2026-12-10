@@ -125,8 +125,8 @@ export const CATALOG = {
   { id: "ammo_ice", name: "ICE-100", price: 55000000, give: { ammo: { ice: 1000 } },
     code: "ICE-100", mult: 4, laser: "glace",
     desc: "Dégâts quadruplés (×4), ×8 contre l'Emperor Kristallon et tous les NPC de la GG d'hiver.", effect: "Tirs glacés." },
-  { id: "ammo_xbl", name: "XBL-900 FULGUR", price: 125000000, give: { ammo: { xbl: 1000 } },
-    code: "XBL-900", mult: 4, laser: "or",
+  { id: "ammo_xbl", name: "AUREUS-12", price: 125000000, give: { ammo: { xbl: 1000 } },
+    code: "AUREUS-12", mult: 4, laser: "or",
     desc: "Dégâts quadruplés (×4), ×12 contre l'Ultra Mindfire Behemoth, ×8 contre l'Ultra Abide et l'Ultra SteadFast.", effect: "Tirs dorés." },
   ].map((item) => {
     const ammoId = Object.keys(item.give.ammo)[0];

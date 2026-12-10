@@ -1429,7 +1429,7 @@ const INVENTORY_AMMO_NAMES = Object.freeze({
   job: "Munitions JOB-100", rb: "Munitions RB-214",
   pib: "Munitions PIB-100", idb: "Munitions IDB-125",
   vb: "Munitions VB-142", emaa: "Munitions EMAA-20",
-  sbl: "Munitions SBL-100", abl: "Munitions A-BL", tent: "Munitions TENT-100", ice: "Munitions ICE-100", xbl: "Munitions XBL-900 FULGUR",
+  sbl: "Munitions SBL-100", abl: "Munitions A-BL", tent: "Munitions TENT-100", ice: "Munitions ICE-100", xbl: "Munitions AUREUS-12",
   r310: "Roquette R-310",
 });
 

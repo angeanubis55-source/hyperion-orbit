@@ -3664,8 +3664,11 @@ wss.on("connection", (ws) => {
         // Anti-rafale : seaux par attaquant (horloge serveur). Rafales AoE
         // légitimes OK, spam Cheat Engine étouffé (mitigation + log).
         // Dégâts nuls (spam de freeze/ralentissement) : coût x5.
-        const hitDmg = Math.max(0, Number(msg.dmg) || 0) * profile.critMult * 1.05 * 1.25;
-        const hitCost = hitDmg > 0 ? 1 : 5;
+        // One-shot vérifié serveur (execOk) : montant calculé par le serveur
+        // sur la vie de la cible, hors budget de dégâts (sinon un gros NPC
+        // comme l'Ultra Mindfire était refusé et compté comme rafale).
+        const hitDmg = msg.execOk === true ? 0 : Math.max(0, Number(msg.dmg) || 0) * profile.critMult * 1.05 * 1.25;
+        const hitCost = msg.execOk === true || hitDmg > 0 ? 1 : 5;
         if (!acBucket(shooter, "HitN", now, AC_HIT_CAP, AC_HIT_REFILL, hitCost)
           || !acBucket(shooter, "HitD", now, AC_DMG_CAP, AC_DMG_REFILL, hitDmg)) {
           acRecordViolation(shooter, "combat", now, { reason: "Rafale d'impacts NPC depassant le budget" });

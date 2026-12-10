@@ -2216,7 +2216,11 @@ drainPlayerHits() {
     // Hits d'exécution d'aptitude vérifiés côté serveur (execOk, voir
     // MULTI_SERVER : fenêtre/aura contrôlée) : plafond relevé pour les
     // one-shots (Tir chargé, exécutions, bursts) sur gros NPC.
-    const rawCap = hit?.execOk === true ? 2e9 : 1e8;
+    // Plafond d'exécution suivant la vie de la cible : le montant serveur est
+    // (vie + bouclier) x12, l'Ultra Mindfire (540 M) dépassait les 2e9.
+    const rawCap = hit?.execOk === true
+      ? Math.max(2e9, ((Number(entry.hp) || 0) + (Number(entry.sh) || 0)) * 13)
+      : 1e8;
     if (!Number.isFinite(raw) || raw < 0 || raw > rawCap) return;
     // Blacklight : dégâts joueurs x1.25 (sauf Orcus x1), comme en solo.
     // Strokelight Barrage : insensible (NPC normal en map BL).

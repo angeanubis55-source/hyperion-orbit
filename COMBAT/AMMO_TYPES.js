@@ -27,7 +27,7 @@ export const AMMO = {
   // Kristallon et tous les NPC de la GG d'hiver (npc_Convoy_*).
   // + Hitac Givré et Minion Givré (micro-event Hitac enneigée).
   ice: { mult: 4.0, vsMatch: [/Emperor_Kristallon/, /^npc_Convoy_/, /^npc_Hitac(_Minion)?_Frost$/], vsMult: 8.0, color: "rgba(150,225,255,0.95)" },
-  // XBL-900 FULGUR : munition Ultra de la X-BL, x12 contre l'Ultra Mindfire
+  // AUREUS-12 : munition Ultra de la X-BL, x12 contre l'Ultra Mindfire
   // Behemoth, x8 contre l'Ultra Abide et l'Ultra SteadFast.
   xbl: { mult: 4.0, vsTable: [
     { re: /^npc_Mindfire_Behemoth_X$/, mult: 12.0 },
@@ -93,7 +93,9 @@ export const PLAYER_BULLET_SPRITES = {
   abl: { src: "COMBAT/MUNITIONS/ABL.png", w: 43, h: 12, glow: true, rotateOffset: Math.PI },
   tent: { src: "COMBAT/MUNITIONS/TENTACUL.png", w: 78, h: 18, glow: true, rotateOffset: 0 },
   ice: { src: "COMBAT/MUNITIONS/ICE_AMMO.png", w: 78, h: 18, glow: true, rotateOffset: Math.PI },
-  xbl: { src: "COMBAT/MUNITIONS/X4_DORE.png", w: 58, h: 18, glow: true, rotateOffset: Math.PI },
+  // AUREUS-12 (tirs joueurs) : variante longue, fine et très claire du X4
+  // doré des NPC Ultra, avec une traînée dorée dessinée par le moteur.
+  xbl: { src: "COMBAT/MUNITIONS/AUREUS.png", w: 84, h: 10, glow: true, rotateOffset: Math.PI, trail: "gold" },
   // Roquettes : sprites officiels extraits des rocketN.swf (voir COMBAT/ROCKET_TYPES.js
 //   pour le mapping). w/h = tailles natives : pas de déformation au rendu.
   r310: { src: "COMBAT/MUNITIONS/R310.png", w: 26, h: 5, glow: true, rotateOffset: Math.PI },
