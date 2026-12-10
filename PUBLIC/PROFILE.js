@@ -4186,6 +4186,9 @@ if (isShipLike) {
 } else if (it?.give?.rockets) {
   const rocket = getRocketType(ammoKey);
   statLine = `<p class="shopItemStat ammoDesc">${highlightShopDescNumbers(escapeHtml(it?.desc || rocketDescription(rocket))).replace(/\n/g, "<br>")}</p>`;
+} else if (it?.give?.mines) {
+  // Mines : effet + règles communes (une ligne par règle).
+  statLine = it?.desc ? `<p class="shopItemStat ammoDesc">${highlightShopDescNumbers(escapeHtml(it.desc)).replace(/\n/g, "<br>")}</p>` : "";
 } else if (it?.give?.resources) {
   statLine = `<p class="shopItemStat ammoDesc">${highlightShopDescNumbers(escapeHtml(it?.desc || "Pièce pour base de combat")).replace(/\n/g, "<br>")}</p>`;
 } else if (it?.petProtocol) {

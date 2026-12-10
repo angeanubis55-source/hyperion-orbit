@@ -63,6 +63,15 @@ function balancedDesignPrice(pack) {
   return roundDesignPrice(cosmeticPrice + premium);
 }
 
+// Règles communes affichées sous l'effet de chaque mine (boutique).
+// Une ligne = une clé de traduction (SRC/I18N).
+const MINE_SHOP_RULES = [
+  "Se pose à l'emplacement de ton vaisseau et s'active après 1 seconde.",
+  "Explose quand un vaisseau passe à moins de 100 de distance : tous les joueurs dans un rayon de 275 subissent l'effet.",
+  "Reste en place 24 heures, même si tu te déconnectes, et touche tout le monde, toi compris.",
+  "Sans effet sur les NPC et en zone de non-agression.",
+].join("\n");
+
 export const CATALOG = {
   droneDesigns: Object.values(DRONE_DESIGNS).map(design => ({
     id: design.itemId, name: design.name, icon: design.icon, shopHidden: true,
@@ -148,7 +157,8 @@ export const CATALOG = {
   mines: Object.values(MINE_TYPES).map((m) => ({
     id: m.id, name: m.code, code: m.code, fullName: m.name, price: m.price,
     give: { mines: { [m.id]: 1 } },
-    icon: `/${m.icon}`, desc: m.desc,
+    icon: `/${m.icon}`, desc: `${m.desc}
+${MINE_SHOP_RULES}`,
     ...(m.preview ? { preview: `/${m.preview}` } : {}),
   })),
 

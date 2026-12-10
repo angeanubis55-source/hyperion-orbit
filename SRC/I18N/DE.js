@@ -5,6 +5,10 @@
 
 export default {
   texts: {
+    "Se pose à l'emplacement de ton vaisseau et s'active après 1 seconde.": "Wird an der Position deines Schiffs gelegt und aktiviert sich nach 1 Sekunde.",
+    "Explose quand un vaisseau passe à moins de 100 de distance : tous les joueurs dans un rayon de 275 subissent l'effet.": "Explodiert, wenn ein Schiff näher als 100 kommt: alle Spieler im Umkreis von 275 sind betroffen.",
+    "Reste en place 24 heures, même si tu te déconnectes, et touche tout le monde, toi compris.": "Bleibt 24 Stunden liegen, auch wenn du dich ausloggst, und trifft jeden, auch dich.",
+    "Sans effet sur les NPC et en zone de non-agression.": "Keine Wirkung auf NPCs und in Nichtangriffszonen.",
     "Aucune munition — achète-en dans la boutique (onglet Munitions lasers).": "Keine Munition – kaufe welche im Shop (Reiter Lasermunition).",
     "Aucune roquette — achète-en dans la boutique (onglet Roquettes).": "Keine Raketen – kaufe welche im Shop (Reiter Raketen).",
     "Aucune roquette de lance-roquettes — achète-en dans la boutique (onglet Roquettes).": "Keine Raketenwerfer-Raketen – kaufe welche im Shop (Reiter Raketen).",
@@ -24,14 +28,14 @@ export default {
     "Mine en recharge, patiente un instant.": "Mine lädt nach, warte einen Moment.",
     "Trop de mines sur cette carte.": "Zu viele Minen auf dieser Karte.",
     "Impossible de poser la mine ici.": "Die Mine kann hier nicht gelegt werden.",
-    "Mine d'infection : à l'explosion, inflige 20 % de dégâts sur la coque et infecte les ennemis proches avec des spores pathogènes.": "Infektionsmine: verursacht bei der Explosion 20 % Hüllenschaden und infiziert nahe Gegner mit pathogenen Sporen.",
-    "Mine standard : à l'explosion, inflige 20 % de dégâts (bouclier et coque) aux ennemis proches.": "Standardmine: verursacht bei der Explosion 20 % Schaden (Schild und Hülle) an nahen Gegnern.",
-    "Mine de ralentissement : à l'explosion, ralentit les ennemis proches de 50 % pendant 5 secondes. Aucun dégât.": "Verlangsamungsmine: verlangsamt bei der Explosion nahe Gegner 5 Sekunden lang um 50 %. Kein Schaden.",
+    "Mine d'infection : à l'explosion, inflige 20 % de dégâts sur la coque et infecte les joueurs proches avec des spores pathogènes.": "Infektionsmine: verursacht bei der Explosion 20 % Hüllenschaden und infiziert Spieler in der Nähe mit pathogenen Sporen.",
+    "Mine standard : à l'explosion, inflige 20 % de dégâts (bouclier et coque) aux joueurs proches.": "Standardmine: verursacht bei der Explosion 20 % Schaden (Schild und Hülle) an Spielern in der Nähe.",
+    "Mine de ralentissement : à l'explosion, ralentit les joueurs proches de 50 % pendant 5 secondes. Aucun dégât.": "Verlangsamungsmine: verlangsamt bei der Explosion Spieler in der Nähe 5 Sekunden lang um 50 %. Kein Schaden.",
     "MINES": "MINEN",
     "Mine(s)": "Mine(n)",
-    "Mine à dégâts directs : à l'explosion, inflige 20 % de dégâts directement sur la coque des ennemis proches.": "Direktschadensmine: verursacht bei der Explosion 20 % Schaden direkt an der Hülle naher Gegner.",
-    "Mine anti-bouclier : à l'explosion, détruit 50 % du bouclier des ennemis proches.": "Anti-Schild-Mine: zerstört bei der Explosion 50 % des Schildes naher Gegner.",
-    "Mine IEM : à l'explosion, dissipe le camouflage des ennemis proches. Aucun dégât.": "EMP-Mine: hebt bei der Explosion die Tarnung naher Gegner auf. Kein Schaden.",
+    "Mine à dégâts directs : à l'explosion, inflige 20 % de dégâts directement sur la coque des joueurs proches.": "Direktschadensmine: verursacht bei der Explosion 20 % Schaden direkt an der Hülle von Spielern in der Nähe.",
+    "Mine anti-bouclier : à l'explosion, détruit 50 % du bouclier des joueurs proches.": "Anti-Schild-Mine: zerstört bei der Explosion 50 % des Schildes von Spielern in der Nähe.",
+    "Mine IEM : à l'explosion, dissipe le camouflage des joueurs proches. Aucun dégât.": "EMP-Mine: hebt bei der Explosion die Tarnung von Spielern in der Nähe auf. Kein Schaden.",
     "Feux d'artifice": "Feuerwerke",
     "Feux": "Feuerwerk",
     // Feux d'artifice (assemblage).

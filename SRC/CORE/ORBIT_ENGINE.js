@@ -145,7 +145,7 @@ import { pilotSkillMults } from "../DATA/PILOT_SKILLS.js";
 import { CRAFTING_RECIPES, CRAFTING_ENABLED } from "../DATA/CRAFTING.js";
 import { getFireworkType, FIREWORK_TYPES, FIREWORK_FUSE_MS, FIREWORK_EXPLOSION_SPEED } from "../DATA/FIREWORKS.js";
 import { drainNetFireworkInbox, drainNetMineInbox } from "./NETPLAY.js";
-import { MINE_TYPES, getMineType } from "../DATA/MINES.js";
+import { MINE_TYPES, MINE_EFFECTS, getMineType } from "../DATA/MINES.js";
 import { STATION_CORE_HP, STATION_EMPTY_BASE, STATION_HUB, STATION_DESTROYED_SPOT, STATION_INSTALL_CD_SEC, STATION_MODULE_HP, STATION_MODULE_SPRITES, STATION_PRELOAD_SRCS, STATION_RING_COLORS, STATION_DEFLECT_RATE, STATION_DEFLECT_COST } from "../DATA/BATTLESTATION.js";
 import { STATION_CENTERS } from "../DATA/STATION_CENTERS.js";
 import { ensureStationSync, isSharedStation, pumpStationNet, resetSharedStation } from "./STATION_NET.js";
@@ -32263,6 +32263,15 @@ function drawActiveMines(ox, oy) {
       try { spawnSmbFx(x, y, 0.55, false); } catch {}
       try { playNetSpatialSound("smbBomb", x, y); } catch {}
       const self = mineSelfId();
+      // SLM-01 : ralenti + sprite officiel SLOW_EFFECT sur notre vaisseau dès
+      // l'explosion. Le serveur applique le ralenti ; son snapshot (slowT)
+      // prend le relais pour la durée exacte et affiche le même sprite sur
+      // les autres vaisseaux touchés, chez tous les joueurs.
+      if (ev.mine === "mine_slm" && self && Array.isArray(ev.hits) && ev.hits.includes(self)) {
+        const slow = MINE_EFFECTS.mine_slm;
+        player.rocketSlowT = Math.max(Number(player.rocketSlowT) || 0, slow.slowSec);
+        player.rocketSlowPct = Math.max(Number(player.rocketSlowPct) || 0, slow.slowPct);
+      }
       if (self && Array.isArray(ev.hits) && ev.hits.includes(self)) {
         const label = ev.mine === "mine_slm" ? "ralenti"
           : ev.mine === "mine_emp" ? "camouflage dissipé"
@@ -32281,9 +32290,7 @@ function drawActiveMines(ox, oy) {
     const image = mineSheet(type);
     const elapsed = (now - mine.placedAt) / 1000;
     const frame = type.frames > 1 && GAME_SETTINGS.boxAnims !== false ? Math.floor(elapsed * type.fps) % type.frames : 0;
-    const armed = now - mine.placedAt >= mine.armMs;
     ctx.save();
-    ctx.globalAlpha = armed ? 1 : 0.45 + 0.25 * Math.sin(elapsed * 12);
     if (image.complete && image.naturalWidth) {
       const col = frame % type.columns, row = Math.floor(frame / type.columns);
       ctx.drawImage(image, col * type.frameW, row * type.frameH, type.frameW, type.frameH,

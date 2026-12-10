@@ -1893,13 +1893,11 @@ function minePublic(mine, now) {
     lifeMs: Math.max(0, mine.endsAt - now) };
 }
 
-// Allié = même groupe ; sans groupe, même firme (même règle que les
-// transferts de dégâts d'aptitude). Le poseur n'est jamais touché.
-function mineSpares(mine, victim) {
-  if (String(victim.id) === mine.owner) return true;
-  const group = socialGroupOf(mine.owner);
-  if (group) return socialGroupOf(String(victim.id)) === group;
-  return !!mine.firm && mine.firm === String(victim.firm || "");
+// Une mine posée n'appartient plus à personne : elle explose sur TOUT
+// joueur qui passe dessus (poseur, groupe et firme compris). La seconde
+// d'armement laisse au poseur le temps de s'éloigner.
+function mineSpares() {
+  return false;
 }
 
 function mineVictimOk(victim, now) {
@@ -2032,6 +2030,24 @@ setMineLayer((userId, mineId) => {
   return { ok: false, error: "Vaisseau introuvable sur la carte." };
 });
 
+// Passage sur la mine : distance entre la mine et le trajet du vaisseau
+// depuis le contrôle précédent (un vaisseau rapide ne la traverse pas sans
+// la déclencher). Saut / portail / téléport (> 600 en 100 ms) : seule la
+// position actuelle compte, jamais une mine à l'autre bout de la carte.
+const MINE_SWEEP_MAX = 600;
+function minePassedOver(victim, mine, r2) {
+  const cx = victim.x, cy = victim.y;
+  let px = Number(victim._minePrevX), py = Number(victim._minePrevY);
+  if (!Number.isFinite(px) || !Number.isFinite(py) || victim._minePrevMap !== mine.map
+    || Math.hypot(cx - px, cy - py) > MINE_SWEEP_MAX) { px = cx; py = cy; }
+  const sx = cx - px, sy = cy - py;
+  const len2 = sx * sx + sy * sy;
+  let t = len2 > 0 ? ((mine.x - px) * sx + (mine.y - py) * sy) / len2 : 0;
+  t = Math.max(0, Math.min(1, t));
+  const dx = px + sx * t - mine.x, dy = py + sy * t - mine.y;
+  return dx * dx + dy * dy <= r2;
+}
+
 // Déclenchement (100 ms) + infections en cours.
 setInterval(() => {
   const now = Date.now();
@@ -2050,8 +2066,7 @@ setInterval(() => {
       for (const [, entry] of room) {
         const victim = entry?.state;
         if (!mineVictimOk(victim, now) || mineSpares(mine, victim)) continue;
-        const dx = victim.x - mine.x, dy = victim.y - mine.y;
-        if (dx * dx + dy * dy <= t2) { triggered = true; break; }
+        if (minePassedOver(victim, mine, t2)) { triggered = true; break; }
       }
       if (!triggered) continue;
       mines.delete(id);
@@ -2063,6 +2078,10 @@ setInterval(() => {
   for (const [map, room] of rooms) {
     for (const [, entry] of room) {
       const victim = entry?.state;
+      // Position mémorisée pour le trajet du prochain contrôle.
+      if (victim && Number.isFinite(victim.x) && Number.isFinite(victim.y)) {
+        victim._minePrevX = victim.x; victim._minePrevY = victim.y; victim._minePrevMap = map;
+      }
       const inf = victim?._mineInfect;
       if (!inf) continue;
       if (now >= inf.until || !mineVictimOk(victim, now)) { victim._mineInfect = null; continue; }
