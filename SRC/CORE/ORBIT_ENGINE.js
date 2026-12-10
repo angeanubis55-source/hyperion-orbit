@@ -30434,9 +30434,48 @@ function addPlayerCombatFloat(amount, color, prefix = "") {
 // dérivent légèrement vers l'arrière et s'estompent. kind : "rocket"
 // (fumée blanche chaude), "launcher" (gris plus dense), "station" (rouge).
 const ROCKET_SMOKE_LIFE = 1.5; // s
+// Roquettes = animation officielle rocketSmoke0 (21 images 30x30) teintée
+// arc-en-ciel ; lance-roquettes = même animation, gris d'origine. Sans
+// flamme. Stations = nuages rouges.
+const ROCKET_SMOKE_STYLE = Object.freeze({
+  rocket: { life: 0.6, r0: 2, r1: 11, alpha: 1, back: 4, spacing: 6, strip: true, scale: 15 / 30 },
+  // Precision Targeter actif : animation officielle rocketSmoke1 (bleu ->
+  // violet -> rouge), couleurs d'origine, roquettes et lance-roquettes.
+  precise: { life: 0.6, r0: 2, r1: 11, alpha: 1, back: 4, spacing: 6, strip: true, plain: true, src: "COMBAT/ROCKET_SPRITES/ROCKET_SMOKE1.png", stack: 1, scale: 15 / 30 },
+  launcher: { life: 0.6, r0: 2, r1: 11, alpha: 1, back: 4, spacing: 6, strip: true, plain: true, scale: 15 / 30 },
+  // Roquettes de station : même animation rocketSmoke1 (couleurs d'origine).
+  station: { life: 0.6, r0: 2, r1: 11, alpha: 1, back: 4, spacing: 6, strip: true, plain: true, src: "COMBAT/ROCKET_SPRITES/ROCKET_SMOKE1.png", stack: 1, scale: 15 / 30 },
+});
+const ROCKET_SMOKE0_SRC = "COMBAT/ROCKET_SPRITES/ROCKET_SMOKE0.png";
+const ROCKET_SMOKE0_FRAMES = 21, ROCKET_SMOKE0_SIZE = 30;
+const rocketSmokeStrips = new Map();
+// Bande rocketSmoke0 teintée (24 teintes) : l'original est gris et très
+// transparent, empilé 3x pour la densité puis recoloré en gardant le grain.
+function rocketSmokeStrip(hue, plain = false, src = ROCKET_SMOKE0_SRC, stack = 3) {
+  const bucket = plain ? `plain:${src}` : Math.round((((Number(hue) || 0) % 360) + 360) % 360 / 15) % 24;
+  let strip = rocketSmokeStrips.get(bucket);
+  if (strip) return strip;
+  const img = getCachedImage(src);
+  if (!isImgReady(img)) { try { loadImage(src, { priority: true }); } catch {} return null; }
+  strip = document.createElement("canvas");
+  strip.width = ROCKET_SMOKE0_SIZE * ROCKET_SMOKE0_FRAMES;
+  strip.height = ROCKET_SMOKE0_SIZE;
+  const c = strip.getContext("2d");
+  for (let i = 0; i < stack; i++) c.drawImage(img, 0, 0);
+  if (plain) { rocketSmokeStrips.set(bucket, strip); return strip; }
+  const [r, g, b] = rocketHueRgb(bucket * 15);
+  c.globalCompositeOperation = "source-atop";
+  c.fillStyle = `rgba(${r},${g},${b},0.85)`;
+  c.fillRect(0, 0, strip.width, strip.height);
+  rocketSmokeStrips.set(bucket, strip);
+  return strip;
+}
+function rocketSmokeSpacing(b) {
+  return ROCKET_SMOKE_STYLE[b?.stationSmoke ? "station" : b?.isLauncherRocket ? "launcher" : "rocket"].spacing;
+}
 const ROCKET_SMOKE_TINTS = Object.freeze({
   rocket: [222, 222, 230],
-  launcher: [176, 180, 188],
+  launcher: [235, 238, 245],
   station: [235, 96, 88],
 });
 const rocketSmokeSprites = new Map();
@@ -30487,17 +30526,36 @@ function rocketHotGlowSprite() {
   return rocketGlowSprite;
 }
 function pushSmokePuff(b, kind) {
+  const k = ROCKET_SMOKE_STYLE[kind] ? kind : "rocket";
+  const st = ROCKET_SMOKE_STYLE[k];
   const sp = Math.hypot(b.vx || 0, b.vy || 0) || 1;
-  const back = 10 + Math.random() * 10;
+  if (st.comet) {
+    // Comète : gerbe de particules projetées vers l'arrière (traînée de drag).
+    const ux = (b.vx || 0) / sp, uy = (b.vy || 0) / sp;
+    for (let i = 0; i < 2; i++) {
+      const v = 60 + Math.random() * 90;
+      pushBounded(sparks, {
+        x: b.x - ux * 8, y: b.y - uy * 8, t: 0, big: false, smoke: true, kind: k,
+        life: 0.35 + Math.random() * 0.35, size: 1 + Math.random() * 2,
+        vx: -ux * v + (Math.random() - 0.5) * 70, vy: -uy * v + (Math.random() - 0.5) * 70,
+      }, fxDensityCap(ENTITY_LIMITS.sparks));
+    }
+    return;
+  }
+  const back = st.back * (1 + Math.random());
   const s = {
-    x: b.x, y: b.y, t: 0, big: false, smoke: true,
-    kind: ROCKET_SMOKE_TINTS[kind] ? kind : "rocket",
-    size: 0.8 + Math.random() * 0.45,
-    dx: -(b.vx || 0) / sp * back + (Math.random() - 0.5) * 14,
-    dy: -(b.vy || 0) / sp * back + (Math.random() - 0.5) * 14,
+    x: b.x, y: b.y, t: 0, big: false, smoke: true, kind: k, life: st.life,
+    size: 0.85 + Math.random() * 0.3,
+    dx: -(b.vx || 0) / sp * back + (Math.random() - 0.5) * st.back,
+    dy: -(b.vy || 0) / sp * back + (Math.random() - 0.5) * st.back,
     rot: Math.random() * Math.PI * 2,
     hue: Number(b.smokeHue) || 0,
   };
+  // Ruban néon : chaque point relie le précédent (segment fixe, sans dérive).
+  if (st.ribbon && Number.isFinite(b._smokePx) && Math.hypot(b.x - b._smokePx, b.y - b._smokePy) < 60) {
+    s.px = b._smokePx; s.py = b._smokePy;
+  }
+  b._smokePx = b.x; b._smokePy = b.y;
   pushBounded(sparks, s, fxDensityCap(ENTITY_LIMITS.sparks));
 }
 // AUREUS-12 : traînée dorée derrière le tir (additive, effilée), limitée à
@@ -30512,14 +30570,14 @@ function drawGoldShotTrail(b, x, y, ang) {
   ctx.globalCompositeOperation = "lighter";
   ctx.lineCap = "round";
   const outer = ctx.createLinearGradient(tx, ty, x, y);
-  outer.addColorStop(0, "rgba(255,221,110,0)");
-  outer.addColorStop(1, "rgba(255,221,110,0.5)");
+  outer.addColorStop(0, "rgba(240,236,40,0)");
+  outer.addColorStop(1, "rgba(240,236,40,0.5)");
   ctx.strokeStyle = outer;
   ctx.lineWidth = 6;
   ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(x, y); ctx.stroke();
   const core = ctx.createLinearGradient(tx, ty, x, y);
-  core.addColorStop(0, "rgba(255,221,110,0)");
-  core.addColorStop(1, "rgba(255,232,150,0.9)");
+  core.addColorStop(0, "rgba(240,236,40,0)");
+  core.addColorStop(1, "rgba(250,248,130,0.9)");
   ctx.strokeStyle = core;
   ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(x, y); ctx.stroke();
@@ -30528,42 +30586,49 @@ function drawGoldShotTrail(b, x, y, ang) {
 // Flamme de réacteur : filet chaud court et effilé sur les derniers points
 // de la traînée (additif), à la place de l'ancien filet arc-en-ciel.
 function drawRocketExhaust(b, ox, oy) {
-  const tr = b.trail;
-  if (!tr || tr.length < 2) return;
-  const n = Math.min(12, tr.length);
-  const station = b.stationSmoke === true;
+  // Vapeur fine (roquettes + lance-roquettes) : aucune flamme.
+  if (!b.stationSmoke) return;
+  const sp = Math.hypot(b.vx || 0, b.vy || 0) || 1;
+  const ux = (b.vx || 0) / sp, uy = (b.vy || 0) / sp;
+  const tx = b.x - ux * 9 + ox, ty = b.y - uy * 9 + oy;
   ctx.save();
   ctx.globalCompositeOperation = "lighter";
-  ctx.lineCap = "round";
-  let prev = { x: b.x, y: b.y };
-  for (let k = 0; k < n; k++) {
-    const p = tr[tr.length - 1 - k];
-    const f = 1 - k / n;
-    ctx.globalAlpha = 0.95 * f;
-    ctx.strokeStyle = station ? "rgba(255,90,70,1)"
-      : (b.isLauncherRocket ? (k < 2 ? "rgba(255,236,190,1)" : "rgba(255,160,70,1)") : `hsla(${p.hue || 0},100%,65%,1)`);
-    ctx.lineWidth = 1 + 4.5 * f;
-    ctx.beginPath();
-    ctx.moveTo(prev.x + ox, prev.y + oy);
-    ctx.lineTo(p.x + ox, p.y + oy);
-    ctx.stroke();
-    // Cœur blanc brûlant sur les premiers segments.
-    if (k < 4) {
-      ctx.globalAlpha = 0.9 * (1 - k / 4);
-      ctx.strokeStyle = "rgba(255,255,240,1)";
-      ctx.lineWidth = 1.2 + 1.6 * (1 - k / 4);
-      ctx.beginPath();
-      ctx.moveTo(prev.x + ox, prev.y + oy);
-      ctx.lineTo(p.x + ox, p.y + oy);
-      ctx.stroke();
+  if (b.stationSmoke) {
+    const tr = b.trail;
+    if (tr && tr.length > 1) {
+      ctx.lineCap = "round";
+      let prev = { x: b.x, y: b.y };
+      const n = Math.min(12, tr.length);
+      for (let k = 0; k < n; k++) {
+        const p = tr[tr.length - 1 - k], f = 1 - k / n;
+        ctx.globalAlpha = 0.95 * f;
+        ctx.strokeStyle = "rgba(255,90,70,1)";
+        ctx.lineWidth = 1 + 4.5 * f;
+        ctx.beginPath(); ctx.moveTo(prev.x + ox, prev.y + oy); ctx.lineTo(p.x + ox, p.y + oy); ctx.stroke();
+        prev = p;
+      }
     }
-    prev = p;
+  } else if (b.isLauncherRocket) {
+    // Lance-roquettes (comète) : lueur bleu-blanc + jet blanc à la tuyère.
+    const gr = ctx.createRadialGradient(tx, ty, 0, tx, ty, 18);
+    gr.addColorStop(0, "rgba(220,240,255,0.95)");
+    gr.addColorStop(1, "rgba(80,140,255,0)");
+    ctx.globalAlpha = 0.9;
+    ctx.fillStyle = gr;
+    ctx.fillRect(tx - 18, ty - 18, 36, 36);
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx - ux * 12, ty - uy * 12); ctx.stroke();
+  } else {
+    // Roquette (ruban néon) : lueur chaude + court jet blanc à la tuyère.
+    ctx.globalAlpha = 0.9;
+    ctx.drawImage(rocketHotGlowSprite(), tx - 13, ty - 13, 26, 26);
+    ctx.strokeStyle = "rgba(255,227,168,1)";
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx - ux * 12, ty - uy * 12); ctx.stroke();
   }
-  const g = rocketHotGlowSprite();
-  const sp = Math.hypot(b.vx || 0, b.vy || 0) || 1;
-  const gx = b.x - (b.vx || 0) / sp * 10 + ox, gy = b.y - (b.vy || 0) / sp * 10 + oy;
-  ctx.globalAlpha = 0.85;
-  ctx.drawImage(g, gx - 15, gy - 15, 30, 30);
   ctx.restore();
   ctx.globalAlpha = 1;
 }
@@ -48455,10 +48520,10 @@ for (let i = bullets.length - 1; i >= 0; i--) {
       const stepMoved = lastPt ? Math.hypot(b.x - lastPt.x, b.y - lastPt.y) : 99;
       b.smokeDist = (b.smokeDist || 0) + stepMoved;
       // Densité : espacement des bouffées (12 px à densité pleine, rien à Off).
-      if (rocketFxOn && fxDensityMult() > 0 && b.smokeDist >= 8 / fxDensityMult()) {
+      if (rocketFxOn && fxDensityMult() > 0 && b.smokeDist >= rocketSmokeSpacing(b) / fxDensityMult()) {
         b.smokeDist = 0;
-        b.smokeHue = ((b.smokeHue || 0) + 8) % 360;
-        pushSmokePuff(b, b.stationSmoke ? "station" : b.isLauncherRocket ? "launcher" : "rocket");
+        b.smokeHue = ((b.smokeHue || 0) + 5) % 360;
+        pushSmokePuff(b, b.stationSmoke ? "station" : b.prec === true ? "precise" : b.isLauncherRocket ? "launcher" : "rocket");
         b.trail ??= [];
         b.trail.push({ x: b.x, y: b.y, hue: b.smokeHue || 0, color: b.stationSmoke ? "rgba(255,70,80,0.9)" : b.isLauncherRocket ? "rgba(205,215,220,0.9)" : null });
         if (b.trail.length > 110) b.trail.shift();
@@ -48796,9 +48861,9 @@ for (let i = enemyBullets.length - 1; i >= 0; i--) {
     const lastPt = b.trail?.length ? b.trail[b.trail.length - 1] : null;
     const stepMoved = lastPt ? Math.hypot(b.x - lastPt.x, b.y - lastPt.y) : 99;
     b.smokeDist = (b.smokeDist || 0) + stepMoved;
-    if (jpcRocketFxOn && fxDensityMult() > 0 && b.smokeDist >= 8 / fxDensityMult()) {
+    if (jpcRocketFxOn && fxDensityMult() > 0 && b.smokeDist >= rocketSmokeSpacing(b) / fxDensityMult()) {
       b.smokeDist = 0;
-      b.smokeHue = ((b.smokeHue || 0) + 8) % 360;
+      b.smokeHue = ((b.smokeHue || 0) + 5) % 360;
       pushSmokePuff(b, b.isLauncherRocket ? "launcher" : "rocket");
       b.trail ??= [];
       b.trail.push({ x: b.x, y: b.y, hue: b.smokeHue || 0, color: b.isLauncherRocket ? "rgba(205,215,220,0.9)" : null });
@@ -48872,7 +48937,7 @@ for (let i = enemyBullets.length - 1; i >= 0; i--) {
   if (expired) removeProjectile(enemyBullets, i);
 }
 
-  tickLifetimeItems(sparks, dt, (s) => (s.smoke ? ROCKET_SMOKE_LIFE : 0.25));
+  tickLifetimeItems(sparks, dt, (s) => (s.smoke ? (s.life || ROCKET_SMOKE_LIFE) : 0.25));
   tickFloatingTexts(floatTexts, dt);
   attractPickups(pickups, player, dt, pickup => {
     player.credits += pickup.credits || 0;
@@ -51419,30 +51484,64 @@ function draw() {
   // on ne dessine plus les cercles jaunes, seule la fumée de traînée reste.
   // Fumée : ruban net (segment bouffée précédente -> bouffée) qui s'élargit
   // et s'efface en vieillissant. Un stroke par bouffée, aucun flou.
-  // Fumée roquette : bouffées floues qui gonflent, dérivent et s'effacent,
-  // avec une lueur chaude juste à la sortie du réacteur.
+  // Fumée roquette : ruban néon arc-en-ciel (roquettes), vapeur fine
+  // (lance-roquettes), nuages rouges (stations). Voir ROCKET_SMOKE_STYLE.
   ctx.save();
+  ctx.lineCap = "round";
   for (const s of sparks) {
     if (!s.smoke) continue;
     if (isBeyondSensorRadius(s.x, s.y)) continue;
-    const age = clamp(s.t / ROCKET_SMOKE_LIFE, 0, 1);
+    const st = ROCKET_SMOKE_STYLE[s.kind] || ROCKET_SMOKE_STYLE.rocket;
+    const age = clamp(s.t / (s.life || ROCKET_SMOKE_LIFE), 0, 1);
+    if (st.comet) {
+      // Particule de comète : freinage exponentiel (k ≈ 2,45/s), additive.
+      const drag = (1 - Math.exp(-2.45 * s.t)) / 2.45;
+      const cx = s.x + (s.vx || 0) * drag + ox, cy = s.y + (s.vy || 0) * drag + oy;
+      if (cx < -20 || cy < -20 || cx > viewW + 20 || cy > viewH + 20) continue;
+      const f = 1 - age;
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = f;
+      ctx.fillStyle = f > 0.5 ? "#e6f1ff" : "#6aa2ff";
+      ctx.beginPath(); ctx.arc(cx, cy, (s.size || 1.5) * f + 0.4, 0, Math.PI * 2); ctx.fill();
+      continue;
+    }
+    if (st.strip) {
+      const strip = rocketSmokeStrip(s.hue, st.plain === true, st.src || ROCKET_SMOKE0_SRC, st.stack || 3);
+      if (strip) {
+        const ease0 = 1 - (1 - age) * (1 - age);
+        const sx = s.x + (s.dx || 0) * ease0 + ox, sy = s.y + (s.dy || 0) * ease0 + oy;
+        if (sx < -40 || sy < -40 || sx > viewW + 40 || sy > viewH + 40) continue;
+        const fi = Math.min(ROCKET_SMOKE0_FRAMES - 1, Math.floor(age * ROCKET_SMOKE0_FRAMES));
+        const sz = ROCKET_SMOKE0_SIZE * st.scale;
+        ctx.globalCompositeOperation = "source-over";
+        ctx.globalAlpha = st.alpha;
+        ctx.drawImage(strip, fi * ROCKET_SMOKE0_SIZE, 0, ROCKET_SMOKE0_SIZE, ROCKET_SMOKE0_SIZE, sx - sz / 2, sy - sz / 2, sz, sz);
+        continue;
+      }
+    }
     const ease = 1 - (1 - age) * (1 - age);
     const x = s.x + (s.dx || 0) * ease + ox, y = s.y + (s.dy || 0) * ease + oy;
     if (x < -60 || y < -60 || x > viewW + 60 || y > viewH + 60) continue;
-    const r = (6 + 28 * Math.sqrt(age)) * (s.size || 1);
     const fade = 1 - age;
-    ctx.globalCompositeOperation = "source-over";
-    ctx.globalAlpha = Math.min(1, age * 10) * Math.pow(fade, 1.4) * (s.kind === "launcher" ? 0.95 : 0.85);
+    const r = (st.r0 + (st.r1 - st.r0) * Math.sqrt(age)) * (s.size || 1);
+    ctx.globalCompositeOperation = st.add ? "lighter" : "source-over";
+    ctx.globalAlpha = Math.min(1, age * 10) * Math.pow(fade, 1.4) * st.alpha;
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate((s.rot || 0) + age * 0.8);
     ctx.drawImage(rocketSmokeSprite(s.kind, s.hue), -r, -r, r * 2, r * 2);
     ctx.restore();
-    if (age < 0.16 && s.kind === "launcher") {
+    if (st.ribbon && Number.isFinite(s.px)) {
+      const ax = s.px + ox, ay = s.py + oy, bx = s.x + ox, by = s.y + oy;
       ctx.globalCompositeOperation = "lighter";
-      ctx.globalAlpha = (1 - age / 0.16) * 0.45;
-      const gr = 7 + 10 * age;
-      ctx.drawImage(rocketHotGlowSprite(), x - gr, y - gr, gr * 2, gr * 2);
+      ctx.strokeStyle = `hsl(${s.hue || 0},100%,65%)`;
+      ctx.globalAlpha = 0.35 * fade;
+      ctx.lineWidth = 9 * fade + 2;
+      ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+      ctx.strokeStyle = "#ffffff";
+      ctx.globalAlpha = 0.95 * fade;
+      ctx.lineWidth = 2.5 * fade + 0.5;
+      ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
     }
   }
   ctx.restore();
