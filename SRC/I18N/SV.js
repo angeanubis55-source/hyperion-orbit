@@ -5,10 +5,7 @@
 
 export default {
   texts: {
-    "Se pose à l'emplacement de ton vaisseau et s'active après 1 seconde.": "Läggs vid ditt skepps position och aktiveras efter 1 sekund.",
-    "Explose quand un vaisseau passe à moins de 100 de distance : tous les joueurs dans un rayon de 275 subissent l'effet.": "Exploderar när ett skepp passerar inom 100: alla spelare inom en radie på 275 påverkas.",
-    "Reste en place 24 heures, même si tu te déconnectes, et touche tout le monde, toi compris.": "Ligger kvar i 24 timmar, även om du loggar ut, och träffar alla, även dig.",
-    "Sans effet sur les NPC et en zone de non-agression.": "Ingen effekt på NPC:er eller i icke-attackzoner.",
+    "Mines / Ralentissement": "Minor / Saktning",
     "Aucune munition — achète-en dans la boutique (onglet Munitions lasers).": "Ingen ammunition – köp i butiken (fliken Laserammo).",
     "Aucune roquette — achète-en dans la boutique (onglet Roquettes).": "Inga raketer – köp i butiken (fliken Raketer).",
     "Aucune roquette de lance-roquettes — achète-en dans la boutique (onglet Roquettes).": "Inga raketkastarraketer – köp i butiken (fliken Raketer).",
@@ -28,14 +25,14 @@ export default {
     "Mine en recharge, patiente un instant.": "Minan laddas, vänta ett ögonblick.",
     "Trop de mines sur cette carte.": "För många minor på den här kartan.",
     "Impossible de poser la mine ici.": "Du kan inte lägga minan här.",
-    "Mine d'infection : à l'explosion, inflige 20 % de dégâts sur la coque et infecte les joueurs proches avec des spores pathogènes.": "Infektionsmina: vid detonation ger den 20 % skrovskada och infekterar spelare i närheten med patogena sporer.",
-    "Mine standard : à l'explosion, inflige 20 % de dégâts (bouclier et coque) aux joueurs proches.": "Standardmina: vid detonation ger den 20 % skada (sköld och skrov) på spelare i närheten.",
-    "Mine de ralentissement : à l'explosion, ralentit les joueurs proches de 50 % pendant 5 secondes. Aucun dégât.": "Saktningsmina: vid detonation saktas spelare i närheten ned med 50 % i 5 sekunder. Ingen skada.",
+    "Inflige 60 000 dégâts sur la coque puis 10 000 par seconde pendant 6 secondes.": "Ger 60 000 skrovskada, sedan 10 000 per sekund i 6 sekunder.",
+    "Inflige 20 % de dégâts (bouclier et coque).": "Ger 20 % skada (sköld och skrov).",
+    "Ralentit de 50 % pendant 5 secondes.": "Saktar ned med 50 % i 5 sekunder.",
     "MINES": "MINOR",
     "Mine(s)": "Min(or)",
-    "Mine à dégâts directs : à l'explosion, inflige 20 % de dégâts directement sur la coque des joueurs proches.": "Direktskademina: vid detonation ger den 20 % skada direkt på skrovet hos spelare i närheten.",
-    "Mine anti-bouclier : à l'explosion, détruit 50 % du bouclier des joueurs proches.": "Antiskölds-mina: vid detonation förstörs 50 % av skölden hos spelare i närheten.",
-    "Mine IEM : à l'explosion, dissipe le camouflage des joueurs proches. Aucun dégât.": "EMP-mina: vid detonation tas kamouflaget bort från spelare i närheten. Ingen skada.",
+    "Inflige 20 % de dégâts directement sur la coque.": "Ger 20 % skada direkt på skrovet.",
+    "Détruit 50 % du bouclier.": "Förstör 50 % av skölden.",
+    "Dissipe le camouflage.": "Tar bort kamouflaget.",
     "Feux d'artifice": "Fyrverkerier",
     "Feux": "Fyrverkeri",
     // Feux d'artifice (assemblage).

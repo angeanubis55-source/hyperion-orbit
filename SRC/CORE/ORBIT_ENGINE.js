@@ -10598,7 +10598,7 @@ const SFX_ROWS = [
   { id: "launcher", label: "Lance-roquettes", members: ["sfx_shot_lance_roquettes", "rocketLoad", "rocketsLoadStart", "rocketsLoaded"] },
   { id: "pulseIsh", label: "IEM / ISH / SMB", members: ["pulseIEM", "ishShield", "smbBomb"] },
   { id: "fireworks", label: "Feux d'artifice", members: ["fireworkBoom0", "fireworkBoom1", "fireworkBoom2"] },
-  { id: "mines", label: "Mines", members: ["mineSlm"] },
+  { id: "mines", label: "Mines / Ralentissement", members: ["mineSlm"] },
   { id: "death", label: "Mort du joueur", members: ["deathPlayer", "deathPlayer2"] },
   { id: "respawnPlayer", label: "Réapparition", members: ["respawnPlayer"] },
   { id: "radiationLoop", label: "Radiation", members: ["radiationLoop"] },
@@ -24876,11 +24876,28 @@ function formatRocketCount(value) {
 let launcherSquaresShown = -1;
 
 // Rafraîchit les boutons roquettes de la palette et des slots (compte + actif).
+// Stocks des mines / feux d'artifice affichés sur leurs boutons (slots du
+// dock + palette) : les slots sont des copies du bouton d'origine, leur
+// compteur doit être remis à jour à chaque changement de compte.
+function refreshStockActionCounts(bar) {
+  for (const el of bar.querySelectorAll('[data-action-id^="mine:"], [data-action-id^="firework:"]')) {
+    const actionId = String(el.dataset.actionId || "");
+    const isMine = actionId.startsWith("mine:");
+    const id = actionId.slice(isMine ? "mine:".length : "firework:".length);
+    let stock = 0;
+    try { stock = isMine ? mineStock(id) : fireworkStock(id); } catch {}
+    const count = el.querySelector("small.fireworkCount");
+    if (count && count.textContent !== String(stock)) count.textContent = String(stock);
+    el.classList.toggle("stockEmpty", stock <= 0);
+  }
+}
+
 function refreshRocketPaletteCounts() {
   // Init du jeu : player n'existe pas encore (déclaré plus bas) → on saute.
   try { void player.rockets; } catch { return; }
   const bar = document.getElementById("ammoBar");
   if (!bar) return;
+  try { refreshStockActionCounts(bar); } catch {}
   const activeStd = `rocket:${String(player.rocketActive || "r310").toLowerCase()}`;
   const activeLauncher = `rocket:${String(player.launcherActive || "eco10").toLowerCase()}`;
   for (const el of bar.querySelectorAll('[data-action-id^="rocket:"]')) {
@@ -30103,6 +30120,33 @@ function addFloatText(x, y, n, color, opts = {}) {
 // avec un petit « pop », puis montent en ralentissant avant de s'effacer.
 const DMG_FLOAT_DEALT = "rgba(255,96,96,0.96)";
 const DMG_FLOAT_TAKEN = "rgba(186,85,255,0.98)";
+// Nuage d'infection (mine IM-01) joué sur notre vaisseau.
+const MINE_INFECT_FRAMES = 30;
+const MINE_INFECT_FPS = 24;
+const MINE_INFECT_ALPHA = 0.45; // semi-transparent : le vaisseau reste visible
+const MINE_INFECT_FADE_MS = 1200; // dissipation progressive à la fin
+// Préchargement des 30 frames (sinon chaque frame se charge à son tour et
+// l'effet clignote au début). Frame pas encore prête : dernière frame prête.
+let mineInfectImgs = null;
+let mineInfectLastReady = null;
+function preloadMineInfectFx() {
+  if (mineInfectImgs) return;
+  mineInfectImgs = Array.from({ length: MINE_INFECT_FRAMES }, (_, i) => {
+    const img = new Image();
+    img.decoding = "async";
+    img.src = `ASSETS/MINES/INFECT/${i + 1}.png`;
+    return img;
+  });
+}
+function mineInfectFrame() {
+  preloadMineInfectFx();
+  const idx = Math.floor(performance.now() / 1000 * MINE_INFECT_FPS) % MINE_INFECT_FRAMES;
+  const img = mineInfectImgs[idx];
+  if (isImgReady(img)) mineInfectLastReady = img;
+  return mineInfectLastReady;
+}
+// Dégâts de la mine d'infection IM-01 (impact + 10k/s) : vert kaki.
+const DMG_FLOAT_INFECT = "rgba(170,185,95,0.98)";
 // Critique infligé : jaune (comme avant), plus gros.
 const DMG_FLOAT_CRIT = "rgba(255,220,50,0.98)";
 const DMG_FLOAT_LIFE = 1.3;
@@ -32184,11 +32228,9 @@ function drawBoxTimer(remaining, x, y) {
 // MINES : le serveur pose, déclenche et applique les effets.
 // Le jeu n'affiche que ce que le serveur diffuse (mine / mineBoom / mineGone).
 // ============================================================
-// Déclaration de fonction (hissée) : appelée dès la construction de la
-// barre d'actions, avant l'initialisation des const de cette partie du module.
+// Icônes officielles du menu, recentrées sur leur contenu (ASSETS/MINES/MENU).
 function mineMenuIcon(type) {
-  const key = { mine_acm: "acm-01", mine_ddm: "ddm-01", mine_sabm: "sabm-01", mine_emp: "empm-01", mine_slm: "slm-01", mine_im: "im-01" }[type?.id];
-  return key ? `ASSETS/CONTROL_MENU/ammunition_mine_${key}.png` : type?.icon || "";
+  return type?.id ? `ASSETS/MINES/MENU/${type.id}.png` : "";
 }
 function mineStock(id) {
   return Math.max(0, Math.floor(Number(account?.user?.mines?.[id]) || 0));
@@ -32207,6 +32249,7 @@ async function layMine(id) {
     }
     if (result.user) account.user = result.user;
     try { syncPlayerFromAccount(); } catch {}
+    try { updateAmmoUI(); } catch {}
     try { refreshActiveActionPalette?.(); } catch {}
     showNotification(`Mine ${type.code} posée`, 2, "info");
   } finally {
@@ -32263,9 +32306,9 @@ function drawActiveMines(ox, oy) {
       const x = Number(ev.x), y = Number(ev.y);
       if (!type || !Number.isFinite(x) || !Number.isFinite(y)) continue;
       if (ev.mine === "mine_emp") {
-        // EMP-M01 : impulsion de la SMB à taille normale + son de la SMB.
-        try { spawnSmbFx(x, y, 1, false); } catch {}
-        try { playNetSpatialSound("smbBomb", x, y); } catch {}
+        // EMP-M01 : sprite officiel de l'IEM (taille normale) + son de l'IEM.
+        try { spawnPulseFx(x, y, 1, false); } catch {}
+        try { playNetSpatialSound("pulseIEM", x, y); } catch {}
       } else {
         // Autres mines : explosion de NPC à l'échelle de la mine (~3× sa
         // taille, sprite 300 px) + son d'explosion de NPC. Type "player" :
@@ -32273,7 +32316,9 @@ function drawActiveMines(ox, oy) {
         const size = Math.max(Number(type.frameW) || 0, Number(type.frameH) || 0, 24);
         try { spawnExplosion(x, y, Math.max(0.25, (size * 3) / (EXPLOSION_PACK.w || 300)), "player"); } catch {}
         // SLM-01 : son propre (sabshot pirate) ; les autres : explosion de NPC.
-        try { playNetSpatialSound(ev.mine === "mine_slm" ? "mineSlm" : "npcDeath", x, y, { cooldown: 0 }); } catch {}
+        // (cooldown 0.5 s sur le son SLM : si notre vaisseau est touché, le
+        // son de ralenti joué au même moment ne fait pas doublon.)
+        try { playNetSpatialSound(ev.mine === "mine_slm" ? "mineSlm" : "npcDeath", x, y, { cooldown: ev.mine === "mine_slm" ? 0.5 : 0 }); } catch {}
       }
       const self = mineSelfId();
       // SLM-01 : ralenti + sprite officiel SLOW_EFFECT sur notre vaisseau dès
@@ -32290,6 +32335,8 @@ function drawActiveMines(ox, oy) {
           : ev.mine === "mine_emp" ? "camouflage dissipé"
           : ev.mine === "mine_im" ? "infecté" : "touché";
         showNotification(`Mine ${type.code} : ${label} !`, 2.2, "info");
+        // IM-01 : nuage d'infection sur notre vaisseau pendant l'infection.
+        if (ev.mine === "mine_im") player.mineInfectUntil = performance.now() + Math.max(0, Number(ev.infectMs) || 0);
       }
       continue;
     }
@@ -37174,7 +37221,8 @@ function flushVolleyKey(key, v) {
   }
 
   const n = Math.max(1, Math.round(v.rawDamage));
-  const col = taken ? DMG_FLOAT_TAKEN : (v.isCrit ? DMG_FLOAT_CRIT : DMG_FLOAT_DEALT);
+  // Couleur imposée (ex. vert : mine d'infection) prioritaire.
+  const col = v.color || (taken ? DMG_FLOAT_TAKEN : (v.isCrit ? DMG_FLOAT_CRIT : DMG_FLOAT_DEALT));
 
   const opts = {
     // Critique : même couleur, plus gros et plus lumineux.
@@ -37236,6 +37284,7 @@ function queueVolleyFloat(target, out, volleyId, volleySize, timeout = VOLLEY_FL
   v.r = target.r || v.r;
 
   if (out.isCrit) v.isCrit = true;
+  if (out.color) v.color = out.color;
 
   if (v.got >= v.need) flushVolleyKey(key, v);
 }
@@ -38564,26 +38613,26 @@ function syncNetNpcs(dt) {
     for (const f of feed) {
       if (!f || !(f.total > 0)) continue;
       if (myId && String(f.uid) === String(myId)) {
-        queueVolleyFloat(player, { total: f.total, sh: 0, hp: f.total, rawDamage: f.total, isCrit: f.crit === true }, `netdmg${(Math.random() * 1e9) | 0}`, 1, VOLLEY_FLOAT_TIMEOUT);
+        queueVolleyFloat(player, { total: f.total, sh: 0, hp: f.total, rawDamage: f.total, isCrit: f.crit === true, color: f.green ? DMG_FLOAT_INFECT : undefined }, `netdmg${(Math.random() * 1e9) | 0}`, 1, VOLLEY_FLOAT_TIMEOUT);
         continue;
       }
       // Degats subis par notre PET : chiffres sur le REX.
       if (myId && String(f.uid) === `pet:${String(myId)}`) {
-        queueVolleyFloat(petState, { total: f.total, sh: 0, hp: f.total, rawDamage: f.total }, `netdmg${(Math.random() * 1e9) | 0}`, 1, VOLLEY_FLOAT_TIMEOUT);
+        queueVolleyFloat(petState, { total: f.total, sh: 0, hp: f.total, rawDamage: f.total, color: f.green ? DMG_FLOAT_INFECT : undefined }, `netdmg${(Math.random() * 1e9) | 0}`, 1, VOLLEY_FLOAT_TIMEOUT);
         continue;
       }
       // Nos tirs sur un joueur : chiffre réel du serveur (après absorption,
       // aptitudes défensives, critique serveur). Remplace l'estimation locale.
       if (myId && String(f.by) === String(myId) && netPlayerProxies.has(String(f.uid))) {
         const foe = netPlayerProxies.get(String(f.uid));
-        if (foe) queueVolleyFloat(foe, { total: f.total, sh: 0, hp: f.total, rawDamage: f.total, fromServer: true, isCrit: f.crit === true }, `netdmg${(Math.random() * 1e9) | 0}`, 1, VOLLEY_FLOAT_TIMEOUT);
+        if (foe) queueVolleyFloat(foe, { total: f.total, sh: 0, hp: f.total, rawDamage: f.total, fromServer: true, isCrit: f.crit === true, color: f.green ? DMG_FLOAT_INFECT : undefined }, `netdmg${(Math.random() * 1e9) | 0}`, 1, VOLLEY_FLOAT_TIMEOUT);
         continue;
       }
       // Tirs d'un allié sur le JOUEUR qu'on a verrouillé : même affichage.
       {
         const lockedFoe = Target.get();
         if (lockedFoe?._netPlayer != null && String(lockedFoe._netPlayer) === String(f.uid)) {
-          queueVolleyFloat(lockedFoe, { total: f.total, sh: 0, hp: f.total, rawDamage: f.total, fromServer: true, isCrit: f.crit === true }, `netdmg${(Math.random() * 1e9) | 0}`, 1, VOLLEY_FLOAT_TIMEOUT);
+          queueVolleyFloat(lockedFoe, { total: f.total, sh: 0, hp: f.total, rawDamage: f.total, fromServer: true, isCrit: f.crit === true, color: f.green ? DMG_FLOAT_INFECT : undefined }, `netdmg${(Math.random() * 1e9) | 0}`, 1, VOLLEY_FLOAT_TIMEOUT);
           continue;
         }
       }
@@ -38591,7 +38640,7 @@ function syncNetNpcs(dt) {
       if (!lockedUid || String(f.uid) !== String(lockedUid)) continue;
       const e = netUidToEnemy.get(f.uid) || null;
       if (!e || !(e.hp > 0)) continue;
-      queueVolleyFloat(e, { total: f.total, sh: 0, hp: f.total, rawDamage: f.total, isCrit: f.crit === true }, `netdmg${(Math.random() * 1e9) | 0}`, 1, VOLLEY_FLOAT_TIMEOUT);
+      queueVolleyFloat(e, { total: f.total, sh: 0, hp: f.total, rawDamage: f.total, isCrit: f.crit === true, color: f.green ? DMG_FLOAT_INFECT : undefined }, `netdmg${(Math.random() * 1e9) | 0}`, 1, VOLLEY_FLOAT_TIMEOUT);
     }
   } catch {}
   // Degats allies sur la station : chiffres flottants sur le cœur/module
@@ -47327,8 +47376,18 @@ if (movementLocked) {
   applyRadiation(dt);
 
   player.iFrames = Math.max(0, player.iFrames - dt);
+  // Nouveau ralentissement reçu (mine SLM, roquette, aptitude, serveur…) :
+  // son de ralenti en plus du visuel. Détecté quand la durée restante
+  // remonte (les entretiens continus de quelques ms ne comptent pas).
+  {
+    const slowNow = Number(player.rocketSlowT || 0);
+    if (slowNow > 0 && slowNow > Number(player._slowSoundPrevT || 0) + 0.05 && !player.dead) {
+      try { SFX.play("mineSlm", { cooldown: 0.5 }); } catch {}
+    }
+  }
   // Fin du ralenti Kamikaze : on retombe à vitesse normale.
   player.rocketSlowT = Math.max(0, Number(player.rocketSlowT || 0) - dt);
+  player._slowSoundPrevT = player.rocketSlowT;
   if (player.rocketSlowT <= 0) player.rocketSlowPct = 0;
   player.freezeT = Math.max(0, Number(player.freezeT || 0) - dt);
   tickRepair(dt);
@@ -51202,6 +51261,24 @@ function draw() {
     // ✅ Ralenti Kamikaze : sprite SLOW_EFFECT officiel autour du vaisseau.
     if ((player.rocketSlowT || 0) > 0 || (player.freezeT || 0) > 0) drawRocketDebuffEffect(player);
 
+    // Infection (mine IM-01) : nuage vert en boucle sur le vaisseau, à
+    // l'échelle du vaisseau actif (taille de son sprite), quel qu'il soit.
+    // Fin : le nuage se dissipe (fondu + léger gonflement) au lieu de
+    // disparaître d'un coup.
+    const iLeft = (Number(player.mineInfectUntil) || 0) - performance.now();
+    if (iLeft > 0 && !player.dead) {
+      const iImg = mineInfectFrame();
+      if (iImg) {
+        const iPack = ACTIVE_SHIP || SHIP_PACKS[0];
+        const iFade = Math.min(1, iLeft / MINE_INFECT_FADE_MS);
+        const iSize = Math.max(Number(iPack?.w) || 170, Number(iPack?.h) || 170) * 1.15 * (1 + (1 - iFade) * 0.35);
+        ctx.save();
+        ctx.globalAlpha = MINE_INFECT_ALPHA * iFade * iFade;
+        drawCenteredImage(ctx, iImg, iSize, iSize);
+        ctx.restore();
+      }
+    }
+
     // BSK (Berserker) : sprite 83 frames par-dessus le vaisseau et les effets.
     if ((player.bskT || 0) > 0) {
       const bFrame = (Math.floor(performance.now() / 1000 * BSK_FPS) % BSK_FRAMES) + 1;
@@ -51922,6 +51999,7 @@ async function startGame() {
   ensurePulseFxLoaded();
   ensureSmbFxLoaded();
   ensureRepairOrbitLoaded();
+  try { preloadMineInfectFx(); } catch {}
 
   const u = getCurrentUserFull();
   if (u?.ship) {
@@ -54144,6 +54222,18 @@ window.addEventListener("orbit:net-fallback", () => {
   // Une session serveur invalide ne doit jamais continuer en compte local.
   setTimeout(() => { location.href = "./PUBLIC/AUTH.html"; }, 1200);
 });
+
+// Compteurs mines / feux d'artifice des slots : après tout changement de
+// compte (achat boutique, pose, assemblage…) et, par sécurité, chaque
+// seconde (reconstruction du dock, compte adopté depuis le serveur).
+function refreshStockActionCountsSoon() {
+  requestAnimationFrame(() => {
+    const bar = document.getElementById("ammoBar");
+    if (bar) { try { refreshStockActionCounts(bar); } catch {} }
+  });
+}
+window.addEventListener("orbit:user-updated", refreshStockActionCountsSoon);
+setInterval(refreshStockActionCountsSoon, 1000);
 
 window.addEventListener("orbit:user-updated", event => {
   // Une sauvegarde issue de ce moteur possède déjà le bon état en mémoire.

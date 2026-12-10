@@ -11103,6 +11103,8 @@ body #ammoBar .actionPaletteToggle.active {
   background:url("ASSETS/CONTROL_MENU/mines_select.png") center / contain no-repeat, rgba(0,140,185,.3);
   box-shadow:0 0 16px rgba(255,209,102,.35);
 }
+/* Mine / feu d'artifice en slot sans stock : grisé (compteur à 0). */
+#ammoBar .fireworkActionSlot.stockEmpty img { opacity:.4; filter:grayscale(1); }
 .fireworkQuickAction, .fireworkActionSlot {
   position:relative;
 }

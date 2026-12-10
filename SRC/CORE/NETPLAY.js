@@ -2190,7 +2190,7 @@ export function ensureNetplayConnection() {
             // garde le chiffre du serveur (vrais dégâts après défenses).
             if (d.by != null && String(d.by) === String(myId) && !String(d.uid).startsWith("u_")) continue;
             if (netDmgInbox.length > 48) netDmgInbox.shift();
-            netDmgInbox.push({ uid: String(d.uid), by: d.by != null ? String(d.by) : "", total: Math.round(Number(d.total)), crit: d.crit === true });
+            netDmgInbox.push({ uid: String(d.uid), by: d.by != null ? String(d.by) : "", total: Math.round(Number(d.total)), crit: d.crit === true, green: d.green === true });
           }
         }
         if (!Array.isArray(msg.npc) && Array.isArray(msg.npc.heal)) {

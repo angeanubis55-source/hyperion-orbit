@@ -5,10 +5,7 @@
 
 export default {
   texts: {
-    "Se pose à l'emplacement de ton vaisseau et s'active après 1 seconde.": "Устанавливается на месте вашего корабля и активируется через 1 секунду.",
-    "Explose quand un vaisseau passe à moins de 100 de distance : tous les joueurs dans un rayon de 275 subissent l'effet.": "Взрывается, когда корабль проходит ближе 100: все игроки в радиусе 275 получают эффект.",
-    "Reste en place 24 heures, même si tu te déconnectes, et touche tout le monde, toi compris.": "Остаётся на месте 24 часа, даже если вы выйдете из игры, и действует на всех, включая вас.",
-    "Sans effet sur les NPC et en zone de non-agression.": "Не действует на NPC и в зонах без агрессии.",
+    "Mines / Ralentissement": "Мины / Замедление",
     "Aucune munition — achète-en dans la boutique (onglet Munitions lasers).": "Нет боеприпасов — купите их в магазине (вкладка «Лазерные боеприпасы»).",
     "Aucune roquette — achète-en dans la boutique (onglet Roquettes).": "Нет ракет — купите их в магазине (вкладка «Ракеты»).",
     "Aucune roquette de lance-roquettes — achète-en dans la boutique (onglet Roquettes).": "Нет ракет для ракетомёта — купите их в магазине (вкладка «Ракеты»).",
@@ -28,14 +25,14 @@ export default {
     "Mine en recharge, patiente un instant.": "Мина перезаряжается, подождите.",
     "Trop de mines sur cette carte.": "Слишком много мин на этой карте.",
     "Impossible de poser la mine ici.": "Здесь нельзя установить мину.",
-    "Mine d'infection : à l'explosion, inflige 20 % de dégâts sur la coque et infecte les joueurs proches avec des spores pathogènes.": "Мина заражения: при взрыве наносит 20 % урона корпусу и заражает ближайших игроков патогенными спорами.",
-    "Mine standard : à l'explosion, inflige 20 % de dégâts (bouclier et coque) aux joueurs proches.": "Стандартная мина: при взрыве наносит 20 % урона (щит и корпус) ближайшим игрокам.",
-    "Mine de ralentissement : à l'explosion, ralentit les joueurs proches de 50 % pendant 5 secondes. Aucun dégât.": "Замедляющая мина: при взрыве замедляет ближайших игроков на 50 % на 5 секунд. Без урона.",
+    "Inflige 60 000 dégâts sur la coque puis 10 000 par seconde pendant 6 secondes.": "Наносит 60 000 урона корпусу, затем 10 000 в секунду в течение 6 секунд.",
+    "Inflige 20 % de dégâts (bouclier et coque).": "Наносит 20 % урона (щит и корпус).",
+    "Ralentit de 50 % pendant 5 secondes.": "Замедляет на 50 % на 5 секунд.",
     "MINES": "МИНЫ",
     "Mine(s)": "Мины",
-    "Mine à dégâts directs : à l'explosion, inflige 20 % de dégâts directement sur la coque des joueurs proches.": "Мина прямого урона: при взрыве наносит 20 % урона напрямую по корпусу ближайших игроков.",
-    "Mine anti-bouclier : à l'explosion, détruit 50 % du bouclier des joueurs proches.": "Антищитовая мина: при взрыве уничтожает 50 % щита ближайших игроков.",
-    "Mine IEM : à l'explosion, dissipe le camouflage des joueurs proches. Aucun dégât.": "ЭМИ-мина: при взрыве снимает маскировку с ближайших игроков. Без урона.",
+    "Inflige 20 % de dégâts directement sur la coque.": "Наносит 20 % урона напрямую по корпусу.",
+    "Détruit 50 % du bouclier.": "Уничтожает 50 % щита.",
+    "Dissipe le camouflage.": "Снимает маскировку.",
     "Feux d'artifice": "Фейерверки",
     "Feux": "Фейерверки",
     // Feux d'artifice (assemblage).

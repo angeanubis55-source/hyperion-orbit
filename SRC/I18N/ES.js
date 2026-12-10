@@ -5,10 +5,7 @@
 
 export default {
   texts: {
-    "Se pose à l'emplacement de ton vaisseau et s'active après 1 seconde.": "Se coloca en la posición de tu nave y se activa tras 1 segundo.",
-    "Explose quand un vaisseau passe à moins de 100 de distance : tous les joueurs dans un rayon de 275 subissent l'effet.": "Explota cuando una nave pasa a menos de 100: todos los jugadores en un radio de 275 sufren el efecto.",
-    "Reste en place 24 heures, même si tu te déconnectes, et touche tout le monde, toi compris.": "Permanece 24 horas, aunque te desconectes, y afecta a todos, incluido tú.",
-    "Sans effet sur les NPC et en zone de non-agression.": "Sin efecto sobre los NPC ni en zonas de no agresión.",
+    "Mines / Ralentissement": "Minas / Ralentización",
     "Aucune munition — achète-en dans la boutique (onglet Munitions lasers).": "Sin munición: cómprala en la tienda (pestaña Munición láser).",
     "Aucune roquette — achète-en dans la boutique (onglet Roquettes).": "Sin cohetes: cómpralos en la tienda (pestaña Cohetes).",
     "Aucune roquette de lance-roquettes — achète-en dans la boutique (onglet Roquettes).": "Sin cohetes de lanzacohetes: cómpralos en la tienda (pestaña Cohetes).",
@@ -28,14 +25,14 @@ export default {
     "Mine en recharge, patiente un instant.": "Mina en recarga, espera un momento.",
     "Trop de mines sur cette carte.": "Demasiadas minas en este mapa.",
     "Impossible de poser la mine ici.": "No puedes colocar la mina aquí.",
-    "Mine d'infection : à l'explosion, inflige 20 % de dégâts sur la coque et infecte les joueurs proches avec des spores pathogènes.": "Mina de infección: al explotar, inflige un 20 % de daño al casco e infecta a los jugadores cercanos con esporas patógenas.",
-    "Mine standard : à l'explosion, inflige 20 % de dégâts (bouclier et coque) aux joueurs proches.": "Mina estándar: al explotar, inflige un 20 % de daño (escudo y casco) a los jugadores cercanos.",
-    "Mine de ralentissement : à l'explosion, ralentit les joueurs proches de 50 % pendant 5 secondes. Aucun dégât.": "Mina ralentizadora: al explotar, ralentiza a los jugadores cercanos un 50 % durante 5 segundos. Sin daño.",
+    "Inflige 60 000 dégâts sur la coque puis 10 000 par seconde pendant 6 secondes.": "Inflige 60 000 de daño al casco y luego 10 000 por segundo durante 6 segundos.",
+    "Inflige 20 % de dégâts (bouclier et coque).": "Inflige un 20 % de daño (escudo y casco).",
+    "Ralentit de 50 % pendant 5 secondes.": "Ralentiza un 50 % durante 5 segundos.",
     "MINES": "MINAS",
     "Mine(s)": "Mina(s)",
-    "Mine à dégâts directs : à l'explosion, inflige 20 % de dégâts directement sur la coque des joueurs proches.": "Mina de daño directo: al explotar, inflige un 20 % de daño directamente al casco de los jugadores cercanos.",
-    "Mine anti-bouclier : à l'explosion, détruit 50 % du bouclier des joueurs proches.": "Mina antiescudo: al explotar, destruye el 50 % del escudo de los jugadores cercanos.",
-    "Mine IEM : à l'explosion, dissipe le camouflage des joueurs proches. Aucun dégât.": "Mina PEM: al explotar, anula el camuflaje de los jugadores cercanos. Sin daño.",
+    "Inflige 20 % de dégâts directement sur la coque.": "Inflige un 20 % de daño directamente al casco.",
+    "Détruit 50 % du bouclier.": "Destruye el 50 % del escudo.",
+    "Dissipe le camouflage.": "Anula el camuflaje.",
     "Feux d'artifice": "Fuegos artificiales",
     "Feux": "Fuegos",
     // Feux d'artifice (assemblage).

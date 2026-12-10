@@ -5,10 +5,7 @@
 
 export default {
   texts: {
-    "Se pose à l'emplacement de ton vaisseau et s'active après 1 seconde.": "自艦の位置に設置され、1秒後に起動する。",
-    "Explose quand un vaisseau passe à moins de 100 de distance : tous les joueurs dans un rayon de 275 subissent l'effet.": "艦が100以内を通過すると爆発し、半径275内のすべてのプレイヤーが効果を受ける。",
-    "Reste en place 24 heures, même si tu te déconnectes, et touche tout le monde, toi compris.": "ログアウトしても24時間その場に残り、自分を含む全員に作用する。",
-    "Sans effet sur les NPC et en zone de non-agression.": "NPCおよび非攻撃ゾーンでは効果なし。",
+    "Mines / Ralentissement": "機雷 / 減速",
     "Aucune munition — achète-en dans la boutique (onglet Munitions lasers).": "弾薬がありません — ショップ（レーザー弾薬タブ）で購入してください。",
     "Aucune roquette — achète-en dans la boutique (onglet Roquettes).": "ロケットがありません — ショップ（ロケットタブ）で購入してください。",
     "Aucune roquette de lance-roquettes — achète-en dans la boutique (onglet Roquettes).": "ランチャー用ロケットがありません — ショップ（ロケットタブ）で購入してください。",
@@ -28,14 +25,14 @@ export default {
     "Mine en recharge, patiente un instant.": "機雷のクールダウン中です。少し待ってください。",
     "Trop de mines sur cette carte.": "このマップの機雷が多すぎます。",
     "Impossible de poser la mine ici.": "ここには機雷を設置できません。",
-    "Mine d'infection : à l'explosion, inflige 20 % de dégâts sur la coque et infecte les joueurs proches avec des spores pathogènes.": "感染機雷：爆発時、船体に20%のダメージを与え、近くのプレイヤーを病原性胞子で感染させる。",
-    "Mine standard : à l'explosion, inflige 20 % de dégâts (bouclier et coque) aux joueurs proches.": "標準機雷：爆発時、近くのプレイヤーに20%のダメージ（シールドと船体）を与える。",
-    "Mine de ralentissement : à l'explosion, ralentit les joueurs proches de 50 % pendant 5 secondes. Aucun dégât.": "減速機雷：爆発時、近くのプレイヤーの速度を5秒間50%低下させる。ダメージなし。",
+    "Inflige 60 000 dégâts sur la coque puis 10 000 par seconde pendant 6 secondes.": "船体に60,000のダメージを与え、その後6秒間毎秒10,000のダメージを与える。",
+    "Inflige 20 % de dégâts (bouclier et coque).": "20%のダメージ（シールドと船体）を与える。",
+    "Ralentit de 50 % pendant 5 secondes.": "5秒間、速度を50%低下させる。",
     "MINES": "機雷",
     "Mine(s)": "機雷",
-    "Mine à dégâts directs : à l'explosion, inflige 20 % de dégâts directement sur la coque des joueurs proches.": "直接ダメージ機雷：爆発時、近くのプレイヤーの船体に直接20%のダメージを与える。",
-    "Mine anti-bouclier : à l'explosion, détruit 50 % du bouclier des joueurs proches.": "アンチシールド機雷：爆発時、近くのプレイヤーのシールドを50%破壊する。",
-    "Mine IEM : à l'explosion, dissipe le camouflage des joueurs proches. Aucun dégât.": "EMP機雷：爆発時、近くのプレイヤーのクロークを解除する。ダメージなし。",
+    "Inflige 20 % de dégâts directement sur la coque.": "船体に直接20%のダメージを与える。",
+    "Détruit 50 % du bouclier.": "シールドを50%破壊する。",
+    "Dissipe le camouflage.": "クロークを解除する。",
     "Feux d'artifice": "花火",
     "Feux": "花火",
     // Feux d'artifice (assemblage).

@@ -1906,12 +1906,14 @@ function mineVictimOk(victim, now) {
     && Number.isFinite(victim.x) && Number.isFinite(victim.y);
 }
 
-function mineFeed(map, victim, by, amount) {
+// green : chiffres verts chez les joueurs (mine d'infection), clé à part
+// pour ne pas se fondre avec les dégâts normaux du même attaquant.
+function mineFeed(map, victim, by, amount, green = false) {
   if (!(amount > 0)) return;
   let feed = pvpFeeds.get(map);
   if (!feed) { feed = new Map(); pvpFeeds.set(map, feed); }
-  const key = `${victim.id}|${by}`, prior = feed.get(key);
-  feed.set(key, { uid: String(victim.id), by: String(by), total: Math.round((prior?.total || 0) + amount) });
+  const key = `${victim.id}|${by}${green ? "|green" : ""}`, prior = feed.get(key);
+  feed.set(key, { uid: String(victim.id), by: String(by), total: Math.round((prior?.total || 0) + amount), ...(green ? { green: true } : null) });
 }
 
 function mineKillCheck(room, victim, by, now) {
@@ -1925,7 +1927,7 @@ function mineKillCheck(room, victim, by, now) {
 
 // Dégâts de mine : passent par le même pipeline que les aptitudes
 // (ISH/IEM, réductions, lien P.E.T), en coup secondaire (pas de reflet).
-function mineDamage(room, map, victim, amount, pen, by, now) {
+function mineDamage(room, map, victim, amount, pen, by, now, green = false) {
   if (!(amount > 0)) return 0;
   const result = applyServerAbilityDamage(room, npcSims.get(map), victim, amount, pen, now, by, null, 0, true, false);
   const applied = Number(result?.total) || 0;
@@ -1934,7 +1936,7 @@ function mineDamage(room, map, victim, amount, pen, by, now) {
   victim.pvpAt = now;
   victim.pvpFrom = String(by);
   victim.dmgBlockUntil = now + 500;
-  mineFeed(map, victim, by, applied);
+  mineFeed(map, victim, by, applied, green);
   mineKillCheck(room, victim, by, now);
   return applied;
 }
@@ -1946,7 +1948,8 @@ function mineApplyEffect(room, map, mine, victim, now) {
   // ISH / IEM / Tempête : immunisé comme contre toute attaque.
   if (now < Number(victim.ishUntil || 0) || now < Number(victim.iemUntil || 0) || tempestBackupActive(victim, now)) return;
   if (fx.damagePct > 0) mineDamage(room, map, victim, hpMax * fx.damagePct, 0, mine.owner, now);
-  if (fx.hullPct > 0) mineDamage(room, map, victim, hpMax * fx.hullPct, 1, mine.owner, now);
+  if (fx.hullPct > 0) mineDamage(room, map, victim, hpMax * fx.hullPct, 1, mine.owner, now, fx.green === true);
+  if (fx.hullFlat > 0) mineDamage(room, map, victim, fx.hullFlat, 1, mine.owner, now, fx.green === true);
   if (fx.shieldPct > 0) {
     const drained = Math.min(Math.max(0, Number(victim.sh) || 0), shMax * fx.shieldPct);
     if (drained > 0) {
@@ -1972,8 +1975,9 @@ function mineApplyEffect(room, map, mine, victim, now) {
     sendToPeer(String(victim.id), { t: "mineDecloak", mine: mine.mine });
   }
   if (fx.infectSec > 0 && Number(victim.hp) > 0) {
-    victim._mineInfect = { by: mine.owner, until: now + fx.infectSec * 1000, next: now + 1000,
-      pct: Number(fx.infectPctPerSec) || 0 };
+    // 1 tic par seconde, infectSec tics (le dernier pile à la fin).
+    victim._mineInfect = { by: mine.owner, until: now + fx.infectSec * 1000 + 50, next: now + 1000,
+      amount: Number(fx.infectPerSec) || 0, green: fx.green === true };
   }
 }
 
@@ -2087,7 +2091,7 @@ setInterval(() => {
       if (now >= inf.until || !mineVictimOk(victim, now)) { victim._mineInfect = null; continue; }
       if (now < inf.next) continue;
       inf.next += 1000;
-      mineDamage(room, map, victim, Math.max(0, Number(victim.hpMax) || 0) * inf.pct, 1, inf.by, now);
+      mineDamage(room, map, victim, inf.amount, 1, inf.by, now, inf.green);
     }
   }
 }, 100).unref?.();
@@ -5924,7 +5928,7 @@ setInterval(() => {
         const base = Array.isArray(npc.dmg) ? npc.dmg : [];
         for (const f of pf.values()) {
           if (base.length >= 24) break;
-          if (f && f.total > 0) base.push({ uid: f.uid, by: f.by, total: f.total, ...(f.crit ? { crit: true } : null) });
+          if (f && f.total > 0) base.push({ uid: f.uid, by: f.by, total: f.total, ...(f.crit ? { crit: true } : null), ...(f.green ? { green: true } : null) });
         }
         npc.dmg = base;
         pf.clear();

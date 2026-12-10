@@ -7,17 +7,17 @@
 // [id, nom, code, prix unitaire, largeur frame, hauteur frame, frames, fps, description]
 const DEFINITIONS = [
   ["mine_acm", "Mine standard", "ACM-01", 2000000, 24, 23, 10, 12,
-    "Mine standard : à l'explosion, inflige 20 % de dégâts (bouclier et coque) aux joueurs proches."],
+    "Inflige 20 % de dégâts (bouclier et coque)."],
   ["mine_ddm", "Mine à dégâts directs", "DDM-01", 5000000, 32, 46, 64, 12,
-    "Mine à dégâts directs : à l'explosion, inflige 20 % de dégâts directement sur la coque des joueurs proches."],
+    "Inflige 20 % de dégâts directement sur la coque."],
   ["mine_sabm", "Mine anti-bouclier", "SABM-01", 8000000, 46, 46, 35, 12,
-    "Mine anti-bouclier : à l'explosion, détruit 50 % du bouclier des joueurs proches."],
+    "Détruit 50 % du bouclier."],
   ["mine_emp", "Mine IEM", "EMP-M01", 10000000, 46, 46, 35, 12,
-    "Mine IEM : à l'explosion, dissipe le camouflage des joueurs proches. Aucun dégât."],
+    "Dissipe le camouflage."],
   ["mine_slm", "Mine de ralentissement", "SLM-01", 6000000, 48, 58, 3, 6,
-    "Mine de ralentissement : à l'explosion, ralentit les joueurs proches de 50 % pendant 5 secondes. Aucun dégât."],
+    "Ralentit de 50 % pendant 5 secondes."],
   ["mine_im", "Mine d'infection", "IM-01", 16000000, 48, 39, 41, 12,
-    "Mine d'infection : à l'explosion, inflige 20 % de dégâts sur la coque et infecte les joueurs proches avec des spores pathogènes."],
+    "Inflige 60 000 dégâts sur la coque puis 10 000 par seconde pendant 6 secondes."],
 ];
 
 // Grandes images de l'aperçu boutique (darkorbitwiki.com), 100×100.
@@ -45,7 +45,8 @@ export const MINE_EFFECTS = Object.freeze({
   mine_sabm: Object.freeze({ shieldPct: 0.5 }),
   mine_emp: Object.freeze({ decloak: true }),
   mine_slm: Object.freeze({ slowPct: 50, slowSec: 5 }),
-  mine_im: Object.freeze({ hullPct: 0.2, infectSec: 10, infectPctPerSec: 0.01 }),
+  // IM-01 : dégâts fixes (coque) + infection, chiffres verts.
+  mine_im: Object.freeze({ hullFlat: 60000, infectSec: 6, infectPerSec: 10000, green: true }),
 });
 
 export const MINE_ARM_MS = 1000;          // délai avant activation (invisible)

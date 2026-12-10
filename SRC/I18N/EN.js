@@ -5,10 +5,7 @@
 
 export default {
   texts: {
-    "Se pose à l'emplacement de ton vaisseau et s'active après 1 seconde.": "Laid at your ship's position and activates after 1 second.",
-    "Explose quand un vaisseau passe à moins de 100 de distance : tous les joueurs dans un rayon de 275 subissent l'effet.": "Explodes when a ship passes within 100: every player within a 275 radius is affected.",
-    "Reste en place 24 heures, même si tu te déconnectes, et touche tout le monde, toi compris.": "Stays in place for 24 hours, even if you log out, and hits everyone, including you.",
-    "Sans effet sur les NPC et en zone de non-agression.": "No effect on NPCs or in no-attack zones.",
+    "Mines / Ralentissement": "Mines / Slowdown",
     "Aucune munition — achète-en dans la boutique (onglet Munitions lasers).": "No ammo — buy some in the shop (Laser Ammo tab).",
     "Aucune roquette — achète-en dans la boutique (onglet Roquettes).": "No rockets — buy some in the shop (Rockets tab).",
     "Aucune roquette de lance-roquettes — achète-en dans la boutique (onglet Roquettes).": "No rocket launcher rockets — buy some in the shop (Rockets tab).",
@@ -28,14 +25,14 @@ export default {
     "Mine en recharge, patiente un instant.": "Mine on cooldown, wait a moment.",
     "Trop de mines sur cette carte.": "Too many mines on this map.",
     "Impossible de poser la mine ici.": "You can't lay the mine here.",
-    "Mine d'infection : à l'explosion, inflige 20 % de dégâts sur la coque et infecte les joueurs proches avec des spores pathogènes.": "Infection mine: on detonation, deals 20% hull damage and infects nearby players with pathogenic spores.",
-    "Mine standard : à l'explosion, inflige 20 % de dégâts (bouclier et coque) aux joueurs proches.": "Standard mine: on detonation, deals 20% damage (shield and hull) to nearby players.",
-    "Mine de ralentissement : à l'explosion, ralentit les joueurs proches de 50 % pendant 5 secondes. Aucun dégât.": "Slowdown mine: on detonation, slows nearby players by 50% for 5 seconds. No damage.",
+    "Inflige 60 000 dégâts sur la coque puis 10 000 par seconde pendant 6 secondes.": "Deals 60,000 hull damage, then 10,000 per second for 6 seconds.",
+    "Inflige 20 % de dégâts (bouclier et coque).": "Deals 20% damage (shield and hull).",
+    "Ralentit de 50 % pendant 5 secondes.": "Slows by 50% for 5 seconds.",
     "MINES": "MINES",
     "Mine(s)": "Mine(s)",
-    "Mine à dégâts directs : à l'explosion, inflige 20 % de dégâts directement sur la coque des joueurs proches.": "Direct damage mine: on detonation, deals 20% damage directly to the hull of nearby players.",
-    "Mine anti-bouclier : à l'explosion, détruit 50 % du bouclier des joueurs proches.": "Anti-shield mine: on detonation, destroys 50% of nearby players' shield.",
-    "Mine IEM : à l'explosion, dissipe le camouflage des joueurs proches. Aucun dégât.": "EMP mine: on detonation, removes the cloak of nearby players. No damage.",
+    "Inflige 20 % de dégâts directement sur la coque.": "Deals 20% damage directly to the hull.",
+    "Détruit 50 % du bouclier.": "Destroys 50% of the shield.",
+    "Dissipe le camouflage.": "Removes cloaking.",
     "Feux d'artifice": "Fireworks",
     "Feux": "Fireworks",
     // Feux d'artifice (assemblage).
