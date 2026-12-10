@@ -9493,9 +9493,12 @@ tr.clanRankTop3 .clanRankPos { color:#e0a070; }
   box-shadow:0 0 0 2px color-mix(in srgb, var(--c) 18%, transparent) inset;
 }
 .ammoBtn.disabled {
-  opacity:.45;
   cursor:not-allowed;
 }
+/* Grisé unique (même style que les techs) : seule l'icône / le libellé
+   passe en gris transparent, le bouton et sa quantité restent lisibles.
+   Pendant une recharge (skillFeedback), c'est le voile qui s'affiche. */
+
 .ammoBtn[data-ammo="x1"] {
   --c:var(--x1);
 }
@@ -11104,9 +11107,7 @@ body #ammoBar .actionPaletteToggle.active {
   box-shadow:0 0 16px rgba(255,209,102,.35);
 }
 /* Mine / feu d'artifice en slot sans stock : grisé (compteur à 0). */
-#ammoBar .fireworkActionSlot.stockEmpty img { opacity:.4; filter:grayscale(1); }
-/* Techs sans stock (assemblage) : icône grisée, quantité 0. */
-#ammoBar .techStockEmpty img { opacity:.4; filter:grayscale(1); }
+
 .fireworkQuickAction, .fireworkActionSlot {
   position:relative;
 }
@@ -11254,9 +11255,7 @@ body #ammoBar .actionPaletteToggle.active {
 #ammoBar .actionSlot .petModeAction > strong {
   display:none;
 }
-#ammoBar .petModeAction:disabled {
-  opacity:.45;
-}
+
 #ammoBar .actionSlot .petModeAction {
   cursor:grab;
 }
@@ -29511,3 +29510,60 @@ html body #botWindow.botCompact .botCompactTime {
   border-color: rgba(61,255,154,.55);
   background: linear-gradient(135deg, rgba(20,140,90,.45), rgba(8,60,40,.4));
 }
+
+/* Assemblage : vaisseaux en miroir (pointent vers la droite). */
+.assemblyThumb.assemblyShip img,
+.assemblyMainIcon.assemblyShip,
+.assemblyResultRow.assemblyShip img { transform:scaleX(-1); }
+
+/* Compteurs du dock (quantités, 0 compris) : UN seul style pour tout,
+   calé sur les munitions — munitions, roquettes, lance-roquettes, feux
+   d'artifice, mines, techs (hors recharge) et extras IEM/ISH/SMB/CL04K. */
+#ammoBar.compactAmmoBar .compactAmmoBtn[data-ammo] > small,
+#ammoBar.compactAmmoBar .rocketQuickAction > small.rocketCount,
+#ammoBar.compactAmmoBar .rocketActionSlot > small.rocketCount,
+#ammoBar.compactAmmoBar .rocketQuickAction > small.launcherStock,
+#ammoBar.compactAmmoBar .fireworkQuickAction > small.fireworkCount,
+#ammoBar.compactAmmoBar .fireworkActionSlot > small.fireworkCount,
+#ammoBar.compactAmmoBar .techAction:not(.cdVeil) > small.techCd,
+#ammoBar.compactAmmoBar [data-skill="pulse"] > small:first-of-type,
+#ammoBar.compactAmmoBar [data-skill="ish"] > small:first-of-type,
+#ammoBar.compactAmmoBar [data-skill="cloak"] > small:first-of-type,
+#ammoBar.compactAmmoBar [data-skill="smb"] > small:first-of-type {
+  display:block !important;
+  position:absolute !important;
+  z-index:3 !important;
+  left:2px !important;
+  right:2px !important;
+  bottom:1px !important;
+  top:auto !important;
+  margin:0 !important;
+  padding:0 !important;
+  color:rgba(225,241,249,.78) !important;
+  font-family:inherit !important;
+  font-size:10px !important;
+  font-weight:900 !important;
+  font-variant-numeric:tabular-nums !important;
+  line-height:1 !important;
+  letter-spacing:normal !important;
+  text-align:center !important;
+  text-shadow:none !important;
+  opacity:.88 !important;
+  white-space:nowrap !important;
+  overflow:hidden !important;
+  text-overflow:ellipsis !important;
+}
+#ammoBar.compactAmmoBar [data-skill="pulse"] > small.skillPriceMini,
+#ammoBar.compactAmmoBar [data-skill="ish"] > small.skillPriceMini,
+#ammoBar.compactAmmoBar [data-skill="cloak"] > small.skillPriceMini,
+#ammoBar.compactAmmoBar [data-skill="smb"] > small.skillPriceMini { display:none !important; }
+
+/* Grisé UNIQUE du dock (toutes catégories, palette + slots) : classe
+   dockUnavailable posée par refreshDockUnavailable(). Seule l'icône (img
+   ou ::before) et le libellé passent en gris transparent ; le bouton et
+   son compteur restent lisibles. Une recharge reste montrée par le voile. */
+#ammoBar .dockUnavailable { opacity:1 !important; }
+#ammoBar .dockUnavailable img,
+#ammoBar .dockUnavailable::before,
+#ammoBar .dockUnavailable > strong,
+#ammoBar .dockUnavailable > span { opacity:.4 !important; filter:grayscale(1) !important; }

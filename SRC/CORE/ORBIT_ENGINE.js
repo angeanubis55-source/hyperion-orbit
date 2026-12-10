@@ -8984,6 +8984,8 @@ function initializeCustomActionBar() {
     paletteItems.appendChild(empty);
   }
   function renderPalette(category) {
+    // Grisé des nouveaux boutons avant l'affichage (voir refreshDockUnavailable).
+    queueMicrotask(() => { try { refreshDockUnavailable(paletteItems); } catch {} });
     paletteItems.replaceChildren();
     paletteItems.classList.toggle("abilitiesView", category === "abilities");
     palette.querySelectorAll("nav [data-action-category]").forEach(button => button.classList.toggle("active", button.dataset.actionCategory === category));
@@ -17138,7 +17140,10 @@ function paintPetModeNode(el, entry, want) {
   if (el.dataset.petStruct !== struct) {
     el.dataset.petStruct = struct;
     el.innerHTML = `${entry.icon ? `<img src="${entry.icon}" alt="">` : ""}<strong></strong><small class="petModeCd"></small>`;
-    el.disabled = dis;
+    // Jamais l'attribut disabled : un <button disabled> ne reçoit plus ni
+    // clic ni glisser, et ne pouvait donc plus être retiré du slot. Le grisé
+    // passe par dockUnavailable ; le clic refuse avec un message.
+    el.disabled = false;
     el.classList.toggle("active", active);
   }
   const tip = `P.E.T : ${entry.label} — clic pour activer`;
@@ -17776,8 +17781,8 @@ function describeCraftingCosts(user, recipe, quantity) {
   return rows.join("");
 }
 
-function describeCraftingOutputRow(icon, label, amount) {
-  return `<li class="assemblyResultRow">`
+function describeCraftingOutputRow(icon, label, amount, extraClass = "") {
+  return `<li class="assemblyResultRow${extraClass ? ` ${extraClass}` : ""}">`
     + `<img src="${escapeHtml(icon)}" alt="" loading="lazy" onerror="this.onerror=null;this.src='${CRAFTING_FALLBACK_ICON}'">`
     + `<span>${escapeHtml(label)}</span><strong>×${formatInteger(amount)}</strong></li>`;
 }
@@ -17814,7 +17819,7 @@ function describeCraftingOutputs(recipe, quantity) {
     rows.push(describeCraftingOutputRow(def?.icon || CRAFTING_FALLBACK_ICON, def?.name || "P.E.T", Number(amount) * quantity));
   }
   for (const [id, amount] of Object.entries(out.ships || {})) {
-    rows.push(describeCraftingOutputRow(craftingShipIcon(id), craftingShipName(id), Number(amount) * quantity));
+    rows.push(describeCraftingOutputRow(craftingShipIcon(id), craftingShipName(id), Number(amount) * quantity, "assemblyShip"));
   }
   for (const [id, amount] of Object.entries(out.techs || {})) {
     const t = TECH_TYPES[id];
@@ -17860,7 +17865,7 @@ function renderCraftingWindow(message = "") {
       const ownershipBlock = getCraftingOwnershipBlock(user, recipe, 1);
       const icon = craftingRecipeMainIcon(recipe);
       const affordable = canAffordCraftingRecipe(user, recipe, 1);
-      return `<button type="button" role="option" aria-selected="${recipe.id === selectedCraftingRecipeId ? "true" : "false"}" class="assemblyThumb rarity-${rarity.id}${recipe.id === selectedCraftingRecipeId ? " active" : ""}${ownershipBlock ? " ownedLimit" : ""}${affordable && !ownershipBlock ? "" : " cantAfford"}" data-recipe-id="${escapeHtml(recipe.id)}" title="${escapeHtml(recipe.name)}">`
+      return `<button type="button" role="option" aria-selected="${recipe.id === selectedCraftingRecipeId ? "true" : "false"}" class="assemblyThumb rarity-${rarity.id}${Object.keys(recipe.output?.ships || {}).length ? " assemblyShip" : ""}${recipe.id === selectedCraftingRecipeId ? " active" : ""}${ownershipBlock ? " ownedLimit" : ""}${affordable && !ownershipBlock ? "" : " cantAfford"}" data-recipe-id="${escapeHtml(recipe.id)}" title="${escapeHtml(recipe.name)}">`
         + `<img src="${escapeHtml(icon)}" alt="${escapeHtml(recipe.name)}" loading="lazy" draggable="false" onerror="this.onerror=null;this.src='${CRAFTING_FALLBACK_ICON}'"></button>`;
     }).join("");
     ui.craftingRecipes.scrollLeft = scrollLeft;
@@ -17895,7 +17900,7 @@ function renderCraftingWindow(message = "") {
   const previewFirework = craftingRecipeFirework(recipe);
   ui.craftingDetail.innerHTML = `<div class="assemblyDetailCard rarity-${rarity.id}">`
     + `<div class="assemblyDetailHead">`
-    + `<img class="assemblyMainIcon" src="${escapeHtml(mainIcon)}" alt="" loading="lazy" draggable="false" onerror="this.onerror=null;this.src='${CRAFTING_FALLBACK_ICON}'">`
+    + `<img class="assemblyMainIcon${Object.keys(recipe.output?.ships || {}).length ? " assemblyShip" : ""}" src="${escapeHtml(mainIcon)}" alt="" loading="lazy" draggable="false" onerror="this.onerror=null;this.src='${CRAFTING_FALLBACK_ICON}'">`
     + `<div class="assemblyTitleRow"><span class="assemblyRarity">${escapeHtml(rarity.name)}</span><h3>${escapeHtml(recipe.name)}</h3></div>`
     + `<div class="assemblyDescCol"><p class="assemblyDescription" title="${escapeHtml(description)}">${escapeHtml(description).replace(/\n/g, "<br>")}${recipe.event === "halloween" ? `<br><span class="assemblyEventCountdown">Se termine dans <strong id="hwCountdown">${escapeHtml(formatHalloweenCountdown())}</strong></span>` : ``}</p>`
     + (previewFirework ? `<button type="button" class="assemblyPreviewBtn" data-firework-preview="${escapeHtml(previewFirework.id)}" >${FIREWORK_PLAY_ICON}<span>Aperçu</span></button>` : ``)
@@ -24933,7 +24938,58 @@ let launcherSquaresShown = -1;
 // Stocks des mines / feux d'artifice affichés sur leurs boutons (slots du
 // dock + palette) : les slots sont des copies du bouton d'origine, leur
 // compteur doit être remis à jour à chaque changement de compte.
+// Grisé UNIQUE du dock (palette + slots, toutes catégories) : un bouton
+// est grisé quand son action est indisponible (stock vide, gear du P.E.T
+// retiré, P.E.T absent, formation non possédée, vaisseau détruit...).
+// Une recharge n'est PAS un grisé : c'est le voile qui la montre.
+function dockActionUnavailable(el) {
+  const actionId = String(el.dataset.actionId
+    || (el.dataset.ammo ? `ammo:${el.dataset.ammo}` : el.dataset.skill ? `skill:${el.dataset.skill}` : ""));
+  const sep = actionId.indexOf(":");
+  if (sep < 0) return false;
+  const fam = actionId.slice(0, sep);
+  const key = actionId.slice(sep + 1);
+  switch (fam) {
+    case "ammo": {
+      const k = String(key).toLowerCase();
+      return k !== "x1" && !(Number(player.ammo?.[k]) > 0);
+    }
+    case "rocket": return !(Number(rocketCount(key)) > 0);
+    case "firework": return !(Number(fireworkStock(key)) > 0);
+    case "mine": return !(Number(mineStock(key)) > 0);
+    case "tech": return TECH_TYPES[key] ? techCount(key) < 1 : false;
+    case "skill": {
+      if (key === "repair") return player.dead === true;
+      // (littéral local : appelé pendant la construction du dock, avant les const du module)
+      const extra = { pulse: "iem", ish: "ish", smb: "smb", cloak: "cloak" }[key];
+      if (!extra) return false;
+      if (key === "cloak" && isPlayerCpuCloaked()) return false;
+      return player.dead === true || extraCount(extra) < 1 || (key === "cloak" && cloakBlockedOnMap());
+    }
+    case "petmode": {
+      if (account.user?.pet?.owned !== true) return true;
+      if (!key.startsWith("gear:")) return false;
+      const gear = key.slice(5);
+      let equipped = [];
+      try { equipped = petEquippedGearOptions() || []; } catch {}
+      return !equipped.some((e) => String(e?.key || "").toLowerCase() === gear);
+    }
+    case "formation": {
+      const owned = account.user?.drones?.formations;
+      return Array.isArray(owned) && key !== "standard" && !owned.includes(key);
+    }
+    default: return false;
+  }
+}
+function refreshDockUnavailable(bar) {
+  for (const el of bar.querySelectorAll("[data-action-id], .ammoBtn[data-ammo], .ammoBtn[data-skill]")) {
+    let off = false;
+    try { off = dockActionUnavailable(el); } catch {}
+    if (el.classList.contains("dockUnavailable") !== off) el.classList.toggle("dockUnavailable", off);
+  }
+}
 function refreshStockActionCounts(bar) {
+  try { refreshDockUnavailable(bar); } catch {}
   for (const el of bar.querySelectorAll('[data-action-id^="mine:"], [data-action-id^="firework:"]')) {
     const actionId = String(el.dataset.actionId || "");
     const isMine = actionId.startsWith("mine:");
@@ -25097,6 +25153,10 @@ function ensureActionDockCache() {
     actionDockObserver = new MutationObserver((records) => {
       if (isTextOnlyMutation(records)) return;
       invalidateActionDockCache();
+      // Boutons ajoutés (ouverture de la palette, changement d'onglet, dépôt
+      // dans un slot) : grisé posé tout de suite. Le callback passe avant le
+      // rendu de l'image : plus de bouton normal qui se grise une seconde après.
+      try { refreshDockUnavailable(bar); } catch {}
     });
     actionDockObserver.observe(bar, { childList: true, subtree: true });
   }
