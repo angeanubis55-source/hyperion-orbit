@@ -802,7 +802,9 @@ function getShopListFor(cat) {
   if (Array.isArray(direct) && direct.length) {
     // Onglet Munitions : prix croissant (moins cher en haut).
     if (cat === "ammo" || cat === "mines") {
-      return [...direct].sort((a, b) => Number(a?.price || 0) - Number(b?.price || 0));
+      // Mines et équipement : les mines d'abord, puis les extras en jeu.
+      return [...direct].sort((a, b) => (a?.give?.extras ? 1 : 0) - (b?.give?.extras ? 1 : 0)
+        || Number(a?.price || 0) - Number(b?.price || 0));
     }
     // Onglet Roquettes : manuelles d'abord, lance-roquettes ensuite
     // (jamais mélangées), prix croissant dans chaque groupe.
@@ -939,13 +941,13 @@ function getHangarActionAccess(action) {
 function getAmmoQtyForShopItem(u, it) {
   const ammoGive = it?.give?.ammo;
   const rocketGive = it?.give?.rockets;
-  const mineGive = it?.give?.mines;
+  const mineGive = it?.give?.mines || it?.give?.extras;
   const give = (ammoGive && typeof ammoGive === "object")
     ? { store: u?.ammo, give: ammoGive }
     : (rocketGive && typeof rocketGive === "object")
       ? { store: u?.rockets, give: rocketGive }
       : (mineGive && typeof mineGive === "object")
-        ? { store: u?.mines, give: mineGive }
+        ? { store: it?.give?.extras ? u?.extras : u?.mines, give: mineGive }
         : null;
 
   if (!give) return null;
@@ -4186,7 +4188,7 @@ if (isShipLike) {
 } else if (it?.give?.rockets) {
   const rocket = getRocketType(ammoKey);
   statLine = `<p class="shopItemStat ammoDesc">${highlightShopDescNumbers(escapeHtml(it?.desc || rocketDescription(rocket))).replace(/\n/g, "<br>")}</p>`;
-} else if (it?.give?.mines) {
+} else if (it?.give?.mines || it?.give?.extras) {
   // Mines : effet + règles communes (une ligne par règle).
   statLine = it?.desc ? `<p class="shopItemStat ammoDesc">${highlightShopDescNumbers(escapeHtml(it.desc)).replace(/\n/g, "<br>")}</p>` : "";
 } else if (it?.give?.resources) {
@@ -4316,21 +4318,21 @@ if (isDrone) {
   }
   // Preview uniforme : card 105x105, item 100x100 centré (hors vaisseaux,
   // qui gardent leur grand conteneur d'aperçu). Munitions : badge "x1000".
-  const isAmmoPreview = !isShipLike && !it?.give?.mines && (cat === "ammo" || it?.give?.rockets);
+  const isAmmoPreview = !isShipLike && !it?.give?.mines && !it?.give?.extras && (cat === "ammo" || it?.give?.rockets);
   const previewCard = isShipLike ? previewHtml : (isDrone || isPet) ? `<div class="stillPreviewWrap">${previewHtml}</div>` : `<div class="shopPreviewCard${isAmmoPreview ? " ammoCard" : ""}">${previewHtml}${isAmmoPreview ? `<img class="shopPackBadge big" src="/ASSETS/ITEMS/CARD_1000.png" alt="x1000" onerror="this.onerror=null;this.style.display='none'" />` : ""}</div>`;
 
   // Munitions / roquettes : 1 achat = 1 pack (ex : ×1 000 / ×10).
   // Unités reçues = quantité × pack.
   const ammoUnitsPerPack = (() => {
     try {
-      const v = Object.values(it?.give?.ammo || it?.give?.rockets || it?.give?.mines || {})[0];
+      const v = Object.values(it?.give?.ammo || it?.give?.rockets || it?.give?.mines || it?.give?.extras || {})[0];
       return Math.max(1, Math.floor(Number(v) || 1000));
     } catch { return 1000; }
   })();
   // Générateurs / lasers / boosters : 1 achat = 1 unité (même mise en page que les munitions).
   const previewUnitsPerPack = isAmmo ? ammoUnitsPerPack : 1;
   const previewUnitWord = isAmmo
-    ? (it?.give?.mines ? "Mine(s)" : it?.give?.rockets
+    ? (it?.give?.mines ? "Mine(s)" : it?.give?.extras ? "Utilisation(s)" : it?.give?.rockets
       ? (it?.manual === false ? "Roquette de Lance-Roquette(s)" : "Roquette(s)")
       : "Munition(s) Laser")
     : isBoosterPreview ? "boosters"

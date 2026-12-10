@@ -33,6 +33,7 @@ import { getPetTradeBonusPct } from "../PET/PET_GEARS.js";
 import { CRAFTING_ENABLED, getCraftingRecipe } from "../SRC/DATA/CRAFTING.js";
 import { FIREWORK_TYPES } from "../SRC/DATA/FIREWORKS.js";
 import { MINE_TYPES } from "../SRC/DATA/MINES.js";
+import { EXTRA_TYPES } from "../SRC/DATA/EXTRAS.js";
 import { isHalloweenEventActive } from "../NPC/NPC_HALLOWEEN.js";
 import { compareWinterStanding, winterFinalStandings, winterFrostPointsFor, winterPeriodFrostPoints, winterRankingPeriods } from "../SRC/CORE/WINTER_CONVOY.js";
 import { LEVIATHAN_GATE_ENABLED, LEVIATHAN_RANKING_PERIODS, compareLeviathanStanding, leviathanFinalStandings, leviathanPeriodPoints, leviathanPointsFor } from "../SRC/CORE/LEVIATHAN_GATE.js";
@@ -1204,6 +1205,11 @@ function applyCatalogPurchase(data, item, requestedQuantity, options = {}) {
     data.mines ||= {};
     data.mines[mineId] = Math.max(0, Math.floor(Number(data.mines[mineId]) || 0)) + Math.max(0, Math.floor(Number(amount) || 0)) * quantity;
   }
+  for (const [extraKey, amount] of Object.entries(item.give?.extras || {})) {
+    if (!Object.hasOwn(EXTRA_TYPES, extraKey)) continue;
+    data.extras ||= {};
+    data.extras[extraKey] = Math.max(0, Math.floor(Number(data.extras[extraKey]) || 0)) + Math.max(0, Math.floor(Number(amount) || 0)) * quantity;
+  }
   for (const [resourceId, amount] of Object.entries(item.give?.resources || {})) {
     data.inventory.resources ||= {};
     data.inventory.resources[resourceId] = Math.max(0, Math.floor(Number(data.inventory.resources[resourceId]) || 0)) + Math.max(0, Math.floor(Number(amount) || 0)) * quantity;
@@ -1214,7 +1220,7 @@ function applyCatalogPurchase(data, item, requestedQuantity, options = {}) {
     data.pilotSkills.disks = Math.max(0, Math.floor(Number(data.pilotSkills.disks) || 0))
       + Math.max(0, Math.floor(Number(item.give.logDisks) || 0)) * quantity;
   }
-  if (item.give?.ammo || item.give?.rockets || item.give?.mines || item.module || item.petGear || item.petProtocol || item.ticket?.kind || item.petFuel) {
+  if (item.give?.ammo || item.give?.rockets || item.give?.mines || item.give?.extras || item.module || item.petGear || item.petProtocol || item.ticket?.kind || item.petFuel) {
     addInventoryCount(data, item.id, quantity);
   }
   if (item.petFuel) data.pet.fuel = Math.min(PET_FUEL_MAX, Math.max(0, Math.floor(Number(data.pet.fuel) || 0)) + quantity);
@@ -2495,6 +2501,30 @@ let clanPresenceProvider = null;
 // peut poser le feu et renvoie { ok, fire } ; fire() diffuse après COMMIT.
 let fireworkLauncher = null;
 let mineLayer = null;
+// Extras en jeu : le serveur de jeu décompte 1 unité à chaque utilisation
+// acceptée (IEM / ISH / SMB / activation du CL04K-XL).
+export function consumeExtra(accountId, key) {
+  try {
+    if (!Object.hasOwn(EXTRA_TYPES, key)) return { ok: false, stock: 0 };
+    initAccountDb();
+    const uid = String(accountId || "");
+    const row = uid ? db.prepare("SELECT * FROM users WHERE id = ?").get(uid) : null;
+    if (!row) return { ok: false, stock: 0 };
+    let data = {};
+    try { data = JSON.parse(row.data || "{}") || {}; } catch { data = {}; }
+    const owned = Math.max(0, Math.floor(Number(data.extras?.[key]) || 0));
+    if (owned < 1) return { ok: false, stock: 0 };
+    data.extras ||= {};
+    data.extras[key] = owned - 1;
+    const now = Date.now();
+    const newRev = Math.max(Math.floor(Number(data.revision) || 0), Number(row.revision) || 0) + 1;
+    data.revision = newRev;
+    data.updatedAt = now;
+    db.prepare("UPDATE users SET data = ?, revision = ?, updated_at = ? WHERE id = ?")
+      .run(accountDataJson(data, row.id), newRev, now, row.id);
+    return { ok: true, stock: owned - 1 };
+  } catch { return { ok: false, stock: 0, error: true }; }
+}
 export function setMineLayer(fn) {
   mineLayer = typeof fn === "function" ? fn : null;
 }
@@ -4696,6 +4726,9 @@ async function handleSave(req, body, res) {
   // sauvegarde du jeu ne peut ni le créer ni le gonfler.
   if (serverData.mines && typeof serverData.mines === "object") data.mines = serverData.mines;
   else delete data.mines;
+  // Extras en jeu (IEM / ISH / SMB / CL04K-XL) : même règle, stock serveur.
+  if (serverData.extras && typeof serverData.extras === "object") data.extras = serverData.extras;
+  else delete data.extras;
   // Les tirages sont validés par /api/modules. Une sauvegarde de jeu créée
   // juste avant un tirage ne doit jamais pouvoir remettre un ancien compteur.
   const moduleRollsCorrected = protectServerModuleDailyRolls(serverData, data);

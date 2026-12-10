@@ -9,6 +9,7 @@ import { ammoDescription } from "../../COMBAT/AMMO_TYPES.js";
 import { ROCKET_TYPES, rocketDescription, rocketShopIcon } from "../../COMBAT/ROCKET_TYPES.js";
 import { BOOSTERS } from "../DATA/BOOSTERS.js";
 import { MINE_TYPES } from "../DATA/MINES.js";
+import { EXTRA_TYPES } from "../DATA/EXTRAS.js";
 import { isUpgradableItem, parseUpgradeId } from "../DATA/UPGRADES.js";
 import { designHasOwnAbility, designHasOwnEffect, getShipEffectStats } from "../../SHIP/SHIP_BONUSES.js";
 
@@ -150,7 +151,12 @@ export const CATALOG = {
     give: { mines: { [m.id]: 1 } },
     icon: `/${m.icon}`, desc: m.desc,
     ...(m.preview ? { preview: `/${m.preview}` } : {}),
-  })),
+  })).concat(Object.values(EXTRA_TYPES).map((x) => ({
+    // Extras en jeu (IEM / ISH / SMB / CL04K-XL) : 1 achat = 1 utilisation.
+    id: x.id, name: x.code, code: x.code, fullName: x.name, price: x.price,
+    give: { extras: { [x.key]: 1 } },
+    icon: `/${x.icon}`, desc: x.desc,
+  }))),
 
   // Générateurs de vitesse officiels (darkorbitwiki.com/equipment/generators).
   // Prix uridium convertis en crédits (×1000) : G3N-6900 (1000 U), G3N-7900 (2000 U).

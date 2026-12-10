@@ -1462,6 +1462,11 @@ export function ensureNetplayConnection() {
       netMineInbox.push(msg);
       return;
     }
+    if ((msg.t === "extraStock" || msg.t === "extraDenied") && typeof msg.key === "string") {
+      if (netExtraInbox.length > 16) netExtraInbox.shift();
+      netExtraInbox.push({ key: msg.key, ok: msg.t === "extraStock", stock: Math.max(0, Math.floor(Number(msg.stock) || 0)) });
+      return;
+    }
     if (msg.t === "mineDecloak") {
       if (netDecloakInbox.length > 16) netDecloakInbox.shift();
       netDecloakInbox.push({ uid: "", src: "mine" });
@@ -3084,6 +3089,19 @@ export function takePetLinkDenied() {
   return d;
 }
 
+// Extras en jeu : activation du CL04K-XL, ou IEM / ISH / SMB en Galaxy
+// Gate (pas de skillUse en instance) — le serveur décompte le stock.
+export function sendExtraUse(key) {
+  if (suspended || !ws || ws.readyState !== 1) return false;
+  const k = String(key || "");
+  if (k !== "iem" && k !== "ish" && k !== "smb" && k !== "cloak") return false;
+  try { ws.send(JSON.stringify({ t: "extraUse", key: k })); return true; } catch { return false; }
+}
+const netExtraInbox = [];
+export function drainNetExtraInbox() {
+  if (!netExtraInbox.length) return [];
+  return netExtraInbox.splice(0, netExtraInbox.length);
+}
 export function sendSkillUse(skill, details = {}) {
   if (suspended || instanceMode === true) return false;
   if (!ws || ws.readyState !== 1) return false;

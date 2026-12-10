@@ -35,7 +35,7 @@ import { tickWinterGate, getWinterGateState, persistWinterGate, winterGateRejoin
 import { tickLeviathanGate, getLeviathanGateState, persistLeviathanGate, leviathanGateRejoin } from "./LEVIATHAN_GATE.js";
 import { leviathanGateArrival } from "../SRC/CORE/LEVIATHAN_GATE.js";
 import { damagePlayerLayers } from "../COMBAT/COMBAT_RULES.js";
-import { handleAccountApi, getAccountGameplayData, verifyWsToken, recordPvpKill, recordPvpPetKill, awardNpcKill, awardPvpKill, flushNpcRewards, grantSundayModule, grantSundayTickets, grantSundayAmmo, grantStrikeConsolation, setFireworkLauncher, setMineLayer, listFriends, friendFollowers, findUserByPseudo, hasFriendRequest, isBlockedBy, clanIdOfUser, clanTagOfUser, clanMemberUserIds, setClanPresenceProvider, setClanBasesProvider, onClanTagRenamed, recordClanWarKill, adminGiveCredits, adminGiveExperience, adminGiveHonor, adminGiveModule, adminGiveTitle, adminListAccounts, adminDebugAccount, adminDeleteAccount, adminResetGalaxyGate, adminGiveGalaxyGate, adminDroneDesigns, adminGiveDroneDesign, adminShipFamilies, adminCatalog, adminInventory, adminGiveItem, adminAdjustStock, adminRemoveOwned, adminSetPosition, adminRename, adminSetFaction, adminResetPassword, adminGenerateAccount, appendPlayerLogs, adminPlayerLogs, adminLogAction, adminActionLog, adminStats } from "./ACCOUNT_SERVER.js";
+import { handleAccountApi, getAccountGameplayData, verifyWsToken, recordPvpKill, recordPvpPetKill, awardNpcKill, awardPvpKill, flushNpcRewards, grantSundayModule, grantSundayTickets, grantSundayAmmo, grantStrikeConsolation, setFireworkLauncher, setMineLayer, consumeExtra, listFriends, friendFollowers, findUserByPseudo, hasFriendRequest, isBlockedBy, clanIdOfUser, clanTagOfUser, clanMemberUserIds, setClanPresenceProvider, setClanBasesProvider, onClanTagRenamed, recordClanWarKill, adminGiveCredits, adminGiveExperience, adminGiveHonor, adminGiveModule, adminGiveTitle, adminListAccounts, adminDebugAccount, adminDeleteAccount, adminResetGalaxyGate, adminGiveGalaxyGate, adminDroneDesigns, adminGiveDroneDesign, adminShipFamilies, adminCatalog, adminInventory, adminGiveItem, adminAdjustStock, adminRemoveOwned, adminSetPosition, adminRename, adminSetFaction, adminResetPassword, adminGenerateAccount, appendPlayerLogs, adminPlayerLogs, adminLogAction, adminActionLog, adminStats } from "./ACCOUNT_SERVER.js";
 import { pilotSkillMults } from "../SRC/DATA/PILOT_SKILLS.js";
 import { combatProfile, validateCombatHit, syncDeclaredFormation, accountWithFormation } from "./COMBAT_PROFILE.js";
 import { profileAbilityCooldown } from "../DRONE/DRONE_DESIGNS.js";
@@ -1854,6 +1854,14 @@ setInterval(() => {
 const mapMines = new Map(); // map -> Map(id -> mine)
 let mineSequence = 0;
 const MINE_NO_PVP_MAPS = new Set(["winter", "leviathan"]);
+// Extras en jeu (IEM / ISH / SMB / CL04K-XL) : stock data.extras, 1 unité
+// par utilisation acceptée. Camouflage CPU : l'activation payée reste
+// acquise (rechargement de page, suspension en Galaxy Gate) jusqu'à une
+// vraie sortie (désactivation, attaque, mine EMP, mort).
+const cpuCloakPaid = new Set();
+function sendExtraStock(ws, key, res) {
+  try { if (ws?.readyState === 1) ws.send(JSON.stringify({ t: res.ok ? "extraStock" : "extraDenied", key, stock: Math.max(0, Number(res.stock) || 0) })); } catch {}
+}
 // Une mine posée ne dépend plus de son poseur (déconnexion, changement de
 // carte) : elle reste 24 h, sauvegardée sur disque (survit au redémarrage).
 const MINES_FILE = join(dataRoot, "mines.json");
@@ -1977,6 +1985,7 @@ function mineApplyEffect(room, map, mine, victim, now) {
     victim.cloaked = false;
     victim._cloakUntil = 0;
     victim.cloakCpu = false;
+    cpuCloakPaid.delete(String(victim.id).replace(/^u_/, ""));
     sendToPeer(String(victim.id), { t: "mineDecloak", mine: mine.mine });
   }
   if (fx.infectSec > 0 && Number(victim.hp) > 0) {
@@ -3685,6 +3694,31 @@ wss.on("connection", (ws) => {
       try { ws.send(JSON.stringify({ t: "speedGuard", ...guard })); } catch {}
       return;
     }
+    if (msg.t === "extraUse") {
+      // Activation du CL04K-XL (le serveur décompte, puis accepte cloakCpu).
+      try {
+        if (!authed || !accountId) return;
+        const key = String(msg.key || "");
+        // Galaxy Gate (instance perso) : pas de skillUse partagé, mais
+        // l'IEM / ISH / SMB utilisée consomme quand même son unité.
+        if ((key === "iem" || key === "ish" || key === "smb") && state.instance === true) {
+          const nowI = Date.now();
+          const cdKeyI = key === "iem" ? "iemCdUntil" : key === "ish" ? "ishCdUntil" : "smbCdUntil";
+          if (nowI < Number(state[cdKeyI] || 0) - 1000) return;
+          const res = consumeExtra(accountId, key);
+          if (res.ok) state[cdKeyI] = nowI + 30_000;
+          sendExtraStock(ws, key, res);
+          return;
+        }
+        if (key !== "cloak") return;
+        if (cpuCloakPaid.has(String(accountId))) { sendExtraStock(ws, key, { ok: true, stock: Number(state._account?.extras?.cloak) || 0 }); return; }
+        if (NO_CLOAK_MAPS.has(String(mapId || "").toLowerCase())) return;
+        const res = consumeExtra(accountId, key);
+        if (res.ok) cpuCloakPaid.add(String(accountId));
+        sendExtraStock(ws, key, res);
+      } catch {}
+      return;
+    }
     if (msg.t === "skillUse") {
       try {
         if (!authed || !accountId || state.instance === true) return;
@@ -4013,6 +4047,10 @@ wss.on("connection", (ws) => {
         const now = Date.now();
         const cdKey = skill === "iem" ? "iemCdUntil" : skill === "ish" ? "ishCdUntil" : "smbCdUntil";
         if (now < Number(state[cdKey] || 0)) return;
+        // 1 unité du stock d'extras par utilisation (refus si stock vide).
+        const paid = consumeExtra(accountId, skill);
+        sendExtraStock(ws, skill, paid);
+        if (!paid.ok) return;
         state[cdKey] = now + 30_000;
         const until = now + 3_000;
         if (skill === "iem") {
@@ -5076,11 +5114,26 @@ wss.on("connection", (ws) => {
       if (!authed && typeof msg.pseudo === "string" && msg.pseudo.trim()) state.pseudo = String(msg.pseudo).slice(0, 20);
       state.dead = state.pvpDead === true || !(state.hp > 0);
       // CPU CL04K-XL : vaisseau masqué aux autres (point minimap conservé).
-      // CPU natif : son coût en crédits sera validé lors de la migration
-      // économique, comme les coûts IEM/ISH/SMB existants.
+      // Activation payée par 1 unité CL04K-XL (message extraUse) ; sans
+      // activation payée, cloakCpu reste refusé.
       // Carte à camouflage interdit : toute activation est ignorée.
       const cloakDeniedMap = NO_CLOAK_MAPS.has(String(mapId || "").toLowerCase());
-      if (typeof msg.cloakCpu === "boolean") state.cloakCpu = cloakDeniedMap ? false : msg.cloakCpu;
+      if (typeof msg.cloakCpu === "boolean") {
+        const paidKey = String(accountId || "");
+        if (state.dead === true) cpuCloakPaid.delete(paidKey);
+        // Vraie sortie (hors carte interdite / gate) : l'activation est consommée.
+        if (state.cloakCpu === true && msg.cloakCpu === false && !cloakDeniedMap && state.instance !== true) cpuCloakPaid.delete(paidKey);
+        let wantCloak = cloakDeniedMap ? false : msg.cloakCpu;
+        if (wantCloak && !cpuCloakPaid.has(paidKey)) {
+          wantCloak = false;
+          const nowDeny = Date.now();
+          if (nowDeny >= Number(state._cloakDenyAt || 0)) {
+            state._cloakDenyAt = nowDeny + 3000;
+            sendExtraStock(ws, "cloak", { ok: false, stock: Number(state._account?.extras?.cloak) || 0 });
+          }
+        }
+        state.cloakCpu = wantCloak;
+      }
       // Camouflage d'aptitude : masque aussi le point sur la mini-carte.
       // Le CPU reste distinct ; les NPC reçoivent l'union des deux états.
       if (typeof msg.cloaked === "boolean") {

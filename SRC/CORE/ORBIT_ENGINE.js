@@ -146,6 +146,7 @@ import { CRAFTING_RECIPES, CRAFTING_ENABLED } from "../DATA/CRAFTING.js";
 import { getFireworkType, FIREWORK_TYPES, FIREWORK_FUSE_MS, FIREWORK_EXPLOSION_SPEED } from "../DATA/FIREWORKS.js";
 import { drainNetFireworkInbox, drainNetMineInbox } from "./NETPLAY.js";
 import { MINE_TYPES, MINE_EFFECTS, getMineType } from "../DATA/MINES.js";
+import { EXTRA_TYPES, extraStock } from "../DATA/EXTRAS.js";
 import { STATION_CORE_HP, STATION_EMPTY_BASE, STATION_HUB, STATION_DESTROYED_SPOT, STATION_INSTALL_CD_SEC, STATION_MODULE_HP, STATION_MODULE_SPRITES, STATION_PRELOAD_SRCS, STATION_RING_COLORS, STATION_DEFLECT_RATE, STATION_DEFLECT_COST } from "../DATA/BATTLESTATION.js";
 import { STATION_CENTERS } from "../DATA/STATION_CENTERS.js";
 import { ensureStationSync, isSharedStation, pumpStationNet, resetSharedStation } from "./STATION_NET.js";
@@ -189,7 +190,7 @@ import { createRadiationSystem } from "./RADIATION_SYSTEM.js";
 import { renderSpeedGuard } from "./SPEED_GUARD_UI.js";
 import { sendPetLink, takePetLinkDenied, netPortalCooldownLeftMs, netServerMessageAge, netSimulationStep, netGameTimeMs, netSpeedGuardActive, queueGameLogForServer } from "./NETPLAY.js";
   import { pushNetplayLocal, sendNetplayBackgroundState, netplayLocalUpdateDue, getNetplayRemotes, tickNetplayRemotes, getNetNpcs, getNetDeaths, drainNetGone, getNetBoxes, drainNetBoxInbox, drainNetDmgInbox, drainNetHealInbox, drainNetShotEvents, drainNetSkillInbox, drainNetSkillDenied, clearNetShots, clearNetplayGameplay, sendShotEvent, sendSkillUse, sendHealAlly, sendPvpHit, sendPvpPetHit, getNetSelf, setNetInstanceMode, clearNetBoxes, claimNetBox, requestBoxSync, netBoxSyncAgeMs, netBoxSnapshotReady, netInInstance, sendNetHit, netMyId, netplayStatus, sendPing, netLatencyMs, netPongAge, netHelloAckAge, netServerVersion, netConnected, forceNetReconnect, ensureNetplayConnection, drainNetPvpKillInbox, drainNetPvpPetKillInbox, takeNetNpcReward, sendPvpLoot, sendPvpLootTake, drainNetPvpLootInbox,
-  drainNetPvpLootTakeInbox, drainNetAdminKickInbox, drainNetAdminBoomInbox, drainNetBannedInbox, drainNetCheatInbox, netDisconnect, drainNetSunInbox, drainNetSundayInbox, drainNetStrikeInbox, sendStrikeClaim, requestStrikeSync, drainNetPcannonInbox, sendPcannonFx, drainNetDecloakInbox, drainNetIemHitInbox, drainNetStationDmgInbox, getNetClanBases, getNetStationOwners,
+  drainNetPvpLootTakeInbox, drainNetAdminKickInbox, drainNetAdminBoomInbox, drainNetBannedInbox, drainNetCheatInbox, netDisconnect, drainNetSunInbox, drainNetSundayInbox, drainNetStrikeInbox, sendStrikeClaim, requestStrikeSync, drainNetPcannonInbox, sendPcannonFx, drainNetDecloakInbox, sendExtraUse, drainNetExtraInbox, drainNetIemHitInbox, drainNetStationDmgInbox, getNetClanBases, getNetStationOwners,
   getNetGroup, getNetLowRaid, takeNetLowRaidReward, getNetWinterGate, takeNetWinterGateReward, getNetLeviathanGate, drainNetLeviathanEvents, setNetNpcRewardHandler, getNetServerRestartAt, consumeNetServerRestart, getMyClanTag, getClanRelation, setMyClanTag, setNetDiplo, netIsAuthed, sendStationInstall, sendStationUninstall, sendStationBuild, sendStationReplace, sendStationCancelReplace, sendStationRepair, sendStationDeflectToggle, requestStationSync, sendStationHit, requestStarJumpArrival, requestHangarArrival, finishHangarArrival } from "./NETPLAY.js";
 import {
   createGatePortalState,
@@ -7877,7 +7878,7 @@ function breakPoliceCloak() {
 }
 // CPU Camouflage CL04K-XL : comme le camouflage ultime (rendu 50 %, PNJ
 // aveugles) mais sans CD ni durée, et le point minimap reste visible.
-// 30 000 crédits par activation (comme IEM/ISH), au bouton du dock.
+// 1 unité CL04K-XL (stock boutique) par activation, au bouton du dock.
 // Ne tombe qu'à la première attaque, à la mort ou dévoilé par une IEM
 // ennemie qui pète à côté.
 const CPU_CLOAK_COST = 30000;
@@ -7907,7 +7908,7 @@ function breakCpuCloak(reason) {
   persistCpuCloak();
   // 1 s anti-spam à la sortie (comme à l'activation manuelle).
   cloakCd = Math.max(cloakCd, CPU_CLOAK_COOLDOWN);
-  showNotification(reason === "iem" ? "CPU CL04K-XL dévoilé par une IEM !" : reason === "mindfire" ? "CPU CL04K-XL dissipé par le Mindfire !" : reason === "creed" ? "CPU CL04K-XL dissipé par le JAMX Creed !" : reason === "mine" ? "CPU CL04K-XL dissipé par une mine EMP-M01 !" : "CPU CL04K-XL désactivé (attaque)", 2, "info");
+  showNotification(reason === "iem" ? "CPU CL04K-XL dévoilé par une IEM !" : reason === "mindfire" ? "CPU CL04K-XL dissipé par le Mindfire !" : reason === "creed" ? "CPU CL04K-XL dissipé par le JAMX Creed !" : reason === "mine" ? "CPU CL04K-XL dissipé par une mine EMP-M01 !" : reason === "stock" ? "Aucun CL04K-XL en stock (boutique Mines et équipement)" : "CPU CL04K-XL désactivé (attaque)", 2, "info");
   try { updateSkillUI(); } catch {}
 }
 // ✅ Galaxy Gates : le camouflage ne suit pas dans la gate. Suspendu à
@@ -8022,16 +8023,13 @@ function toggleCpuCloak() {
     showNotification("Camouflage interdit sur cette carte", 2, "error");
     return;
   }
-  if (player.credits < CPU_CLOAK_COST) {
-    showNotification("Pas assez de crédits (CL04K-XL)", 1.2);
+  if (extraCount("cloak") < 1) {
+    noExtraNotice("cloak");
     return;
   }
-  player.credits -= CPU_CLOAK_COST;
-  try { noteNetPurchase(CPU_CLOAK_COST); } catch {}
-  try {
-    const current = getCurrentUserFull();
-    if (current) { current.credits = player.credits; account.user = current; }
-  } catch {}
+  spendExtraLocal("cloak");
+  // Le serveur décompte l'unité AVANT de voir cloakCpu (même socket, ordre garanti).
+  try { sendExtraUse("cloak"); } catch {}
   markProgressDirty();
   player.cpuCloak = true;
   persistCpuCloak();
@@ -8225,9 +8223,9 @@ function initializeCustomActionBar() {
   // ✅ Munitions (dont les nouvelles : RCB, CBO, JOB...) : câblage des
   // ORIGINAUX (les clones des slots/palette redirigent vers eux via .click()).
   const SKILL_TIPS = Object.freeze({
-    pulse: "IEM (30k) : les NPC qui t'attaquent perdent ta trace (3 s). CD 30 s.",
-    ish: "ISH (30k) : invincible 3 s. CD 30 s.",
-    smb: "SMB (30k) : 50k dégâts autour (500). CD 30 s.",
+    pulse: "IEM : les NPC qui t'attaquent perdent ta trace (3 s). CD 30 s.",
+    ish: "ISH : invincible 3 s. CD 30 s.",
+    smb: "SMB : 50k dégâts autour (500). CD 30 s.",
     repair: "Réparation : le robot répare la coque au fil du temps.",
   });
   for (const button of actions) {
@@ -15841,7 +15839,7 @@ function botTickAutoCloak() {
   if (Bot.cloakPendingMap == null) return false;
   if (!Bot.active || !Bot.skillCloak || !started || player.dead
       || Bot.cloakPendingMap !== currentMapId() || isPlayerCpuCloaked() || isPlayerCloaked()
-      || player.credits < CPU_CLOAK_COST) {
+      || extraCount("cloak") < 1) {
     Bot.cloakPendingMap = null;
     return false;
   }
@@ -15850,7 +15848,7 @@ function botTickAutoCloak() {
   if (cloakCd > 0 || performance.now() < (Number(Bot.cloakAt) || 0)) return true;
   toggleCpuCloak();
   Bot.cloakPendingMap = null;
-  if (isPlayerCpuCloaked()) botLog("Camouflage auto après destruction du NPC (30 000 crédits)");
+  if (isPlayerCpuCloaked()) botLog("Camouflage auto après destruction du NPC (1 CL04K-XL)");
   return true;
 }
 
@@ -15863,11 +15861,11 @@ function botTickRepairCloak() {
   }
   // La fuite continue pendant la recharge. Une seule activation par repli,
   // même si le camouflage est dissipé : éviter des dépenses en boucle.
-  if (cloakCd > 0 || player.credits < CPU_CLOAK_COST) return;
+  if (cloakCd > 0 || extraCount("cloak") < 1) return;
   toggleCpuCloak();
   if (isPlayerCpuCloaked()) {
     Bot.fleeCloakUsed = true;
-    botLog("Camouflage auto pour réparation (30 000 crédits)");
+    botLog("Camouflage auto pour réparation (1 CL04K-XL)");
   }
 }
 
@@ -16017,10 +16015,10 @@ function tickBot(dt) {
         }
       }
     } catch { foes = 0; }
-    if (Bot.skillIem && foes >= Math.max(1, Bot.iemFoes) && pulseCd <= 0 && player.credits >= PULSE_COST) {
+    if (Bot.skillIem && foes >= Math.max(1, Bot.iemFoes) && pulseCd <= 0 && extraCount("iem") > 0) {
       try { usePulse(); botLog(`IEM auto (${foes} assaillants)`); } catch {}
     }
-    if (Bot.skillIsh && ishCd <= 0 && player.credits >= ISH_COST) {
+    if (Bot.skillIsh && ishCd <= 0 && extraCount("ish") > 0) {
       const hpM = Math.max(1, Number(player.hpMax) || 1);
       const hpP = (Number(player.hp) || 0) / hpM * 100;
       if (hpP < Bot.ishPct) {
@@ -25350,7 +25348,7 @@ function syncActionDockState() {
   for (const { button, skill, small } of actionDockCache.skills) {
     if (skill === "pulse") {
       const progress = pulseCd > 0 ? clamp(pulseCd / PULSE_COOLDOWN, 0, 1) : 0;
-      const canUse = canUseSkill(PULSE_COST);
+      const canUse = canUseSkill("iem");
       const cooling = progress > 0;
       // Front descendant du cooldown -> petite lueur "prête" (one-shot).
       const wasCooling = button.dataset.iemCooling === "1";
@@ -25371,13 +25369,13 @@ function syncActionDockState() {
         (v) => button.classList.toggle("ready", v));
       // Plus de compteur 0->100% : le voile circulaire montre la progression.
       // On affiche le temps restant pendant la recharge, "PRET" une fois dispo.
-      applyDockField(button, "main", cooling ? `${pulseCd.toFixed(1)}s` : "PRET",
+      applyDockField(button, "main", cooling ? `${pulseCd.toFixed(1)}s` : String(extraCount("iem")),
         (v) => { if (small[0]) small[0].textContent = v; });
-      applyDockField(button, "cd", cooling ? "" : "30k",
+      applyDockField(button, "cd", "",
         (v) => { if (small[1]) small[1].textContent = v; });
     } else if (skill === "ish") {
       const ishProgress = ishCd > 0 ? clamp(ishCd / ISH_COOLDOWN, 0, 1) : 0;
-      const ishCanUse = canUseSkill(ISH_COST);
+      const ishCanUse = canUseSkill("ish");
       const ishCooling = ishProgress > 0;
       // Front descendant du cooldown -> petite lueur "prête" (one-shot).
       const ishWasCooling = button.dataset.ishCooling === "1";
@@ -25397,15 +25395,15 @@ function syncActionDockState() {
       applyDockField(button, "ready", ishCanUse && !ishCooling,
         (v) => button.classList.toggle("ready", v));
       // Temps restant pendant la recharge, "PRET" une fois dispo.
-      applyDockField(button, "main", ishCooling ? `${ishCd.toFixed(1)}s` : "PRET",
+      applyDockField(button, "main", ishCooling ? `${ishCd.toFixed(1)}s` : String(extraCount("ish")),
         (v) => { if (small[0]) small[0].textContent = v; });
-      applyDockField(button, "cd", ishCooling ? "" : "30k",
+      applyDockField(button, "cd", "",
         (v) => { if (small[1]) small[1].textContent = v; });
     } else if (skill === "smb") {
       // Mine SMB-01 : tout pareil que IEM/ISH (voile circulaire + flash "prêt",
       // temps restant pendant la recharge, "PRET"/"30k" sinon).
       const smbProgress = smbCd > 0 ? clamp(smbCd / SMB_COOLDOWN, 0, 1) : 0;
-      const smbCanUse = canUseSkill(SMB_COST);
+      const smbCanUse = canUseSkill("smb");
       const smbCooling = smbProgress > 0;
       const smbWasCooling = button.dataset.smbCooling === "1";
       if (smbWasCooling && !smbCooling && smbCanUse) {
@@ -25423,15 +25421,15 @@ function syncActionDockState() {
         (v) => button.classList.toggle("disabled", v));
       applyDockField(button, "ready", smbCanUse && !smbCooling,
         (v) => button.classList.toggle("ready", v));
-      applyDockField(button, "main", smbCooling ? `${smbCd.toFixed(1)}s` : "PRET",
+      applyDockField(button, "main", smbCooling ? `${smbCd.toFixed(1)}s` : String(extraCount("smb")),
         (v) => { if (small[0]) small[0].textContent = v; });
-      applyDockField(button, "cd", smbCooling ? "" : "30k",
+      applyDockField(button, "cd", "",
         (v) => { if (small[1]) small[1].textContent = v; });
     } else if (skill === "cloak") {
       // CPU CL04K-XL : comme IEM/ISH (voile circulaire + flash "prêt").
       // 1 s de recharge après chaque (dés)activation (anti-spam).
       const cloakProgress = cloakCd > 0 ? clamp(cloakCd / CPU_CLOAK_COOLDOWN, 0, 1) : 0;
-      const cloakCanUse = canUseSkill(CPU_CLOAK_COST);
+      const cloakCanUse = canUseSkill("cloak");
       const cloakCooling = cloakProgress > 0;
       const cloakWasCooling = button.dataset.cloakCooling === "1";
       if (cloakWasCooling && !cloakCooling && cloakCanUse) {
@@ -25456,9 +25454,9 @@ function syncActionDockState() {
         (v) => button.classList.toggle("ready", v));
       applyDockField(button, "active", cloakActive,
         (v) => button.classList.toggle("active", v));
-      applyDockField(button, "main", cloakCooling ? `${cloakCd.toFixed(1)}s` : (cloakActive ? "ACTIF" : (cloakDenied ? "OFF" : "PRET")),
+      applyDockField(button, "main", cloakCooling ? `${cloakCd.toFixed(1)}s` : (cloakActive ? "ACTIF" : (cloakDenied ? "OFF" : String(extraCount("cloak")))),
         (v) => { if (small[0]) small[0].textContent = v; });
-      applyDockField(button, "cd", cloakCooling ? "" : "30k",
+      applyDockField(button, "cd", "",
         (v) => { if (small[1]) small[1].textContent = v; });
     } else if (skill === "repair") {
       applyDockField(button, "active", false,
@@ -34867,6 +34865,7 @@ function processDeaths() {
   // Halos Mindfire (multi) : le serveur a dissipé notre camouflage.
   try {
     let dec = null;
+    try { drainExtraStockReplies(); } catch {}
     try { dec = drainNetDecloakInbox(); } catch { dec = null; }
     if (dec && dec.length && !player.dead) {
       // Mine EMP-M01 (serveur) ou halo Mindfire.
@@ -35875,16 +35874,54 @@ let smbCd = 0;
 let cloakCd = 0;
 const CPU_CLOAK_COOLDOWN = 1.0;
 
-function canUseSkill(cost) {
-  return started && !player.dead && player.credits >= cost;
+// Extras en jeu (IEM / ISH / SMB / CL04K-XL) : plus de coût en crédits,
+// 1 unité du stock (boutique « Mines et équipement ») par utilisation.
+// Le serveur décompte ; le client décompte aussi tout de suite pour l'UI.
+function extraCount(key) {
+  try { return extraStock(account.user, key); } catch { return 0; }
+}
+function spendExtraLocal(key) {
+  try {
+    const u = account.user;
+    if (!u) return;
+    u.extras ||= {};
+    u.extras[key] = Math.max(0, extraCount(key) - 1);
+  } catch {}
+}
+function extraLabel(key) {
+  return EXTRA_TYPES[key]?.code || String(key || "").toUpperCase();
+}
+function noExtraNotice(key) {
+  showToast(`Aucun ${extraLabel(key)} en stock (boutique Mines et équipement)`, 1.6);
+}
+// Réponse serveur : stock exact après utilisation, ou refus (stock vide).
+function drainExtraStockReplies() {
+  let list = null;
+  try { list = drainNetExtraInbox(); } catch { list = null; }
+  if (!list || !list.length) return;
+  for (const ev of list) {
+    if (!EXTRA_TYPES[ev.key]) continue;
+    try {
+      const u = account.user;
+      if (u) { u.extras ||= {}; u.extras[ev.key] = Math.max(0, Number(ev.stock) || 0); }
+    } catch {}
+    if (!ev.ok) {
+      if (ev.key === "cloak" && player.cpuCloak === true) { try { breakCpuCloak("stock"); } catch {} }
+      else noExtraNotice(ev.key);
+    }
+  }
+  try { updateSkillUI(); } catch {}
+}
+function canUseSkill(key) {
+  return started && !player.dead && extraCount(key) > 0;
 }
 
 function updateSkillUI(syncDock = true) {
-  const pulseOk = canUseSkill(PULSE_COST) && pulseCd <= 0;
-  const ishOk = canUseSkill(ISH_COST) && ishCd <= 0;
-  const smbOk = canUseSkill(SMB_COST) && smbCd <= 0;
-  // CPU CL04K-XL : 30k par activation (comme IEM/ISH), 1 s de recharge.
-  const cloakOk = canUseSkill(CPU_CLOAK_COST) && cloakCd <= 0;
+  const pulseOk = canUseSkill("iem") && pulseCd <= 0;
+  const ishOk = canUseSkill("ish") && ishCd <= 0;
+  const smbOk = canUseSkill("smb") && smbCd <= 0;
+  // CPU CL04K-XL : 1 unité par activation (comme IEM/ISH), 1 s de recharge.
+  const cloakOk = canUseSkill("cloak") && cloakCd <= 0;
 
   setHudClass(ui.btnPulse, "disabled", !pulseOk);
   setHudClass(ui.btnPulse, "ready", pulseOk);
@@ -35896,7 +35933,8 @@ function updateSkillUI(syncDock = true) {
   setHudClass(ui.btnCloak, "ready", cloakOk);
   setHudClass(ui.btnCloak, "active", isPlayerCpuCloaked());
   try {
-    if (ui.cloakTxt) ui.cloakTxt.textContent = isPlayerCpuCloaked() ? "ACTIF" : (cloakOk ? "PRET" : "—");
+    if (ui.cloakTxt) ui.cloakTxt.textContent = isPlayerCpuCloaked() ? "ACTIF" : String(extraCount("cloak"));
+    if (ui.smbTxt && !(smbCd > 0)) ui.smbTxt.textContent = String(extraCount("smb"));
   } catch {}
   if (syncDock) syncActionDockState();
   try { window.__SYNC_PHONE_ACTION_GOLD__?.(); } catch {}
@@ -35922,17 +35960,12 @@ function usePulse() {
     return;
   }
 
-  if (player.credits < PULSE_COST) {
-    showToast("Pas assez de crédits (Pulse)", 1.2);
+  if (extraCount("iem") < 1) {
+    noExtraNotice("iem");
     return;
   }
 
-  player.credits -= PULSE_COST;
-  try { noteNetPurchase(PULSE_COST); } catch {}
-  try {
-    const current = getCurrentUserFull();
-    if (current) { current.credits = player.credits; account.user = current; }
-  } catch {}
+  spendExtraLocal("iem");
   pulseCd = PULSE_COOLDOWN;
   persistCdUntil("pulse", PULSE_COOLDOWN);  // L'IEM purge immédiatement tous les effets de ralentissement et de gel.
   // Le serveur efface également leur état autoritaire afin qu'ils ne soient
@@ -35943,7 +35976,7 @@ function usePulse() {
   // IEM (EMP-01) : coupe le lien HP du REX.
   if (hplLinkActive()) endHplLink("emp");
   spawnPulseFx(player.x, player.y, 1, true);
-  try { sendSkillUse("iem"); } catch {}
+  try { if (!sendSkillUse("iem")) sendExtraUse("iem"); } catch {}
   SFX.play("pulseIEM");
 
   markProgressDirty();
@@ -35984,21 +36017,16 @@ function useIsh() {
     return;
   }
 
-  if (player.credits < ISH_COST) {
-    showToast("Pas assez de crédits (ISH)", 1.2);
+  if (extraCount("ish") < 1) {
+    noExtraNotice("ish");
     return;
   }
 
-  player.credits -= ISH_COST;
-  try { noteNetPurchase(ISH_COST); } catch {}
-  try {
-    const current = getCurrentUserFull();
-    if (current) { current.credits = player.credits; account.user = current; }
-  } catch {}
+  spendExtraLocal("ish");
   ishCd = ISH_COOLDOWN;
   persistCdUntil("ish", ISH_COOLDOWN);
   startRespawnInstaShield();
-  try { sendSkillUse("ish"); } catch {}
+  try { if (!sendSkillUse("ish")) sendExtraUse("ish"); } catch {}
   // L'ISH dure 3 s comme l'anim (même durée que l'invincibilité de réapparition).
   player.invincibleT = Math.max(Number(player.invincibleT) || 0, ISH_DURATION);
   SFX.play("ishShield");
@@ -36028,24 +36056,19 @@ function useSmb() {
     return;
   }
 
-  if (player.credits < SMB_COST) {
-    showToast("Pas assez de crédits (SMB)", 1.2);
+  if (extraCount("smb") < 1) {
+    noExtraNotice("smb");
     return;
   }
 
-  player.credits -= SMB_COST;
-  try { noteNetPurchase(SMB_COST); } catch {}
-  try {
-    const current = getCurrentUserFull();
-    if (current) { current.credits = player.credits; account.user = current; }
-  } catch {}
+  spendExtraLocal("smb");
   smbCd = SMB_COOLDOWN;
   persistCdUntil("smb", SMB_COOLDOWN);
   // Visuel officiel : la vidéo smartbomb1.swf extraite en sprites.
   // Posée au point d'activation : elle ne suit pas le vaisseau.
   // (Pas d'invincibilité ni de bulle : juste la bombe + ses dégâts.)
   spawnSmbFx(player.x, player.y, 1, false);
-  try { sendSkillUse("smb"); } catch {}
+  try { if (!sendSkillUse("smb")) sendExtraUse("smb"); } catch {}
   SFX.play("smbBomb");
 
   // 50k dégâts aux joueurs dans un rayon de 500 ; le serveur tranche le PvP.
@@ -51812,17 +51835,17 @@ updateConfigButtons();
   // IEM : pas de % qui remonte, la progression est montrée par le voile
   // circulaire du dock (voir syncActionDockState). Ici on affiche le temps
   // restant pendant la recharge, "PRET" une fois disponible.
-  setHudText(ui.pulsePct, pulseCd > 0 ? `${pulseCd.toFixed(1)}s` : "PRET");
+  setHudText(ui.pulsePct, pulseCd > 0 ? `${pulseCd.toFixed(1)}s` : String(extraCount("iem")));
 
   if (ui.pulsePrice) {
-    setHudText(ui.pulsePrice, pulseCd > 0 ? "" : "30k");
+    setHudText(ui.pulsePrice, "");
   }
 
   // ISH : même affichage que l'IEM (temps restant / PRET + prix).
-  setHudText(ui.ishPct, ishCd > 0 ? `${ishCd.toFixed(1)}s` : "PRET");
+  setHudText(ui.ishPct, ishCd > 0 ? `${ishCd.toFixed(1)}s` : String(extraCount("ish")));
 
   if (ui.ishPrice) {
-    setHudText(ui.ishPrice, ishCd > 0 ? "" : "30k");
+    setHudText(ui.ishPrice, "");
   }
 
   const rsbPct = getRsbPercent();

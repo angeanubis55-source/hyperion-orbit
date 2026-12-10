@@ -1990,6 +1990,16 @@ export function buyItem(itemId, requestedQuantity = 1, options = {}) {
     incCount(u, item.id, quantity);
   }
 
+  // extras en jeu (stock réel dans u.extras)
+  if (item.give?.extras) {
+    u.extras ??= {};
+    for (const k of Object.keys(item.give.extras)) {
+      const add = Number(item.give.extras[k] || 0) * quantity;
+      u.extras[k] = Math.max(0, Math.floor(Number(u.extras[k] || 0) + add));
+    }
+    incCount(u, item.id, quantity);
+  }
+
   // mines (stock réel dans u.mines)
   if (item.give?.mines) {
     u.mines ??= {};
