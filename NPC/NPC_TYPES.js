@@ -2972,7 +2972,7 @@ export const NPC_TYPES = {
     passiveNative: false,
     spriteSpeed: 0,
     bulletSprite: { src: "COMBAT/MUNITIONS/ABL.png", w: 43, h: 12, glow: true, invert: true },
-    r: 23, hp: 600000, shield: 0, speed: 600, bulletDmg: 9000, bulletSpeed: 4500, shootRange: 550, // 290 : orbite trop serrée, tirait par à-coups
+    r: 23, hp: 4800000, shield: 0, speed: 450, bulletDmg: 12000, bulletSpeed: 4500, shootRange: 550, // 290 : orbite trop serrée, tirait par à-coups
   },
   npc_SteadFast_III: {
     name: "\\\\ SteadFast III //",
@@ -2991,7 +2991,7 @@ export const NPC_TYPES = {
     passiveNative: false,
     spriteSpeed: 0,
     bulletSprite: { src: "COMBAT/MUNITIONS/ABL.png", w: 43, h: 12, glow: true, invert: true },
-    r: 23, hp: 300000, shield: 300000, speed: 600, bulletDmg: 15000, bulletSpeed: 4500, shootRange: 700,
+    r: 23, hp: 2400000, shield: 2400000, speed: 450, bulletDmg: 22000, bulletSpeed: 4500, shootRange: 700,
   },
   npc_Regard_CXI: {
     name: "Regard CXI",

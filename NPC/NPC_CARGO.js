@@ -66,8 +66,8 @@ const BASE_CARGO = Object.freeze({
   npc_Purpose_XXI: Object.freeze({ ...tri(300, 300, 300), prometid: 128, duranium: 128, promerium: 16 }),
   npc_Abide_I: Object.freeze({ ...tri(80, 80, 80), prometid: 25, duranium: 25, promerium: 2 }),
   npc_SteadFast_III: Object.freeze({ ...tri(80, 80, 80), prometid: 25, duranium: 25, promerium: 2 }),
-  npc_Abide_I_X: Object.freeze({ ...tri(80, 80, 80), prometid: 25, duranium: 25, promerium: 2 }),
-  npc_SteadFast_III_X: Object.freeze({ ...tri(80, 80, 80), prometid: 25, duranium: 25, promerium: 2 }),
+  npc_Abide_I_X: Object.freeze({ ...tri(640, 640, 640), prometid: 200, duranium: 200, promerium: 16 }), // Ultra x8
+  npc_SteadFast_III_X: Object.freeze({ ...tri(640, 640, 640), prometid: 200, duranium: 200, promerium: 16 }), // Ultra x8
   npc_Attitude_XIII: Object.freeze({ seprom: 3000 }),
   npc_Observe_X: Object.freeze({ seprom: 3000 }),
   // Famille Mimesis (lexique).
