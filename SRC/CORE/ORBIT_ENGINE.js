@@ -29657,7 +29657,9 @@ const ENTITY_LIMITS = Object.freeze({
   enemyBullets: 1500,
   explosions: 48,
   laserDamages: 96,
-  sparks: 180,
+  // Fumée roquettes (bouffées 15 px, ~75 vivantes par roquette) : 180
+  // coupait les traînées dès 3 roquettes en vol, surtout en multi.
+  sparks: 900,
   floatTexts: 600,
   lasers: 80,
   pulseFxs: 12,
@@ -32435,6 +32437,58 @@ player.y = collectY;
   }
 }
 
+// Animation officielle de collecte (loopingCollectorBeam.swf, vidéo VP6
+// 15 images 107x107 à 24 i/s) : rayon vertical posé sur la box, en boucle.
+const COLLECTOR_BEAM_SRC = "ASSETS/COLLECT/COLLECTOR_BEAM.png";
+// Cadence calée sur la durée de collecte : les 15 images tiennent
+// exactement dans COLLECTABLE_PICKUP_HOLD_SEC (0,2 s -> 75 i/s).
+const COLLECTOR_BEAM_FRAMES = 15, COLLECTOR_BEAM_SIZE = 107;
+// Décalage vers le haut : le bas du rayon part du centre de la box, le haut
+// passe sous le vaisseau (rayon visible de y=8 à y=89 dans l'image).
+const COLLECTOR_BEAM_RAISE = 36;
+const COLLECTOR_BEAM_FPS = COLLECTOR_BEAM_FRAMES / Math.max(0.05, Number(COLLECTABLE_PICKUP_HOLD_SEC) || 0.2);
+// Effet indépendant de la box : démarre quand la collecte commence (joueur,
+// PET ou joueur distant), suit la box tant qu'elle existe et termine son
+// cycle complet même après sa disparition (la collecte ne dure que 0,2 s).
+// Dessiné après TOUTES les box et avant les vaisseaux (drawCollectBeamFx).
+const collectBeamFx = new Map();
+const COLLECTOR_BEAM_CYCLE = COLLECTOR_BEAM_FRAMES / COLLECTOR_BEAM_FPS;
+function markCollectBeam(key, wx, wy) {
+  try {
+    const img = getCachedImage(COLLECTOR_BEAM_SRC);
+    if (!isImgReady(img)) loadImage(COLLECTOR_BEAM_SRC, { priority: true });
+  } catch {}
+  const now = performance.now() / 1000;
+  const fx = collectBeamFx.get(key);
+  if (fx) { fx.x = wx; fx.y = wy; fx.seen = now; }
+  else collectBeamFx.set(key, { x: wx, y: wy, start: now, seen: now });
+  return true;
+}
+function drawCollectBeamFx(ox, oy) {
+  if (!collectBeamFx.size) return;
+  let animsOn = true;
+  try { animsOn = GAME_SETTINGS.boxAnims !== false; } catch {}
+  const img = getCachedImage(COLLECTOR_BEAM_SRC);
+  const ready = isImgReady(img);
+  const now = performance.now() / 1000;
+  const S = COLLECTOR_BEAM_SIZE;
+  for (const [key, fx] of collectBeamFx) {
+    const elapsed = now - fx.start;
+    const active = now - fx.seen < 0.1;
+    // Fin : collecte terminée ET cycle en cours achevé (au moins un cycle).
+    const cycles = Math.max(1, Math.ceil((fx.seen - fx.start) / COLLECTOR_BEAM_CYCLE));
+    if (!animsOn || (!active && elapsed >= cycles * COLLECTOR_BEAM_CYCLE) || elapsed > 30) { collectBeamFx.delete(key); continue; }
+    if (!ready) continue;
+    const x = fx.x + ox, y = fx.y + oy - COLLECTOR_BEAM_RAISE;
+    if (x < -S || y < -S || x > viewW + S || y > viewH + S) continue;
+    const fi = Math.floor(elapsed * COLLECTOR_BEAM_FPS) % COLLECTOR_BEAM_FRAMES;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 1;
+    ctx.drawImage(img, fi * S, 0, S, S, x - S / 2, y - S / 2, S, S);
+    ctx.restore();
+  }
+}
 function drawCollectBeam(c, ox, oy) {
   if (!c) return;
   // Option "Animations des box" : aucun faisceau, box statique.
@@ -32456,6 +32510,7 @@ function drawCollectBeam(c, ox, oy) {
 
   const boxX = c.x + ox;
   const boxY = c.y + oy;
+  if (markCollectBeam(`c:${c.id}`, c.x, c.y)) return;
 
   const dx = shipX - boxX;
   const dy = shipY - boxY;
@@ -34587,6 +34642,7 @@ function drawRemoteCollectBeams(c, ox, oy) {
     const sourceX = Number(petCollect ? (remote.petrx ?? remote.petx) : (remote.rx ?? remote.x)) + ox;
     const sourceY = Number(petCollect ? (remote.petry ?? remote.pety) : (remote.ry ?? remote.y)) + oy;
     const boxX = Number(c.x) + ox, boxY = Number(c.y) + oy;
+    if (markCollectBeam(`c:${c.id}`, Number(c.x), Number(c.y))) continue;
     const dx = sourceX - boxX, dy = sourceY - boxY, distance = Math.hypot(dx, dy);
     if (!(distance > 8)) continue;
     const nx = dx / distance, ny = dy / distance, sideX = -ny, sideY = nx;
@@ -50976,6 +51032,8 @@ function draw() {
   drawPhoneAim(ox, oy);
   try { drawBotOverlays(ox, oy); } catch {}
   drawCollectables(ox, oy);
+  // Rayon de collecte : au-dessus de toutes les box, sous les vaisseaux.
+  try { drawCollectBeamFx(ox, oy); } catch {}
   drawPetLocator(ox, oy);
   drawEngineTrails(ox, oy);
   drawHoloClones(ox, oy);
