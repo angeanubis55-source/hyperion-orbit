@@ -29661,7 +29661,7 @@ const ENTITY_LIMITS = Object.freeze({
   laserDamages: 96,
   // Fumée roquettes (bouffées 15 px, ~75 vivantes par roquette) : 180
   // coupait les traînées dès 3 roquettes en vol, surtout en multi.
-  sparks: 900,
+  sparks: 10000,
   floatTexts: 600,
   lasers: 80,
   pulseFxs: 12,
