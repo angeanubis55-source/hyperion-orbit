@@ -34,6 +34,7 @@ import { PILOT_RANKS } from "../SRC/CORE/PROGRESSION.js";
 import { PILOT_SKILLS, PILOT_MAX_POINTS, LOGDISK_PRICE, LOGDISK_ROWS, PILOT_RESET_BASE, formatPilotEffect } from "../SRC/DATA/PILOT_SKILLS.js";
 import { TITLE_DEFINITIONS, TITLE_RARITIES } from "../SRC/DATA/TITLES.js";
 import { COLLECTABLE_TYPES } from "../SRC/DATA/COLLECTABLES.js";
+import { BOOTY_KEY_TYPES } from "../SRC/DATA/BOOTY.js";
 import { SKYLAB_MODULES, SKYLAB_MAX_LEVEL } from "../SRC/DATA/SKYLAB.js";
 import { MODULE_ROLL_COST, MODULE_DAILY_ROLL_LIMIT } from "../SRC/DATA/MODULE_DROPS.js";
 import { DRONE_FORMATIONS, IRIS_BASE_PRICE, MAX_IRIS_DRONES, SPECIAL_DRONE_PRICE, DRONE_MAX_LEVEL } from "../DRONE/DRONE_TYPES.js";
@@ -63,7 +64,7 @@ const img = (src, cls = "wikiIco", fallback = "") => (src
 // "-=[ Streuner ]=- κ" -> "Streuner κ" : on retire les décorations DarkOrbit
 // (dont "<=< Ice Meteoroid >=>").
 const npcName = (type) => String(NPC_TYPES[type]?.name || type)
-  .replace(/-=\[|\]=-|<=<|>=>|\.\.::\{|\}::\.\.|[[\]{}]/g, " ").replace(/\s+/g, " ").trim();
+  .replace(/-=\[|\]=-|<=<|>=>|\.\.::\{|\}::\.\.|\+|\/\/|[[\]{}]/g, " ").replace(/\s+/g, " ").trim();
 const lines = (text) => esc(text).replace(/\n/g, "<br />");
 const pad2 = (v) => String(v).padStart(2, "0");
 // { month (0-11), day, hour, minute } -> "23/11 00h01" (heure de Paris).
@@ -126,7 +127,7 @@ function pageDemarrage() {
         ["Missions / Terminal de quêtes", "Quêtes actives, objectifs et récompenses ; nouvelles quêtes au terminal."],
         ["Galaxy Gates", "Spins, construction des gates, multiplicateurs, historique."],
         ["Carte Stellaire", "Vue d'ensemble des maps et saut vers une map débloquée."],
-        ["Inventaire", "Tout ce que tu possèdes, avec recherche et catégories."],
+        ["Inventaire", "Tout ce que tu possèdes, avec recherche et catégories (dont Technologies : extras et high-tech avec leur stock)."],
         ["Raffinage / Commerce", "Recettes de minerais, upgrades d'équipement, vente au comptoir."],
         ["Modules", "Roulette, modules équipés et comparateur."],
         ["Amélioration", `Monte chaque laser et générateur de lvl.1 à lvl.${UPGRADE_MAX_LEVEL} (+${UPGRADE_PCT_PER_LEVEL} % par niveau), même équipé.`],
@@ -251,7 +252,7 @@ function pageEquipement() {
   const particles = CATALOG.lasers.filter((l) => l?.module?.type === "particle").map((l) => [img(l.icon), `<b>${esc(l.name)}</b>`,
     gold(num(PARTICLE_CANNON_DEFS[l.id]?.damage)), gold(money(l.price))]);
   // Extras CPU (hors Logfiles et objets retirés).
-  const extras = CATALOG.extras.filter((e) => !e.shopHidden && !e.give?.logDisks).map((e) => [img(e.icon), `<b>${esc(e.name.replace(/^Extra:\s*/, ""))}</b>`,
+  const extras = CATALOG.extras.filter((e) => !e.shopHidden && !e.give?.logDisks && !e.give?.bootyKeys).map((e) => [img(e.icon), `<b>${esc(e.name.replace(/^Extra:\s*/, ""))}</b>`,
     e.desc ? lines(e.desc) : "—", gold(money(e.price))]);
   // Amélioration : coût par niveau (exemple LF-4).
   const lf4 = CATALOG.lasers.find((l) => l.id === "laser_lf4");
@@ -287,7 +288,7 @@ function pageEquipement() {
       "Le niveau s'affiche sur l'objet (carte LVL, verte au niveau max) dans le hangar et l'inventaire à partir de lvl.2.",
     ]) + table(["Niveau", "Bonus", "Coût (% du prix)", "Exemple LF-4"], upgradeRows), { span: true }),
     card(`Extras CPU (${extras.length})`, table(["", "Extra", "Effet", "Prix"], extras),
-      { span: true, note: "Un seul exemplaire de chaque extra par vaisseau. Réparation 01/02, Visée 01/02 et Emplacement 01 à 04 : un seul de chaque famille. Les Logfiles (arbre pilote) sont aussi dans l'onglet Extras de la boutique." }),
+      { span: true, note: "Un seul exemplaire de chaque extra par vaisseau. Réparation 01/02, Visée 01/02 et Emplacement 01 à 04 : un seul de chaque famille. Les Logfiles (arbre pilote) et les clés de booty box (onglet Bonus Box) sont aussi dans l'onglet Extras de la boutique." }),
     card("Modules", list([
       `Roulette : ${gold(money(MODULE_ROLL_COST))} le tirage, ${gold(MODULE_DAILY_ROLL_LIMIT)} tirages par jour.`,
       "Chaque module a une couleur (rareté), un type et 1 à plusieurs statistiques.",
@@ -319,6 +320,7 @@ function pageMunitions() {
       `<b>NPC précis :</b> SBL (Sibelons), TENT (Lordakiums), RB (Demaners), VB (Styxus / Charopos), EMAA (Mimesis), ICE (Emperor Kristallon, NPC de la GG d'hiver) : ×7 à ×8.`,
       `<b>Survie :</b> SAB-50 vole du bouclier pour recharger le tien.`,
       `<b>Burst :</b> RSB-75 (×6) et RCB-140 (×7) en salve, recharge 5 s.`,
+      `<b>X-BL :</b> ${gold("AUREUS-12")} (×4 partout, ×12 contre l'Ultra Mindfire Behemoth, ×8 contre l'Ultra Abide et l'Ultra SteadFast) et la roquette ${gold("OBR-100")} (×16 contre les NPC Ultra en X-BL).`,
     ]), { span: true }),
   ];
 }
@@ -330,6 +332,8 @@ function pageCombat() {
       "Le laser ne touche que si la cible est vivante, à portée et attaquable dans cette zone.",
       "Les lasers tirent en continu ; les roquettes se tirent à la main, une par seconde (sauf recharge spéciale).",
       "Le lance-roquettes tire des salves avec son propre stock.",
+      "Le CPU Double roquette (onglet Extras) lance une roquette toutes les 0,5 s.",
+      "Le verrouillage suit la forme réelle de la cible (NPC, joueurs, stations) : clique n'importe où sur sa coque, pas besoin de viser le centre.",
     ])),
     card("Dégâts, bouclier et pénétration", list([
       "Le bouclier absorbe une part des dégâts (l'absorption) avant la coque.",
@@ -405,6 +409,8 @@ function pageMaps() {
       "<b>X-6 à X-8 :</b> gros NPC, PvP, crédits ×1,25.",
       "<b>4-x :</b> maps centrales PvP partagées par les trois firmes.",
       "<b>5-2 :</b> map pirate, avec son comptoir.",
+      "<b>1-BL, 2-BL, 3-BL :</b> maps doubles (distance d'aggro des NPC ×2).",
+      "<b>X-BL :</b> carrefour des BL, par le portail central de 1-BL / 2-BL / 3-BL. Ultra Mindfire Behemoth au centre (20 Ultra SteadFast à sa mort), Ultra Abide et Ultra SteadFast. Munitions dédiées : AUREUS-12 et OBR-100.",
     ])),
     card("Portails et voyage", list([
       "Vole sur un portail puis appuie sur la touche Portail.",
@@ -467,11 +473,91 @@ function rewardText(rewards = {}) {
   for (const [k, v] of Object.entries(rewards.resources || {})) parts.push(`${range(v)} ${esc(getResourceName(k, 2))}`);
   return parts.join(", ");
 }
+// Booty box : un lot tiré parmi exclusiveRewards (même ordre pour toutes
+// les couleurs, le lot spécial ultra rare en dernier).
+const BOOTY_SPECIAL_LABELS = { "design:havoc": "Design Havoc", "design:hercules": "Design Hercules", apisZeus: "Drone Apis ou Zeus" };
+function bootyLotLabel(reward = {}) {
+  if (reward.credits) return "Crédits";
+  const ammo = Object.keys(reward.ammo || {})[0];
+  if (ammo) return esc(CATALOG.ammo.find((a) => a.give?.ammo?.[ammo])?.code || ammo.toUpperCase());
+  if (reward.galaxyEnergy) return "Énergie GG";
+  if (reward.logDisks) return "Logfiles";
+  const res = Object.keys(reward.resources || {})[0];
+  if (res) return esc(getResourceName(res, 2));
+  if (reward.randomBoosterHours) return "Booster de la boutique au hasard";
+  if (reward.randomStock) return "Mine ou extra au hasard";
+  if (reward.serverItem) {
+    const item = Object.values(CATALOG).flat().find((x) => x?.id === reward.serverItem);
+    return esc(String(item?.name || reward.serverItem).replace(/^laser\s+/i, ""));
+  }
+  if (reward.serverSpecial) return `<b>${esc(BOOTY_SPECIAL_LABELS[reward.serverSpecial] || reward.serverSpecial)}</b>`;
+  return "—";
+}
+function bootyLotQty(reward = {}) {
+  const range = (v) => (Array.isArray(v) ? (v[0] === v[1] ? num(v[0]) : `${num(v[0])}–${num(v[1])}`) : num(v));
+  if (reward.credits) return money(reward.credits[0]) + "–" + money(reward.credits[1]);
+  const ammo = Object.values(reward.ammo || {})[0];
+  if (ammo) return range(ammo);
+  if (reward.galaxyEnergy) return range(reward.galaxyEnergy);
+  if (reward.logDisks) return range(reward.logDisks);
+  const res = Object.values(reward.resources || {})[0];
+  if (res) return range(res);
+  if (reward.randomBoosterHours) return `${range(reward.randomBoosterHours)} h`;
+  if (reward.randomStock) return range(reward.randomStock);
+  if (reward.serverItem) return "×1";
+  return "";
+}
+function bootyBoxCards() {
+  const keys = Object.values(BOOTY_KEY_TYPES);
+  const keyRows = keys.map((k) => [img(`/${k.icon}`), `<b>${esc(k.name)}</b>`, esc(k.boxName), gold(esc(k.days)), gold(money(k.price))]);
+  // Colonnes : Verte, Rouge / Bleue (même table), Argent, Dorée.
+  const cols = [["Verte", ["Green_Booty_Box"]], ["Rouge / Bleue", ["Red_Booty_Box", "Blue_Booty_Box"]], ["Argent", ["Silver_Booty_Box"]], ["Dorée", ["Gold_Booty_Box"]]];
+  const lists = cols.map(([, ids]) => ids.map((id) => COLLECTABLE_TYPES[id]?.exclusiveRewards || []));
+  const base = lists[0][0];
+  const cell = (lot) => {
+    if (!lot) return "—";
+    return `${gold(pct(Math.round(lot.e.weight / lot.total * 1000) / 10))} ${bootyLotQty(lot.e.reward)}`;
+  };
+  const rows = base.map((e, i) => [bootyLotLabel(e.reward), ...lists.map((l) => {
+    const list0 = l[0];
+    return cell(list0[i] ? { e: list0[i], total: list0.reduce((s, x) => s + x.weight, 0) } : null);
+  })]);
+  // Lots spéciaux (ultra rares) : une ligne par lot, la case des autres couleurs à "—".
+  const specials = [];
+  lists.forEach((l) => l.forEach((list0) => {
+    const e = list0.find((x) => x.reward?.serverSpecial);
+    if (!e || specials.includes(e.reward.serverSpecial)) return;
+    specials.push(e.reward.serverSpecial);
+  }));
+  for (const sp of specials) {
+    rows.push([bootyLotLabel({ serverSpecial: sp }), ...lists.map((l) => {
+      const list0 = l.find((x) => x.some((y) => y.reward?.serverSpecial === sp));
+      if (!list0) return "—";
+      const total = list0.reduce((s, x) => s + x.weight, 0);
+      const e = list0.find((y) => y.reward?.serverSpecial === sp);
+      return `${gold(pct(Math.round(e.weight / total * 10000) / 100))}`;
+    })]);
+  }
+  const hold = COLLECTABLE_TYPES.Green_Booty_Box?.collectHoldSec || 5;
+  const qty = COLLECTABLE_TYPES.Green_Booty_Box?.qty || 10;
+  return [
+    card("Booty Box", list([
+      `Une couleur par jour, toute l'année (heure de Paris) : ${gold(qty)} box par map, sur les mêmes maps que les bonus-box.`,
+      "Chaque box demande la clé de sa couleur (boutique, onglet Extras). Sans clé, elle ne s'ouvre pas et le BOT l'ignore.",
+      `<b>Ouverture :</b> reste ${gold(`${hold} s`)} sur la box (compte à rebours en camembert). Tirer ne coupe rien, seul un déplacement annule ; revenir dessus recommence à zéro.`,
+      "La clé est consommée par le serveur à l'ouverture, puis 1 lot est tiré au hasard (tableau ci-dessous).",
+      "Le BOT ouvre les booty box si tu as la clé (groupe « Booty Box (clé requise) » de l'onglet Bonus Box).",
+    ]) + table(["", "Clé", "Ouvre", "Jours", "Prix"], keyRows), { span: true }),
+    card("Contenu des Booty Box", table(["Lot", ...cols.map(([label]) => label)], rows),
+      { span: true, note: "Chance du lot puis quantité. Lasers, bouclier, générateur et booster : toujours 1 exemplaire. Drone Apis ou Zeus : celui que tu n'as pas ; si tu as les deux, un booster DLB au hasard pendant 10 h. Le booster au hasard s'ajoute à son timer comme un achat." }),
+  ];
+}
+
 function pageBox() {
   const seen = new Set();
   const rows = [];
   for (const [id, box] of Object.entries(COLLECTABLE_TYPES)) {
-    if (box.enabled === false) continue;
+    if (box.enabled === false || box.event === "booty") continue;
     const content = box.exclusiveRewards
       ? (() => {
         const total = box.exclusiveRewards.reduce((s, e) => s + e.weight, 0);
@@ -489,6 +575,7 @@ function pageBox() {
   }
   return [
     card("Toutes les box", table(["", "Box", "Où", "Contenu", "BOT"], rows), { span: true, note: "Les pourcentages des bonus-box sont les chances de chaque gain (un seul par box). La colonne BOT indique la réduction quand le BOT ramasse." }),
+    ...bootyBoxCards(),
     card("Ramassage", list([
       "Clique une box pour voler dessus : elle est ramassée au contact.",
       "La collecte est validée par le serveur : une box prise disparaît pour tout le monde.",
@@ -717,6 +804,7 @@ function pageEconomie() {
       "Vaisseaux, designs, lasers, générateurs, munitions, roquettes, drones, formations, P.E.T, boosters, tickets.",
       "Tout se paie en crédits ; un achat rejoint ton inventaire.",
       "Les objets marqués « Assemblage » ne se vendent pas : ils s'obtiennent à l'atelier ou en drop.",
+      "Onglet Extras : clés de booty box (Verte 1 M, Rouge / Bleue 3 M, Argent 5 M, Dorée 25 M). Détails dans l'onglet Bonus Box.",
     ])),
     card("Sources de crédits", list([
       "NPC (×2 en X-1 à X-4), bonus-box, quêtes, Galaxy Gates.",
@@ -825,6 +913,7 @@ function pageFaq() {
     qa("Le son est trop fort", list(["Paramètres → Son : volume général + volume par effet."])),
     qa("Comment rendre mes lasers plus forts ?", list([`Fenêtre Amélioration : +${UPGRADE_PCT_PER_LEVEL} % par niveau jusqu'à lvl.${UPGRADE_MAX_LEVEL}.`, "Modules de vaisseau (fenêtre Modules), formations, boosters DMG et arbre pilote.", "Canon à particules : un rayon en plus sur 25 % de tes tirs."])),
     qa("Je vois trop peu de la map", list(["Paramètres → Disposition → Zoom du jeu : descends jusqu'à 60 %.", "L'extra Radar + / CPU Radar agrandit la portée de détection."])),
+    qa("Ma booty box ne s'ouvre pas", list(["As-tu la clé de sa couleur (inventaire) ?", "Reste immobile 5 s dessus : bouger annule et relance le compte.", "Une seule couleur par jour : la box du jour change à minuit (heure de Paris)."])),
     qa("Le jeu n'est pas dans ma langue", list(["Paramètres → Langue : 7 langues disponibles."])),
   ];
 }
