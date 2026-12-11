@@ -36,6 +36,8 @@ import { apiAccountIdentity, apiAccountStatus, apiPseudoFree, flushNetUser, netA
 import { CATALOG, findCatalogItem } from "../SRC/CORE/CATALOG.js";
 import { UPGRADE_MAX_LEVEL, isUpgradableItem, itemUpgradeLevel, upgradeBonusPct, upgradedStatLines } from "../SRC/DATA/UPGRADES.js";
 import { extrasCapacity, fitSlotsWithExtras, getShipExtraDef, shipExtraDuplicateError, PARTICLE_SLOTS } from "../SRC/DATA/SHIP_EXTRAS.js";
+import { EXTRA_TYPES, extraStock } from "../SRC/DATA/EXTRAS.js";
+import { TECH_TYPES } from "../SRC/DATA/TECHS.js";
 import { getPetDesign } from "../PET/PET_DESIGNS.js";
 import { SHIP_PACKS, getShipFamilyId, getShipFamilyIds, getShipFamilyMembers, getShipFamilyName, getShipDesignBaseId, getShipDesignIds, getShipPackById } from "../SHIP/SHIP_PACKS.js";
 import { getShipBonusInfo } from "../SHIP/SHIP_BONUSES.js";
@@ -1504,6 +1506,10 @@ function buildInventorySections(u) {
     // Consumable purchase counts are not remaining stock. Their actual reserves
     // are already stacked above from u.ammo and u.rockets, including launcher ammo.
     if (found?.item.give?.ammo || found?.item.give?.rockets) continue;
+    // Pareil pour les extras (IEM/ISH/SMB/CL04K) et les mines : counts = total
+    // ACHETÉ, jamais décompté à l'utilisation. Le stock réel (u.extras /
+    // u.mines, tenu par le serveur) est ajouté plus bas.
+    if (found?.item.give?.extras || found?.item.give?.mines) continue;
     // Le P.E.T a sa propre section (niveau/XP) : pas de doublon dans Équipements.
     if (found?.category === "pets" || found?.item.droneDesign) continue;
     if (found && found.category !== "ammo" && found.category !== "ships") {
@@ -1534,6 +1540,34 @@ function buildInventorySections(u) {
       });
     }
   }
+
+  // Extras en jeu et mines : stock RÉEL restant (diminue à chaque utilisation).
+  for (const x of Object.values(EXTRA_TYPES)) {
+    const quantity = extraStock(u, x.key);
+    const found = catalogEntry(x.id);
+    if (!quantity || !found) continue;
+    equipment.push({
+      id: x.id, kind: "equipment", category: found.category, item: found.item,
+      name: found.item.name || x.code, quantity,
+      detail: "Extra consommable · 1 utilisation = 1 unité",
+    });
+  }
+  for (const [mineId, rawQuantity] of Object.entries(u?.mines || {})) {
+    const quantity = finiteInventoryQuantity(rawQuantity);
+    const found = catalogEntry(mineId);
+    if (!quantity || !found) continue;
+    equipment.push({
+      id: mineId, kind: "equipment", category: found.category, item: found.item,
+      name: found.item.name || humanizeInventoryId(mineId), quantity,
+      detail: "Mine · 1 pose = 1 unité",
+    });
+  }
+  // Techs (high-tech) : stock u.techs, fabriquées à l'assemblage.
+  const techs = Object.values(TECH_TYPES).map(tech => ({
+    id: `tech-${tech.key}`, kind: "tech", tech,
+    name: tech.name, quantity: Math.max(0, Math.floor(Number(u?.techs?.[tech.key]) || 0)),
+    rarityId: tech.rarity, detail: "High-tech · 1 activation = 1 unité",
+  })).filter(entry => entry.quantity > 0);
 
   for (const source of [u?.resources, u?.inventory?.resources]) {
     for (const [resourceId, rawQuantity] of Object.entries(source || {})) {
@@ -1657,6 +1691,7 @@ function buildInventorySections(u) {
   return [
     { id: "ammo", title: "Munitions lasers", items: ammoItems },
     { id: "equipment", title: "Équipements", items: equipment },
+    { id: "techs", title: "Technologies (high-tech)", items: techs },
     { id: "modules", title: "Modules de vaisseau", items: modules },
     { id: "ships", title: "Vaisseaux", items: ships },
     { id: "ship-designs", title: "Designs de vaisseaux", items: shipDesigns },
@@ -1677,6 +1712,7 @@ function inventoryItemIcon(entry) {
   if (entry.kind === "droneFormation") return entry.formation?.icon || FALLBACK_ICON;
   if (entry.kind === "module") return moduleIconSrc(entry.module?.type, entry.module?.tier);
   if (entry.kind === "equipment") return iconForItem(entry.item, entry.category);
+  if (entry.kind === "tech") return entry.tech?.art || entry.tech?.icon || FALLBACK_ICON;
   if (entry.kind === "ammo") {
     const ammoId = entry.id === "sab" ? "ammo_sab" : `ammo_${String(entry.id).toLowerCase()}`;
     return ITEM_ICONS[ammoId] || FALLBACK_ICONS.ammo;
@@ -1688,6 +1724,10 @@ function inventoryItemIcon(entry) {
 }
 
 function inventoryTooltipText(entry) {
+  if (entry.kind === "tech") {
+    return [entry.name, entry.rarity ? `Rareté : ${entry.rarity.name}` : "", entry.tech?.desc || "",
+      `Quantité possédée : ${inventoryQuantityLabel(entry.quantity)}`, entry.detail].filter(Boolean).join("\n");
+  }
   const lines = [entry.name];
   if (entry.rarity) lines.push(`Rareté : ${entry.rarity.name}`);
   if (entry.kind === "ammo") {

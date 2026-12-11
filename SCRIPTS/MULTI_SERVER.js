@@ -1873,6 +1873,20 @@ function payTechUse(ws, accountId, skill) {
   }
   return res.ok;
 }
+// Diagnostic : une IEM / ISH / SMB ignorée sans être décomptée (le jeu
+// applique quand même son effet local). Une ligne par joueur et par raison
+// au plus toutes les 60 s, pour trouver pourquoi un stock ne descend pas.
+const extraDropLogAt = new Map();
+function noteExtraDrop(state, skill, reason) {
+  try {
+    const key = `${state?.id || "?"}|${reason}`;
+    const now = Date.now();
+    if (now - Number(extraDropLogAt.get(key) || 0) < 60_000) return;
+    extraDropLogAt.set(key, now);
+    if (extraDropLogAt.size > 2000) extraDropLogAt.clear();
+    console.log(`[multi:extras] ${skill} ignorée sans décompte : ${state?.pseudo || "?"} (${reason}, map ${state?.serverMap || "?"})`);
+  } catch {}
+}
 function sendExtraStock(ws, key, res) {
   try { if (ws?.readyState === 1) ws.send(JSON.stringify({ t: res.ok ? "extraStock" : "extraDenied", key, stock: Math.max(0, Number(res.stock) || 0) })); } catch {}
 }
@@ -3403,6 +3417,7 @@ wss.on("connection", (ws) => {
     if (state._clockGuard?.blocked && ["pos", "map", "box", "hit", "pvpHit", "pvpPetHit", "stationHit", "skillUse", "shot", "rshot", "pvpLoot", "pvpLootTake"].includes(msg.t)) {
       stopRejectedMotion(state);
       if (msg.t === "pos" || msg.t === "map") correctState();
+      if (msg.t === "skillUse" && ["iem", "ish", "smb"].includes(String(msg.skill || "").toLowerCase())) noteExtraDrop(state, String(msg.skill).toLowerCase(), "garde d'horloge bloquée");
       return;
     }
     // Box Strike personnelle ramassée : jeton vérifié (propriétaire, map,
@@ -3746,9 +3761,16 @@ wss.on("connection", (ws) => {
     }
     if (msg.t === "skillUse") {
       try {
-        if (!authed || !accountId || state.instance === true) return;
+        const extraSkill = ["iem", "ish", "smb"].includes(String(msg.skill || "").toLowerCase()) ? String(msg.skill).toLowerCase() : "";
+        if (!authed || !accountId || state.instance === true) {
+          if (extraSkill) noteExtraDrop(state, extraSkill, !authed || !accountId ? "non authentifié" : "état instance");
+          return;
+        }
         const room = rooms.get(mapId);
-        if (!room || !room.has(id)) return;
+        if (!room || !room.has(id)) {
+          if (extraSkill) noteExtraDrop(state, extraSkill, `hors room (${typeof mapId === "string" ? mapId : typeof mapId})`);
+          return;
+        }
         const skill = String(msg.skill || "").toLowerCase();
         if (skill === "ability_paladin_last-stand") return; // Déclenchement dans le calcul des dégâts, jamais au clic.
         // Les annulations restent permises ; toutes les activations sont bloquées.
@@ -3758,6 +3780,7 @@ wss.on("connection", (ws) => {
           try {
             if (ws.readyState === 1) ws.send(JSON.stringify({ t: "skillDenied", skill }));
           } catch {}
+          if (extraSkill) noteExtraDrop(state, extraSkill, "brouillé (jam)");
           return;
         }
         if (skill === "ability_tempest_volt-backup") {
@@ -4079,7 +4102,10 @@ if (!payTechUse(ws, accountId, skill)) return;
         if (skill !== "iem" && skill !== "ish" && skill !== "smb") return;
         const now = Date.now();
         const cdKey = skill === "iem" ? "iemCdUntil" : skill === "ish" ? "ishCdUntil" : "smbCdUntil";
-        if (now < Number(state[cdKey] || 0)) return;
+        if (now < Number(state[cdKey] || 0)) {
+          noteExtraDrop(state, skill, `recharge serveur ${((Number(state[cdKey]) - now) / 1000).toFixed(1)} s`);
+          return;
+        }
         // 1 unité du stock d'extras par utilisation (refus si stock vide).
         const paid = consumeExtra(accountId, skill);
         sendExtraStock(ws, skill, paid);
