@@ -108,12 +108,12 @@ function isNoShieldRegenBlBossType(type) {
 }
 
 // Blacklight : seuls les dégâts des joueurs sont majorés (x1.25, sauf
-// Orcus / Orcus Plus qui restent x1), comme en solo. Les NPC infligent
+// Orcus qui reste x1), comme en solo. Les NPC infligent
 // leurs dégâts normaux.
 const BL_MAP_IDS = new Set(["1-bl", "2-bl", "3-bl", "x-bl"]);
 function isOrcusShipId(shipId) {
   const s = String(shipId || "").trim().toLowerCase();
-  return s === "orcus" || s === "orcus_plus" || s.startsWith("orcus_") || s.startsWith("orcus-plus");
+  return s === "orcus" || s.startsWith("orcus_");
 }
 function blDamageMultFor(mapId, shipId) {
   if (!BL_MAP_IDS.has(String(mapId || "").trim().toLowerCase())) return 1;

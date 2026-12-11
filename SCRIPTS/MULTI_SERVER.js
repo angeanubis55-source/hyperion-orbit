@@ -489,7 +489,7 @@ function trackAbilityFx(state, profile, skill, msg, room, id, now, sim = null) {
     try {
       if (state._abilityFx && typeof state._abilityFx === "object") delete state._abilityFx[key];
     } catch {}
-    if (key === "ability_orcus_assimilate" || key === "ability_orcus-plus_assimilate") {
+    if (key === "ability_orcus_assimilate") {
       try { state._orcusUntil = 0; } catch {}
     }
     if (key === "ability_retiarus_chs" || key === "ability_retiarus-plus_chsp") {
@@ -527,8 +527,7 @@ function trackAbilityFx(state, profile, skill, msg, room, id, now, sim = null) {
       && Math.hypot(victim.x - state.x, victim.y - state.y) > range) return false;
   }
   if ((hyperionGa || hyperionQa) && !hyperionTargetAllowed(state, room.get(target)?.state || sim?.entries?.get(target), sim, room.has(target))) return false;
-  const targetMarker = key === "ability_spearhead_target-marker" || key === "ability_spearhead-plus_target-marker"
-    || key === "ability_orcus-plus_target-marker";
+  const targetMarker = key === "ability_spearhead_target-marker" || key === "ability_spearhead-plus_target-marker";
   if (targetMarker) {
     const victim = room.get(target)?.state || sim?.entries?.get(target);
     if (!victim || victim === state || victim.dead || victim.pvpDead || !(victim.hp > 0)
@@ -626,7 +625,7 @@ function trackAbilityFx(state, profile, skill, msg, room, id, now, sim = null) {
   } catch {}
   // Conserve l'aura Orcus dans l'état serveur. La conversion elle-même est
   // limitée aux sources NPC dans applyServerAbilityDamage/abilityDamage.
-  if (key === "ability_orcus_assimilate" || key === "ability_orcus-plus_assimilate") {
+  if (key === "ability_orcus_assimilate") {
     try { state._orcusUntil = fx.until; } catch {}
   }
   // One-shots instantanés (Tir chargé) : pas d'aura, mais une fenêtre

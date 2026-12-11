@@ -2367,7 +2367,7 @@ function cancelMovementAbilityByServer(abilityId, cooldown = 0) {
     "ability_basilisk_noxious-nebula": [cancelNebula, "neb"], "ability_basilisk_heightened-valour": [cancelValour, "val"],
     "ability_paladin_ripper": [cancelRipper, "ripper"], "ability_keres_spr": [cancelSpr, "keresSpr"],
     "ability_retiarus_chs": [() => cancelChsCharge(false), "chs"], "ability_retiarus-plus_chsp": [() => cancelChsCharge(false), "chsPlus"],
-    "ability_mimesis_hologram": [cancelHologram, "holoGram"], "ability_orcus_assimilate": [cancelOrcus, "orcus"], "ability_orcus-plus_assimilate": [cancelOrcus, "orcus"],
+    "ability_mimesis_hologram": [cancelHologram, "holoGram"], "ability_orcus_assimilate": [cancelOrcus, "orcus"],
     "ability_tartarus_rapid-fire": [() => { tartBurstQueue = tartBurstQueue.filter(e => e.ability !== key); }, "tartRapid"],
     "ability_tartarus-plus_rapid-fire-plus": [cancelTartRapidPlus, "tartRapidPlus"],
     "ability_goliath-x_frozen-claw": [() => {}, "frozenClaw"],
@@ -3037,7 +3037,6 @@ function tryLastStand() {
 // en PV (+x verts). Sprite ORCUS_ASSIMILATE (42 frames) par-dessus nous.
 // JAMX branché plus tard (avec Spearhead). Durée 20 s, recharge 540 s.
 const ORCUS_DURATION = 20;
-const ORCUS_PLUS_DURATION = ORCUS_DURATION + 4;
 const ORCUS_COOLDOWN = 540;
 const ORCUS_ABSORB = 0.8;
 const ORCUS_FRAMES = 42;
@@ -3438,7 +3437,7 @@ function shipAbilityTimerMap() {
       ["holoGramFx", "holoGram", "holoGramT", "holoGramCd", null, HOLOGRAM_COOLDOWN],
       ["cyborgFx", "cyborg", "cyborgT", "cyborgCd", CYBORG_DURATION, CYBORG_COOLDOWN],
       ["venomFx", "venom", "venomT", "venomCd", VENOM_DURATION, VENOM_COOLDOWN],
-      ["orcusFx", "orcus", "orcusT", "orcusCd", ORCUS_PLUS_DURATION, ORCUS_COOLDOWN],
+      ["orcusFx", "orcus", "orcusT", "orcusCd", ORCUS_DURATION, ORCUS_COOLDOWN],
       ["sentFx", "sent", "sentT", "sentCd", SENT_DURATION, SENT_COOLDOWN],
       ["reconFx", "recon", "reconT", "reconCd", RECON_DURATION, RECON_COOLDOWN],
       ["incFx", "inc", "incT", "incCd", INC_DURATION, INC_COOLDOWN],
@@ -5553,11 +5552,7 @@ function cancelOrcus() {
   startOrcusCooldown();
 }
 function activeOrcusDuration() {
-  let shipId = "";
-  try { shipId = String(getActiveHangarFromUser(account?.user)?.shipId || "").toLowerCase(); } catch {}
-  let baseShipId = "";
-  try { baseShipId = String(getShipDesignBaseId(shipId) || shipId).toLowerCase(); } catch { baseShipId = shipId; }
-  return baseShipId === "orcus_plus" ? ORCUS_PLUS_DURATION : ORCUS_DURATION;
+  return ORCUS_DURATION;
 }
 function activateOrcus() {
   if (player.dead || !started) return;
@@ -6603,7 +6598,7 @@ function restorePersistedCds() {
     applyT("holoGramFx", "holoGramT", Number(__resumedFx.holoGramFx || 0));
     applyT("cyborgFx", "cyborgT", CYBORG_DURATION);
     applyT("venomFx", "venomT", VENOM_DURATION);
-    if (applyT("orcusFx", "orcusT", ORCUS_PLUS_DURATION)) player.orcusDuration = activeOrcusDuration();
+    if (applyT("orcusFx", "orcusT", ORCUS_DURATION)) player.orcusDuration = activeOrcusDuration();
     applyT("sentFx", "sentT", SENT_DURATION);
     applyT("reconFx", "reconT", RECON_DURATION);
     // Incinération : deux circuits indépendants (parallèle possible).
@@ -7608,8 +7603,7 @@ function getAbilityCooldown(abilityId) {
   }
   // Spearhead Target Marker : instant, juste la recharge 360 s.
   if (String(abilityId || "").toLowerCase() === "ability_spearhead_target-marker"
-    || String(abilityId || "").toLowerCase() === "ability_spearhead-plus_target-marker"
-    || String(abilityId || "").toLowerCase() === "ability_orcus-plus_target-marker") {
+    || String(abilityId || "").toLowerCase() === "ability_spearhead-plus_target-marker") {
     return { left: Number(player.markCd || 0), max: droneAbilityCooldown(MARK_CD) };
   }
   // Spearhead Plus Neutralizing Marker : instant, juste la recharge 360 s.
@@ -7678,9 +7672,8 @@ function getAbilityCooldown(abilityId) {
     }
     return { left: Number(player.holoGramCd || 0), max: droneAbilityCooldown(HOLOGRAM_COOLDOWN) };
   }
-  // Orcus / Orcus Plus : pendant l'effet voile plein, après la recharge descend.
-  if (String(abilityId || "").toLowerCase() === "ability_orcus_assimilate"
-    || String(abilityId || "").toLowerCase() === "ability_orcus-plus_assimilate") {
+  // Orcus : pendant l'effet voile plein, après la recharge descend.
+  if (String(abilityId || "").toLowerCase() === "ability_orcus_assimilate") {
     if ((player.orcusT || 0) > 0) {
       const total = Number(player.orcusDuration || activeOrcusDuration()) + droneAbilityCooldown(ORCUS_COOLDOWN);
       return { left: total, max: total };
@@ -8191,7 +8184,6 @@ const ABILITY_GROUPS = [
   { ship: "Lightning", ships: ["lightning", "vengeance_lightning"], ids: ["ability_lightning"] },
   { ship: "Mimesis", ships: ["mimesis"], ids: ["ability_mimesis_hologram", "ability_mimesis_phase-out", "ability_mimesis_scramble"] },
   { ship: "Orcus", ships: ["orcus"], ids: ["ability_orcus_assimilate"] },
-  { ship: "Orcus Plus", ships: ["orcus_plus"], ids: ["ability_orcus-plus_assimilate", "ability_orcus-plus_target-marker"] },
   { ship: "Paladin", ships: ["paladin"], ids: ["ability_paladin_last-stand", "ability_paladin_ripper"] },
   { ship: "Pusat Plus", ships: ["pusat_plus"], ids: ["ability_pusat-plus_speed-sap"] },
   { ship: "Retiarus Plus", ships: ["retiarus_plus"], ids: ["ability_retiarus-plus_chsp", "ability_retiarus-plus_spcp"] },
@@ -8465,8 +8457,7 @@ function initializeCustomActionBar() {
         let tip = `${abilityInfo.name}\n${description}`;
         if (abilityInfo.buff) tip += `\nBuff : ${abilityInfo.buff}`;
         if (abilityInfo.nerf) tip += `\nNerf : ${abilityInfo.nerf}`;
-        if (name === "ability_orcus_assimilate" || name === "ability_orcus-plus_assimilate") tip += `\nTemps : 20 s (24 s sur Orcus Plus)`;
-        else if (Number.isFinite(dur) && dur > 0) tip += `\nTemps : ${dur} s`;
+        if (Number.isFinite(dur) && dur > 0) tip += `\nTemps : ${dur} s`;
         else if (dur === 0) tip += `\nImmédiat`;
         if (Number.isFinite(cd) && cd > 0) tip += `\nCD : ${cd} s`;
         else if (cd === 0) tip += `\nSans recharge`;
@@ -8614,7 +8605,7 @@ function initializeCustomActionBar() {
           activateCreed();
           return;
         }
-        if (name === "ability_spearhead_target-marker" || name === "ability_spearhead-plus_target-marker" || name === "ability_orcus-plus_target-marker") {
+        if (name === "ability_spearhead_target-marker" || name === "ability_spearhead-plus_target-marker") {
           activateMark(name);
           return;
         }
@@ -8670,7 +8661,7 @@ function initializeCustomActionBar() {
           activateHologram();
           return;
         }
-        if (name === "ability_orcus_assimilate" || name === "ability_orcus-plus_assimilate") {
+        if (name === "ability_orcus_assimilate") {
           activateOrcus();
           return;
         }
@@ -25520,7 +25511,7 @@ function syncActionDockState() {
         : lowId === "ability_lightning" ? Number(player.lightT || 0)
         : lowId === "ability_mimesis_scramble" ? (Number(player.scrambleT || 0) > 0 ? 1 : 0)
         : lowId === "ability_mimesis_hologram" ? (player.holoGramPhase != null ? 1 : 0)
-        : lowId === "ability_orcus_assimilate" || lowId === "ability_orcus-plus_assimilate" ? Number(player.orcusT || 0)
+        : lowId === "ability_orcus_assimilate" ? Number(player.orcusT || 0)
         : lowId === "ability_cyborg_singularity" ? Number(player.cyborgT || 0)
         : lowId === "ability_venom" ? Number(player.venomT || 0)
         : lowId === "ability_sentinel" ? Number(player.sentT || 0)
@@ -30760,7 +30751,7 @@ function currentMapId() {
 }
 
 // ✅ Blacklight (1-BL / 2-BL / 3-BL) : seuls les dégâts des JOUEURS sont
-// majorés (x1.25, sauf Orcus / Orcus Plus qui restent x1). Les NPC
+// majorés (x1.25, sauf Orcus qui reste x1). Les NPC
 // infligent leurs dégâts normaux.
 const BL_MAP_IDS = new Set(["1-bl", "2-bl", "3-bl", "x-bl"]);
 function isBlacklightMap(mapId = currentMapId()) {
@@ -30770,11 +30761,11 @@ function isOrcusBase() {
   try {
     const shipId = String(getActiveHangarFromUser(account?.user)?.shipId || account?.user?.ship || "").toLowerCase();
     const base = String(getShipDesignBaseId(shipId) || shipId).toLowerCase();
-    if (base === "orcus" || base === "orcus_plus") return true;
+    if (base === "orcus") return true;
   } catch {}
   try {
     const raw = String(account?.user?.ship || "").toLowerCase();
-    if (raw === "orcus" || raw === "orcus_plus" || raw.startsWith("orcus_")) return true;
+    if (raw === "orcus" || raw.startsWith("orcus_")) return true;
   } catch {}
   return false;
 }
@@ -48250,7 +48241,7 @@ if (movementLocked) {
       }
       // Sous le feu ennemi : pas de regen ni de reparation (comme hurtPlayer).
       onPlayerPreparationDamage(beforeHp - player.hp, beforeSh - player.sh);
-      // Conversion Orcus/Orcus Plus subie en PvP : le serveur a soigné en
+      // Conversion Orcus subie en PvP : le serveur a soigné en
       // silence (le client n'adopte que les baisses). On remonte ici avec
       // le +X vert, comme hurtPlayer en local (même style).
       try {

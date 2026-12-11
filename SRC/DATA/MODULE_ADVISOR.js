@@ -81,10 +81,10 @@ export function advisorWeights(mode, focus) {
   return out;
 }
 
-// Orcus x1,5 et Orcus Plus x2 (même règle que SHIP_HANGARS).
+// Orcus x1,5 (même règle que SHIP_HANGARS).
 export function advisorHullMult(shipId) {
   const family = getShipFamilyId(shipId);
-  return family === "orcus_plus" ? 2 : family === "orcus" ? 1.5 : 1;
+  return family === "orcus" ? 1.5 : 1;
 }
 
 function effectivePct(stat, total) {

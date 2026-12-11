@@ -60,7 +60,6 @@ const SHIP_BASE_INFO = {
   solace_plus: { effet: null, competence: "Nano-réparateur Plus" },
   solaris_plus: { effet: null, competence: "Incinération Plus" },
   pusat_plus: { effet: null, competence: "Siphon vitesse / Barrière stimulante / Supercharge Plus" },
-  orcus_plus: { effet: "Modules équipés x2", competence: "Assimilation (24 s)" },
   hammerclaw_plus: { effet: null, competence: "Réparation coque / bouclier / Pod / Réallocation" },
   hecate_plus: { effet: null, competence: "Faisceau à particules Plus / Stock" },
   spearhead_plus: { effet: null, competence: "Camouflage ultime / JAMX Creed / Marqueurs / Recon" },

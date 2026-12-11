@@ -128,8 +128,7 @@ export function fxDebuffsOn(fxMap, targetId, now) {
       if (!(Number(ae.until) > now)) continue;
       if (ak === "ability_diminisher") out.weaken = Math.max(out.weaken, 0.5);
       else if (ak === "ability_holo_enemy-reversal") out.dmgMult = Math.max(out.dmgMult, 1.1);
-      else if (ak === "ability_spearhead_target-marker" || ak === "ability_spearhead-plus_target-marker"
-        || ak === "ability_orcus-plus_target-marker") out.penBonus = Math.max(out.penBonus, 0.1);
+      else if (ak === "ability_spearhead_target-marker" || ak === "ability_spearhead-plus_target-marker") out.penBonus = Math.max(out.penBonus, 0.1);
     }
   } catch {}
   return out;
@@ -196,7 +195,6 @@ export const ABILITY_FX_CODES = Object.freeze({
   58: "ability_spearhead-plus_jamx-creed",
   59: "ability_spearhead_target-marker",
   60: "ability_spearhead-plus_target-marker",
-  61: "ability_orcus-plus_target-marker",
   62: "ability_spearhead-plus_neutralizing-marker",
   63: "ability_spearhead_double-minimap",
   64: "ability_spearhead-plus_recon",
@@ -217,7 +215,6 @@ export const ABILITY_FX_CODES = Object.freeze({
   79: "ability_keres_sle",
   80: "ability_goliath-x_frozen-claw",
   81: "ability_mimesis_phase-out",
-  82: "ability_orcus-plus_assimilate",
   83: "ability_tech_speed_burst",
   84: "ability_tech_shield_backup",
   85: "ability_tech_shield_backup_2",

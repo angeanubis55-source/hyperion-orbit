@@ -23,13 +23,13 @@ const fit =
   hangar?.fit ||
   { lasers: [], gens: [], extras: [], shipMods: [] };
 
-  // Orcus / Orcus Plus : seuls les % des modules roulette équipés sont
-  // multipliés (x1.5 / x2, ex : +30% PV -> +45% / +60%). Les designs
+  // Orcus : seuls les % des modules roulette équipés sont
+  // multipliés (x1.5, ex : +30% PV -> +45%). Les designs
   // cosmétiques héritent de leur base. Lasers, générateurs, drones,
   // formations et effets passifs non concernés.
   const rawHullId = String(hangar?.shipId || "").toLowerCase();
   const hullBaseId = getShipDesignBaseId(rawHullId) || rawHullId;
-  const hullModuleMult = hullBaseId === "orcus_plus" ? 2 : hullBaseId === "orcus" ? 1.5 : 1;
+  const hullModuleMult = hullBaseId === "orcus" ? 1.5 : 1;
   
   // ✅ ÉTAPE 1 : calculer les stats de BASE (avant modules %)
   let baseDamage = 0;
@@ -162,7 +162,7 @@ const fit =
     const mod = shipModules.find(m => m?.id === modId);
     if (!mod) continue;
 
-    // CUMULER les % de chaque stat (x1.5 sur Orcus, x2 sur Orcus Plus).
+    // CUMULER les % de chaque stat (x1.5 sur Orcus).
     for (const bonus of (mod.bonuses || [])) {
       const stat = bonus.stat;
       const pct = Number(bonus.pct || 0) * hullModuleMult;

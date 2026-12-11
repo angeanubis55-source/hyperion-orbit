@@ -32,9 +32,9 @@ test("objectif Expérience : le module Exp est monté", () => {
   assert.ok(ids.includes("exp"));
 });
 
-test("Ch. Laser plafonnée : Orcus Plus x2 au-delà du plafond", () => {
-  const out = adviseModules({ modules: [modules[4]], shipId: "orcus_plus", mode: "pve" });
-  assert.equal(out.totals.laser_hit, 20);
+test("Ch. Laser plafonnée : Orcus x1,5 au-delà du plafond", () => {
+  const out = adviseModules({ modules: [mod("hit12", "spc", ["laser_hit", 12])], shipId: "orcus", mode: "pve" });
+  assert.equal(out.totals.laser_hit, 18);
   assert.equal(out.picks[0].parts[0].gainPct, ADVISOR_LASER_HIT_CAP);
   assert.equal(out.picks[0].parts[0].capped, true);
 });

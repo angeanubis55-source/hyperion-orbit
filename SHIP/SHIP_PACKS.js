@@ -341,27 +341,6 @@ export const SHIP_PACKS = [
   { id: "orcus_nobilis", name: "Orcus Nobilis", path: "SHIP/SHIP_SPRITES/SHIP_ORCUS_NOBILIS/", frames: 32, firstNumber: 1, ext: ".png", w: 250, h: 200, slots: { lasers: 15, gens: 15, extras: 3, shipMods: 4 }, price: 30000000, hp: 300000, speed: 280, angleOffset: Math.PI },
   { id: "orcus_osiris", name: "Orcus Osiris", path: "SHIP/SHIP_SPRITES/SHIP_ORCUS_OSIRIS/", frames: 32, firstNumber: 1, ext: ".png", w: 300, h: 244, slots: { lasers: 15, gens: 15, extras: 3, shipMods: 4 }, price: 30000000, hp: 300000, speed: 280, angleOffset: Math.PI },
   { id: "orcus_phantasm", name: "Orcus Phantasm", path: "SHIP/SHIP_SPRITES/SHIP_ORCUS_PHANTASM/", frames: 32, firstNumber: 1, ext: ".png", w: 250, h: 200, slots: { lasers: 15, gens: 15, extras: 3, shipMods: 4 }, price: 30000000, hp: 300000, speed: 280, angleOffset: Math.PI },
-  { id: "orcus_plus", name: "Orcus Plus", path: "SHIP/SHIP_SPRITES/SHIP_ORCUS_PLUS/", frames: 32, firstNumber: 1, ext: ".png", w: 250, h: 200, slots: { lasers: 18, gens: 18, extras: 3, shipMods: 4 }, price: 225000000, hp: 300000, speed: 330, angleOffset: Math.PI },
-  { id: "orcus_plus_pearl_cyan", name: "Orcus Plus Pearl Cyan", path: "SHIP/SHIP_SPRITES/SHIP_ORCUS_PLUS_11_CYAN_PERLE/", frames: 32, firstNumber: 1, ext: ".png", w: 250, h: 200, slots: { lasers: 18, gens: 18, extras: 3, shipMods: 4 }, price: 225000000, hp: 300000, speed: 330, angleOffset: Math.PI },
-  { id: "orcus_plus_pearl_blue", name: "Orcus Plus Pearl Blue", path: "SHIP/SHIP_SPRITES/SHIP_ORCUS_PLUS_12_BLEU_PERLE/", frames: 32, firstNumber: 1, ext: ".png", w: 250, h: 200, slots: { lasers: 18, gens: 18, extras: 3, shipMods: 4 }, price: 225000000, hp: 300000, speed: 330, angleOffset: Math.PI },
-  { id: "orcus_plus_pearl_violet", name: "Orcus Plus Pearl Violet", path: "SHIP/SHIP_SPRITES/SHIP_ORCUS_PLUS_13_VIOLET_PERLE/", frames: 32, firstNumber: 1, ext: ".png", w: 250, h: 200, slots: { lasers: 18, gens: 18, extras: 3, shipMods: 4 }, price: 225000000, hp: 300000, speed: 330, angleOffset: Math.PI },
-  { id: "orcus_plus_pearl_magenta", name: "Orcus Plus Pearl Magenta", path: "SHIP/SHIP_SPRITES/SHIP_ORCUS_PLUS_14_MAGENTA_PERLE/", frames: 32, firstNumber: 1, ext: ".png", w: 250, h: 200, slots: { lasers: 18, gens: 18, extras: 3, shipMods: 4 }, price: 225000000, hp: 300000, speed: 330, angleOffset: Math.PI },
-  { id: "orcus_plus_pearl_red", name: "Orcus Plus Pearl Red", path: "SHIP/SHIP_SPRITES/SHIP_ORCUS_PLUS_15_ROUGE_PERLE/", frames: 32, firstNumber: 1, ext: ".png", w: 250, h: 200, slots: { lasers: 18, gens: 18, extras: 3, shipMods: 4 }, price: 225000000, hp: 300000, speed: 330, angleOffset: Math.PI },
-  { id: "orcus_plus_pearl_orange", name: "Orcus Plus Pearl Orange", path: "SHIP/SHIP_SPRITES/SHIP_ORCUS_PLUS_16_ORANGE_PERLE/", frames: 32, firstNumber: 1, ext: ".png", w: 250, h: 200, slots: { lasers: 18, gens: 18, extras: 3, shipMods: 4 }, price: 225000000, hp: 300000, speed: 330, angleOffset: Math.PI },
-  { id: "orcus_plus_pearl_yellow", name: "Orcus Plus Pearl Yellow", path: "SHIP/SHIP_SPRITES/SHIP_ORCUS_PLUS_17_JAUNE_PERLE/", frames: 32, firstNumber: 1, ext: ".png", w: 250, h: 200, slots: { lasers: 18, gens: 18, extras: 3, shipMods: 4 }, price: 225000000, hp: 300000, speed: 330, angleOffset: Math.PI },
-  { id: "orcus_plus_pearl_green", name: "Orcus Plus Pearl Green", path: "SHIP/SHIP_SPRITES/SHIP_ORCUS_PLUS_18_VERT_PERLE/", frames: 32, firstNumber: 1, ext: ".png", w: 250, h: 200, slots: { lasers: 18, gens: 18, extras: 3, shipMods: 4 }, price: 225000000, hp: 300000, speed: 330, angleOffset: Math.PI },
-  { id: "orcus_plus_pearl_turquoise", name: "Orcus Plus Pearl Turquoise", path: "SHIP/SHIP_SPRITES/SHIP_ORCUS_PLUS_19_TURQUOISE_PERLE/", frames: 32, firstNumber: 1, ext: ".png", w: 250, h: 200, slots: { lasers: 18, gens: 18, extras: 3, shipMods: 4 }, price: 225000000, hp: 300000, speed: 330, angleOffset: Math.PI },
-  { id: "orcus_plus_pearl_white", name: "Orcus Plus Pearl White", path: "SHIP/SHIP_SPRITES/SHIP_ORCUS_PLUS_20_BLANC_PERLE/", frames: 32, firstNumber: 1, ext: ".png", w: 250, h: 200, slots: { lasers: 18, gens: 18, extras: 3, shipMods: 4 }, price: 225000000, hp: 300000, speed: 330, angleOffset: Math.PI },
-  { id: "orcus_plus_matte_cyan", name: "Orcus Plus Matte Cyan", path: "SHIP/SHIP_SPRITES/SHIP_ORCUS_PLUS_31_CYAN_MAT/", frames: 32, firstNumber: 1, ext: ".png", w: 250, h: 200, slots: { lasers: 18, gens: 18, extras: 3, shipMods: 4 }, price: 225000000, hp: 300000, speed: 330, angleOffset: Math.PI },
-  { id: "orcus_plus_matte_blue", name: "Orcus Plus Matte Blue", path: "SHIP/SHIP_SPRITES/SHIP_ORCUS_PLUS_32_BLEU_MAT/", frames: 32, firstNumber: 1, ext: ".png", w: 250, h: 200, slots: { lasers: 18, gens: 18, extras: 3, shipMods: 4 }, price: 225000000, hp: 300000, speed: 330, angleOffset: Math.PI },
-  { id: "orcus_plus_matte_violet", name: "Orcus Plus Matte Violet", path: "SHIP/SHIP_SPRITES/SHIP_ORCUS_PLUS_33_VIOLET_MAT/", frames: 32, firstNumber: 1, ext: ".png", w: 250, h: 200, slots: { lasers: 18, gens: 18, extras: 3, shipMods: 4 }, price: 225000000, hp: 300000, speed: 330, angleOffset: Math.PI },
-  { id: "orcus_plus_matte_magenta", name: "Orcus Plus Matte Magenta", path: "SHIP/SHIP_SPRITES/SHIP_ORCUS_PLUS_34_MAGENTA_MAT/", frames: 32, firstNumber: 1, ext: ".png", w: 250, h: 200, slots: { lasers: 18, gens: 18, extras: 3, shipMods: 4 }, price: 225000000, hp: 300000, speed: 330, angleOffset: Math.PI },
-  { id: "orcus_plus_matte_red", name: "Orcus Plus Matte Red", path: "SHIP/SHIP_SPRITES/SHIP_ORCUS_PLUS_35_ROUGE_MAT/", frames: 32, firstNumber: 1, ext: ".png", w: 250, h: 200, slots: { lasers: 18, gens: 18, extras: 3, shipMods: 4 }, price: 225000000, hp: 300000, speed: 330, angleOffset: Math.PI },
-  { id: "orcus_plus_matte_orange", name: "Orcus Plus Matte Orange", path: "SHIP/SHIP_SPRITES/SHIP_ORCUS_PLUS_36_ORANGE_MAT/", frames: 32, firstNumber: 1, ext: ".png", w: 250, h: 200, slots: { lasers: 18, gens: 18, extras: 3, shipMods: 4 }, price: 225000000, hp: 300000, speed: 330, angleOffset: Math.PI },
-  { id: "orcus_plus_matte_yellow", name: "Orcus Plus Matte Yellow", path: "SHIP/SHIP_SPRITES/SHIP_ORCUS_PLUS_37_JAUNE_MAT/", frames: 32, firstNumber: 1, ext: ".png", w: 250, h: 200, slots: { lasers: 18, gens: 18, extras: 3, shipMods: 4 }, price: 225000000, hp: 300000, speed: 330, angleOffset: Math.PI },
-  { id: "orcus_plus_matte_green", name: "Orcus Plus Matte Green", path: "SHIP/SHIP_SPRITES/SHIP_ORCUS_PLUS_38_VERT_MAT/", frames: 32, firstNumber: 1, ext: ".png", w: 250, h: 200, slots: { lasers: 18, gens: 18, extras: 3, shipMods: 4 }, price: 225000000, hp: 300000, speed: 330, angleOffset: Math.PI },
-  { id: "orcus_plus_matte_turquoise", name: "Orcus Plus Matte Turquoise", path: "SHIP/SHIP_SPRITES/SHIP_ORCUS_PLUS_39_TURQUOISE_MAT/", frames: 32, firstNumber: 1, ext: ".png", w: 250, h: 200, slots: { lasers: 18, gens: 18, extras: 3, shipMods: 4 }, price: 225000000, hp: 300000, speed: 330, angleOffset: Math.PI },
-  { id: "orcus_plus_matte_white", name: "Orcus Plus Matte White", path: "SHIP/SHIP_SPRITES/SHIP_ORCUS_PLUS_40_BLANC_MAT/", frames: 32, firstNumber: 1, ext: ".png", w: 250, h: 200, slots: { lasers: 18, gens: 18, extras: 3, shipMods: 4 }, price: 225000000, hp: 300000, speed: 330, angleOffset: Math.PI },
   { id: "orcus_prometheus", name: "Orcus Prometheus", path: "SHIP/SHIP_SPRITES/SHIP_ORCUS_PROMETHEUS/", frames: 32, firstNumber: 1, ext: ".png", w: 250, h: 200, slots: { lasers: 15, gens: 15, extras: 3, shipMods: 4 }, price: 30000000, hp: 300000, speed: 280, angleOffset: Math.PI },
   { id: "orcus_psyche", name: "Orcus Psyche", path: "SHIP/SHIP_SPRITES/SHIP_ORCUS_PSYCHE/", frames: 32, firstNumber: 1, ext: ".png", w: 250, h: 200, slots: { lasers: 15, gens: 15, extras: 3, shipMods: 4 }, price: 30000000, hp: 300000, speed: 280, angleOffset: Math.PI },
   { id: "orcus_seraph", name: "Orcus Seraph", path: "SHIP/SHIP_SPRITES/SHIP_ORCUS_SERAPH/", frames: 32, firstNumber: 1, ext: ".png", w: 250, h: 200, slots: { lasers: 15, gens: 15, extras: 3, shipMods: 4 }, price: 30000000, hp: 300000, speed: 280, angleOffset: Math.PI },
@@ -681,7 +660,7 @@ export function getShipFamilyId(shipId) {
   if (!id) return id;
   // La table base/design est la source la plus fiable. Le découpage par
   // suffixes ci-dessous ne peut pas reconnaître tous les noms composés
-  // (ex. orcus_plus_pearl_cyan / orcus_plus_matte_red) et créait alors une
+  // (ex. g_champion_design_g_champion_ireland) et créait alors une
   // fausse famille par couleur : les modules du vaisseau semblaient disparaître.
   const designBaseId = getShipDesignBaseId(id);
   if (designBaseId) return designBaseId;
@@ -744,14 +723,12 @@ const SHIP_BASE_IDS = new Set([
   "liberator_plus", "goliath_plus", "citadel_plus", "solace_plus",
   "solaris_plus", "pusat_plus", "hammerclaw_plus", "hecate_plus",
   "spearhead_plus", "tartarus_plus", "spectrum_plus", "retiarus_plus",
-  "orcus_plus",
 ]);
 
-// Plus aucune entrée retirée : les designs Poison ont été supprimés
-// définitivement et aucun pack NPC/collectable ne subsiste dans SHIP_PACKS.
-// Orcus Plus Inferno/Venom remplacés par les 20 designs Perle/Mat.
+// Plus aucune entrée retirée : les vaisseaux supprimés n'ont plus de pack
+// (conversion des comptes : SCRIPTS/RETIRED_SHIPS.js).
 // Gardé pour compatibilité avec isRemovedShipPack().
-const SHIP_REMOVED_IDS = new Set(["orcus_plus_inferno", "orcus_plus_venom"]);
+const SHIP_REMOVED_IDS = new Set();
 
 // Cas particuliers : ids dont le préfixe ne correspond pas à une base connue.
 const SHIP_DESIGN_BASE_OVERRIDES = {
@@ -767,7 +744,7 @@ export function isRemovedShipPack(shipId) {
 // Renvoie l'id de la base d'un vaisseau, ou null si le vaisseau EST une base
 // (ou un modèle autonome non listé comme design, ex : police, dinde).
 // Insensible à la casse : les ids boutique sont en minuscules mais les
-// hangars / le moteur peuvent fournir "Orcus", "ORCUS_PLUS_...".
+// hangars / le moteur peuvent fournir "Orcus", "ORCUS_INFERNO".
 export function getShipDesignBaseId(shipId) {
   const id = String(shipId || "").toLowerCase();
   if (!id) return null;

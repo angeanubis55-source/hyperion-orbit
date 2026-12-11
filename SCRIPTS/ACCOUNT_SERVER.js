@@ -23,6 +23,7 @@ import { npcMapCreditMultiplier, resolveNpcReward } from "../NPC/NPC_BALANCE.js"
 import { rollNpcAssemblyDirect } from "../NPC/NPC_ASSEMBLY.js";
 import { MODULE_ALL_STATS, MODULE_DAILY_ROLL_LIMIT, MODULE_DMG_STATS, MODULE_PCT_BAN, MODULE_ROLL_COST, MODULE_SELL_PRICES, MODULE_SPC_STATS, MODULE_STAT_FAMILY, MODULE_TIER_MALUS, getModuleRarity, getStatMaxPct } from "../SRC/DATA/MODULE_DROPS.js";
 import { generateShipModule } from "../SRC/DATA/MODULE_GEN.js";
+import { RETIRED_LIKE_PATTERNS, accountHasRetiredShip, retireShipModule, retireShipsInAccount } from "./RETIRED_SHIPS.js";
 import { CATALOG, findCatalogItem } from "../SRC/CORE/CATALOG.js";
 import { applyItemUpgrade, parseUpgradeId } from "../SRC/DATA/UPGRADES.js";
 import { createDrone, DRONE_FORMATIONS, DRONE_TYPES, getIrisPrice, SPECIAL_DRONE_PRICE } from "../DRONE/DRONE_TYPES.js";
@@ -426,6 +427,56 @@ function migrateShipModules() {
   console.log(`[account] Modules déplacés en table : ${modules} modules, ${rows.length} comptes (${Date.now() - started} ms).`);
 }
 
+// Au démarrage : convertit les comptes qui portent encore un vaisseau retiré
+// (voir RETIRED_SHIPS.js), modules compris. Révision + jeton admin : un jeu
+// resté ouvert adopte l'état converti au lieu de le réécraser. Idempotent.
+function migrateRetiredShips() {
+  const where = RETIRED_LIKE_PATTERNS.map(() => "data LIKE ?").join(" OR ");
+  const uids = new Set([
+    ...rawDb.prepare(`SELECT id FROM users WHERE ${where}`).all(...RETIRED_LIKE_PATTERNS).map((r) => String(r.id)),
+    ...rawDb.prepare(`SELECT DISTINCT user_id FROM ship_modules WHERE ${where}`).all(...RETIRED_LIKE_PATTERNS).map((r) => String(r.user_id)),
+  ]);
+  if (!uids.size) return;
+  const started = Date.now();
+  let accounts = 0, modules = 0;
+  rawDb.exec("BEGIN IMMEDIATE");
+  try {
+    const getUser = rawDb.prepare("SELECT id, pseudo, data, revision FROM users WHERE id = ?");
+    const getModules = rawDb.prepare(`SELECT module_id, data FROM ship_modules WHERE user_id = ? AND (${where})`);
+    const setModule = rawDb.prepare("UPDATE ship_modules SET data = ? WHERE user_id = ? AND module_id = ?");
+    const setUser = rawDb.prepare("UPDATE users SET data = ?, revision = ?, updated_at = ? WHERE id = ?");
+    for (const uid of uids) {
+      const row = getUser.get(uid);
+      if (!row) continue;
+      const data = JSON.parse(row.data || "{}") || {};
+      const report = retireShipsInAccount(data, { addHangar: addServerHangar });
+      const changes = { set: new Set(), del: new Set() };
+      for (const mod of getModules.all(uid, ...RETIRED_LIKE_PATTERNS)) {
+        let module;
+        try { module = JSON.parse(mod.data); } catch { continue; }
+        if (!retireShipModule(module)) continue;
+        setModule.run(JSON.stringify(module), uid, mod.module_id);
+        changes.set.add(mod.module_id);
+      }
+      if (!report && !changes.set.size) continue;
+      bumpShipModulesRev(data, uid, changes);
+      const now = Date.now();
+      data.revision = Math.max(Math.floor(Number(data.revision) || 0), Number(row.revision) || 0) + 1;
+      data._adminWriteToken = randomBytes(12).toString("hex");
+      data.updatedAt = now;
+      setUser.run(JSON.stringify(data), data.revision, now, uid);
+      accounts++;
+      modules += changes.set.size;
+      console.log(`[retired-ships] ${row.pseudo} (${uid}) : ${JSON.stringify({ ...report, modules: changes.set.size })}`);
+    }
+    rawDb.exec("COMMIT");
+  } catch (e) {
+    try { rawDb.exec("ROLLBACK"); } catch {}
+    throw e;
+  }
+  console.log(`[retired-ships] ${accounts} compte(s) convertis, ${modules} module(s) (${Date.now() - started} ms).`);
+}
+
 // --- Récompenses NPC en mémoire ---
 // Un kill ne relit ni ne réécrit plus le compte complet (jusqu'à 1,5 Mo de
 // JSON) pour chaque membre du groupe dans la boucle de jeu : ça gelait la
@@ -756,6 +807,7 @@ export function initAccountDb() {
       BEGIN DELETE FROM ship_modules WHERE user_id = OLD.id; END;
   `);
   migrateShipModules();
+  migrateRetiredShips();
   const purge = () => {
     try { db.prepare("DELETE FROM sessions WHERE expires_at < ?").run(Date.now()); } catch {}
     try { db.prepare("DELETE FROM account_auth_tokens WHERE expires_at < ? OR used_at > 0").run(Date.now()); } catch {}
@@ -3962,7 +4014,7 @@ export function adminShipFamilies() {
 
 // Admin : give un module roulette à un compte (panneau /api/admin/give-module).
 // Crée UN module 1 stat : { shipId (famille), stat, pct }. Le % est la valeur
-// brute stockée (le x1.5 Orcus / x2 Orcus Plus s'applique à l'équipement).
+// brute stockée (le x1.5 Orcus s'applique à l'équipement).
 // pct entier, -8 (malus max x3) à 100. tier x3, rareté common (1 stat).
 const ADMIN_MODULE_STATS = new Set([
   "hp", "shield", "damage", "speed", "penetration",
@@ -4856,6 +4908,16 @@ async function handleSave(req, body, res) {
   if (questsCorrected) console.warn(`[account] quêtes terminées restaurées pour ${me.id} (sauvegarde au journal périmé).`);
   // Un client resté ouvert ne doit pas réécrire clés ou progression effacées.
   const battlepassCorrected = clearExpiredBattlepass(data);
+  // Vaisseau retiré du jeu (RETIRED_SHIPS.js) : un jeu resté sur une
+  // ancienne version ne peut pas le réintroduire. Le compte est reconverti
+  // et renvoyé corrigé.
+  let retiredCorrected = false;
+  if (accountHasRetiredShip(data)) {
+    retiredCorrected = !!retireShipsInAccount(data, { addHangar: addServerHangar });
+    if (retiredCorrected) console.warn(`[retired-ships] sauvegarde reconvertie pour ${me.id}.`);
+  }
+  for (const module of [...(Array.isArray(moduleDiff?.set) ? moduleDiff.set : []),
+    ...(Array.isArray(data.inventory?.shipModules) ? data.inventory.shipModules : [])]) retireShipModule(module);
   // Journal des tirages : le client ne l'envoie plus (le serveur l'écrit).
   // Clé absente = on garde le journal serveur tel quel (borné). Reçu d'un
   // ancien client qui le porte encore : remplacement comme avant.
@@ -4911,7 +4973,7 @@ async function handleSave(req, body, res) {
   const responseUser = body.compactSave === true && saveId ? data
     : rowToPublic({ id: me.id, pseudo: finalPseudo, email: finalEmail, faction, data: accountDataJson(data, me.id) });
   return json(res, 200, { ok: true, conflict: conflict || undefined,
-    ...(moduleRollsCorrected || battlepassCorrected || questsCorrected ? { user: responseUser } : saveResponseUser(body, responseUser)) });
+    ...(moduleRollsCorrected || battlepassCorrected || questsCorrected || retiredCorrected ? { user: responseUser } : saveResponseUser(body, responseUser)) });
 }
 
 export function handleAccountApi(req, res) {

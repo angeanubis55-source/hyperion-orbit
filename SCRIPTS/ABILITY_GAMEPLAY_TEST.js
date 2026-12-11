@@ -303,8 +303,8 @@ test("renvois : RVG integral vers l'attaquant, Spectrum Plus 70 %, aucune boucle
   }
 });
 
-test("Orcus / Plus : un impact NPC convertit 80 %, un impact joueur ne soigne pas", () => {
-  for (const skill of ["ability_orcus_assimilate", "ability_orcus-plus_assimilate"]) {
+test("Orcus : un impact NPC convertit 80 %, un impact joueur ne soigne pas", () => {
+  for (const skill of ["ability_orcus_assimilate"]) {
     const state = player(), events = []; state.hp = 900000;
     state._abilityFx = { [skill]: { from: NOW, until: NOW + 5000 } };
     assert.equal(abilityDamage(state, 10000, 0, NOW, { npcSource: true, emit: e => events.push(e) }).total, 2000);
@@ -322,24 +322,14 @@ test("Orcus / Plus : un impact NPC convertit 80 %, un impact joueur ne soigne pa
   }
 });
 
-test("Orcus / Plus : toutes les coques et tous leurs designs héritent de la bonne Assimilation", () => {
-  const families = [
-    ["orcus", "ability_orcus_assimilate", "ability_orcus-plus_assimilate"],
-    ["orcus_plus", "ability_orcus-plus_assimilate", "ability_orcus_assimilate"],
-  ];
-  for (const [base, owned, foreign] of families) {
-    const ids = SHIP_PACKS.filter(pack => pack.id === base || getShipDesignBaseId(pack.id) === base).map(pack => pack.id);
-    assert.ok(ids.length > 1, `${base} possède bien des designs testables`);
-    for (const id of ids) {
-      assert.equal(shipOwnsAbility(id, owned), true, `${id} possède ${owned}`);
-      assert.equal(shipOwnsAbility(id, foreign), false, `${id} ne reçoit pas l'aptitude de l'autre coque`);
-    }
-  }
+test("Orcus : la coque et tous ses designs héritent de l'Assimilation", () => {
+  const ids = SHIP_PACKS.filter(pack => pack.id === "orcus" || getShipDesignBaseId(pack.id) === "orcus").map(pack => pack.id);
+  assert.ok(ids.length > 1, "orcus possède bien des designs testables");
+  for (const id of ids) assert.equal(shipOwnsAbility(id, "ability_orcus_assimilate"), true, `${id} possède l'Assimilation`);
 });
 
-test("Orcus / Plus : vrais impacts NPC seulement, duree, expiration et soins sequences", () => {
-  for (const [ship, skill, seconds] of [["orcus", "ability_orcus_assimilate", 20],
-    ["orcus_plus", "ability_orcus-plus_assimilate", 24]]) {
+test("Orcus : vrais impacts NPC seulement, duree, expiration et soins sequences", () => {
+  for (const [ship, skill, seconds] of [["orcus", "ability_orcus_assimilate", 20]]) {
     const f = fixture(ship);
     assert.equal(cast(f, skill), true);
     assert.equal(f.caster._abilityFx[skill].until, NOW + seconds * 1000);
@@ -363,8 +353,8 @@ test("Orcus / Plus : vrais impacts NPC seulement, duree, expiration et soins seq
   }
 });
 
-test("Orcus / Plus : JAMX coupe la conversion des degats et ses soins", () => {
-  for (const [ship, skill] of [["orcus", "ability_orcus_assimilate"], ["orcus_plus", "ability_orcus-plus_assimilate"]]) {
+test("Orcus : JAMX coupe la conversion des degats et ses soins", () => {
+  for (const [ship, skill] of [["orcus", "ability_orcus_assimilate"]]) {
     const f = fixture(ship); cast(f, skill); f.caster.hp = 900000;
     f.caster._jamUntil = NOW + 5000;
     assert.equal(f.api.applyServerAbilityDamage(f.room, f.sim, f.caster, 10000, 0, NOW + 1, f.target.id).total, 10000);
@@ -419,7 +409,7 @@ test("SPR : propagation dix secondes, rayon 300, cap dix, ZNA et expiration", ()
 });
 
 test("Marqueurs : ralentissement 10 % pendant 10 s et penetration 10 % partagee", () => {
-  for (const skill of ["ability_spearhead_target-marker", "ability_spearhead-plus_target-marker", "ability_orcus-plus_target-marker"]) {
+  for (const skill of ["ability_spearhead_target-marker", "ability_spearhead-plus_target-marker"]) {
     for (const npc of [false, true]) {
       const f = fixture(ABILITIES[skill].ship, npc); cast(f, skill);
       assert.equal(f.target.slowPct, 10); assert.equal(f.target.slowUntil, NOW + 10000);

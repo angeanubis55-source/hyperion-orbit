@@ -42,8 +42,6 @@ export const ABILITY_ICON_OVERRIDES = Object.freeze({
   "ability_citadel-plus_fortify": "ABILITY_CITADEL_FORTIFY.PNG",
   "ability_citadel-plus_protection": "ABILITY_CITADEL_PROTECTION.PNG",
   "ability_citadel-plus_travel": "ABILITY_CITADEL_TRAVEL.PNG",
-  "ability_orcus-plus_assimilate": "ABILITY_ORCUS_ASSIMILATE.PNG",
-  "ability_orcus-plus_target-marker": "ABILITY_SPEARHEAD_TARGET-MARKER.PNG",
   "ability_yamato_travel": "ABILITY_CITADEL_TRAVEL.PNG",
 });
 
@@ -347,21 +345,9 @@ export const ABILITIES = Object.freeze({
 
   // ---- Orcus ----
   "ability_orcus_assimilate": A(
-    "ability_orcus_assimilate", "orcus", "Orcus / Orcus Plus", "Assimilation", "self",
+    "ability_orcus_assimilate", "orcus", "Orcus", "Assimilation", "self",
     "80 % des dégâts reçus en PV pendant 20 s.",
     "", "", 540, 20, "done" // ✅
-  ),
-
-  // ---- Orcus Plus ----
-  "ability_orcus-plus_assimilate": A(
-    "ability_orcus-plus_assimilate", "orcus_plus", "Orcus Plus", "Assimilation", "self",
-    "80 % des dégâts reçus en PV pendant 24 s.",
-    "Héritée de l'Orcus de base (même branchement moteur).", "ABILITY_ORCUS_ASSIMILATE.PNG", 540, 24, "done" // ✅
-  ),
-  "ability_orcus-plus_target-marker": A(
-    "ability_orcus-plus_target-marker", "orcus_plus", "Orcus Plus", "Marqueur", "enemy",
-    "Marque 15 s : ralenti 10 % pendant 10 s, +10 % pénétration subie.",
-    "Même effet que le Marqueur Spearhead.", "ABILITY_SPEARHEAD_TARGET-MARKER.PNG", 360, 15, "done" // ✅
   ),
 
   // ---- Paladin ----

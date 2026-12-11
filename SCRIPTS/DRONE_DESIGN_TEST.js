@@ -62,7 +62,7 @@ test('designs mixtes et partiels : cumuls, label total et isolation entre hangar
   }
   const partial = fixture(['havoc']);
   assert.equal(partial.stats.droneDesignEffects.damagePct, 1);
-  const orcus = fixture(Array(10).fill('admin'), 'orcus_plus');
+  const orcus = fixture(Array(10).fill('admin'), 'orcus');
   assert.equal(orcus.stats.droneDesignEffects.damagePct, 10, 'Orcus ne multiplie pas les bonus des designs');
 });
 

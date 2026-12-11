@@ -88,13 +88,11 @@ function visuals() {
   return { api: context, remotes, draws, sounds, halos, translations, floats, normalDraws, renderErrors, strokes, advance: ms => { now += ms; } };
 }
 
-test("Orcus / Plus : coques et designs activent 20/24 s, annulation et recharge de 540 s", () => {
+test("Orcus : coque et designs activent 20 s, annulation et recharge de 540 s", () => {
   for (const [ship, skill, seconds] of [["orcus", "ability_orcus_assimilate", 20],
-    ["orcus_amor", "ability_orcus_assimilate", 20],
-    ["orcus_plus", "ability_orcus-plus_assimilate", 24],
-    ["orcus_plus_pearl_cyan", "ability_orcus-plus_assimilate", 24]]) {
+    ["orcus_amor", "ability_orcus_assimilate", 20]]) {
     const v = visuals(), casts = [], persisted = [], loads = [];
-    Object.assign(v.api, { started: true, ORCUS_PLUS_DURATION: 24, account: { user: {} },
+    Object.assign(v.api, { started: true, account: { user: {} },
       getActiveHangarFromUser: () => ({ shipId: ship }), getShipDesignBaseId,
       currentAbilityVariant: () => skill, reportAbilityCast: (...args) => casts.push(args),
       persistCdUntil: (...args) => persisted.push(args), loadImage: path => loads.push(path),
@@ -114,8 +112,8 @@ test("Orcus / Plus : coques et designs activent 20/24 s, annulation et recharge 
   }
 });
 
-test("Orcus / Plus : meme sprite local et distant, une seule aura jusqu a la fin", () => {
-  for (const [code, seconds] of [[21, 20], [82, 24]]) {
+test("Orcus : meme sprite local et distant, une seule aura jusqu a la fin", () => {
+  for (const [code, seconds] of [[21, 20]]) {
     const v = visuals(), remote = { id: "orcus", afx: [[code, seconds, 0, 0, ""]],
       fxFlash: { code, until: 2800, startedAt: 1000, sec: seconds } };
     vm.runInContext("function drawLocalAssimilate() {\n" + section(engine,
@@ -136,8 +134,8 @@ test("Orcus / Plus : meme sprite local et distant, une seule aura jusqu a la fin
   }
 });
 
-test("Orcus / Plus : +X et +0 verts pour le beneficiaire et l observateur qui le verrouille", () => {
-  for (const skill of ["ability_orcus_assimilate", "ability_orcus-plus_assimilate"]) {
+test("Orcus : +X et +0 verts pour le beneficiaire et l observateur qui le verrouille", () => {
+  for (const skill of ["ability_orcus_assimilate"]) {
     const v = visuals(), remote = { id: "friend", x: 300, y: 300 };
     v.remotes.set(remote.id, remote);
     Object.assign(v.api.player, { hp: 90000, hpMax: 100000, sh: 10000, shMax: 10000 });
