@@ -138,7 +138,7 @@ import {
 } from "./GALAXY_GATES.js";
 import { computeHangarStats } from "../../SHIP/SHIP_HANGARS.js";
 import { upgradeMult } from "../DATA/UPGRADES.js";
-import { resizeShield } from "./EQUIPMENT_SYNC.js";
+import { restoreConfigShield } from "./EQUIPMENT_SYNC.js";
 import { CATALOG, findCatalogItem } from "./CATALOG.js";
 import { activeBoosterMults, boosterTimeLeftMs, formatBoosterCountdown, formatBoosterDuration, BOOSTERS, getBooster, normalizeBoostersState, GROUP_BOOSTER_IDS, GROUP_BOOSTER_BONUS } from "../DATA/BOOSTERS.js";
 import { pilotSkillMults } from "../DATA/PILOT_SKILLS.js";
@@ -21126,10 +21126,12 @@ function restoreShieldForConfig(configNo) {
     return;
   }
 
-  // Le cache suit la nouvelle capacité si l'équipement a changé depuis la visite.
-  const resized = resizeShield(saved, player.shMax);
-  CONFIG_SHIELDS[cfg] = resized;
-  player.sh = resized.sh;
+  // Valeur absolue conservée, plafonnée au nouveau max (formation/équipement
+  // changés pendant l'absence). Jamais un pourcentage : Anneau 2M/4M puis
+  // retour avec une autre formation redonnait 50 % du nouveau max.
+  const restored = restoreConfigShield(saved, player.shMax);
+  CONFIG_SHIELDS[cfg] = restored;
+  player.sh = restored.sh;
 }
 
 function getActiveConfigNo() {
