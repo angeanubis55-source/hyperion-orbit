@@ -37,6 +37,7 @@ import { CATALOG, findCatalogItem } from "../SRC/CORE/CATALOG.js";
 import { UPGRADE_MAX_LEVEL, isUpgradableItem, itemUpgradeLevel, upgradeBonusPct, upgradedStatLines } from "../SRC/DATA/UPGRADES.js";
 import { extrasCapacity, fitSlotsWithExtras, getShipExtraDef, shipExtraDuplicateError, PARTICLE_SLOTS } from "../SRC/DATA/SHIP_EXTRAS.js";
 import { EXTRA_TYPES, extraStock } from "../SRC/DATA/EXTRAS.js";
+import { BOOTY_KEY_TYPES, bootyKeyStock } from "../SRC/DATA/BOOTY.js";
 import { TECH_TYPES } from "../SRC/DATA/TECHS.js";
 import { getPetDesign } from "../PET/PET_DESIGNS.js";
 import { SHIP_PACKS, getShipFamilyId, getShipFamilyIds, getShipFamilyMembers, getShipFamilyName, getShipDesignBaseId, getShipDesignIds, getShipPackById } from "../SHIP/SHIP_PACKS.js";
@@ -1560,6 +1561,17 @@ function buildInventorySections(u) {
       id: mineId, kind: "equipment", category: found.category, item: found.item,
       name: found.item.name || humanizeInventoryId(mineId), quantity,
       detail: "Mine · 1 pose = 1 unité",
+    });
+  }
+  // Clés booty : stock réel u.bootyKeys (1 clé = 1 booty box ouverte).
+  for (const bootyKey of Object.values(BOOTY_KEY_TYPES)) {
+    const quantity = bootyKeyStock(u, bootyKey.key);
+    const found = catalogEntry(bootyKey.id);
+    if (!quantity || !found) continue;
+    equipment.push({
+      id: bootyKey.id, kind: "equipment", category: found.category, item: found.item,
+      name: bootyKey.name, quantity,
+      detail: bootyKey.desc,
     });
   }
   // Techs (high-tech) : stock u.techs, fabriquées à l'assemblage.
@@ -4222,7 +4234,7 @@ if (isShipLike) {
   } else if (it?.petOnly) {
     statLine += `<p class="shopItemStat ammoDesc">P.E.T uniquement</p>`;
   }
-} else if (it?.module?.type === "extra" || it?.module?.type === "particle" || it?.give?.logDisks) {
+} else if (it?.module?.type === "extra" || it?.module?.type === "particle" || it?.give?.logDisks || it?.give?.bootyKeys) {
   // Extras CPU : description de l'effet (chiffres en bleu), comme les munitions.
   statLine = it?.desc ? `<p class="shopItemStat ammoDesc">${highlightShopDescNumbers(escapeHtml(it.desc)).replace(/\n/g, "<br>")}</p>` : "";
 } else if (it?.give?.ammo) {
@@ -4382,6 +4394,7 @@ if (isDrone) {
     : isParticleItem ? "Canon(s) à particules"
     : isLaserCat ? "Canon(s) Laser"
     : it?.give?.logDisks ? "Logfile(s)"
+    : it?.give?.bootyKeys ? "Clé(s) booty"
     : isCpuExtraCat ? "Extra(s) CPU"
     : isFuelPreview ? "carburants"
     : isHullPreview ? "Coque+"
@@ -4390,7 +4403,7 @@ if (isDrone) {
     : "Générateur(s) de Bouclier";
   const stationResKey = isStationPreview ? Object.keys(it?.give?.resources || {})[0] || "" : "";
   const stationResStock = isStationPreview ? Math.max(0, Math.floor(Number(user?.inventory?.resources?.[stationResKey]) || 0)) : 0;
-  const previewCurrentQty = isAmmo ? (ammoQty?.qty || 0) : isFuelPreview ? fuelNow : isHullPreview ? hullBuys : isStationPreview ? stationResStock : it?.give?.logDisks ? Math.max(0, Math.floor(Number(user?.pilotSkills?.disks) || 0)) : countOwned;
+  const previewCurrentQty = isAmmo ? (ammoQty?.qty || 0) : isFuelPreview ? fuelNow : isHullPreview ? hullBuys : isStationPreview ? stationResStock : it?.give?.logDisks ? Math.max(0, Math.floor(Number(user?.pilotSkills?.disks) || 0)) : it?.give?.bootyKeys ? bootyKeyStock(user, Object.keys(it.give.bootyKeys)[0]) : countOwned;
   // Coque+ : total géométrique (prix ×2 à chaque achat).
   const hullTotalFor = (start, qty) => {
     let t = 0;
@@ -4635,9 +4648,12 @@ if (isDrone) {
             : it?.give?.logDisks
               // Logfiles : stock = disques de l'arbre pilote (pas l'inventaire).
               ? Math.max(0, Math.floor(Number(user?.pilotSkills?.disks) || 0))
-              : isStationPreview
-                ? Math.max(0, Math.floor(Number(user?.inventory?.resources?.[stationResKey]) || 0))
-                : Math.max(0, Math.floor(Number(user?.inventory?.counts?.[it?.id] || 0)));
+              : it?.give?.bootyKeys
+                // Clés booty : stock réel (u.bootyKeys), pas le compteur d'achats.
+                ? bootyKeyStock(user, Object.keys(it.give.bootyKeys)[0])
+                : isStationPreview
+                  ? Math.max(0, Math.floor(Number(user?.inventory?.resources?.[stationResKey]) || 0))
+                  : Math.max(0, Math.floor(Number(user?.inventory?.counts?.[it?.id] || 0)));
       ammoAfterEl.textContent = formatNumber(isHullPreview ? Math.min(PET_HULL_MAX_BUYS, cur + quantity * previewUnitsPerPack) : cur + quantity * previewUnitsPerPack);
     }
     const boosterAfterEl = document.getElementById("shopBoosterAfterVal");
@@ -4751,9 +4767,11 @@ if (isDrone) {
           ? getAmmoQtyForShopItem(user, it)?.qty || 0
           : it?.give?.logDisks
             ? Math.max(0, Math.floor(Number(user?.pilotSkills?.disks) || 0))
-            : isStationPreview
-              ? Math.max(0, Math.floor(Number(user?.inventory?.resources?.[stationResKey]) || 0))
-              : user.inventory?.counts?.[it.id] || 0);
+            : it?.give?.bootyKeys
+              ? bootyKeyStock(user, Object.keys(it.give.bootyKeys)[0])
+              : isStationPreview
+                ? Math.max(0, Math.floor(Number(user?.inventory?.resources?.[stationResKey]) || 0))
+                : user.inventory?.counts?.[it.id] || 0);
     updatePurchaseSummary();
   };
   updatePurchaseSummary();

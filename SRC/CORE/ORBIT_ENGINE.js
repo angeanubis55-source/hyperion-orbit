@@ -147,6 +147,7 @@ import { getFireworkType, FIREWORK_TYPES, FIREWORK_FUSE_MS, FIREWORK_EXPLOSION_S
 import { drainNetFireworkInbox, drainNetMineInbox } from "./NETPLAY.js";
 import { MINE_TYPES, MINE_EFFECTS, getMineType } from "../DATA/MINES.js";
 import { EXTRA_TYPES, extraStock } from "../DATA/EXTRAS.js";
+import { BOOTY_KEY_TYPES, bootyKeyForBox, bootyKeyStock, bootyBoxActiveToday } from "../DATA/BOOTY.js";
 import { TECH_TYPES, techStock } from "../DATA/TECHS.js";
 import { STATION_CORE_HP, STATION_EMPTY_BASE, STATION_HUB, STATION_DESTROYED_SPOT, STATION_INSTALL_CD_SEC, STATION_MODULE_HP, STATION_MODULE_SPRITES, STATION_PRELOAD_SRCS, STATION_RING_COLORS, STATION_DEFLECT_RATE, STATION_DEFLECT_COST } from "../DATA/BATTLESTATION.js";
 import { STATION_CENTERS } from "../DATA/STATION_CENTERS.js";
@@ -13785,7 +13786,8 @@ function wireBotWindow() {
     const types = Object.keys(COLLECTABLE_TYPES || {}).sort((a, b) =>
       String(COLLECTABLE_TYPES[a]?.name || a).localeCompare(String(COLLECTABLE_TYPES[b]?.name || b), "fr"));
     const groups = [
-      { key: "bonus_box_group", name: "Bonus Box", types: ["Bonus_Box", "Green_Booty_Box", "Astral_Prime_Box"] },
+      { key: "bonus_box_group", name: "Bonus Box", types: ["Bonus_Box", "Astral_Prime_Box"] },
+      { key: "booty_box_group", name: "Booty Box (clé requise)", types: ["Green_Booty_Box", "Red_Booty_Box", "Blue_Booty_Box", "Silver_Booty_Box", "Gold_Booty_Box"] },
       { key: "strike_box_group", name: "Box Strike", types: ["Strike_Box", "Strike_Box_Medium", "Strike_Box_Big"] },
     ].map((g) => ({ ...g, types: g.types.filter((t) => types.includes(t)) })).filter((g) => g.types.length);
     const grouped = new Set(groups.flatMap((g) => g.types));
@@ -14602,7 +14604,7 @@ function botNearestQuestNpc(set) {
 
 function botNearestQuestBox(set) {
   const found = nearestSpatialCollectable(player.x, player.y, (c) => c
-    && Bot.boxAllow.has(String(c.type)) && set.has(String(c.type)), Bot.boxRadius);
+    && Bot.boxAllow.has(String(c.type)) && set.has(String(c.type)) && !bootyBoxLocked(c), Bot.boxRadius);
   return found ? { box: found.item, d2: found.d2 } : null;
 }
 
@@ -14967,7 +14969,7 @@ function botGrabBoxForFight(npc, standD) {
       if (!current || !Bot.boxAllow.has(String(current.type)) || botBoxBanned(current)) return botGrabRelease(null);
       if (!(Bot.grabT0 > 0)) Bot.grabT0 = performance.now();
       const boxNpcD = Math.hypot(current.x - npc.x, current.y - npc.y);
-      const tookTooLong = Bot.grabT0 > 0 && performance.now() - Bot.grabT0 > BOT_GRAB_MAX_S * 1000;
+      const tookTooLong = Bot.grabT0 > 0 && performance.now() - Bot.grabT0 > (BOT_GRAB_MAX_S + (collectHoldFor(current) > 1 ? collectHoldFor(current) : 0)) * 1000;
       // Le NPC nous poursuit : il se rapproche forcement de la box. Seul un
       // NPC presque dessus annule la collecte (l'ancien seuil a +20 m de sa
       // portee lachait la box 0,3 s apres l'avoir prise, en boucle).
@@ -15030,6 +15032,8 @@ function botNearestBox() {
 // ✅ Box inatteignable (mur/bord/point de collecte bloqué) : le bot ne doit
 // jamais rester collé dessus. Ban temporaire + abandon après 5 s sans progrès.
 function botBoxBanned(box) {
+  // Booty box sans clé : le bot ne s'y arrête pas.
+  if (bootyBoxLocked(box)) return true;
   try {
     const until = Bot.boxBan?.[String(box?.id)];
     if (until) {
@@ -16758,7 +16762,13 @@ function tickBot(dt) {
     // ✅ anti-freeze : aucune progression vers la box depuis 5 s (mur, bord,
     // point de collecte bloqué) => ban 30 s + suivante, au lieu de rester collé.
     const boxId = String(box.id);
-    if (Bot.boxStuckId !== boxId || d > Bot.boxStuckBest + 200) {
+    // Ouverture en cours (booty : 5 s immobile) : ce n'est pas un blocage.
+    const boxOpening = collectableTargetId === box.id && box.collectT > 0;
+    if (boxOpening) {
+      Bot.boxStuckId = boxId;
+      Bot.boxStuckBest = d;
+      Bot.boxStuckT = 0;
+    } else if (Bot.boxStuckId !== boxId || d > Bot.boxStuckBest + 200) {
       Bot.boxStuckId = boxId;
       Bot.boxStuckBest = d;
       Bot.boxStuckT = 0;
@@ -29849,12 +29859,22 @@ const COLLECTABLE_PICKUP = {
   holdDuration: COLLECTABLE_PICKUP_HOLD_SEC,
 };
 
+// Durée de collecte d'une box : 0,2 s par défaut, plus pour certaines
+// (booty box : 5 s, cfg.collectHoldSec). Seul un déplacement l'annule.
+function collectHoldFor(c) {
+  const sec = Number(COLLECTABLE_DEFS[c?.type]?.collectHoldSec);
+  return Number.isFinite(sec) && sec > 0 ? sec : COLLECTABLE_PICKUP.holdDuration;
+}
+
 function cancelCollectableTarget() {
   if (collectableTargetId !== null) {
     const old = collectables.find(c => c && c.id === collectableTargetId);
     if (old) {
       old.armed = false;
       old.collectT = 0;
+      // Collecte annulée (déplacement) : l'animation s'arrête net, sans
+      // finir son cycle (la fin de cycle reste pour une collecte réussie).
+      try { collectBeamFx.delete(`c:${old.id}`); } catch {}
     }
   }
 
@@ -30980,7 +31000,27 @@ function collectableEventActive(cfg) {
   if (cfg?.event === "thanksgiving") {
     try { return isThanksgivingActive(); } catch { return false; }
   }
+  // Booty box : une couleur par jour (heure de Paris), toute l'année.
+  if (cfg?.event === "booty") {
+    try { return bootyBoxActiveToday(cfg.boxType); } catch { return false; }
+  }
   return true;
+}
+
+// Booty box sans clé de sa couleur : ne s'ouvre pas (la box reste).
+function bootyBoxLocked(c) {
+  const key = bootyKeyForBox(c?.type);
+  if (!key) return false;
+  try { return bootyKeyStock(account.user || getCurrentUserFull(), key) < 1; } catch { return true; }
+}
+function noBootyKeyNotice(type) {
+  const key = bootyKeyForBox(type);
+  const def = key ? BOOTY_KEY_TYPES[key] : null;
+  if (!def) return;
+  const nowMs = Date.now();
+  if (nowMs - Number(noBootyKeyNotice._at || 0) < 4000) return;
+  noBootyKeyNotice._at = nowMs;
+  showToast(`${def.boxName} : il te faut une ${def.name} (${def.code}) — boutique, onglet Extras`, 2.2);
 }
 
 function collectableDefsList() {
@@ -31662,6 +31702,11 @@ function applyCollectableReward(c) {
   if (!cfg) return;
   // En multi, une box ambiante disparait tout de suite visuellement, mais son
   // contenu n'est verse qu'au client qui recoit l'accord unique du serveur.
+  // Booty box : 1 clé de sa couleur (le serveur la décompte à l'accord).
+  if (c._netClaimGranted !== true && bootyBoxLocked(c)) {
+    noBootyKeyNotice(c.type);
+    return { kept: true };
+  }
   if (c.slotUid && !c.dropUid && netplayBoxesActive() && c._netClaimGranted !== true) {
     const uid = String(c.slotUid);
     let requested = false;
@@ -31768,6 +31813,67 @@ function applyCollectableReward(c) {
       if (ui.galaxyGateWindow.style.display !== "none" && !ui.galaxyGateWindow.classList.contains("gameWinMinimized")) {
         renderGalaxyGateWindow();
       }
+    }
+  }
+
+  // Booster au hasard (booty box) : un booster vendu en boutique, durée
+  // ajoutée à son timer (prolonge s'il est actif, démarre sinon).
+  if (reward.randomBoosterHours) {
+    const boosterHours = Math.floor(rollValue(reward.randomBoosterHours, 0) * botBoxMult);
+    const pool = (CATALOG?.boosters || []).filter((b) => b && b.shopHidden !== true && getBooster(b.booster?.id));
+    const pickB = pool.length ? getBooster(pool[Math.floor(Math.random() * pool.length)].booster.id) : null;
+    const hours = Math.max(1, boosterHours);
+    if (pickB) {
+      if (!account.user) loadAccountUser();
+      if (account.user) {
+        account.user.boosters ||= { active: {} };
+        account.user.boosters.active ||= {};
+        const nowB = Date.now();
+        const current = Number(account.user.boosters.active[pickB.id] || 0);
+        account.user.boosters.active[pickB.id] = (current > nowB ? current : nowB) + hours * 3600_000;
+        parts.push(`+${hours} h de ${pickB.name} (${pickB.code})`);
+        changed = true;
+        grantedAny = true;
+      }
+    }
+  }
+
+  // Mine / extra (booty box) : déjà donné par le serveur, juste affiché.
+  // Lot spécial ultra rare (booty) : déjà donné par le serveur.
+  if (reward.serverSpecial && c._stockGrant?.store === "special") {
+    const g = c._stockGrant;
+    const txt = g.kind === "drone" ? `Drone ${g.name} !`
+      : g.kind === "design" ? `Design de drone ${g.name} !`
+      : `${g.hours || 10} h de ${g.name}`;
+    parts.push(`+${txt}`);
+    goldTerms.push(txt);
+    changed = true;
+    grantedAny = true;
+  }
+
+  if ((reward.randomStock || reward.serverItem) && c._stockGrant?.qty > 0) {
+    const g = c._stockGrant;
+    const label = g.store === "item"
+      ? (findCatalogItem(g.key)?.name || g.key).replace(/^laser /, "")
+      : g.store === "extras"
+      ? (EXTRA_TYPES[g.key]?.code || String(g.key).toUpperCase())
+      : (getMineType(g.key)?.code || String(g.key));
+    parts.push(`+${formatInteger(g.qty)} ${label}`);
+    changed = true;
+    grantedAny = true;
+    try { updateSkillUI(); } catch {}
+  }
+
+  // Logfiles (booty box) : disques de l'arbre de compétences pilote.
+  const logDisks = Math.floor(rollValue(reward.logDisks, 0) * boxMult);
+  if (logDisks > 0) {
+    if (!account.user) loadAccountUser();
+    if (account.user) {
+      account.user.pilotSkills ||= {};
+      account.user.pilotSkills.disks = Math.max(0, Math.floor(Number(account.user.pilotSkills.disks) || 0)) + logDisks;
+      parts.push(`+${formatInteger(logDisks)} logfile${logDisks > 1 ? "s" : ""}`);
+      changed = true;
+      grantedAny = true;
     }
   }
 
@@ -31981,7 +32087,8 @@ function applyCollectableReward(c) {
     updateAmmoUI();
     // Box de boss (rares, gros contenu) : sauvegarde immédiate au lieu
     // d'attendre l'autosave de 15 s.
-    if (["Sun_Box", "Mindfire_Sun_Box", "Mindfire_X_Sun_Box", "Boss_Cucurbitor_Box"].includes(String(c?.type || ""))) {
+    // Booty box : la clé est déjà décomptée côté serveur, contenu sauvé aussitôt.
+    if (["Sun_Box", "Mindfire_Sun_Box", "Mindfire_X_Sun_Box", "Boss_Cucurbitor_Box"].includes(String(c?.type || "")) || bootyKeyForBox(c?.type)) {
       try { saveProgressNow(); } catch {}
       try { if (netActive()) flushNetUser().catch(() => {}); } catch {}
     }
@@ -32201,6 +32308,37 @@ function syncNetBoxes(dt) {
       const pendingReward = pendingNetCollectableRewards.get(String(ev.uid));
       pendingNetCollectableRewards.delete(String(ev.uid));
       if (ev.ok === true && pendingReward) {
+        // Booty box : lot tiré par le serveur (+ mines / extras déjà donnés).
+        try {
+          const cfgB = COLLECTABLE_DEFS[pendingReward.type];
+          if (ev.lot != null && Array.isArray(cfgB?.exclusiveRewards) && cfgB.exclusiveRewards[ev.lot]?.reward) {
+            pendingReward.rewardOverride = cfgB.exclusiveRewards[ev.lot].reward;
+          }
+          if (ev.grant) {
+            pendingReward._stockGrant = ev.grant;
+            const u = account.user;
+            if (u && ev.grant.store === "special") {
+              const g = ev.grant;
+              if (g.kind === "design") {
+                u.inventory ||= {}; u.inventory.counts ||= {};
+                u.inventory.counts[g.key] = g.stock;
+              } else if (g.kind === "drone" && g.drone) {
+                u.drones ||= { items: [], formations: ["standard"], activeFormation: "standard" };
+                u.drones.items ||= [];
+                if (!u.drones.items.some((d) => d?.id === g.drone.id)) u.drones.items.push(g.drone);
+              } else if (g.kind === "booster" && g.until > 0) {
+                u.boosters ||= { active: {} }; u.boosters.active ||= {};
+                u.boosters.active[g.key] = Math.max(Number(u.boosters.active[g.key]) || 0, g.until);
+              }
+            } else if (u && ev.grant.store === "item") {
+              u.inventory ||= {};
+              u.inventory.counts ||= {};
+              u.inventory.counts[ev.grant.key] = ev.grant.stock;
+              u.inventory.modules ||= [];
+              if (ev.grant.qty > 0 && !u.inventory.modules.includes(ev.grant.key)) u.inventory.modules.push(ev.grant.key);
+            } else if (u) { u[ev.grant.store] ||= {}; u[ev.grant.store][ev.grant.key] = ev.grant.stock; }
+          }
+        } catch {}
         try { applyCollectableReward(pendingReward); } catch {}
       }
       continue;
@@ -32423,10 +32561,17 @@ const d = Math.hypot(dx, dy);
 player.x = collectX;
 player.y = collectY;
 
+    // Booty box sans clé : refus dès l'arrivée (pas de décompte inutile).
+    if (!(c.collectT > 0) && bootyBoxLocked(c)) {
+      noBootyKeyNotice(c.type);
+      cancelCollectableTarget();
+      continue;
+    }
+
     c.collectT = (c.collectT || 0) + collectableDt;
 
-    // ✅ Attente de 1 seconde avant collecte
-    if (c.collectT >= COLLECTABLE_PICKUP.holdDuration) {
+    // Attente avant collecte (0,2 s, 5 s pour les booty box).
+    if (c.collectT >= collectHoldFor(c)) {
       SFX.play("collect", { cut: true });
       const collectRes = applyCollectableReward(c);
 
@@ -32455,15 +32600,16 @@ const COLLECTOR_BEAM_FPS = COLLECTOR_BEAM_FRAMES / Math.max(0.05, Number(COLLECT
 // Dessiné après TOUTES les box et avant les vaisseaux (drawCollectBeamFx).
 const collectBeamFx = new Map();
 const COLLECTOR_BEAM_CYCLE = COLLECTOR_BEAM_FRAMES / COLLECTOR_BEAM_FPS;
-function markCollectBeam(key, wx, wy) {
+const COLLECTOR_BEAM_LOOP_FPS = 24;
+function markCollectBeam(key, wx, wy, fps = 0) {
   try {
     const img = getCachedImage(COLLECTOR_BEAM_SRC);
     if (!isImgReady(img)) loadImage(COLLECTOR_BEAM_SRC, { priority: true });
   } catch {}
   const now = performance.now() / 1000;
   const fx = collectBeamFx.get(key);
-  if (fx) { fx.x = wx; fx.y = wy; fx.seen = now; }
-  else collectBeamFx.set(key, { x: wx, y: wy, start: now, seen: now });
+  if (fx) { fx.x = wx; fx.y = wy; fx.seen = now; if (fps > 0) fx.fps = fps; }
+  else collectBeamFx.set(key, { x: wx, y: wy, start: now, seen: now, fps: fps > 0 ? fps : 0 });
   return true;
 }
 function drawCollectBeamFx(ox, oy) {
@@ -32477,13 +32623,22 @@ function drawCollectBeamFx(ox, oy) {
   for (const [key, fx] of collectBeamFx) {
     const elapsed = now - fx.start;
     const active = now - fx.seen < 0.1;
+    // Collecte interrompue (joueur, P.E.T ou joueur distant qui bouge) : la
+    // box est toujours là, donc l'animation s'arrête net. Elle ne finit son
+    // cycle que si la box a bien été ramassée (disparue).
+    if (!active) {
+      const boxId = key.startsWith("c:") ? key.slice(2) : "";
+      if (boxId && collectables.some((b) => b && String(b.id) === boxId)) { collectBeamFx.delete(key); continue; }
+    }
+    const fxFps = fx.fps > 0 ? fx.fps : COLLECTOR_BEAM_FPS;
+    const fxCycle = COLLECTOR_BEAM_FRAMES / fxFps;
     // Fin : collecte terminée ET cycle en cours achevé (au moins un cycle).
-    const cycles = Math.max(1, Math.ceil((fx.seen - fx.start) / COLLECTOR_BEAM_CYCLE));
-    if (!animsOn || (!active && elapsed >= cycles * COLLECTOR_BEAM_CYCLE) || elapsed > 30) { collectBeamFx.delete(key); continue; }
+    const cycles = Math.max(1, Math.ceil((fx.seen - fx.start) / fxCycle));
+    if (!animsOn || (!active && elapsed >= cycles * fxCycle) || elapsed > 30) { collectBeamFx.delete(key); continue; }
     if (!ready) continue;
     const x = fx.x + ox, y = fx.y + oy - COLLECTOR_BEAM_RAISE;
     if (x < -S || y < -S || x > viewW + S || y > viewH + S) continue;
-    const fi = Math.floor(elapsed * COLLECTOR_BEAM_FPS) % COLLECTOR_BEAM_FRAMES;
+    const fi = Math.floor(elapsed * fxFps) % COLLECTOR_BEAM_FRAMES;
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
     ctx.globalAlpha = 1;
@@ -32491,6 +32646,54 @@ function drawCollectBeamFx(ox, oy) {
     ctx.restore();
   }
 }
+// Décompte sur la box pendant une collecte longue (booty : 5 s) :
+// camembert qui se remplit + secondes restantes au centre.
+function drawCollectCountdown(ox, oy) {
+  if (collectableTargetId == null) return;
+  const c = cachedTickCollectable(collectableTargetId, false);
+  if (!c || c.armed !== true || !(c.collectT > 0)) return;
+  const hold = collectHoldFor(c);
+  if (hold <= 1) return;
+  const left = Math.max(0, hold - c.collectT);
+  const p = clamp(c.collectT / hold, 0, 1);
+  const R = 20;
+  const x = c.x + ox;
+  const y = c.y + oy;
+  const start = -Math.PI / 2;
+  ctx.save();
+  // Fond.
+  ctx.beginPath();
+  ctx.arc(x, y, R, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(0,0,0,0.55)";
+  ctx.fill();
+  // Part écoulée (sens horaire depuis le haut), pleine comme un camembert.
+  if (p > 0) {
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.arc(x, y, R, start, start + p * Math.PI * 2);
+    ctx.closePath();
+    ctx.fillStyle = "rgba(127,240,255,0.75)";
+    ctx.fill();
+  }
+  // Contour.
+  ctx.beginPath();
+  ctx.arc(x, y, R, 0, Math.PI * 2);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "rgba(127,240,255,0.95)";
+  ctx.stroke();
+  // Secondes restantes.
+  ctx.font = "bold 17px Arial, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "rgba(0,0,0,0.9)";
+  const label = `${Math.ceil(left - 1e-6)}`;
+  ctx.strokeText(label, x, y + 1);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(label, x, y + 1);
+  ctx.restore();
+}
+
 function drawCollectBeam(c, ox, oy) {
   if (!c) return;
   // Option "Animations des box" : aucun faisceau, box statique.
@@ -32501,7 +32704,7 @@ function drawCollectBeam(c, ox, oy) {
   const isPlayerBox = collectableTargetId === c.id && c.armed === true;
   if (!isPetBox && !isPlayerBox) return;
 
-  const hold = Math.max(0.001, Number(COLLECTABLE_PICKUP.holdDuration || 0.2));
+  const hold = Math.max(0.001, Number(isPetBox ? COLLECTABLE_PICKUP.holdDuration : collectHoldFor(c)) || 0.2);
   const p = clamp(((isPetBox ? petState.fetchHold : c.collectT) || 0) / hold, 0, 1);
 
   // visible uniquement pendant la phase de collecte
@@ -32512,7 +32715,9 @@ function drawCollectBeam(c, ox, oy) {
 
   const boxX = c.x + ox;
   const boxY = c.y + oy;
-  if (markCollectBeam(`c:${c.id}`, c.x, c.y)) return;
+  // Collecte longue (booty) : animation en boucle à sa cadence d'origine
+  // (24 i/s) jusqu'à la fin de la collecte.
+  if (markCollectBeam(`c:${c.id}`, c.x, c.y, !isPetBox && hold > 1 ? COLLECTOR_BEAM_LOOP_FPS : 0)) return;
 
   const dx = shipX - boxX;
   const dy = shipY - boxY;
@@ -32601,7 +32806,7 @@ function drawCollectBeam(c, ox, oy) {
 
 // Visibilité des box (options d'affichage, visuel seul : la collecte,
 // les quêtes et le ciblage restent intacts).
-const BONUS_BOX_DISPLAY_TYPES = new Set(["Bonus_Box", "Green_Booty_Box", "Astral_Prime_Box"]);
+const BONUS_BOX_DISPLAY_TYPES = new Set(["Bonus_Box", "Green_Booty_Box", "Red_Booty_Box", "Blue_Booty_Box", "Silver_Booty_Box", "Gold_Booty_Box", "Astral_Prime_Box"]);
 function isCollectableHiddenByDisplay(type) {
   try {
     const t = String(type || "");
@@ -34644,7 +34849,7 @@ function drawRemoteCollectBeams(c, ox, oy) {
     const sourceX = Number(petCollect ? (remote.petrx ?? remote.petx) : (remote.rx ?? remote.x)) + ox;
     const sourceY = Number(petCollect ? (remote.petry ?? remote.pety) : (remote.ry ?? remote.y)) + oy;
     const boxX = Number(c.x) + ox, boxY = Number(c.y) + oy;
-    if (markCollectBeam(`c:${c.id}`, Number(c.x), Number(c.y))) continue;
+    if (markCollectBeam(`c:${c.id}`, Number(c.x), Number(c.y), collectHoldFor(c) > 1 ? COLLECTOR_BEAM_LOOP_FPS : 0)) continue;
     const dx = sourceX - boxX, dy = sourceY - boxY, distance = Math.hypot(dx, dy);
     if (!(distance > 8)) continue;
     const nx = dx / distance, ny = dy / distance, sideX = -ny, sideY = nx;
@@ -36371,6 +36576,13 @@ function drainExtraStockReplies() {
   try { list = drainNetExtraInbox(); } catch { list = null; }
   if (!list || !list.length) return;
   for (const ev of list) {
+    if (String(ev.key || "").startsWith("booty:")) {
+      const bkey = String(ev.key).slice(6);
+      if (!BOOTY_KEY_TYPES[bkey]) continue;
+      try { const u = account.user; if (u) { u.bootyKeys ||= {}; u.bootyKeys[bkey] = Math.max(0, Number(ev.stock) || 0); } } catch {}
+      if (!ev.ok) noBootyKeyNotice(BOOTY_KEY_TYPES[bkey].boxType);
+      continue;
+    }
     if (String(ev.key || "").startsWith("tech:")) {
       const tkey = String(ev.key).slice(5);
       if (!TECH_TYPES[tkey]) continue;
@@ -51036,6 +51248,7 @@ function draw() {
   drawCollectables(ox, oy);
   // Rayon de collecte : au-dessus de toutes les box, sous les vaisseaux.
   try { drawCollectBeamFx(ox, oy); } catch {}
+  try { drawCollectCountdown(ox, oy); } catch {}
   drawPetLocator(ox, oy);
   drawEngineTrails(ox, oy);
   drawHoloClones(ox, oy);

@@ -16,9 +16,10 @@ let started = false;
 let buildersPromise = null;
 
 const TABS = [
-  { id: "all", label: "Tout (sauf modules)", kinds: ["ammo", "equipment", "ship", "shipDesign", "drone", "droneDesign", "droneFormation", "pet", "resource"] },
+  { id: "all", label: "Tout (sauf modules)", kinds: ["ammo", "equipment", "tech", "ship", "shipDesign", "drone", "droneDesign", "droneFormation", "pet", "resource"] },
   { id: "ammo", label: "Munitions", kinds: ["ammo"] },
   { id: "equipment", label: "Équipements", kinds: ["equipment"] },
+  { id: "techs", label: "Technologies", kinds: ["tech"] },
   { id: "modules", label: "Modules", kinds: ["module"] },
   { id: "ships", label: "Vaisseaux", kinds: ["ship", "shipDesign"] },
   { id: "drones", label: "Drones & P.E.T", kinds: ["drone", "droneDesign", "droneFormation", "pet"] },

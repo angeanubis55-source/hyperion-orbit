@@ -1756,7 +1756,23 @@ export function ensureNetplayConnection() {
         if (msg.ok !== true && b && typeof b.type === "string" && Number.isFinite(Number(b.x)) && Number.isFinite(Number(b.y))) {
           netBoxes.set(uid, { type: String(b.type).slice(0, 32), x: Math.round(Number(b.x)), y: Math.round(Number(b.y)) });
         }
-        netBoxInbox.push({ op: "claim", uid, ok: msg.ok === true });
+        const lot = Number.isInteger(msg.lot) && msg.lot >= 0 && msg.lot < 64 ? msg.lot : null;
+        const g = msg.grant;
+        let grant = g && (g.store === "mines" || g.store === "extras" || g.store === "item") && typeof g.key === "string"
+          ? { store: g.store, key: g.key.slice(0, 32), qty: Math.max(0, Math.floor(Number(g.qty) || 0)), stock: Math.max(0, Math.floor(Number(g.stock) || 0)) }
+          : null;
+        // Lot spécial booty (design / drone Apis-Zeus / booster DLB 10 h).
+        if (!grant && g && g.store === "special" && typeof g.key === "string" && ["design", "drone", "booster"].includes(g.kind)) {
+          const d = g.drone;
+          grant = {
+            store: "special", kind: g.kind, key: g.key.slice(0, 48), name: String(g.name || "").slice(0, 64), qty: 1,
+            stock: Math.max(0, Math.floor(Number(g.stock) || 0)), until: Math.max(0, Number(g.until) || 0), hours: Math.max(0, Number(g.hours) || 0),
+            drone: d && typeof d === "object" && typeof d.id === "string" && typeof d.type === "string"
+              ? { id: d.id.slice(0, 64), type: d.type.slice(0, 16), level: 1, exp: 0, fit: { equipment: Array.isArray(d.fit?.equipment) ? d.fit.equipment.map(() => null) : [null, null], ability: null } }
+              : null,
+          };
+        }
+        netBoxInbox.push({ op: "claim", uid, ok: msg.ok === true, lot, grant });
       } else if (msg.op === "collect" && typeof msg.uid === "string") {
         const uid = msg.uid.slice(0, 64);
         netBoxes.delete(uid);

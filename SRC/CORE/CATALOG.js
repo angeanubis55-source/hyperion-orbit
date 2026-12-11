@@ -10,6 +10,7 @@ import { ROCKET_TYPES, rocketDescription, rocketShopIcon } from "../../COMBAT/RO
 import { BOOSTERS } from "../DATA/BOOSTERS.js";
 import { MINE_TYPES } from "../DATA/MINES.js";
 import { EXTRA_TYPES } from "../DATA/EXTRAS.js";
+import { BOOTY_KEY_TYPES } from "../DATA/BOOTY.js";
 import { isUpgradableItem, parseUpgradeId } from "../DATA/UPGRADES.js";
 import { designHasOwnAbility, designHasOwnEffect, getShipEffectStats } from "../../SHIP/SHIP_BONUSES.js";
 
@@ -250,6 +251,13 @@ export const CATALOG = {
     { id: "extra_turbomine_02", name: "CPU Laser", price: 2000000000000, icon: "/ASSETS/ITEMS/EXTRAS/TURBOMINE_02.png", module: { type: "extra", key: "turbomine2" }, desc: "+1 emplacement de laser.\nPeut être équipé plusieurs fois." },
     { id: "extra_particle_cannon", shopHidden: true, name: "Canon à particules", price: 5000000000, icon: "/ASSETS/ITEMS/EXTRAS/CANON_PARTICULES.png", module: { type: "extra", key: "particle" }, desc: "En attaque, tire de temps en temps un rayon à particules (thermique, électrique ou corrosif) : 50 000 dégâts à la cible.\nUn seul peut être équipé." },
     { id: "logdisk", name: "Logfile", price: 300000, icon: "/ASSETS/ITEMS/EXTRAS/LOGFILE.png", give: { logDisks: 1 }, desc: "Disque de log pour l'arbre de compétences pilote.\nÉchange-les contre des points pilote (bouton Échanger)." },
+    // Clés booty (SRC/DATA/BOOTY.js) : 1 achat = 1 clé = 1 booty box ouverte.
+    ...Object.values(BOOTY_KEY_TYPES).map((k) => ({
+      id: k.id, name: k.name, code: k.code, fullName: k.name, price: k.price,
+      give: { bootyKeys: { [k.key]: 1 } },
+      icon: `/${k.icon}`,
+      desc: k.desc,
+    })),
   ],
 
   // Base de Combat : pièces achetées en ressources (mêmes prix qu'aux enchères).

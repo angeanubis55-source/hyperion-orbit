@@ -34,6 +34,7 @@ import { CRAFTING_ENABLED, getCraftingRecipe } from "../SRC/DATA/CRAFTING.js";
 import { FIREWORK_TYPES } from "../SRC/DATA/FIREWORKS.js";
 import { MINE_TYPES } from "../SRC/DATA/MINES.js";
 import { EXTRA_TYPES } from "../SRC/DATA/EXTRAS.js";
+import { BOOTY_KEY_TYPES } from "../SRC/DATA/BOOTY.js";
 import { TECH_TYPES } from "../SRC/DATA/TECHS.js";
 import { isHalloweenEventActive } from "../NPC/NPC_HALLOWEEN.js";
 import { compareWinterStanding, winterFinalStandings, winterFrostPointsFor, winterPeriodFrostPoints, winterRankingPeriods } from "../SRC/CORE/WINTER_CONVOY.js";
@@ -1210,6 +1211,12 @@ function applyCatalogPurchase(data, item, requestedQuantity, options = {}) {
     if (!Object.hasOwn(EXTRA_TYPES, extraKey)) continue;
     data.extras ||= {};
     data.extras[extraKey] = Math.max(0, Math.floor(Number(data.extras[extraKey]) || 0)) + Math.max(0, Math.floor(Number(amount) || 0)) * quantity;
+  }
+  // Clés booty (BK-100 à BK-104) : stock serveur, 1 box ouverte = 1 clé.
+  for (const [keyId, amount] of Object.entries(item.give?.bootyKeys || {})) {
+    if (!Object.hasOwn(BOOTY_KEY_TYPES, keyId)) continue;
+    data.bootyKeys ||= {};
+    data.bootyKeys[keyId] = Math.max(0, Math.floor(Number(data.bootyKeys[keyId]) || 0)) + Math.max(0, Math.floor(Number(amount) || 0)) * quantity;
   }
   for (const [resourceId, amount] of Object.entries(item.give?.resources || {})) {
     data.inventory.resources ||= {};
@@ -2516,9 +2523,103 @@ export function consumeExtra(accountId, key) {
 export function consumeTech(accountId, key) {
   return consumeStock(accountId, "techs", key);
 }
+// Clés booty : 1 clé par booty box ouverte (le serveur de jeu appelle avant
+// d'accorder la box).
+export function consumeBootyKey(accountId, key) {
+  return consumeStock(accountId, "bootyKeys", key);
+}
+const STOCK_TYPES = { extras: EXTRA_TYPES, techs: TECH_TYPES, bootyKeys: BOOTY_KEY_TYPES, mines: MINE_TYPES };
+// Booty box : lot spécial ultra rare (design Havoc / Hercules, drone Apis
+// ou Zeus, ou booster DLB 10 h si les deux drones sont déjà possédés).
+const BOOTY_DLB_BOOSTERS = ["dmgdlb", "dmgdlb2", "shddlb", "hpdlb", "epdlb", "hondlb"];
+export function grantBootySpecial(accountId, special) {
+  try {
+    initAccountDb();
+    const uid = String(accountId || "");
+    const row = uid ? db.prepare("SELECT * FROM users WHERE id = ?").get(uid) : null;
+    if (!row) return { ok: false };
+    let data = {};
+    try { data = JSON.parse(row.data || "{}") || {}; } catch { data = {}; }
+    let out = null;
+    const key = String(special || "");
+    if (key.startsWith("design:")) {
+      const design = getDroneDesign(key.slice(7));
+      if (!design) return { ok: false };
+      addInventoryCount(data, design.itemId, 1);
+      out = { kind: "design", key: design.itemId, name: design.name, stock: data.inventory.counts[design.itemId] };
+    } else if (key === "apisZeus") {
+      data.drones ||= { items: [], formations: ["standard"], activeFormation: "standard" };
+      data.drones.items ||= [];
+      const has = (type) => data.drones.items.some((d) => d?.type === type);
+      const missing = ["apis", "zeus"].filter((type) => !has(type));
+      if (missing.length) {
+        const type = missing[Math.floor(Math.random() * missing.length)];
+        const drone = createDrone(type, `drone_${uuid()}`);
+        if (!drone) return { ok: false };
+        data.drones.items.push(drone);
+        out = { kind: "drone", key: type, name: DRONE_TYPES[type]?.name || type, drone };
+      } else {
+        const boosterId = BOOTY_DLB_BOOSTERS[Math.floor(Math.random() * BOOTY_DLB_BOOSTERS.length)];
+        const booster = getBooster(boosterId);
+        if (!booster) return { ok: false };
+        data.boosters ||= { active: {} };
+        data.boosters.active ||= {};
+        const nowB = Date.now();
+        const current = Number(data.boosters.active[booster.id] || 0);
+        data.boosters.active[booster.id] = (current > nowB ? current : nowB) + 10 * 3600_000;
+        out = { kind: "booster", key: booster.id, name: `${booster.name} (${booster.code})`, until: data.boosters.active[booster.id], hours: 10 };
+      }
+    }
+    if (!out) return { ok: false };
+    const now = Date.now();
+    const newRev = Math.max(Math.floor(Number(data.revision) || 0), Number(row.revision) || 0) + 1;
+    data.revision = newRev;
+    data.updatedAt = now;
+    db.prepare("UPDATE users SET data = ?, revision = ?, updated_at = ? WHERE id = ?")
+      .run(accountDataJson(data, row.id), newRev, now, row.id);
+    return { ok: true, ...out };
+  } catch { return { ok: false }; }
+}
+
+// Booty box : mines / extras gagnés (stock serveur), donnés par le serveur
+// de jeu après l'ouverture acceptée.
+export function grantBootyStock(accountId, store, key, qty) {
+  try {
+    if (store !== "mines" && store !== "extras" && store !== "item") return { ok: false, stock: 0 };
+    const catalogItem = store === "item" ? findCatalogItem(key) : null;
+    if (store === "item" ? !catalogItem?.module : !Object.hasOwn(STOCK_TYPES[store], key)) return { ok: false, stock: 0 };
+    const add = Math.max(0, Math.min(1000, Math.floor(Number(qty) || 0)));
+    if (!add) return { ok: false, stock: 0 };
+    initAccountDb();
+    const uid = String(accountId || "");
+    const row = uid ? db.prepare("SELECT * FROM users WHERE id = ?").get(uid) : null;
+    if (!row) return { ok: false, stock: 0 };
+    let data = {};
+    try { data = JSON.parse(row.data || "{}") || {}; } catch { data = {}; }
+    let stock = 0;
+    if (store === "item") {
+      // Équipement : exemplaires possédés + liste des modules (comme un achat).
+      addInventoryCount(data, key, add);
+      stock = data.inventory.counts[key];
+      data.inventory.modules ||= [];
+      if (!data.inventory.modules.includes(key)) data.inventory.modules.push(key);
+    } else {
+      data[store] ||= {};
+      stock = Math.max(0, Math.floor(Number(data[store][key]) || 0)) + add;
+      data[store][key] = stock;
+    }
+    const now = Date.now();
+    const newRev = Math.max(Math.floor(Number(data.revision) || 0), Number(row.revision) || 0) + 1;
+    data.revision = newRev;
+    data.updatedAt = now;
+    db.prepare("UPDATE users SET data = ?, revision = ?, updated_at = ? WHERE id = ?")
+      .run(accountDataJson(data, row.id), newRev, now, row.id);
+    return { ok: true, stock };
+  } catch { return { ok: false, stock: 0, error: true }; }
+}
 function consumeStock(accountId, store, key) {
   try {
-    if (!Object.hasOwn(store === "techs" ? TECH_TYPES : EXTRA_TYPES, key)) return { ok: false, stock: 0 };
+    if (!STOCK_TYPES[store] || !Object.hasOwn(STOCK_TYPES[store], key)) return { ok: false, stock: 0 };
     initAccountDb();
     const uid = String(accountId || "");
     const row = uid ? db.prepare("SELECT * FROM users WHERE id = ?").get(uid) : null;
@@ -4745,6 +4846,9 @@ async function handleSave(req, body, res) {
   // Techs (assemblage / activation) : même règle, stock serveur.
   if (serverData.techs && typeof serverData.techs === "object") data.techs = serverData.techs;
   else delete data.techs;
+  // Clés booty (boutique / ouverture de box) : même règle, stock serveur.
+  if (serverData.bootyKeys && typeof serverData.bootyKeys === "object") data.bootyKeys = serverData.bootyKeys;
+  else delete data.bootyKeys;
   // Les tirages sont validés par /api/modules. Une sauvegarde de jeu créée
   // juste avant un tirage ne doit jamais pouvoir remettre un ancien compteur.
   const moduleRollsCorrected = protectServerModuleDailyRolls(serverData, data);

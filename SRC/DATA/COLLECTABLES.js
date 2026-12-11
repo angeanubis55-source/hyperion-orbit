@@ -6,6 +6,106 @@ export function collectableBotRewardMultiplier(type, botActive) {
   return exempt.has(String(type || "")) ? 1 : 0.25;
 }
 
+// Booty box : maps des Bonus Box, 10 par map, active seulement le jour de
+// sa couleur (event "booty", voir SRC/DATA/BOOTY.js).
+const BONUS_BOX_DENY_MAPS = Object.freeze(["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "low", "qz", "5-2", "1-bl", "2-bl", "3-bl", "x-bl"]);
+function bootyBox(boxType, folder, name, w, h, exclusiveRewards) {
+  return {
+    name,
+    event: "booty",
+    boxType,
+    // Ouverture : 5 s immobile sur la box (seul un déplacement annule).
+    collectHoldSec: 5,
+    maps: "*",
+    denyMaps: BONUS_BOX_DENY_MAPS,
+    qty: 10,
+    spawnBatch: 10,
+    minSpacing: 100,
+    avoidPlayer: 0,
+    npcDespawnAfter: 0,
+    respawnDelaySec: 60,
+    r: 30,
+    pickupRadius: 50,
+    bob: 5,
+    sprite: {
+      path: `ASSETS/COLLECTABLES/${folder}/`,
+      frames: 25,
+      firstNumber: 1,
+      ext: ".png",
+      fps: 20,
+      w,
+      h,
+      scale: 1,
+      randomStart: true,
+      glow: false,
+    },
+    exclusiveRewards,
+  };
+}
+
+// Contenu d'une booty box (Green Pirate Chest officiel) : 1 lot tiré au
+// hasard parmi uridium (en crédits, x1000), munitions MCB-25 / MCB-50 /
+// UCB-100 / SAB-50 / RSB-75, énergie GG, logfiles, booster (1 à 10 h) et composants
+// d'assemblage (condensateur nano, câble HF, prise prismatique, processeur
+// hybride, boîte nano, micro transistor). Même table pour toutes
+// les couleurs, avec de petits paliers (BOOTY_TIERS).
+// Paliers par couleur (petits écarts) : qty = multiplicateur des quantités,
+// rare = multiplicateur des chances des lots rares (RSB-75, logfiles,
+// booster, mine / extra, équipement).
+const BOOTY_TIERS = Object.freeze({
+  green: Object.freeze({ qty: 1, rare: 1 }),
+  redBlue: Object.freeze({ qty: 1.5, rare: 1.25 }),
+  silver: Object.freeze({ qty: 2, rare: 1.5 }),
+  gold: Object.freeze({ qty: 3, rare: 2 }),
+});
+// Lot spécial ultra rare (~0,1 %) par couleur, donné par le serveur :
+// rouge = design Havoc, bleue = design Hercules, dorée = drone Apis ou Zeus
+// (celui qu'on n'a pas ; les deux possédés => booster DLB au hasard 10 h).
+const BOOTY_SPECIALS = Object.freeze({
+  red: "design:havoc",
+  blue: "design:hercules",
+  gold: "apisZeus",
+});
+const BOOTY_SPECIAL_WEIGHT = 0.15;
+function bootyLoot(tier, special = null) {
+  const t = BOOTY_TIERS[tier] || BOOTY_TIERS.green;
+  const r = (min, max) => [Math.round(min * t.qty), Math.round(max * t.qty)];
+  const rare = (w) => w * t.rare;
+  // Équipement (lasers, bouclier, générateur) : toujours 1 exemplaire.
+  const itemQty = [1, 1];
+  return [
+    { weight: 15, reward: { credits: r(100000, 1000000) } },
+    { weight: 18, reward: { ammo: { x2: r(500, 2000) } } },
+    { weight: 18, reward: { ammo: { x3: r(300, 1500) } } },
+    { weight: 14, reward: { ammo: { x4: r(100, 500) } } },
+    { weight: 14, reward: { ammo: { sab: r(300, 1500) } } },
+    { weight: rare(8), reward: { ammo: { x6: r(50, 250) } } },
+    { weight: 8, reward: { galaxyEnergy: r(1, 3) } },
+    { weight: rare(5), reward: { logDisks: r(1, 10) } },
+    { weight: 8, reward: { resources: { xenomit: r(10, 500) } } },
+    // Booster au hasard parmi ceux vendus en boutique : 1 à 10 h, ajoutées
+    // à son timer comme un achat.
+    { weight: rare(8), reward: { randomBoosterHours: [1, 10] } },
+    // Mine ou extra au hasard (ACM, DDM, SABM, EMP-M, SLM, IM, IEM, ISH,
+    // SMB, CL04K) : 1 à 10, stock serveur => tiré et donné par le serveur.
+    { weight: rare(8), reward: { randomStock: [1, 10] } },
+    // Équipement (inventaire serveur => donné par le serveur).
+    { weight: rare(4), reward: { serverItem: "laser_lf3", qty: itemQty } },
+    { weight: rare(2), reward: { serverItem: "laser_lf4", qty: itemQty } },
+    { weight: rare(1), reward: { serverItem: "laser_lf5", qty: itemQty } },
+    { weight: rare(2), reward: { serverItem: "shd_sg3nb02", qty: itemQty } },
+    { weight: rare(2), reward: { serverItem: "spd_g3n7900", qty: itemQty } },
+    // Composants d'assemblage (atelier).
+    { weight: 3, reward: { resources: { nano_condensator: r(1, 3) } } },
+    { weight: 3, reward: { resources: { high_frequency_cable: r(1, 3) } } },
+    { weight: 3, reward: { resources: { prismatic_socket: r(1, 3) } } },
+    { weight: 3, reward: { resources: { hybrid_processor: r(1, 3) } } },
+    { weight: 3, reward: { resources: { nano_case: r(1, 3) } } },
+    { weight: 3, reward: { resources: { micro_transistor: r(1, 3) } } },
+    ...(special ? [{ weight: BOOTY_SPECIAL_WEIGHT, reward: { serverSpecial: special } }] : []),
+  ];
+}
+
 // Toutes les ressources collectables du jeu sont centralisées ici.
 // Pour en ajouter une, duplique une entrée et adapte son sprite, ses cartes et ses récompenses.
 export const COLLECTABLE_TYPES = Object.freeze({
@@ -39,7 +139,7 @@ export const COLLECTABLE_TYPES = Object.freeze({
     name: "Bonus Box",
     maps: "*",
     // GG / Low / QZ : aucune box ambiente, uniquement cargo + drops NPC.
-    denyMaps: ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "low", "qz", "5-2", "1-bl", "2-bl", "3-bl", "x-bl"],
+    denyMaps: BONUS_BOX_DENY_MAPS,
     qty: 50,
     spawnBatch: 50,
     minSpacing: 100,
@@ -74,36 +174,14 @@ export const COLLECTABLE_TYPES = Object.freeze({
     ],
   },
 
-  Green_Booty_Box: {
-    name: "Bonus Box",
-    // Désactivée temporairement (aucun spawn ; réactiver en retirant la ligne).
-    enabled: false,
-    maps: "*",
-    // GG / Low / QZ : aucune box ambiente, uniquement cargo + drops NPC.
-    denyMaps: ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "low", "qz"],
-    qty: 10,
-    spawnBatch: 10,
-    minSpacing: 100,
-    avoidPlayer: 0,
-    npcDespawnAfter: 0,
-    respawnDelaySec: 60,
-    r: 30,
-    pickupRadius: 50,
-    bob: 5,
-    sprite: {
-      path: "ASSETS/COLLECTABLES/GREEN_BOOTY_BOX/",
-      frames: 2,
-      firstNumber: 1,
-      ext: ".png",
-      fps: 35,
-      w: 72,
-      h: 58,
-      scale: 1,
-      randomStart: true,
-      glow: false,
-    },
-    rewards: { credits: [1000, 10000] },
-  },
+  // Booty box pirates (SRC/DATA/BOOTY.js) : 10 par map, mêmes maps que les
+  // Bonus Box, une couleur par jour (heure de Paris), toute l'année. Il faut
+  // 1 clé booty de la même couleur (boutique, onglet Extras) pour l'ouvrir.
+  Green_Booty_Box: bootyBox("Green_Booty_Box", "GREEN_BOOTY_BOX", "Boîte Verte", 75, 62, bootyLoot("green")),
+  Red_Booty_Box: bootyBox("Red_Booty_Box", "RED_BOOTY_BOX", "Boîte Rouge", 73, 58, bootyLoot("redBlue", BOOTY_SPECIALS.red)),
+  Blue_Booty_Box: bootyBox("Blue_Booty_Box", "BLUE_BOOTY_BOX", "Boîte Bleue", 73, 58, bootyLoot("redBlue", BOOTY_SPECIALS.blue)),
+  Silver_Booty_Box: bootyBox("Silver_Booty_Box", "SILVER_BOOTY_BOX", "Boîte Argent", 77, 61, bootyLoot("silver")),
+  Gold_Booty_Box: bootyBox("Gold_Booty_Box", "GOLD_BOOTY_BOX", "Boîte Dorée", 75, 62, bootyLoot("gold", BOOTY_SPECIALS.gold)),
 
   Astral_Prime_Box: {
     name: "Bonus Box",

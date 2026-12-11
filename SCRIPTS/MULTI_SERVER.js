@@ -36,7 +36,7 @@ import { tickWinterGate, getWinterGateState, persistWinterGate, winterGateRejoin
 import { tickLeviathanGate, getLeviathanGateState, persistLeviathanGate, leviathanGateRejoin } from "./LEVIATHAN_GATE.js";
 import { leviathanGateArrival } from "../SRC/CORE/LEVIATHAN_GATE.js";
 import { damagePlayerLayers } from "../COMBAT/COMBAT_RULES.js";
-import { handleAccountApi, getAccountGameplayData, verifyWsToken, recordPvpKill, recordPvpPetKill, awardNpcKill, awardPvpKill, flushNpcRewards, grantSundayModule, grantSundayTickets, grantSundayAmmo, grantStrikeConsolation, setFireworkLauncher, setMineLayer, consumeExtra, consumeTech, listFriends, friendFollowers, findUserByPseudo, hasFriendRequest, isBlockedBy, clanIdOfUser, clanTagOfUser, clanMemberUserIds, setClanPresenceProvider, setClanBasesProvider, onClanTagRenamed, recordClanWarKill, adminGiveCredits, adminGiveExperience, adminGiveHonor, adminGiveModule, adminGiveTitle, adminListAccounts, adminDebugAccount, adminDeleteAccount, adminResetGalaxyGate, adminGiveGalaxyGate, adminDroneDesigns, adminGiveDroneDesign, adminShipFamilies, adminCatalog, adminInventory, adminGiveItem, adminAdjustStock, adminRemoveOwned, adminSetPosition, adminRename, adminSetFaction, adminResetPassword, adminGenerateAccount, appendPlayerLogs, adminPlayerLogs, adminLogAction, adminActionLog, adminStats } from "./ACCOUNT_SERVER.js";
+import { handleAccountApi, getAccountGameplayData, verifyWsToken, recordPvpKill, recordPvpPetKill, awardNpcKill, awardPvpKill, flushNpcRewards, grantSundayModule, grantSundayTickets, grantSundayAmmo, grantStrikeConsolation, setFireworkLauncher, setMineLayer, consumeExtra, consumeTech, consumeBootyKey, grantBootyStock, grantBootySpecial, listFriends, friendFollowers, findUserByPseudo, hasFriendRequest, isBlockedBy, clanIdOfUser, clanTagOfUser, clanMemberUserIds, setClanPresenceProvider, setClanBasesProvider, onClanTagRenamed, recordClanWarKill, adminGiveCredits, adminGiveExperience, adminGiveHonor, adminGiveModule, adminGiveTitle, adminListAccounts, adminDebugAccount, adminDeleteAccount, adminResetGalaxyGate, adminGiveGalaxyGate, adminDroneDesigns, adminGiveDroneDesign, adminShipFamilies, adminCatalog, adminInventory, adminGiveItem, adminAdjustStock, adminRemoveOwned, adminSetPosition, adminRename, adminSetFaction, adminResetPassword, adminGenerateAccount, appendPlayerLogs, adminPlayerLogs, adminLogAction, adminActionLog, adminStats } from "./ACCOUNT_SERVER.js";
 import { pilotSkillMults } from "../SRC/DATA/PILOT_SKILLS.js";
 import { techKeyForSkill } from "../SRC/DATA/TECHS.js";
 import { combatProfile, validateCombatHit, syncDeclaredFormation, accountWithFormation } from "./COMBAT_PROFILE.js";
@@ -685,6 +685,8 @@ import { getAuctionSync, handleAuctionBid, pollAuctionCycle, auctionRoomStatus }
 import { getStationSync, handleStationInstall, handleStationUninstall, handleStationBuild, handleStationReplace, handleStationCancelReplace, handleStationRepair, handleStationDeflectToggle, handleStationHit, hasStationMap, getStationDefense, stationShotReady, stationShotFired, isStationFoe, isStationRetaliation, applyStationPassiveHeal, getClanBaseBonuses, getStationOwners, getClanBasesReport } from "./STATION_ROOM.js";
 import { GAME_VERSION } from "../SRC/DATA/VERSION.js";
 import { COLLECTABLE_TYPES } from "../SRC/DATA/COLLECTABLES.js";
+import { bootyBoxActiveToday, bootyKeyForBox, BOOTY_KEY_TYPES } from "../SRC/DATA/BOOTY.js";
+import { EXTRA_TYPES } from "../SRC/DATA/EXTRAS.js";
 import { HALLOWEEN_END, HALLOWEEN_START, HALLOWEEN_TIME_ZONE, isHalloweenBossVariant, isHalloweenEventActive } from "../NPC/NPC_HALLOWEEN.js";
 import { SUNDAY_MODULE_CHANCE, SUNDAY_RARE_CHANCE, SUNDAY_TICKET_CHANCE, SUNDAY_TICKET_QTY, SUNDAY_AMMO_CHANCE, SUNDAY_AMMO_TYPE, SUNDAY_AMMO_QTY, isSundayBossVariant } from "../NPC/NPC_SUNDAY.js";
 import { GROUP_BOOSTER_BONUS } from "../SRC/DATA/BOOSTERS.js";
@@ -2353,6 +2355,8 @@ function collectableEventOn(cfg) {
   if (cfg?.event === "halloween") return isHalloweenEventActive();
   if (cfg?.event === "winter") return isWinterEventActive();
   if (cfg?.event === "thanksgiving") return isThanksgivingActive();
+  // Booty box : une couleur par jour (heure de Paris), toute l'année.
+  if (cfg?.event === "booty") return bootyBoxActiveToday(cfg.boxType);
   return true;
 }
 
@@ -3495,7 +3499,52 @@ wss.on("connection", (ws) => {
           const box = set?.get(uid) || null;
           const shipDist = box && state._posOk === true ? Math.hypot(Number(state.x) - box.x, Number(state.y) - box.y) : Infinity;
           const petDist = box && state.peta === 1 ? Math.hypot(Number(state.petx ?? state.x) - box.x, Number(state.pety ?? state.y) - box.y) : Infinity;
-          const accepted = !!box && Math.min(shipDist, petDist) <= 260 && set.delete(uid);
+          let accepted = !!box && Math.min(shipDist, petDist) <= 260;
+          // Booty box : 1 clé de sa couleur consommée, sinon elle reste.
+          const bootyKey = accepted ? bootyKeyForBox(box.type) : null;
+          if (bootyKey) {
+            const paid = authed && accountId ? consumeBootyKey(accountId, bootyKey) : { ok: false, stock: 0 };
+            sendExtraStock(ws, `booty:${bootyKey}`, paid);
+            if (!paid.ok) accepted = false;
+          }
+          accepted = accepted && set.delete(uid);
+          // Booty box : le serveur tire le lot (le client l'affiche) et donne
+          // lui-même les mines / extras (stock serveur).
+          let bootyLot = null, bootyGrant = null;
+          if (accepted && bootyKey) {
+            try {
+              const list = (COLLECTABLE_TYPES[box.type]?.exclusiveRewards || []);
+              const total = list.reduce((sum, e) => sum + (Number(e?.weight) > 0 ? Number(e.weight) : 0), 0);
+              let roll = Math.random() * total;
+              for (let i = 0; i < list.length; i++) {
+                const w = Number(list[i]?.weight) > 0 ? Number(list[i].weight) : 0;
+                if (!w) continue;
+                bootyLot = i;
+                roll -= w;
+                if (roll <= 0) break;
+              }
+              const lotReward = bootyLot != null ? list[bootyLot]?.reward : null;
+              const range = lotReward?.randomStock;
+              if (lotReward?.serverSpecial) {
+                const res = authed && accountId ? grantBootySpecial(accountId, String(lotReward.serverSpecial)) : { ok: false };
+                if (res.ok) bootyGrant = { store: "special", kind: res.kind, key: res.key, name: res.name, qty: 1,
+                  stock: Number(res.stock) || 0, until: Number(res.until) || 0, hours: Number(res.hours) || 0, drone: res.drone || undefined };
+              } else if (lotReward?.serverItem && Array.isArray(lotReward.qty)) {
+                const lo = Math.max(1, Math.floor(Number(lotReward.qty[0]) || 1)), hi = Math.max(lo, Math.floor(Number(lotReward.qty[1]) || lo));
+                const qty = lo + Math.floor(Math.random() * (hi - lo + 1));
+                const itemId = String(lotReward.serverItem);
+                const res = authed && accountId ? grantBootyStock(accountId, "item", itemId, qty) : { ok: false, stock: 0 };
+                bootyGrant = { store: "item", key: itemId, qty: res.ok ? qty : 0, stock: Math.max(0, Number(res.stock) || 0) };
+              } else if (Array.isArray(range)) {
+                const pool = [...Object.keys(MINE_TYPES).map((k) => ["mines", k]), ...Object.keys(EXTRA_TYPES).map((k) => ["extras", k])];
+                const [store, key] = pool[Math.floor(Math.random() * pool.length)];
+                const lo = Math.max(1, Math.floor(Number(range[0]) || 1)), hi = Math.max(lo, Math.floor(Number(range[1]) || lo));
+                const qty = lo + Math.floor(Math.random() * (hi - lo + 1));
+                const res = authed && accountId ? grantBootyStock(accountId, store, key, qty) : { ok: false, stock: 0 };
+                bootyGrant = { store, key, qty: res.ok ? qty : 0, stock: Math.max(0, Number(res.stock) || 0) };
+              }
+            } catch {}
+          }
           if (accepted) {
             try { acRecordCollection(audOf(state), state._combat); } catch {}
             broadcastRoom(room, JSON.stringify({ t: "box", op: "collect", uid }), id);
@@ -3505,7 +3554,7 @@ wss.on("connection", (ws) => {
             boxRespawns.get(mapId).push({ uid, type: box.type, at: Date.now() + delayMs });
           }
           // Le demandeur ne touche la recompense qu'apres cette confirmation.
-          try { ws.send(JSON.stringify({ t: "box", op: "claim", uid, ok: accepted, box: !accepted && box ? { uid, type: box.type, x: box.x, y: box.y } : undefined })); } catch {}
+          try { ws.send(JSON.stringify({ t: "box", op: "claim", uid, ok: accepted, box: !accepted && box ? { uid, type: box.type, x: box.x, y: box.y } : undefined, lot: bootyLot ?? undefined, grant: bootyGrant ?? undefined })); } catch {}
           return;
         }
       } catch {}
@@ -5517,7 +5566,7 @@ setInterval(() => {
 // restart — les rooms ne sont construites qu'une fois. Pumpkin Box pendant
 // Halloween, Winter Gift Box pendant l'hiver, Thanksgiving Box du 23 au 29/11.
 setInterval(() => {
-  for (const type of ["Pumpkin_Box", "Winter_Gift_Box", "Thanksgiving_Box"]) {
+  for (const type of ["Pumpkin_Box", "Winter_Gift_Box", "Thanksgiving_Box", ...Object.values(BOOTY_KEY_TYPES).map((k) => k.boxType)]) {
     try {
       const cfg = COLLECTABLE_TYPES[type];
       if (!cfg) continue;

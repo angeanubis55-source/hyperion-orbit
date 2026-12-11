@@ -2001,6 +2001,15 @@ export function buyItem(itemId, requestedQuantity = 1, options = {}) {
     incCount(u, item.id, quantity);
   }
 
+  // clés booty (stock réel dans u.bootyKeys, tenu par le serveur)
+  if (item.give?.bootyKeys) {
+    u.bootyKeys ??= {};
+    for (const k of Object.keys(item.give.bootyKeys)) {
+      const add = Number(item.give.bootyKeys[k] || 0) * quantity;
+      u.bootyKeys[k] = Math.max(0, Math.floor(Number(u.bootyKeys[k] || 0) + add));
+    }
+  }
+
   // mines (stock réel dans u.mines)
   if (item.give?.mines) {
     u.mines ??= {};
