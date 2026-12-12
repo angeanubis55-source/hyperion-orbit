@@ -380,17 +380,236 @@ const NET_SEND_INTERVAL_MS = 50;
 const NET_PREDICTION_FULL_MS = 1100;
 const NET_PREDICTION_BRAKE_MS = 900;
 const NET_MAX_ESTIMATED_SPEED = 1500;
-const NET_REMOTE_HISTORY_SIZE = 8;
-const NET_LOW_FPS_DELAY_MAX_MS = 240;
-// Taux de virage max pris en compte pour la prediction en arc (rad/s) :
-// une orbite de farm typique tourne a ~1-2,5 rad/s.
-const NET_MAX_TURN_RATE = 4;
-// Virage maximal prédit (rad) entre deux paquets : ~35°.
-const NET_MAX_ARC_SWEEP = 0.6;
+// Rendu fidele des joueurs distants : interpolation tamponnee.
+// Chaque position recue porte l'instant ou le jeu de l'emetteur l'a produite
+// (ct, son horloge, relayee par le serveur avec les 4 dernieres positions).
+// Le vaisseau est rejoue un court instant dans le passe, ENTRE deux positions
+// reellement vecues : position et orientation viennent du meme instant, sans
+// virage devine ni prediction en avant (fini les cercles fantomes et le
+// vaisseau tourne avant d'etre arrive). Le delai s'adapte a la regularite
+// mesuree du flux : ~100 ms en 20 Hz sain, ~1 s pour un onglet reduit (1 Hz).
+const NET_INTERP_MIN_DELAY_MS = 60;
+const NET_INTERP_MAX_DELAY_MS = 1300;
+const NET_INTERP_MARGIN_MS = 15;
+// Paquet en retard : on prolonge la derniere vitesse au plus 120 ms, puis on
+// attend (le petit ecart est ensuite resorbe en douceur, jamais teleporte).
+const NET_INTERP_MAX_EXTRAP_MS = 120;
+const NET_INTERP_MAX_SAMPLES = 64;
+// Ecart visuel residuel (paquet tardif) : resorbe en ~0,1 s.
+const NET_INTERP_ERROR_TAU = 0.1;
 const netPerf = {
   messages: 0, snapshots: 0, bytes: 0, snapshotPlayers: 0, snapshotNpcs: 0,
   maxCorrection: 0, startedAt: Date.now(),
 };
+
+function netWrapAngle(a) {
+  return Math.atan2(Math.sin(a), Math.cos(a));
+}
+
+function resetRemoteMotion(r, timeline, keepClock) {
+  r.motionBuf = [];
+  r.motionT = NaN;
+  r.motionErrX = 0;
+  r.motionErrY = 0;
+  r.motionErrA = 0;
+  if (!keepClock || r.motionTl !== timeline) {
+    r.motionTl = timeline;
+    r.motionClk = NaN;
+    r.motionJit = 0;
+    r.motionArrI = NET_SEND_INTERVAL_MS;
+    r.motionArrAt = NaN;
+    r.motionDelay = NaN;
+  }
+}
+
+// Position + orientation du joueur distant a l'instant t (horloge emetteur).
+function remoteMotionAt(r, t) {
+  const buf = r.motionBuf;
+  const n = Array.isArray(buf) ? buf.length : 0;
+  if (!n) return null;
+  const first = buf[0];
+  if (!(t > first.t)) return { x: first.x, y: first.y, a: first.a };
+  const last = buf[n - 1];
+  if (t >= last.t) {
+    const ext = Math.min(NET_INTERP_MAX_EXTRAP_MS, t - last.t) / 1000;
+    let x = last.x + last.vx * ext, y = last.y + last.vy * ext;
+    // Jamais au-dela de la destination connue.
+    if (r.moving === true) {
+      const tx = Number(r.dx) - last.x, ty = Number(r.dy) - last.y;
+      if (tx * last.vx + ty * last.vy > 0 && Math.hypot(x - last.x, y - last.y) > Math.hypot(tx, ty)) {
+        x = Number(r.dx);
+        y = Number(r.dy);
+      }
+    }
+    return { x, y, a: last.a };
+  }
+  let i = n - 1;
+  while (i > 1 && buf[i - 1].t > t) i--;
+  const a = buf[i - 1], b = buf[i];
+  const span = Math.max(1, b.t - a.t);
+  const u = Math.max(0, Math.min(1, (t - a.t) / span));
+  // Hermite : la courbe passe par les deux positions vecues en respectant
+  // leurs vitesses (virages arrondis comme en vrai). Tangentes bornees par
+  // la corde : un depart/arret ne fait jamais deborder la trajectoire.
+  const cap = Math.hypot(b.x - a.x, b.y - a.y) * 1.5;
+  const tangent = (sample) => {
+    let mx = sample.vx * span / 1000, my = sample.vy * span / 1000;
+    const m = Math.hypot(mx, my);
+    if (m > cap) {
+      const f = m > 0 ? cap / m : 0;
+      mx *= f;
+      my *= f;
+    }
+    return [mx, my];
+  };
+  const [m0x, m0y] = tangent(a);
+  const [m1x, m1y] = tangent(b);
+  const u2 = u * u, u3 = u2 * u;
+  const h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = -2 * u3 + 3 * u2, h11 = u3 - u2;
+  return {
+    x: h00 * a.x + h10 * m0x + h01 * b.x + h11 * m1x,
+    y: h00 * a.y + h10 * m0y + h01 * b.y + h11 * m1y,
+    a: a.a + netWrapAngle(b.a - a.a) * u,
+  };
+}
+
+// Range les positions recues dans le tampon du joueur distant.
+function ingestRemoteMotion(r, p, ctx) {
+  const now = ctx.now;
+  const vmax = Math.max(50, Number(r.vmax) || 400);
+  const frozen = ctx.frozen === true;
+  let timeline = "s";
+  let samples = null;
+  const tr = p.tr;
+  if (Array.isArray(tr) && tr.length >= 6 && tr.length <= 60 && tr.length % 6 === 0) {
+    samples = [];
+    for (let i = 0; i < tr.length; i += 6) {
+      const t = Number(tr[i]), sx = Number(tr[i + 1]), sy = Number(tr[i + 2]);
+      if (!Number.isFinite(t) || !Number.isFinite(sx) || !Number.isFinite(sy)) continue;
+      let svx = frozen ? 0 : Number(tr[i + 3]) || 0;
+      let svy = frozen ? 0 : Number(tr[i + 4]) || 0;
+      const spd = Math.hypot(svx, svy);
+      if (spd > vmax * 1.05) {
+        svx *= vmax * 1.05 / spd;
+        svy *= vmax * 1.05 / spd;
+      }
+      samples.push({ t, x: sx, y: sy, vx: svx, vy: svy, a: Number(tr[i + 5]) || 0 });
+    }
+    samples.sort((m, o) => m.t - o.t);
+    if (samples.length) timeline = "c";
+    else samples = null;
+  }
+  // Serveur sans trace (ancienne version) : position du snapshot, datee
+  // par l'horloge serveur.
+  if (!samples) {
+    samples = [{ t: Number(ctx.sourceAt) || now, x: ctx.x, y: ctx.y, vx: ctx.vx, vy: ctx.vy, a: Number(p.angle) || 0 }];
+  }
+  const sameLine = !ctx.reset && r.motionTl === timeline && Array.isArray(r.motionBuf);
+  const before = sameLine && Number.isFinite(r.motionT) ? remoteMotionAt(r, r.motionT) : null;
+  if (!sameLine) resetRemoteMotion(r, timeline, ctx.reset && r.motionTl === timeline && Array.isArray(r.motionBuf));
+  let snapped = !sameLine;
+  let newest = null;
+  for (const sample of samples) {
+    const last = r.motionBuf[r.motionBuf.length - 1];
+    if (last && sample.t <= last.t) {
+      if (sample.t >= last.t - 3000) continue;
+      // Horloge de l'emetteur repartie de zero (page rechargee).
+      resetRemoteMotion(r, timeline, false);
+      snapped = true;
+    } else if (last) {
+      const gap = Math.max(0.001, (sample.t - last.t) / 1000);
+      if (Math.hypot(sample.x - last.x, sample.y - last.y) > Math.max(1500, vmax * gap * 2.5 + 200)) {
+        // Saut impossible en vol (portail, reapparition) : pas de glissade.
+        resetRemoteMotion(r, timeline, true);
+        snapped = true;
+      }
+    }
+    r.motionBuf.push(sample);
+    newest = sample;
+  }
+  if (newest) {
+    // Horloge emetteur -> horloge locale : le paquet le plus rapide fait
+    // reference, le retard des autres mesure le jitter a absorber.
+    const off = now - newest.t;
+    if (!Number.isFinite(r.motionClk) || off < r.motionClk) r.motionClk = off;
+    const lag = off - r.motionClk;
+    if (lag > r.motionJit) r.motionJit += (lag - r.motionJit) * 0.5;
+    if (Number.isFinite(r.motionArrAt)) {
+      const gapA = Math.min(NET_INTERP_MAX_DELAY_MS, now - r.motionArrAt);
+      if (gapA > r.motionArrI) r.motionArrI += (gapA - r.motionArrI) * 0.5;
+    }
+    r.motionArrAt = now;
+  }
+  const buf = r.motionBuf;
+  const rt = Number.isFinite(r.motionT) ? r.motionT : -Infinity;
+  let drop = 0;
+  while (drop < buf.length - 2 && buf[drop + 1].t <= rt) drop++;
+  drop = Math.max(drop, buf.length - NET_INTERP_MAX_SAMPLES);
+  if (drop > 0) buf.splice(0, drop);
+  if (snapped) {
+    r.motionErrX = 0;
+    r.motionErrY = 0;
+    r.motionErrA = 0;
+  } else if (before) {
+    // Le rendu ne saute jamais : l'ecart entre l'ancienne et la nouvelle
+    // estimation au meme instant est resorbe en douceur.
+    const after = remoteMotionAt(r, r.motionT);
+    if (after) {
+      const ex = Number(r.motionErrX || 0) + before.x - after.x;
+      const ey = Number(r.motionErrY || 0) + before.y - after.y;
+      if (Math.hypot(ex, ey) < 800) {
+        r.motionErrX = ex;
+        r.motionErrY = ey;
+        r.motionErrA = netWrapAngle(Number(r.motionErrA || 0) + netWrapAngle(before.a - after.a));
+      } else {
+        r.motionErrX = 0;
+        r.motionErrY = 0;
+        r.motionErrA = 0;
+      }
+    }
+  }
+}
+
+// Position de rendu du joueur distant pour cette image.
+function renderRemoteMotion(r, now, frameDt) {
+  const buf = r.motionBuf;
+  if (!Array.isArray(buf) || !buf.length || !Number.isFinite(r.motionClk)) {
+    r.rx = Number(r.x) || 0;
+    r.ry = Number(r.y) || 0;
+    r.rangle = Number(r.angle) || 0;
+    return;
+  }
+  const dtMs = frameDt * 1000;
+  // Derive lente toleree entre les deux horloges.
+  r.motionClk += dtMs * 0.001;
+  r.motionJit *= Math.exp(-frameDt / 4);
+  r.motionArrI = NET_SEND_INTERVAL_MS + (r.motionArrI - NET_SEND_INTERVAL_MS) * Math.exp(-frameDt / 4);
+  const wanted = Math.max(NET_INTERP_MIN_DELAY_MS, Math.min(NET_INTERP_MAX_DELAY_MS,
+    r.motionJit + r.motionArrI + NET_INTERP_MARGIN_MS));
+  const delay = Number.isFinite(r.motionDelay) ? r.motionDelay : wanted;
+  r.motionDelay = delay + (wanted - delay) * (1 - Math.exp(-(wanted > delay ? 6 : 0.7) * frameDt));
+  const target = now - r.motionClk - r.motionDelay;
+  let t = r.motionT;
+  if (!Number.isFinite(t) || Math.abs(target - (t + dtMs)) > 600) {
+    t = target;
+  } else {
+    // Le temps de rendu avance toujours ; il accelere/ralentit de 15 % au
+    // plus pour suivre le delai voulu (aucun retour en arriere visible).
+    const err = target - (t + dtMs);
+    t += dtMs + Math.max(-0.15 * dtMs, Math.min(0.15 * dtMs, err * (1 - Math.exp(-3 * frameDt))));
+  }
+  r.motionT = t;
+  const at = remoteMotionAt(r, t);
+  const decay = Math.exp(-frameDt / NET_INTERP_ERROR_TAU);
+  r.motionErrX = Number(r.motionErrX || 0) * decay;
+  r.motionErrY = Number(r.motionErrY || 0) * decay;
+  r.motionErrA = Number(r.motionErrA || 0) * decay;
+  r.rx = at.x + r.motionErrX;
+  r.ry = at.y + r.motionErrY;
+  r.rangle = at.a + r.motionErrA;
+  const errD = Math.hypot(r.motionErrX, r.motionErrY);
+  if (errD > netPerf.maxCorrection) netPerf.maxCorrection = Math.round(errD);
+}
 
 function predictionLeadSeconds(sampleAgeMs) {
   const age = Math.max(0, Number(sampleAgeMs) || 0);
@@ -1946,68 +2165,6 @@ export function ensureNetplayConnection() {
           updateInterval = Math.max(50, Math.min(2000, est + (gap - est) * kUp));
           updateJitter += (Math.abs(gap - est) - updateJitter) * 0.25;
         }
-        // Historique des positions DISTINCTES. Il sert uniquement au rendu
-        // des joueurs dont le jeu produit peu d'images : leurs coordonnees
-        // arrivent par paliers meme quand le reseau, lui, reste a 20 Hz.
-        let motionSamples = Array.isArray(prev?.motionSamples) ? prev.motionSamples.slice(-NET_REMOTE_HISTORY_SIZE + 1) : [];
-        if (!prev || teleported || motionBlocked) motionSamples = [];
-        if (positionChanged) {
-          const lastSample = motionSamples[motionSamples.length - 1];
-          const gapSec = lastSample ? Math.max(0.001, (now - Number(lastSample.at || now)) / 1000) : 0;
-          const jump = lastSample ? Math.hypot(x - Number(lastSample.x), y - Number(lastSample.y)) : 0;
-          const teleportLimit = Math.max(1500, vmax * Math.max(1, gapSec * 2.5));
-          if (jump > teleportLimit) motionSamples = [];
-          motionSamples.push({ at: now, x, y, vx: svx, vy: svy, angle: Number(p.angle) || 0 });
-        }
-        // Taux de virage (rad/s) depuis la rotation du vecteur VITESSE entre
-        // deux snapshots distincts (surtout pas l'angle du sprite : le
-        // vaisseau regarde sa cible pendant qu'il orbite). Un bot en fenetre
-        // reduite n'envoie qu'~1 Hz en tournant sans arret : predire en arc
-        // plutot qu'en ligne droite supprime les sauts a chaque paquet.
-        // Date a l'horloge serveur (stable en rafale), comme estimateVelocity.
-        const prevVx = Number(prev?.vx || 0), prevVy = Number(prev?.vy || 0);
-        let turn = Number(prev?.turn || 0);
-        let headingAt = Number(prev?.headingAt || sourceAt);
-        if (!prev) {
-          turn = 0;
-          headingAt = Number(sourceAt);
-        } else if (positionChanged && Math.hypot(prevVx, prevVy) > 50 && Math.hypot(svx, svy) > 50) {
-          const dH = Math.atan2(prevVx * svy - prevVy * svx, prevVx * svx + prevVy * svy);
-          const dtH = Math.max(0.05, (Number(sourceAt) - headingAt) / 1000);
-          // |dH| proche de π : virage ambigu (paquets espacés sur une orbite
-          // serrée → l'atan2 replie l'angle et inverse le sens du virage).
-          // On ne s'y fie pas : l'estimée se dissipe au lieu de prédire une
-          // boucle dans le mauvais sens.
-          if (Math.abs(dH) > 2) {
-            turn = turn * 0.3;
-            headingAt = Number(sourceAt);
-          } else if (Math.abs(dH) > 0.02) {
-            const rawTurn = Math.max(-NET_MAX_TURN_RATE, Math.min(NET_MAX_TURN_RATE, dH / dtH));
-            turn = turn * 0.4 + rawTurn * 0.6;
-            headingAt = Number(sourceAt);
-          } else {
-            // Direction stable : dissipe l'estimee (pas d'arc fantome en ligne droite).
-            turn = turn * Math.exp(-3 * dtH);
-          }
-        }
-        // Freinage (arrivee a destination) : estime la deceleration le long du
-        // cap pour ne pas depasser le point d'arret quand l'emetteur a du ping
-        // (le depassement + snapback est l'artefact dominant a haut ping).
-        // Seul le freinage est projete, jamais d'acceleration inventee.
-        // Date a l'horloge serveur (stable en rafale), comme estimateVelocity.
-        const prevSpd = Math.hypot(prevVx, prevVy);
-        const spdNow = Math.hypot(svx, svy);
-        let accel = Number(prev?.accel || 0);
-        let accelAt = Number(prev?.accelAt || sourceAt);
-        if (!prev) {
-          accel = 0;
-          accelAt = Number(sourceAt);
-        } else if (positionChanged) {
-          const dtA = Math.max(0.05, (Number(sourceAt) - accelAt) / 1000);
-          const rawA = (spdNow - prevSpd) / dtA;
-          accel = Math.max(-3000, Math.min(0, accel * 0.5 + rawA * 0.5));
-          accelAt = Number(sourceAt);
-        }
         const petx = Number(p.petx) || 0, pety = Number(p.pety) || 0;
         const rawPetVelocity = estimateVelocity(prev, petx, pety, now, "petx", "pety", sourceAt);
         const petVelocity = prev ? {
@@ -2041,7 +2198,6 @@ export function ensureNetplayConnection() {
           hswapId: swapId,
           x, y,
           motionBlocked, teleportSeq,
-          renderDelay: motionBlocked || teleported ? 0 : Number(prev?.renderDelay || 0),
           vx: svx,
           vy: svy,
           // CPU CL04K-XL distant : vaisseau non rendu (point + proxy gardés).
@@ -2052,20 +2208,8 @@ export function ensureNetplayConnection() {
           // Destination de deplacement (pilotage de la prediction).
           moving,
           dx, dy,
-          turn: motionBlocked || teleported ? 0 : turn,
-          headingAt,
-          accel: motionBlocked || teleported ? 0 : accel,
-          accelAt,
-          // Echantillon frais : le rendu converge vite vers la position
-          // autoritaire (gros ping = decalage permanent sinon). Decroit
-          // chaque frame dans tickNetplayRemotes. Le plafond maxCorrection
-          // garde-fou contre les teleports. Boost modéré (0.5) : un rappel
-          // trop fort (0.85+) contre l'extrapolation donne un yoyo visible
-          // (overshoot + snapback = "360 sur place" sur les orbites).
-          freshBoost: positionChanged ? 0.5 : Number(prev?.freshBoost || 0),
           updateInterval,
           updateJitter,
-          motionSamples,
           vmax,
           angle: Number(p.angle) || 0,
           dead: p.dead === true,
@@ -2182,6 +2326,11 @@ export function ensureNetplayConnection() {
           _assetWarmSignature: prev?._assetWarmSignature || "",
         });
         if (!prev) remotes.set(id, entry);
+        ingestRemoteMotion(entry, p, {
+          now, sourceAt, x, y, vx: svx, vy: svy,
+          reset: !prev || teleported,
+          frozen: p.dead === true || motionBlocked,
+        });
       }
       // Retire ceux qui ont quitte la map (absents du snapshot).
       for (const id of [...remotes.keys()]) {
@@ -2364,6 +2513,8 @@ function sendNow(local, force = false) {
       t: "pos",
       map,
       cseq: appliedCorrectionSeq,
+      // Instant de cette position (horloge du jeu) : rendu fidele chez les autres.
+      ct: Math.round(now),
       x: Math.round(Number(local.x) || 0),
       y: Math.round(Number(local.y) || 0),
       vx: Math.round((Number(local.vx) || 0) * 100) / 100,
@@ -2818,7 +2969,7 @@ export function sendNetHit(hit) {
   } catch {}
 }
 
-// Interpolation + courte extrapolation vers la position predite (avant dessin).
+// Rendu des joueurs distants (interpolation tamponnee) + PET/clones (avant dessin).
 export function tickNetplayRemotes(dt = 0.016) {
   // Lissage independant des FPS.
   const frameDt = Math.max(0, Math.min(0.1, Number(dt) || 0));
@@ -2861,151 +3012,10 @@ export function tickNetplayRemotes(dt = 0.016) {
       clone.ry += moveY;
       clone.rangle += Math.atan2(Math.sin(clone.angle - clone.rangle), Math.cos(clone.angle - clone.rangle)) * k;
     }
-    // Plafond adapte a la cadence observee de l'emetteur : sans lui, un flux
-    // a 1 Hz (onglet reduit) depasse systematiquement sa vraie cadence puis
-    // revient en arriere a chaque paquet (dent de scie = teleportations).
+    // Vaisseau : rejoue entre deux positions vecues (voir renderRemoteMotion).
+    renderRemoteMotion(r, now, frameDt);
     const updateInterval = Math.max(50, Math.min(2000, Number(r.updateInterval || 60)));
-    const updateJitter = Math.max(0, Math.min(1000, Number(r.updateJitter || 0)));
-    const needsLowFpsBuffer = !r.motionBlocked && (updateInterval > 75 || updateJitter > 20);
-    const wantedRenderDelay = needsLowFpsBuffer
-      ? Math.min(NET_LOW_FPS_DELAY_MAX_MS, Math.max(60, updateInterval * 0.9 + updateJitter * 0.4))
-      : 0;
-    const oldRenderDelay = Math.max(0, Number(r.renderDelay || 0));
-    const delayK = 1 - Math.exp(-(wantedRenderDelay > oldRenderDelay ? 8 : 2) * frameDt);
-    r.renderDelay = oldRenderDelay + (wantedRenderDelay - oldRenderDelay) * delayK;
-
-    // Rejoue le petit historique au temps de rendu adapte. A cadence saine,
-    // le delai vaut zero et on conserve exactement la prediction habituelle.
-    const renderAt = now - r.renderDelay;
-    const samples = Array.isArray(r.motionSamples) ? r.motionSamples : [];
-    let anchorX = Number(r.x), anchorY = Number(r.y);
-    let anchorVx = Number(r.vx || 0), anchorVy = Number(r.vy || 0);
-    let anchorAt = Number(r.sampleAt || now);
-    let afterIndex = -1;
-    if (samples.length) {
-      afterIndex = samples.findIndex((sample) => Number(sample.at) >= renderAt);
-      if (afterIndex < 0) afterIndex = samples.length;
-      if (afterIndex === 0) {
-        const sample = samples[0];
-        anchorX = Number(sample.x); anchorY = Number(sample.y);
-        anchorVx = Number(sample.vx || 0); anchorVy = Number(sample.vy || 0);
-        anchorAt = renderAt;
-      } else if (afterIndex < samples.length) {
-        const a = samples[afterIndex - 1], b = samples[afterIndex];
-        const span = Math.max(1, Number(b.at) - Number(a.at));
-        const mix = Math.max(0, Math.min(1, (renderAt - Number(a.at)) / span));
-        anchorX = Number(a.x) + (Number(b.x) - Number(a.x)) * mix;
-        anchorY = Number(a.y) + (Number(b.y) - Number(a.y)) * mix;
-        anchorVx = Number(a.vx || 0) + (Number(b.vx || 0) - Number(a.vx || 0)) * mix;
-        anchorVy = Number(a.vy || 0) + (Number(b.vy || 0) - Number(a.vy || 0)) * mix;
-        anchorAt = renderAt;
-      } else {
-        const sample = samples[samples.length - 1];
-        anchorX = Number(sample.x); anchorY = Number(sample.y);
-        anchorVx = Number(sample.vx || 0); anchorVy = Number(sample.vy || 0);
-        anchorAt = Number(sample.at || anchorAt);
-      }
-    }
-    const leadCap = r.background === true ? 1.3 : (updateInterval + 120) / 1000;
-    const lead = Math.min(predictionLeadSeconds(Math.max(0, renderAt - anchorAt)), leadCap);
-    const vx = anchorVx, vy = anchorVy;
-    const spd = Math.hypot(vx, vy);
-    const turn = Math.max(-NET_MAX_TURN_RATE, Math.min(NET_MAX_TURN_RATE, Number(r.turn || 0)));
-    // Freinage estime : reduit le lead effectif (distance = v*t + a*t^2/2,
-    // jamais negative) pour s'arreter au point d'arrivee au lieu de le
-    // depasser puis snapper (cas typique du haut ping).
-    const accel = Math.min(0, Number(r.accel || 0));
-    let leadEff = lead;
-    if (spd > 1 && accel < 0) {
-      leadEff = Math.max(0, spd * lead + 0.5 * accel * lead * lead) / spd;
-    }
-    // Virage regulier (orbite de farm) : prediction en arc de cercle au lieu
-    // de la ligne droite, qui raterait chaque virage. Ligne droite sinon.
-    // Destination connue : on vise le segment exact [pos -> dest] au lieu
-    // d'extrapoler la vitesse (insensible au jitter d'arrivee des paquets :
-    // fini les micro-saccades en ligne droite, meme a ping eleve).
-    let targetX, targetY;
-    const destX = Number(r.dx || 0), destY = Number(r.dy || 0);
-    const toDestX = destX - anchorX, toDestY = destY - anchorY;
-    const distToDest = Math.hypot(toDestX, toDestY);
-    const hasDest = r.moving === true && distToDest > 1;
-    if (r.moving === true && distToDest <= 1) {
-      // Sur la destination : on s'y pose, sans derive.
-      targetX = destX;
-      targetY = destY;
-    } else if (hasDest && spd > 1) {
-      const travel = Math.min(distToDest, spd * leadEff);
-      targetX = anchorX + (toDestX / distToDest) * travel;
-      targetY = anchorY + (toDestY / distToDest) * travel;
-    } else if (hasDest) {
-      // Ordre de bouger recu mais vitesse encore nulle : on reste, sans saut.
-      targetX = anchorX;
-      targetY = anchorY;
-    } else if (Math.abs(turn) > 0.08 && spd > 60) {
-      const th0 = Math.atan2(vy, vx);
-      // Arc borné : sans plafond, un virage serré (4 rad/s) prédit sur
-      // ~1 s (émetteur lent / onglet réduit) balaie > 300° — le vaisseau
-      // dessine une boucle "360" fantôme devant nous puis revient. On ne
-      // prédit jamais plus de ~35° de virage ; au-delà on attend le paquet.
-      const sweep = Math.max(-NET_MAX_ARC_SWEEP, Math.min(NET_MAX_ARC_SWEEP, turn * leadEff));
-      const th1 = th0 + sweep;
-      const radius = spd / turn;
-      targetX = anchorX + radius * (Math.sin(th1) - Math.sin(th0));
-      targetY = anchorY + radius * (Math.cos(th0) - Math.cos(th1));
-    } else {
-      targetX = anchorX + vx * leadEff;
-      targetY = anchorY + vy * leadEff;
-    }
-    const rx = Number(r.rx ?? r.x), ry = Number(r.ry ?? r.y);
-    const correctionX = targetX - rx, correctionY = targetY - ry;
-    const correctionDistance = Math.hypot(correctionX, correctionY);
-    if (correctionDistance > netPerf.maxCorrection) netPerf.maxCorrection = Math.round(correctionDistance);
-    // Echantillon frais : convergence douce vers l'autoritaire (un rappel
-    // trop fort + extrapolation = yoyo visible, pire a haut ping).
-    // Borne a 0.6 + plafond maxCorrection ci-dessous : pas de teleport.
-    const boost = Math.max(0, Number(r.freshBoost || 0));
-    const kEff = Math.min(0.6, k * (1 + 1.5 * boost));
-    r.freshBoost = boost * Math.exp(-6 * frameDt);
-    // Un trou reseau peut faire arriver une correction importante d'un coup.
-    // Le lissage exponentiel seul en absorbait ~26 % sur la premiere frame,
-    // donnant l'impression d'une teleportation. Le plafond ne touche que le
-    // rendu : positions serveur, portee et impacts restent autoritaires.
-    // 1.5 × vmax : plafonné à vmax pile, un rendu en retard ne rattrape
-    // jamais un vaisseau à pleine vitesse (il coupe en dedans des virages
-    // et dessine des boucles plus petites que la vraie orbite).
-    const maxCorrection = (Number(r.vmax) || 400) * 1.5 * frameDt;
-    const correctionK = correctionDistance > 0
-      ? Math.min(kEff, maxCorrection / correctionDistance)
-      : kEff;
-    r.rx = rx + correctionX * correctionK;
-    r.ry = ry + correctionY * correctionK;
-    const renderedAngle = Number(r.rangle ?? r.angle) || 0;
-    // L'orientation arrive même sans déplacement : l'historique des
-    // positions distinctes ne doit pas figer la visée d'un joueur immobile.
-    // Tampon anti-jitter actif : la position est rejouée depuis l'historique
-    // (dans le passé) — la visée doit venir du même instant, sinon le
-    // vaisseau regarde vers sa prochaine position (décalage visible en orbite).
-    let targetAngle = Number(r.angle) || 0;
-    if (samples.length && Number(r.renderDelay || 0) > 30) {
-      const lerpAngle = (aa, bb, mix) => {
-        const a = Number(aa) || 0, b = Number(bb) || 0;
-        return a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * Math.max(0, Math.min(1, mix));
-      };
-      if (afterIndex === 0) {
-        targetAngle = Number(samples[0].angle) || 0;
-      } else if (afterIndex < samples.length) {
-        const a = samples[afterIndex - 1], b = samples[afterIndex];
-        const span = Math.max(1, Number(b.at) - Number(a.at));
-        targetAngle = lerpAngle(a.angle, b.angle, (renderAt - Number(a.at)) / span);
-      } else {
-        // Au-delà du dernier échantillon (joueur immobile : plus aucune
-        // position distincte n'arrive) → angle le plus récent reçu, sinon
-        // le vaisseau reste figé sur son ancien cap pendant qu'il tire.
-        targetAngle = Number(r.angle) || 0;
-      }
-    }
-    const angleDelta = Math.atan2(Math.sin(targetAngle - renderedAngle), Math.cos(targetAngle - renderedAngle));
-    r.rangle = renderedAngle + angleDelta * k;
+    const lead = Math.min(predictionLeadSeconds(Math.max(0, now - Number(r.sampleAt || now))), (updateInterval + 120) / 1000);
     // PET : quasi pas d'extrapolation. Le PET tournoie autour de son
     // proprio (collecte, weave de combat) : predire loin devant avec la
     // vitesse estimee fait osciller le rendu en dashs dans tous les sens,

@@ -908,17 +908,22 @@ test('murs : dessin limite au viewport, texture conservee et murs hors ecran ign
 });
 
 
-test('joueur distant immobile : orientation recente suivie sans deplacer la position', () => {
+test('joueur distant immobile : orientation rejouee depuis sa trace, position fixe', () => {
   const source=readFileSync(new URL('../SRC/CORE/NETPLAY.js',import.meta.url),'utf8').replace(/\r\n/g,'\n');
-  const r={x:100,y:200,rx:100,ry:200,vx:0,vy:0,vmax:400,angle:Math.PI/2,rangle:0,sampleAt:500,motionSamples:[{at:500,x:100,y:200,vx:0,vy:0,angle:0}],petx:100,pety:200};
-  const ctx=vm.createContext({remotes:new Map([['other',r]]),netNpcs:new Map(),performance:{now:()=>1000},netPerf:{maxCorrection:0},NET_LOW_FPS_DELAY_MAX_MS:240,NET_MAX_TURN_RATE:5,NET_MAX_ESTIMATED_SPEED:1500,predictionLeadSeconds:()=>0});
-  vm.runInContext(engineFunction('tickNetplayRemotes',source),ctx);
-  for(let i=0;i<60;i++) vm.runInContext('tickNetplayRemotes(1/60)',ctx);
+  const consts=source.slice(source.indexOf('const NET_INTERP_MIN_DELAY_MS'),source.indexOf('const netPerf = {')).replace(/const /g,'var ');
+  const ctx=vm.createContext({netPerf:{maxCorrection:0},NET_SEND_INTERVAL_MS:50});
+  vm.runInContext(consts+['netWrapAngle','resetRemoteMotion','remoteMotionAt','ingestRemoteMotion','renderRemoteMotion'].map((n)=>engineFunction(n,source)).join('\n'),ctx);
+  const r={x:100,y:200,vmax:400};
+  ctx.r=r;
+  const feed=(now,trail)=>{ ctx.p={tr:trail,angle:0}; vm.runInContext(`ingestRemoteMotion(r,p,{now:${now},sourceAt:${now},x:100,y:200,vx:0,vy:0,reset:false,frozen:false})`,ctx); };
+  let now=0;
+  for(let i=0;i<40;i++,now+=50) {
+    feed(now,[5000+now,100,200,0,0,i<20?0:Math.PI/2]);
+    for(let f=0;f<3;f++) vm.runInContext(`renderRemoteMotion(r,${now+f*16},0.016)`,ctx);
+  }
+  for(let f=0;f<30;f++) vm.runInContext(`renderRemoteMotion(r,${now+f*16},0.016)`,ctx);
   assert.ok(Math.abs(r.rangle-Math.PI/2)<0.001);
   assert.equal(r.rx,100); assert.equal(r.ry,200);
-  r.angle=-Math.PI/2;
-  for(let i=0;i<60;i++) vm.runInContext('tickNetplayRemotes(1/60)',ctx);
-  assert.ok(Math.abs(Math.atan2(Math.sin(r.rangle-r.angle),Math.cos(r.rangle-r.angle)))<0.001);
 });
 
 

@@ -574,32 +574,31 @@ test("la pause mesure le retour a la normale sans accumuler de temps de rattrapa
   assert.ok(c.api.netSimulationStep(1) <= NETWORK_TIMING_GRACE_SEC, "aucun rattrapage des six secondes de pause");
 });
 
-test("les observateurs ignorent la prediction refusee et limitent le rendu a la vitesse valide", () => {
+test("les observateurs rejouent la trace serveur : blocage et teleportation immediate", () => {
   const c = client(), socket = c.sockets[0];
-  const snap = (x, extra = {}) => socket.receive({ t: "snapshot", at: 10000, players: [
-    { id: "remote", x, y: 100, vx: 400, vy: 0, vmax: 400, moving: true, mx: 10000, my: 100, ...extra },
-  ] });
+  let at = 10000;
+  const trail = [];
+  const snap = (x, extra = {}) => {
+    at += 50;
+    trail.push(at - 3000, x, 100, extra.vx ?? 400, 0, 0);
+    if (trail.length > 24) trail.splice(0, trail.length - 24);
+    socket.receive({ t: "snapshot", at, players: [
+      { id: "remote", x, y: 100, vx: 400, vy: 0, vmax: 400, moving: true, mx: 10000, my: 100, tr: trail.slice(), ...extra },
+    ] });
+  };
   snap(100); c.advance(50); snap(120);
   const remote = c.api.getNetplayRemotes().get("remote");
-  assert.ok(remote.motionSamples.length > 1);
+  assert.equal(remote.motionBuf.length, 2);
   c.advance(50); snap(120, { motionBlocked: true, vx: 20000 });
   assert.equal(remote.vx, 0);
   assert.equal(remote.moving, false);
-  assert.equal(remote.turn, 0);
-  assert.ok(remote.motionSamples.length <= 1);
-  remote.rx = 1000;
-  const before = remote.rx;
-  c.api.tickNetplayRemotes(0.016);
-  assert.ok(Math.abs(remote.rx - before) <= 400 * 0.016 + 1e-8);
+  assert.ok(remote.motionBuf.every((sample) => Math.hypot(sample.vx, sample.vy) <= 400 * 1.05));
   for (let i = 0; i < 300; i++) { c.advance(16); c.api.tickNetplayRemotes(0.016); }
   assert.ok(Math.abs(remote.rx - 120) < 0.01);
   c.advance(50); snap(620, { teleportSeq: 1, vx: 0, moving: false });
   assert.equal(remote.rx, 620, "la teleportation valide de Mimesis reste immediate");
-  c.advance(50); snap(900, { teleportSeq: 1, vmax: 2000 });
-  const boostedBefore = remote.rx;
   c.api.tickNetplayRemotes(0.016);
-  assert.ok(remote.rx - boostedBefore > 400 * 0.016, "le vrai bonus de vitesse reste visible");
-  assert.ok(remote.rx - boostedBefore <= 2000 * 0.016 + 1e-8);
+  assert.equal(remote.rx, 620);
 });
 
 test("le rythme normal reste fluide entre les ticks et les doublons ne creent pas de temps", () => {

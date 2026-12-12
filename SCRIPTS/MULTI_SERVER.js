@@ -1790,6 +1790,27 @@ const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 const SNAPSHOT_BACKPRESSURE_LIMIT = 256 * 1024;
 const NPC_NEAR_PLAYER_RADIUS = 2000;
 const PLAYER_NEAR_PLAYER_RADIUS = 2600;
+// Trace de mouvement relayee aux autres joueurs : les 4 dernieres positions
+// [ct, x, y, vx, vy, angle], datees par l'horloge du jeu emetteur (ct). Les
+// autres ecrans rejouent ainsi exactement le trajet et l'orientation vecus
+// (SRC/CORE/NETPLAY.js). Simple repere de rendu : la position est celle que
+// le serveur a retenue, et ct n'accorde aucun droit de mouvement.
+const MOTION_TRAIL_SAMPLES = 4;
+function pushMotionSample(state, rawCt) {
+  const ct = Math.round(Number(rawCt));
+  if (!Number.isFinite(ct) || ct < 0 || ct > 1e12) return;
+  const trail = Array.isArray(state._trail) ? state._trail : (state._trail = []);
+  const lastCt = trail.length >= 6 ? trail[trail.length - 6] : -Infinity;
+  if (ct <= lastCt) {
+    if (ct >= lastCt - 3000) return;
+    // Horloge du jeu repartie de zero (page rechargee).
+    trail.length = 0;
+  }
+  trail.push(ct, Math.round(Number(state.x) || 0), Math.round(Number(state.y) || 0),
+    Math.round(Number(state.vx) || 0), Math.round(Number(state.vy) || 0),
+    Math.round((Number(state.angle) || 0) * 1000) / 1000);
+  if (trail.length > MOTION_TRAIL_SAMPLES * 6) trail.splice(0, trail.length - MOTION_TRAIL_SAMPLES * 6);
+}
 const PLAYER_STATIC_REFRESH_TICKS = 10; // garde-fou de resynchronisation : 500 ms
 const rooms = new Map(); // mapId(lower) -> Map(id -> { ws, state })
 const mapFireworks = new Map();
@@ -5115,6 +5136,7 @@ if (!payTechUse(ws, accountId, skill)) return;
         if (!changeMap(requestedMap)) { correctState(); return; }
         removeFromAllRooms(id);
         mapId = requestedMap;
+        state._trail = null;
         // Changement de map : les auras posées ne traversent pas.
         // Techs (buffs perso) : conservées si encore valides.
         preserveTechAurasAcrossMapChange(state);
@@ -5217,6 +5239,8 @@ if (!payTechUse(ws, accountId, skill)) return;
         state._posOk = true;
       }
       if (Number.isFinite(Number(msg.angle))) state.angle = Number(msg.angle);
+      // Position retenue (ou rejetee) : ajoutee a la trace relayee aux autres.
+      if (movementAccepted !== null) pushMotionSample(state, msg.ct);
       // B02 actifs (bonus de groupe) : ids validés, diffusés au groupe.
       if (!authed && typeof msg.pseudo === "string" && msg.pseudo.trim()) state.pseudo = String(msg.pseudo).slice(0, 20);
       state.dead = state.pvpDead === true || !(state.hp > 0);
@@ -6145,7 +6169,7 @@ setInterval(() => {
           delete s._abilityFx[skill];
         }
       }
-      players.push({ id: s.id, pseudo: s.pseudo, clan: cleanClanTag(s.clanTag), shipId: s.shipId, hswap: Math.max(0, Math.min(3, Number(s.hswap) || 0)), x: Math.round(s.x), y: Math.round(s.y), vx: Math.round((Number(s.vx) || 0) * 100) / 100, vy: Math.round((Number(s.vy) || 0) * 100) / 100, moving: s.moving === true, motionBlocked: s.motionBlocked === true, teleportSeq: Number(s.teleportSeq) || 0, mx: Math.round(Number(s.mx) || 0), my: Math.round(Number(s.my) || 0), cloakCpu: s.cloakCpu === true, cloaked: s.cloaked === true, vmax: Math.max(50, Math.min(7500, Math.round(Number(s.vmax) || 400))), angle: Number(s.angle) || 0, dead: s.dead === true, hpPct: serverPoolPct(s.hp, s.hpMax, s.hpPct), shPct: serverPoolPct(s.sh, s.shMax, s.shPct), collectUid: String(s.collectUid || "").slice(0, 64), collectPet: s.collectPet === true, bg: s.bg === true, atk: s.atk === true, tx: Math.round(Number(s.tx) || 0), ty: Math.round(Number(s.ty) || 0), ammo: String(s.ammo || "x1").slice(0, 16), drones: Number(s.drones) || 0, dform: String(s.dform || "standard").slice(0, 32), fint: Number(s.fint) || 0.25, bspd: Math.round(Number(s.bspd) || 4000), dslots: String(s.dslots || ""), gg: Math.max(0, Math.min(127, Math.floor(Number(s.gg) || 0))), alt: s.alt === true, shots: Math.max(0, Math.floor(Number(s.shots) || 0)), rank: String(s.rank || ""), firm: String(s.firm || ""), title: String(s.title || "").slice(0, 32), showTitle: s.showTitle === true, titleT: String(s.titleT || ""), titleC: String(s.titleC || "").slice(0, 32), dind: String(s.dind || ""), ficon: String(s.ficon || ""), mind: String(s.mind || ""), rseq: Math.max(0, Math.floor(Number(s.rseq) || 0)), rkind: String(s.rkind || "r310").slice(0, 16), rspd: Math.round(Number(s.rspd) || 1500),
+      players.push({ id: s.id, pseudo: s.pseudo, clan: cleanClanTag(s.clanTag), shipId: s.shipId, hswap: Math.max(0, Math.min(3, Number(s.hswap) || 0)), x: Math.round(s.x), y: Math.round(s.y), vx: Math.round((Number(s.vx) || 0) * 100) / 100, vy: Math.round((Number(s.vy) || 0) * 100) / 100, moving: s.moving === true, motionBlocked: s.motionBlocked === true, teleportSeq: Number(s.teleportSeq) || 0, mx: Math.round(Number(s.mx) || 0), my: Math.round(Number(s.my) || 0), cloakCpu: s.cloakCpu === true, cloaked: s.cloaked === true, vmax: Math.max(50, Math.min(7500, Math.round(Number(s.vmax) || 400))), angle: Number(s.angle) || 0, tr: Array.isArray(s._trail) && s._trail.length ? s._trail.slice() : null, dead: s.dead === true, hpPct: serverPoolPct(s.hp, s.hpMax, s.hpPct), shPct: serverPoolPct(s.sh, s.shMax, s.shPct), collectUid: String(s.collectUid || "").slice(0, 64), collectPet: s.collectPet === true, bg: s.bg === true, atk: s.atk === true, tx: Math.round(Number(s.tx) || 0), ty: Math.round(Number(s.ty) || 0), ammo: String(s.ammo || "x1").slice(0, 16), drones: Number(s.drones) || 0, dform: String(s.dform || "standard").slice(0, 32), fint: Number(s.fint) || 0.25, bspd: Math.round(Number(s.bspd) || 4000), dslots: String(s.dslots || ""), gg: Math.max(0, Math.min(127, Math.floor(Number(s.gg) || 0))), alt: s.alt === true, shots: Math.max(0, Math.floor(Number(s.shots) || 0)), rank: String(s.rank || ""), firm: String(s.firm || ""), title: String(s.title || "").slice(0, 32), showTitle: s.showTitle === true, titleT: String(s.titleT || ""), titleC: String(s.titleC || "").slice(0, 32), dind: String(s.dind || ""), ficon: String(s.ficon || ""), mind: String(s.mind || ""), rseq: Math.max(0, Math.floor(Number(s.rseq) || 0)), rkind: String(s.rkind || "r310").slice(0, 16), rspd: Math.round(Number(s.rspd) || 1500),
         // PvP : PV autoritaires + date du dernier coup recu + attaquant (anneau Ship_damage).
         pvpAt: Number(s.pvpAt) || 0, pvpFrom: s.pvpFrom != null ? String(s.pvpFrom) : null, pvpHp: Math.max(0, Math.round(Number(s.hp) || 0)), pvpSh: Math.max(0, Math.round(Number(s.sh) || 0)),
         npcAt: Number(s.npcAt) || 0, npcSeq: Math.max(0, Math.floor(Number(s.npcSeq) || 0)), npcFrom: s.npcFrom != null ? String(s.npcFrom) : null,
