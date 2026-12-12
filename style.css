@@ -28110,6 +28110,19 @@ display: flex;
 .questCompact .qcToggle:hover { color:#dffaff; }
 
 /* Ligne Récompense + bouton Annuler collé à droite. */
+/* Contrat fabriqué fait au bot : avertissement + récompense recalculée. */
+.qcBotNotice { display:flex; flex-direction:column; gap:2px; margin-top:6px; padding:6px 8px; border:1px solid rgba(255,170,60,.55); border-radius:4px; background:rgba(255,140,30,.12); color:#ffd9a6; font-size:11px; line-height:1.35; }
+.qcBotNotice b { color:#ffb347; font-weight:700; }
+.qtBotNotice { margin-top:10px; font-size:12px; }
+/* Montant barré (même trait que .ggRewards .ggRewardOld) puis nouveau montant dessous. */
+.qRewardStack { display:inline-flex; flex-direction:column; align-items:flex-end; line-height:1.2; }
+.qRewardStack .ggRewardOld { position:relative; color:#e8e4da; font-weight:400; text-decoration:none; opacity:.8; }
+.qRewardStack .ggRewardOld::after { content:""; position:absolute; left:-2px; right:-2px; top:50%; height:1px; background:#ff3b3b; transform:rotate(-12deg); }
+.qRewardStack .qRewardNew { color:#ffd56a; }
+/* Pas de retour à la ligne dans un montant (colonnes étroites du terminal). */
+.qRewardStack .ggRewardOld, .qRewardStack .qRewardNew { white-space:nowrap; }
+.qtRowHead .qRewardStack .ggRewardOld { font-size:11px; }
+
 .questCompact .qcRewardRow {
   display:flex;
   align-items:center;

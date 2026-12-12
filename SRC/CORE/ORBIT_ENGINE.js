@@ -12775,9 +12775,13 @@ function botStartSession() {
   Bot.deaths = 0;
 }
 
+// Dernier instant où le bot était allumé (mis à jour à l'allumage ET à
+// l'extinction) : un combat commencé avant reste marqué « fait au bot ».
+let botActiveSeenAt = 0;
 function botSetActive(on) {
   const wasActive = Bot.active;
   Bot.active = !!on;
+  if (wasActive || Bot.active) botActiveSeenAt = Date.now();
   Bot.fleeCloakUsed = false;
   Bot.grabT0 = 0;
   Bot.profileKey = null;
@@ -20698,8 +20702,11 @@ function noteQuestChallengeShot(target, ammoKey) {
   if (!target) return;
   let fight = target._questFight;
   if (!fight) {
-    fight = target._questFight = { x: player.x, y: player.y, hp: Number(player.hp) || 0, ammo: new Set(), moved: false, hullLost: false };
+    fight = target._questFight = { x: player.x, y: player.y, hp: Number(player.hp) || 0, ammo: new Set(), moved: false, hullLost: false, t: Date.now(), bot: false };
   }
+  // Contrat fabriqué : NPC commencé ou touché ne serait-ce qu'une fois bot
+  // allumé = marqué « fait au bot » jusqu'au kill.
+  if (Bot.active) fight.bot = true;
   fight.ammo.add(String(ammoKey || "x1"));
   if (!fight.moved && Math.hypot(player.x - fight.x, player.y - fight.y) > QUEST_STAY_RADIUS) fight.moved = true;
   if (!fight.hullLost && (Number(player.hp) || 0) < fight.hp - 1) fight.hullLost = true;
@@ -20744,6 +20751,8 @@ function questChallengeContext(e, ownsKill = true) {
     launcherHit: e?._questHits?.launcher === true,
     raygunHit: e?._questHits?.raygun === true,
     kamikazeHit: e?._questHits?.kamikaze === true,
+    // Bot allumé au kill, pendant un tir, ou à un moment du combat.
+    bot: Bot.active === true || fight?.bot === true || (!!fight && botActiveSeenAt >= Number(fight.t || 0)),
   };
 }
 
@@ -20751,6 +20760,8 @@ function advanceQuestProgress(kind, type, amount = 1, context = null) {
   const advanced = recordQuestProgress(questState, kind, type, amount, {
     map: String(context?.map ?? window.__CURRENT_MAP_ID__ ?? "").toLowerCase(),
     challenge: context?.challenge || null,
+    // Contrat fabriqué : un NPC fait au bot (même en partie) ne rapporte pas sa part.
+    bot: Bot.active === true || context?.challenge?.bot === true,
   });
   // Passe de combat Halloween : mêmes événements, paliers séparés.
   // AVANT le return anticipé : le passe compte même sans quête active.

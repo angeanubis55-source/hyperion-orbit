@@ -73,16 +73,28 @@ function questLaserLabel(id) {
   return String(id || "Laser").replace(/^laser_?/i, "Laser ").replace(/[_-]+/g, " ").trim() || "Laser";
 }
 
+// Contrat fabriqué fait (en partie) au bot : montant prévu barré (même trait
+// rouge que les Galaxy Gates), montant recalculé en dessous.
+function struckAmount(before, after) {
+  if (before === after) return formatInteger(after);
+  return `<span class="qRewardStack"><s class="ggRewardOld">${formatInteger(before)}</s><span class="qRewardNew">${formatInteger(after)}</span></span>`;
+}
+
 function rewardRows(quest) {
   const r = quest.reward || {};
   const rows = [];
+  const full = quest.fullReward ? { ...quest, reward: quest.fullReward } : null;
+  const amountOf = (value) => Math.max(0, Math.floor(Number(value) || 0));
   // Montants à 0 : on n'affiche rien (ex : quêtes BL sans crédits).
-  const credits = Math.max(0, Math.floor(Number(r.credits) || 0));
-  if (credits > 0) rows.push(["Crédits", formatInteger(credits)]);
-  const exp = Math.max(0, Math.floor(Number(getQuestExperienceReward(quest)) || 0));
-  if (exp > 0) rows.push(["Expérience", formatInteger(exp)]);
-  const honor = Math.max(0, Math.floor(Number(getQuestHonorReward(quest)) || 0));
-  if (honor > 0) rows.push(["Honneur", formatInteger(honor)]);
+  const credits = amountOf(r.credits);
+  const fullCredits = full ? amountOf(full.reward.credits) : credits;
+  if (fullCredits > 0) rows.push(["Crédits", struckAmount(fullCredits, credits)]);
+  const exp = amountOf(getQuestExperienceReward(quest));
+  const fullExp = full ? amountOf(getQuestExperienceReward(full)) : exp;
+  if (fullExp > 0) rows.push(["Expérience", struckAmount(fullExp, exp)]);
+  const honor = amountOf(getQuestHonorReward(quest));
+  const fullHonor = full ? amountOf(getQuestHonorReward(full)) : honor;
+  if (fullHonor > 0) rows.push(["Honneur", struckAmount(fullHonor, honor)]);
   for (const [type, amount] of Object.entries(r.ammo || {})) {
     if (!(Number(amount) > 0)) continue;
     rows.push([`Munitions ${QUEST_AMMO_LABELS[type] || String(type).toUpperCase()}`, formatInteger(amount)]);
@@ -224,6 +236,16 @@ export function questObjectiveImage(objective, collectables, npcTypes) {
   return `${source.path}${Number(source.firstNumber ?? 1)}${source.ext || ".png"}`;
 }
 
+// Contrat fabriqué fait (en partie) au bot : nombre de NPC concernés et
+// récompense recalculée (chaque NPC au bot retire sa part).
+function forgeBotNotice(quest, cls) {
+  const bot = Math.max(0, Math.floor(Number(quest?.botKills) || 0));
+  if (!quest?.forged || !bot) return "";
+  const total = Math.max(0, Math.floor(Number(getQuestObjectives(quest)[0]?.amount) || 0));
+  return `<div class="${cls}" role="note"><b>Contrat affecté par le bot</b>`
+    + `<span>${formatInteger(bot)} NPC sur ${formatInteger(total)} tués avec le bot : leur part de la récompense est retirée.</span></div>`;
+}
+
 // Fenêtre Missions (journal) : version compacte. Objectifs terminés
 // repliés en une ligne, récompense résumée sur une ligne (clic = détail),
 // bouton Annuler collé à droite de la ligne Récompense.
@@ -249,16 +271,18 @@ export function buildQuestCard(quest, questState, context = {}) {
     : "";
   const visibleRows = rows.filter(row => !canFold || showDone || !row.done).map(row => row.html).join("");
   const rewards = rewardRows(quest);
+  const openReward = showReward || (quest.forged && Number(quest.botKills) > 0);
   const rewardToggle = rewards.length
-    ? `<button type="button" class="qcToggle qcRewardToggle" data-quest-toggle="reward" aria-expanded="${showReward ? "true" : "false"}"><span class="qoffSection">Récompense</span>${qcChevron(showReward)}</button>`
+    ? `<button type="button" class="qcToggle qcRewardToggle" data-quest-toggle="reward" aria-expanded="${openReward ? "true" : "false"}"><span class="qoffSection">Récompense</span>${qcChevron(openReward)}</button>`
     : "";
   const abandonBtn = `<button type="button" class="questAction questCancel qcAbandon" data-quest-action="abandon" data-quest-id="${quest.id}" title="Abandonner la mission">Annuler la mission</button>`;
   const rewardHtml = `<div class="qcRewardRow">${rewardToggle}${abandonBtn}</div>`
-    + (rewards.length && showReward ? `<div class="qoffBox">${rewards.map(([label, value]) => `<div class="qoffReward"><span>${label}</span><b>${value}</b></div>`).join("")}</div>` : "");
+    + (rewards.length && openReward ? `<div class="qoffBox">${rewards.map(([label, value]) => `<div class="qoffReward"><span>${label}</span><b>${value}</b></div>`).join("")}</div>` : "");
 
   return `<article class="questCard questCompact">
     <h2 class="qoffTitle qcQuestName">${quest.title}</h2>
     <div class="qoffBox">${foldHtml}${visibleRows}</div>
+    ${forgeBotNotice(quest, "qcBotNotice")}
     ${rewardHtml}
   </article>`;
 }
@@ -592,7 +616,7 @@ export function buildQuestTerminalView({ questState, selectedId, hasAccess, coll
         : `<button type="button" class="qtAction" data-quest-terminal-accept="${escapeAttr(quest.id)}"${available ? "" : " disabled"}>Accepter la mission</button>`;
 
     return `<div class="qtExpand">`
-      + `<div class="qtExpandMain">${quest.description ? `<p class="qtDesc">${quest.description}</p>` : ""}<div class="qtObjectives">${objectivesHtml}</div></div>`
+      + `<div class="qtExpandMain">${quest.description ? `<p class="qtDesc">${quest.description}</p>` : ""}<div class="qtObjectives">${objectivesHtml}</div>${forgeBotNotice(quest, "qcBotNotice qtBotNotice")}</div>`
       + `<div class="qtExpandSide">`
       + (rewardsHtml ? `<div class="qtSide"><h3>Autres récompenses</h3><div class="qtRewards">${rewardsHtml}</div></div>` : "")
       + prerequisitesHtml
