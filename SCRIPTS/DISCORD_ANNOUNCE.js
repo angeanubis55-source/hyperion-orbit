@@ -311,9 +311,8 @@ const SCHEDULES = [
   // Thanksgiving (une seule fois, année fixée) : fin à la fermeture.
   // Début Thanksgiving 2026 : annonce postée à la main le 27/11.
   { key: "thanksgiving_end", ...yearly(THANKSGIVING_END_AT), message: () => THANKSGIVING_END_MESSAGE, label: "fin Thanksgiving" },
-  // Semaine bonus du classement Winter (une seule fois, année fixée) : 1 h
-  // avant l'ouverture + à la fermeture.
-  { key: "winter_bonus_start", ...yearly(WINTER_BONUS_START_AT, -ANNOUNCE_LEAD_MINUTES), message: () => WINTER_BONUS_MESSAGE, label: "semaine bonus Winter" },
+  // Semaine bonus du classement Winter (une seule fois, année fixée) : fin à
+  // la fermeture. Début : annonce postée à la main le 12/12/2026.
   { key: "winter_bonus_end", ...yearly(WINTER_BONUS_END_AT), message: () => WINTER_BONUS_END_MESSAGE, label: "fin semaine bonus Winter" },
   // Gate Of Olympus (une seule fois, année fixée) : 1 h avant l'ouverture +
   // à la fermeture. Seulement si l'événement est activé (LEVIATHAN_GATE_ENABLED).
