@@ -193,12 +193,13 @@ export function winterFrostPoints(hpMax) {
 
 // Classement Winter : classements d'une semaine (heure de Paris), chaque
 // année. Le premier démarre avec l'hiver (NPC_WINTER.js, WINTER_START), les
-// suivants de minuit à minuit : 2-8 nov., 9-15, 16-22 (3 semaines).
+// suivants de minuit à minuit : 2-8 nov., 9-15, 16-22 (3 semaines), puis
+// après une pause, une semaine bonus du 14 au 20 déc.
 // [mois de fin, jour de fin, (début [mois, jour] si pause avant)].
 // Hors de ces dates, GG d'hiver et onglet Winter
 // du classement sont indisponibles. user.winter.frostPeriod = classement des
 // frostPoints ; un autre classement compte pour 0.
-export const WINTER_RANKING_ENDS = Object.freeze([[10, 9], [10, 16], [10, 23]]);
+export const WINTER_RANKING_ENDS = Object.freeze([[10, 9], [10, 16], [10, 23], [11, 21, [11, 14]]]);
 const winterPeriodCache = new Map();
 // Les classements de la saison d'hiver de `year`.
 export function winterRankingPeriods(year) {

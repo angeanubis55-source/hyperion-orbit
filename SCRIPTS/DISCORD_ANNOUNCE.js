@@ -10,6 +10,8 @@ import { HITAC_SNOW_END_AT, HITAC_SNOW_START_AT } from "../NPC/NPC_HITAC_SNOW.js
 import { THANKSGIVING_END_AT } from "../SRC/DATA/THANKSGIVING.js";
 import { LEVIATHAN_GATE_ENABLED, LEVIATHAN_GATE_END_AT, LEVIATHAN_GATE_START_AT, leviathanGateWindowLabel } from "../SRC/CORE/LEVIATHAN_GATE.js";
 import { SUNDAY_END_MINUTES, SUNDAY_START_MINUTES, SUNDAY_WEEKDAY } from "../NPC/NPC_SUNDAY.js";
+import { winterRankingPeriods } from "../SRC/CORE/WINTER_CONVOY.js";
+import { winterDateParts } from "../NPC/NPC_WINTER.js";
 import { DOUBLE_GATES_WEEK_END_AT, DOUBLE_GATES_WEEK_START_AT, GALAXY_EVENT_END_MINUTES, GALAXY_EVENT_START_MINUTES, GALAXY_EVENT_WEEKDAY, GALAXY_SATURDAY_WEEKDAY } from "../SRC/CORE/GALAXY_GATES.js";
 
 const PARIS_TZ = "Europe/Paris";
@@ -155,6 +157,44 @@ export const LEVIATHAN_GATE_END_MESSAGE = `@everyone
 La Gate Of Olympus se referme. Merci à tous d'avoir participé !
 > Les gains du dernier classement sont versés au top 30 dans quelques minutes`;
 
+// Semaine bonus du classement Winter 2026 (4e classement, WINTER_CONVOY.js) :
+// dates lues dans le classement, au format { year, month 0-11, day, hour, minute }.
+const parisAt = (t) => {
+  const p = winterDateParts(new Date(t));
+  return { year: p.year, month: p.month - 1, day: p.day, hour: p.hour, minute: p.minute };
+};
+const WINTER_BONUS_PERIOD = winterRankingPeriods(2026)[3];
+export const WINTER_BONUS_START_AT = parisAt(WINTER_BONUS_PERIOD.startAt);
+export const WINTER_BONUS_END_AT = parisAt(WINTER_BONUS_PERIOD.endAt);
+const WINTER_BONUS_LAST_MINUTE = parisAt(WINTER_BONUS_PERIOD.endAt - 60_000);
+
+export const WINTER_BONUS_MESSAGE = `@everyone
+# :snowflake: CLASSEMENT WINTER : SEMAINE BONUS :snowflake:
+:clock3: **Du ${dayAt(WINTER_BONUS_START_AT)} au ${dayAt(WINTER_BONUS_LAST_MINUTE)} (heure de Paris)**
+La GG d'hiver rouvre pour une semaine de classement supplémentaire !
+
+:santa: **La GG d'hiver**
+> Portail au centre des maps **1-3, 2-3 et 3-3**
+> Une session **toutes les 30 min** : entrée de :00 à :05 et de :30 à :35, puis 25 min de survie
+> Protégez le convoi du Père Noël : la récompense dépend de la vague atteinte
+
+:gift: **Les points givrés**
+> Chaque **box de Noël** ramassée dans la GG rapporte des points givrés
+> **Nouveau classement** : tout le monde repart de 0
+
+:trophy: **Le classement**
+> Onglet **Winter** du classement
+> Le **top 30** gagne crédits, XP, honneur et ICE-100
+> 1er : **1 milliard** de crédits et d'XP, **100 millions** d'honneur, **1 million** d'ICE-100
+> Gains versés quelques minutes après la fin
+
+Bonne chasse à tous ! :rocket:`;
+
+export const WINTER_BONUS_END_MESSAGE = `@everyone
+# :snowflake: FIN DU CLASSEMENT WINTER :snowflake:
+La GG d'hiver se referme. Merci à tous d'avoir participé !
+> Les gains du classement sont versés au top 30 dans quelques minutes`;
+
 export const GG_SUNDAY_MESSAGE = `@everyone
 # :cyclone: ÉVÉNEMENT DIMANCHE GALAXY GATES :cyclone:
 :clock3: **Ce dimanche de ${hm(GALAXY_EVENT_START_MINUTES)} à ${hm(GALAXY_EVENT_END_MINUTES)} (heure de Paris)**
@@ -271,6 +311,10 @@ const SCHEDULES = [
   // Thanksgiving (une seule fois, année fixée) : fin à la fermeture.
   // Début Thanksgiving 2026 : annonce postée à la main le 27/11.
   { key: "thanksgiving_end", ...yearly(THANKSGIVING_END_AT), message: () => THANKSGIVING_END_MESSAGE, label: "fin Thanksgiving" },
+  // Semaine bonus du classement Winter (une seule fois, année fixée) : 1 h
+  // avant l'ouverture + à la fermeture.
+  { key: "winter_bonus_start", ...yearly(WINTER_BONUS_START_AT, -ANNOUNCE_LEAD_MINUTES), message: () => WINTER_BONUS_MESSAGE, label: "semaine bonus Winter" },
+  { key: "winter_bonus_end", ...yearly(WINTER_BONUS_END_AT), message: () => WINTER_BONUS_END_MESSAGE, label: "fin semaine bonus Winter" },
   // Gate Of Olympus (une seule fois, année fixée) : 1 h avant l'ouverture +
   // à la fermeture. Seulement si l'événement est activé (LEVIATHAN_GATE_ENABLED).
   ...(LEVIATHAN_GATE_ENABLED ? [
