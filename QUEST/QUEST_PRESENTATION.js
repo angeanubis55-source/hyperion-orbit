@@ -387,6 +387,10 @@ function buildForgePanel({ questState, draft, npcLocations, npcTypes, collectabl
   const perKill = Math.floor(preview.reward.credits / Math.max(1, amount));
   const typeOptions = types.length ? types : [spec.type];
 
+  // Avertissement bot (voir forgeBotReward), au-dessus du formulaire.
+  const botWarning = `<div class="qfBotWarning" role="alert">`
+    + `<svg class="qfBotWarningIcon" viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M12 2.6 22.6 21H1.4Z" fill="#ff3b3b" stroke="#ffd2d2" stroke-width="1.2" stroke-linejoin="round"></path><rect x="11" y="8.6" width="2" height="6.6" rx="1" fill="#fff"></rect><circle cx="12" cy="17.8" r="1.2" fill="#fff"></circle></svg>`
+    + `<div class="qfBotWarningText"><b>Attention : bot et contrats fabriqués</b><span>Un NPC du contrat est compté « fait au bot » si le bot a été allumé ne serait-ce qu'une fois pendant le combat contre lui. Chaque NPC fait au bot retire sa part de la récompense.</span><span>Contrat fait entièrement au bot : aucune récompense, et les frais de création ne sont pas remboursés.</span></div></div>`;
   const objectiveCard = `<section class="wikiCard qfCard"><div class="wikiCardTitle">Objectif</div>`
     + `<div class="qfFields">`
     + `<label class="wikiField qfField"><span>Cible</span><select data-forge-field="type" aria-label="Cible">${typeOptions.map((type) => `<option value="${escapeAttr(type)}"${type === spec.type ? " selected" : ""}>${forgeTargetName(type)}</option>`).join("")}</select></label>`
@@ -434,7 +438,7 @@ function buildForgePanel({ questState, draft, npcLocations, npcTypes, collectabl
     + `<button type="button" class="qtAction qfCreate" data-forge-create="1"${canCreate ? "" : " disabled"}>Créer le contrat</button></div>`
     + `</aside>`;
 
-  return `<div class="qfPanel"><div class="qfMain">${objectiveCard}${condCard}</div>${summary}</div>`;
+  return `<div class="qfPanel"><div class="qfMain">${botWarning}${objectiveCard}${condCard}</div>${summary}</div>`;
 }
 
 // ------------------------------------------------------------

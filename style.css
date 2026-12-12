@@ -28114,6 +28114,11 @@ display: flex;
 .qcBotNotice { display:flex; flex-direction:column; gap:2px; margin-top:6px; padding:6px 8px; border:1px solid rgba(255,170,60,.55); border-radius:4px; background:rgba(255,140,30,.12); color:#ffd9a6; font-size:11px; line-height:1.35; }
 .qcBotNotice b { color:#ffb347; font-weight:700; }
 .qtBotNotice { margin-top:10px; font-size:12px; }
+/* Fabricateur : avertissement bot en rouge au-dessus de l'objectif. */
+.qfBotWarning { display:flex; align-items:flex-start; gap:10px; margin-bottom:10px; padding:9px 12px; border:1px solid rgba(255,59,59,.75); border-radius:6px; background:rgba(160,0,0,.28); box-shadow:inset 0 0 0 1px rgba(255,59,59,.15); }
+.qfBotWarningIcon { flex:0 0 auto; margin-top:1px; filter:drop-shadow(0 0 4px rgba(255,59,59,.6)); }
+.qfBotWarningText { display:flex; flex-direction:column; gap:3px; font-size:12px; line-height:1.4; color:#ffc9c9; }
+.qfBotWarningText b { color:#ff5a5a; font-size:13px; font-weight:800; text-transform:uppercase; letter-spacing:.3px; }
 /* Montant barré (même trait que .ggRewards .ggRewardOld) puis nouveau montant dessous. */
 .qRewardStack { display:inline-flex; flex-direction:column; align-items:flex-end; line-height:1.2; }
 .qRewardStack .ggRewardOld { position:relative; color:#e8e4da; font-weight:400; text-decoration:none; opacity:.8; }
