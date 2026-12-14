@@ -1997,7 +1997,7 @@ drainPlayerHits() {
       if (isBoss) masterUid = uid;
       this.entries.set(uid, {
         uid, campId: null, type, convoyAttacker: true,
-        convoyMaster: !isBoss && NPC_TYPES[type]?.convoySplit ? masterUid : null,
+        convoyMaster: !isBoss && NPC_TYPES[type]?.convoyMinion ? masterUid : null,
         x, y, angle: Math.atan2(c.y - y, c.x - x),
         hp: stats.hpMax, sh: stats.shMax,
         hpMax: stats.hpMax, shMax: stats.shMax, r: stats.r,
@@ -2018,9 +2018,7 @@ drainPlayerHits() {
 
   // Mort d'un attaquant du convoi :
   // - Bonhome Enneigée : tous ses petits meurent avec lui (explosion, sans
-  //   récompense) ;
-  // - Petit Bonhome : `count` petits apparaissent à sa place tant que son
-  //   Bonhome vit (au plus `maxAlive` petits en vie).
+  //   récompense). Un faux tué ne réapparaît pas.
   onConvoyAttackerDeath(entry, nowMs = Date.now()) {
     const cfg = NPC_TYPES[entry.type];
     if (cfg?.convoyBoss) {
@@ -2029,16 +2027,7 @@ drainPlayerHits() {
         e.hp = 0; e.sh = 0; e.killer = ""; e.cause = "boom"; e.deadAt = nowMs;
         this.recordDeath({ uid: e.uid, type: e.type, x: Math.round(e.x), y: Math.round(e.y), killer: "", cause: "boom", seq: e.seq || 0, at: nowMs });
       }
-      return;
     }
-    const split = cfg?.convoySplit;
-    if (!split || !entry.convoyMaster) return;
-    const master = this.entries.get(entry.convoyMaster);
-    if (!master || !(master.hp > 0)) return;
-    let alive = 0;
-    for (const e of this.entries.values()) if (e && e.hp > 0 && e.convoyMaster === entry.convoyMaster) alive++;
-    const count = Math.max(0, Math.min(Number(split.count) || 2, (Number(split.maxAlive) || 200) - alive));
-    if (count > 0) this.spawnConvoyAttackers(Array(count).fill(entry.type), nowMs, { at: { x: entry.x, y: entry.y }, masterUid: entry.convoyMaster });
   }
 
   convoyAttackersAlive() {

@@ -3878,12 +3878,12 @@ NPC_TYPES.npc_Convoy_Snowman = {
     smbRadius: 500,
   }),
 };
-// Faux Bonhome (escorte du Bonhome Enneigée, 49 par vague) : apparence du
+// Faux Bonhome (escorte du Bonhome Enneigée, 99 par vague) : apparence du
 // vrai (même nom, même sprite, même taille), comportement du Kristallin
 // (vitesse, tir, récompenses) et aucune aptitude (ni salve, ni IEM, ni SMB).
 // Vie + bouclier du Kristallin en vie seule : pas de barre de bouclier qui
-// le distinguerait du vrai. convoySplit : tué, il en fait apparaître
-// `count` à sa place (au plus `maxAlive` faux en vie autour d'un même vrai).
+// le distinguerait du vrai. convoyMinion : rattaché à son vrai Bonhome,
+// il meurt avec lui (tué, il ne réapparaît pas).
 NPC_TYPES.npc_Convoy_Snowman_Mini = {
   ...NPC_TYPES.npc_Kristallin,
   name: NPC_TYPES.npc_Convoy_Snowman.name,
@@ -3895,7 +3895,7 @@ NPC_TYPES.npc_Convoy_Snowman_Mini = {
   shield: 0,
   bulletSprite: { snowball: true, size: 15 },
   bulletSpeed: 1600,
-  convoySplit: Object.freeze({ count: 2, maxAlive: 200 }),
+  convoyMinion: true,
 };
 delete NPC_TYPES.npc_Convoy_Snowman_Mini.onKill;
 // Récompenses des attaquants du convoi : barème réduit de la GG d'hiver

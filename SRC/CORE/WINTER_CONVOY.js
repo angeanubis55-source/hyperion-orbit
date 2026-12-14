@@ -151,11 +151,10 @@ export function createWinterConvoyRoute(seed) {
 export const WINTER_CONVOY_BOSS_TYPE = "npc_Convoy_Snowman";
 export const WINTER_CONVOY_BOSS_FROM_WAVE = 40;
 export const WINTER_CONVOY_BOSS_GROWTH = 1.5;
-// Escorte du Bonhome : petits bonshommes (stats du Kristallin). Un petit
-// tué en fait apparaître 2 (npc_Convoy_Snowman_Mini.convoySplit) ; le
-// Bonhome tué emporte tous les petits.
+// Escorte du Bonhome : faux bonshommes (stats du Kristallin). Un faux tué
+// ne réapparaît pas ; le Bonhome tué emporte tous les faux.
 export const WINTER_CONVOY_BOSS_MINION_TYPE = "npc_Convoy_Snowman_Mini";
-export const WINTER_CONVOY_BOSS_MINIONS = 49;
+export const WINTER_CONVOY_BOSS_MINIONS = 99;
 // Multiplicateur de vie et de dégâts du Bonhome à la vague n° `n`.
 export function winterConvoyBossMult(n) {
   const wave = Math.max(1, Math.floor(Number(n) || 1));
