@@ -19219,6 +19219,37 @@ html body #profileOverlay #profileWindow.gameWindow > .gameWinBar .gameWinMinBtn
 .botGgParts { text-align:center; color:#ffe14d; font-size:12px; font-weight:800; font-variant-numeric:tabular-nums; }
 .botGgState { text-align:center; color:rgba(204,228,241,.75); font-size:11px; font-weight:800; font-variant-numeric:tabular-nums; }
 .botGgState.ready { color:#7dffb0; }
+/* Custom events : une carte par événement (Quand / Alors). */
+.botCeList { display:grid; gap:10px; }
+.botCeEmpty { padding:18px; border:1px dashed rgba(124,240,255,.25); border-radius:10px; color:rgba(204,228,241,.65); font-size:12px; text-align:center; }
+.botCeCard { display:grid; gap:10px; padding:10px 12px; border:1px solid rgba(124,240,255,.22); border-radius:10px; background:rgba(0,20,32,.55); transition:opacity .15s ease, border-color .15s ease; }
+.botCeCard:hover { border-color:rgba(124,240,255,.4); }
+.botCeCard.off { opacity:.55; }
+.botCeHead { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; gap:10px; align-items:center; }
+#botWindow .botCeName { height:30px; min-width:0; padding:0 10px; box-sizing:border-box; border:1px solid rgba(124,240,255,.3); border-radius:8px; background:#051521; color:#eaffff; font:800 13px ui-sans-serif,system-ui; }
+#botWindow .botCeName:focus { border-color:#7cf0ff; outline:none; }
+.botCeCd { display:flex; align-items:center; gap:6px; color:#d9eef5; font-size:11px; font-weight:700; }
+#botWindow .botCeCd input { width:64px; }
+.botCeCd.muted { opacity:.5; }
+.botCeBody { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px; }
+.botCeBlock { display:grid; gap:6px; align-content:start; padding:8px; border-radius:8px; background:rgba(255,255,255,.03); }
+.botCeTag { color:#75e8ff; font-size:10px; font-weight:900; text-transform:uppercase; letter-spacing:.6px; }
+.botCeLines { display:grid; gap:5px; }
+.botCeLine { display:flex; align-items:center; gap:6px; min-width:0; }
+.botCeLine select { flex:1 1 auto; }
+#botWindow .botCeLine input[type="number"] { width:70px; flex:0 0 70px; }
+.botCeWord { flex:0 0 auto; min-width:18px; color:rgba(204,228,241,.7); font-size:11px; font-weight:800; }
+.botCeUnit { flex:0 0 auto; color:rgba(204,228,241,.7); font-size:11px; font-weight:700; }
+#botWindow .botCeX { flex:0 0 26px; width:26px; height:26px; padding:0; border:1px solid rgba(255,110,110,.35); border-radius:6px; background:rgba(255,60,60,.08); color:#ff9a9a; font-weight:900; cursor:pointer; }
+#botWindow .botCeX:hover { border-color:rgba(255,120,120,.75); background:rgba(255,60,60,.22); color:#fff; }
+#botWindow .botCeAddLine { justify-self:start; padding:4px 12px; border:1px dashed rgba(124,240,255,.4); border-radius:6px; background:transparent; color:#7cf0ff; font-weight:800; font-size:11px; cursor:pointer; }
+#botWindow .botCeAddLine:hover { border-style:solid; background:rgba(0,140,185,.2); }
+#botWindow .botCeDel { padding:5px 12px; border:1px solid rgba(255,110,110,.4); border-radius:6px; background:rgba(255,60,60,.1); color:#ffb0b0; font-weight:800; font-size:11px; cursor:pointer; }
+#botWindow .botCeDel:hover { border-color:rgba(255,120,120,.8); background:rgba(255,60,60,.25); color:#fff; }
+.botCeFoot { display:flex; justify-content:space-between; gap:10px; color:rgba(204,228,241,.55); font-size:11px; font-variant-numeric:tabular-nums; }
+.botCeFoot b { color:#ffb35c; font-weight:800; }
+#botCeAdd:disabled { opacity:.45; cursor:default; }
+@media (max-width: 760px) { .botCeBody { grid-template-columns:1fr; } .botCeHead { grid-template-columns:auto minmax(0,1fr) auto; } .botCeCd { grid-column:2 / 3; } }
 .botSwitchSm { gap:6px; font-size:11px; font-weight:800; color:rgba(204,228,241,.9); }
 .botSwitchSm i { width:40px; height:22px; }
 .botSwitchSm i::after { top:3px; left:3px; width:14px; height:14px; }

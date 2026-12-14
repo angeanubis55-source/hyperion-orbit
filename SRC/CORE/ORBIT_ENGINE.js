@@ -53,6 +53,11 @@ import {
 import { blacklightSearchTarget } from "./BOT_SEARCH.js";
 import { botCatalogGroups, botMapGroupKey, botMapGroupLabel, botMapsLabel, buildBotNpcCatalog } from "./BOT_NPC_CATALOG.js";
 import { watchSelects } from "../../UI/UI_SELECT_COMBO.js";
+import {
+  BOT_CE_ACTIONS, BOT_CE_CONDITIONS, BOT_CE_MAX_ACTS, BOT_CE_MAX_CONDS, BOT_CE_MAX_EVENTS, BOT_CE_HOLD_MAX,
+  botCeActionDef, botCeConditionDef, botCustomEventDue, markBotCustomEventFired, newBotCeAction,
+  newBotCeCondition, newBotCustomEvent, normalizeBotCustomEvents,
+} from "./BOT_CUSTOM_EVENTS.js";
 import { SpatialIndex } from "./SPATIAL_INDEX.js";
 import { normalizeMapId } from "./MAP_REGISTRY.js";
 import { getPortalSkinForMap } from "./PORTAL_SKINS.js";
@@ -12279,6 +12284,13 @@ const Bot = {
   ggUiT: 0,
   ggJumpCd: 0,
   ggSwitchCd: 0,
+  // Custom events (onglet « Custom events », BOT_CUSTOM_EVENTS.js) : liste
+  // sauvegardée, état de chaque événement (non sauvegardé) et maintiens
+  // en cours { form, cfg, ammo: { value, until } }.
+  customEvents: [],
+  ceState: new Map(),
+  ceHold: Object.create(null),
+  ceT: 0,
 };
 
 function botNotifyManual() {
@@ -12354,6 +12366,7 @@ function botSaveConfig() {
       ggNearestSwitch: Bot.ggNearestSwitch,
       ggFinishForm: Bot.ggFinishForm,
       ggFinishCfg: Bot.ggFinishCfg,
+      customEvents: Bot.customEvents,
       savedAt: Date.now(),
     }));
   } catch {}
@@ -12453,6 +12466,7 @@ function botLoadConfig() {
     if (Number.isFinite(foes)) Bot.iemFoes = Math.max(1, Math.min(10, foes));
     if (typeof data.skillIsh === "boolean") Bot.skillIsh = data.skillIsh;
     if (typeof data.skillCloak === "boolean") Bot.skillCloak = data.skillCloak;
+    try { Bot.customEvents = normalizeBotCustomEvents(data.customEvents, { ammos: BOT_AMMO_IDS }); } catch { Bot.customEvents = []; }
     const ishp = Math.floor(Number(data.ishPct));
     if (Number.isFinite(ishp)) Bot.ishPct = Math.max(5, Math.min(90, ishp));
     if (data.npcAmmo && typeof data.npcAmmo === "object") {
@@ -12535,7 +12549,7 @@ function botLog(text) {
 }
 
 // Onglets de la fenêtre : n'affiche que les sections de l'onglet actif.
-const BOT_TABS = ["dash", "farm", "npc", "galaxy", "collect", "gear", "cargo"];
+const BOT_TABS = ["dash", "farm", "npc", "galaxy", "collect", "gear", "cargo", "events"];
 const BOT_TAB_LEGACY = Object.freeze({ general: "farm", combat: "npc", boxes: "collect", rex: "gear", survival: "farm" });
 // Soute : listes du bot reliées aux minerais de la fenêtre Raffinerie.
 const BOT_REFINE_SELECTS = Object.freeze({ laser: "botRefineLaser", shield: "botRefineShield", rocket: "botRefineRocket", speed: "botRefineSpeed" });
@@ -12634,6 +12648,7 @@ function botSwitchTab(name) {
   if (name === "gear") { try { botRefreshPetOptions(); } catch {} }
   if (name === "cargo") { botSyncRefineryUi(); botRenderSellList(); }
   if (name === "galaxy") { botRenderGgGateList(); botRenderGgWheelList(); }
+  if (name === "events") botRenderCustomEvents();
   botSaveConfig();
 }
 
@@ -12930,6 +12945,11 @@ function botUseProfile(phase, form, cfg) {
     Bot.profileKey = key;
   }
   Bot.profileWantKey = null;
+  // Custom events : formation / configuration maintenues pendant leur durée.
+  const ceForm = botCeHeld("form");
+  if (ceForm) form = ceForm;
+  const ceCfg = botCeHeld("cfg");
+  if (ceCfg) cfg = ceCfg;
   botApplyFormation(form);
   botApplyConfig(cfg);
 }
@@ -14485,6 +14505,7 @@ function wireBotWindow() {
     window.addEventListener(evt, () => { try { botRefreshPetOptions(); botRenderSellList(); } catch {} });
   }
   // Toutes les listes du bot au style « Tous les vaisseaux » (historique modules).
+  try { botWireCustomEvents(); } catch {}
   watchSelects(document.getElementById("botWindow"), { maxHeight: 308 });
   botRefreshHud();
   // Reprise auto après un changement de map avec rechargement : le bot
@@ -14753,7 +14774,10 @@ function botEffectiveLaserAmmo(npc) {
 function botApplyNpcAmmo(npc) {
   const current = String(player.ammo.active || "").toLowerCase();
   if (Bot.x6Armed || (current === "sab" && Bot.sabPrev)) return;
-  const wantAmmo = botEffectiveLaserAmmo(npc);
+  let wantAmmo = botEffectiveLaserAmmo(npc);
+  // Custom events : munition maintenue pendant sa durée (si le stock suit).
+  const ceAmmo = botCeHeld("ammo");
+  if (ceAmmo && AMMO[ceAmmo] && (ceAmmo === "x1" || ammoCount(ceAmmo) > 0)) wantAmmo = ceAmmo;
   if (player.ammo.active !== wantAmmo) {
     try { setAmmo(wantAmmo); } catch {}
   }
@@ -15901,6 +15925,300 @@ function botTickRepairCloak() {
   }
 }
 
+// ============================================================================
+// Bot : custom events (onglet « Custom events »). Règles écrites par le
+// joueur : quand TOUTES les conditions tiennent (et la recharge est passée),
+// les actions sont jouées dans l'ordre. Formation, configuration et munition
+// sont MAINTENUES pendant leur durée : le bot garde ce choix au lieu du sien
+// (botUseProfile, botApplyNpcAmmo), puis reprend ses réglages.
+// ============================================================================
+
+// Valeur maintenue par un custom event pour `kind` (form | cfg | ammo), ou "".
+function botCeHeld(kind) {
+  const h = Bot.ceHold?.[kind];
+  if (!h) return "";
+  if (performance.now() >= h.until) {
+    delete Bot.ceHold[kind];
+    return "";
+  }
+  return h.value;
+}
+
+function botCeHold(kind, value, seconds) {
+  if (!(seconds > 0)) { delete Bot.ceHold[kind]; return; }
+  Bot.ceHold[kind] = { value: String(value), until: performance.now() + seconds * 1000 };
+}
+
+function botCeState(id) {
+  let st = Bot.ceState.get(id);
+  if (!st) { st = { started: false, startAt: 0, fired: false, lastFire: 0, everyFired: false, everyAt: 0, fires: 0 }; Bot.ceState.set(id, st); }
+  return st;
+}
+
+function botCeContext() {
+  const hpMax = Math.max(1, Number(player.hpMax) || 1);
+  const shMax = Number(player.shMax) || 0;
+  let foes = 0;
+  try { for (const e of enemies) if (npcIsEngagingPlayer(e)) foes++; } catch {}
+  let target = null;
+  try { target = Target.get(); } catch { target = null; }
+  const tMax = Number(target?.hpMax) || 0;
+  return {
+    hpPct: (Number(player.hp) || 0) / hpMax * 100,
+    shPct: shMax > 0 ? (Number(player.sh) || 0) / shMax * 100 : 0,
+    foes,
+    inCombat: foes > 0 || (attackActive === true && !!target && Number(target.hp) > 0),
+    targetHpPct: target && Number(target.hp) > 0 && tMax > 0 ? Number(target.hp) / tMax * 100 : null,
+  };
+}
+
+// Joue une action ; renvoie son libellé pour le journal, "" si elle n'a pas
+// pu partir (recharge, stock vide, déjà camouflé...).
+function botCeRunAction(act) {
+  switch (act.type) {
+    case "iem":
+      if (pulseCd > 0 || extraCount("iem") < 1) return "";
+      usePulse(); return "IEM";
+    case "ish":
+      if (ishCd > 0 || extraCount("ish") < 1) return "";
+      useIsh(); return "ISH";
+    case "smb":
+      if (smbCd > 0 || extraCount("smb") < 1) return "";
+      useSmb(); return "SMB";
+    case "cloak":
+      if (isPlayerCpuCloaked() || isPlayerCloaked() || cloakCd > 0 || extraCount("cloak") < 1) return "";
+      toggleCpuCloak();
+      return isPlayerCpuCloaked() ? "camouflage" : "";
+    case "formation": {
+      const f = DRONE_FORMATIONS.find((x) => x.id === act.value);
+      if (!f) return "";
+      botCeHold("form", f.id, act.hold);
+      botApplyFormation(f.id);
+      return `formation ${botFormationLabel(f)}${act.hold > 0 ? ` (${act.hold} s)` : ""}`;
+    }
+    case "config": {
+      const n = act.value === "2" ? 2 : 1;
+      botCeHold("cfg", n, act.hold);
+      botApplyConfig(n);
+      return `configuration ${n}${act.hold > 0 ? ` (${act.hold} s)` : ""}`;
+    }
+    case "ammo": {
+      const key = String(act.value || "x1").toLowerCase();
+      if (!AMMO[key] || (key !== "x1" && ammoCount(key) < 1)) return "";
+      botCeHold("ammo", key, act.hold);
+      if (player.ammo.active !== key) setAmmo(key);
+      return `munition ${key.toUpperCase()}${act.hold > 0 ? ` (${act.hold} s)` : ""}`;
+    }
+    default:
+      return "";
+  }
+}
+
+function botTickCustomEvents(dt) {
+  if (!Bot.customEvents.length || !started || player.dead) return;
+  // 4 évaluations par seconde suffisent (et évitent de recompter les NPC à
+  // chaque image).
+  Bot.ceT = (Number(Bot.ceT) || 0) - dt;
+  if (Bot.ceT > 0) return;
+  Bot.ceT = 0.25;
+  const now = performance.now();
+  const ctx = botCeContext();
+  for (const ev of Bot.customEvents) {
+    const st = botCeState(ev.id);
+    if (!ev.on) { st.started = false; continue; }
+    if (!botCustomEventDue(ev, st, ctx, now)) continue;
+    markBotCustomEventFired(ev, st, now);
+    st.fires++;
+    const done = [];
+    for (const act of ev.acts) {
+      try { const label = botCeRunAction(act); if (label) done.push(label); } catch {}
+    }
+    if (done.length) botLog(`Custom event « ${ev.name || "Sans nom"} » : ${done.join(", ")}`);
+    st.lastDone = done.length ? done.join(", ") : "aucune action possible";
+    botCeRefreshStatus(ev.id);
+  }
+}
+
+// --- Interface ---
+function botCeStatusText(id) {
+  const st = Bot.ceState.get(id);
+  if (!st?.fires) return "Jamais déclenché";
+  const ago = Math.max(0, Math.round((performance.now() - st.lastFire) / 1000));
+  return `${st.fires}× · il y a ${ago} s · ${st.lastDone || ""}`;
+}
+
+function botCeRefreshStatus(id) {
+  try {
+    const el = document.querySelector(`#botCeList [data-ce="${CSS.escape(id)}"] [data-ce-status]`);
+    if (el) el.textContent = botCeStatusText(id);
+  } catch {}
+}
+
+function botCeConditionOptions(selected) {
+  return BOT_CE_CONDITIONS.map((c) => `<option value="${c.id}"${c.id === selected ? " selected" : ""}>${escapeHtml(c.label)}</option>`).join("");
+}
+
+function botCeActionOptions(selected) {
+  return BOT_CE_ACTIONS.map((a) => `<option value="${a.id}"${a.id === selected ? " selected" : ""}>${escapeHtml(a.label)}</option>`).join("");
+}
+
+function botCeParamHtml(act) {
+  const def = botCeActionDef(act.type);
+  if (!def?.param) return "";
+  let opts = "";
+  if (def.param === "formation") {
+    opts = DRONE_FORMATIONS.map((f) => `<option value="${escapeHtml(f.id)}"${f.id === act.value ? " selected" : ""}>${escapeHtml(botFormationLabel(f))}</option>`).join("");
+  } else if (def.param === "config") {
+    opts = ["1", "2"].map((n) => `<option value="${n}"${n === act.value ? " selected" : ""}>${n}</option>`).join("");
+  } else if (def.param === "ammo") {
+    opts = botAmmoOptions(act.value);
+  }
+  return `<select data-k="value" aria-label="Choix">${opts}</select>`
+    + (def.hold ? `<span class="botCeWord">pendant</span><input data-k="hold" type="number" min="0" max="${BOT_CE_HOLD_MAX}" step="1" value="${act.hold}" aria-label="Durée de maintien (s)" /><span class="botCeUnit">s</span>` : "");
+}
+
+function botRenderCustomEvents() {
+  const list = document.getElementById("botCeList");
+  if (!list) return;
+  const count = document.getElementById("botCeCount");
+  if (count) count.textContent = Bot.customEvents.length ? `(${Bot.customEvents.length})` : "";
+  const addBtn = document.getElementById("botCeAdd");
+  if (addBtn) addBtn.disabled = Bot.customEvents.length >= BOT_CE_MAX_EVENTS;
+  if (!Bot.customEvents.length) {
+    list.innerHTML = `<div class="botCeEmpty">Aucun custom event. Clique sur « + Nouvel événement » pour en créer un.</div>`;
+    return;
+  }
+  list.innerHTML = Bot.customEvents.map((ev, i) => {
+    const hasEvery = ev.conds.some((c) => c.type === "every");
+    const conds = ev.conds.map((c, ci) => {
+      const def = botCeConditionDef(c.type);
+      return `<div class="botCeLine" data-ce-cond="${ci}">`
+        + `<span class="botCeWord">${ci === 0 ? "Si" : "et"}</span>`
+        + `<select data-k="type" aria-label="Condition">${botCeConditionOptions(c.type)}</select>`
+        + (def?.unit ? `<input data-k="value" type="number" min="${def.min}" max="${def.max}" step="1" value="${c.value}" aria-label="Valeur" /><span class="botCeUnit">${escapeHtml(def.unit)}</span>` : "")
+        + `<button type="button" class="botCeX" data-ce-rm-cond="${ci}" title="Supprimer la condition" aria-label="Supprimer la condition">✕</button>`
+        + `</div>`;
+    }).join("");
+    const acts = ev.acts.map((a, ai) => `<div class="botCeLine" data-ce-act="${ai}">`
+      + `<span class="botCeWord">${ai + 1}.</span>`
+      + `<select data-k="type" aria-label="Action">${botCeActionOptions(a.type)}</select>`
+      + botCeParamHtml(a)
+      + `<button type="button" class="botCeX" data-ce-rm-act="${ai}" title="Supprimer l'action" aria-label="Supprimer l'action">✕</button>`
+      + `</div>`).join("");
+    const warn = !ev.conds.length ? "Ajoute au moins une condition." : !ev.acts.length ? "Ajoute au moins une action." : "";
+    return `<div class="botCeCard${ev.on ? "" : " off"}" data-ce="${escapeHtml(ev.id)}">`
+      + `<div class="botCeHead">`
+      + `<label class="botSwitch" title="Activer / désactiver"><input type="checkbox" data-ce-field="on"${ev.on ? " checked" : ""} /><i></i></label>`
+      + `<input class="botCeName" type="text" data-ce-field="name" maxlength="40" value="${escapeHtml(ev.name)}" placeholder="Événement ${i + 1}" aria-label="Nom de l'événement" />`
+      + `<label class="botCeCd${hasEvery ? " muted" : ""}" title="${hasEvery ? "Avec « Toutes les », c'est son intervalle qui fixe le rythme." : "Délai minimum entre deux déclenchements."}"><span>Recharge</span><input type="number" data-ce-field="cooldown" min="0" max="3600" step="1" value="${ev.cooldown}"${hasEvery ? " disabled" : ""} /><span class="botCeUnit">s</span></label>`
+      + `<button type="button" class="botCeDel" data-ce-del title="Supprimer l'événement">Supprimer</button>`
+      + `</div>`
+      + `<div class="botCeBody">`
+      + `<div class="botCeBlock"><div class="botCeTag">Quand</div><div class="botCeLines">${conds}</div>`
+      + (ev.conds.length < BOT_CE_MAX_CONDS ? `<button type="button" class="botCeAddLine" data-ce-add-cond>+ Condition</button>` : "") + `</div>`
+      + `<div class="botCeBlock"><div class="botCeTag">Alors</div><div class="botCeLines">${acts}</div>`
+      + (ev.acts.length < BOT_CE_MAX_ACTS ? `<button type="button" class="botCeAddLine" data-ce-add-act>+ Action</button>` : "") + `</div>`
+      + `</div>`
+      + `<div class="botCeFoot"><span data-ce-status>${escapeHtml(botCeStatusText(ev.id))}</span>${warn ? `<b>${escapeHtml(warn)}</b>` : ""}</div>`
+      + `</div>`;
+  }).join("");
+}
+
+function botWireCustomEvents() {
+  const list = document.getElementById("botCeList");
+  if (!list || list.dataset.wired) return;
+  list.dataset.wired = "1";
+  const findEv = (el) => {
+    const card = el.closest("[data-ce]");
+    return card ? Bot.customEvents.find((ev) => ev.id === card.dataset.ce) || null : null;
+  };
+  const commit = (rerender) => {
+    botSaveConfig();
+    if (rerender) botRenderCustomEvents();
+  };
+  document.getElementById("botCeAdd")?.addEventListener("click", () => {
+    if (Bot.customEvents.length >= BOT_CE_MAX_EVENTS) return;
+    Bot.customEvents.push(newBotCustomEvent(Bot.customEvents.length));
+    commit(true);
+    list.lastElementChild?.scrollIntoView?.({ block: "nearest" });
+  });
+  list.addEventListener("click", (event) => {
+    const btn = event.target.closest("button");
+    if (!btn) return;
+    const ev = findEv(btn);
+    if (!ev) return;
+    if (btn.hasAttribute("data-ce-del")) {
+      Bot.customEvents = Bot.customEvents.filter((x) => x !== ev);
+      Bot.ceState.delete(ev.id);
+    } else if (btn.hasAttribute("data-ce-add-cond")) {
+      if (ev.conds.length < BOT_CE_MAX_CONDS) ev.conds.push(newBotCeCondition(ev.conds.length ? "combat" : "hpBelow"));
+    } else if (btn.hasAttribute("data-ce-add-act")) {
+      if (ev.acts.length < BOT_CE_MAX_ACTS) ev.acts.push(newBotCeAction("iem"));
+    } else if (btn.dataset.ceRmCond != null) {
+      ev.conds.splice(Number(btn.dataset.ceRmCond), 1);
+    } else if (btn.dataset.ceRmAct != null) {
+      ev.acts.splice(Number(btn.dataset.ceRmAct), 1);
+    } else return;
+    commit(true);
+  });
+  const onEdit = (event, final) => {
+    const el = event.target;
+    const ev = findEv(el);
+    if (!ev) return;
+    const intIn = (v, min, max, fb) => { const n = Math.floor(Number(v)); return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fb; };
+    const field = el.dataset.ceField;
+    if (field === "on") {
+      ev.on = el.checked;
+      el.closest("[data-ce]")?.classList.toggle("off", !ev.on);
+      Bot.ceState.delete(ev.id);
+      return commit(false);
+    }
+    if (field === "name") { ev.name = String(el.value || "").slice(0, 40); return commit(false); }
+    if (field === "cooldown") {
+      if (!final) return;
+      ev.cooldown = intIn(el.value, 0, 3600, ev.cooldown);
+      el.value = ev.cooldown;
+      return commit(false);
+    }
+    const condRow = el.closest("[data-ce-cond]");
+    const actRow = el.closest("[data-ce-act]");
+    const k = el.dataset.k;
+    if (condRow) {
+      const c = ev.conds[Number(condRow.dataset.ceCond)];
+      if (!c) return;
+      if (k === "type") { ev.conds[Number(condRow.dataset.ceCond)] = newBotCeCondition(el.value); Bot.ceState.delete(ev.id); return commit(true); }
+      if (k === "value") {
+        if (!final) return;
+        const def = botCeConditionDef(c.type);
+        c.value = intIn(el.value, def?.min ?? 0, def?.max ?? 100, c.value);
+        el.value = c.value;
+        if (c.type === "every") Bot.ceState.delete(ev.id);
+        return commit(false);
+      }
+    } else if (actRow) {
+      const idx = Number(actRow.dataset.ceAct);
+      const a = ev.acts[idx];
+      if (!a) return;
+      if (k === "type") { ev.acts[idx] = newBotCeAction(el.value); return commit(true); }
+      if (k === "value") { a.value = String(el.value); return commit(false); }
+      if (k === "hold") {
+        if (!final) return;
+        a.hold = intIn(el.value, 0, BOT_CE_HOLD_MAX, a.hold);
+        el.value = a.hold;
+        return commit(false);
+      }
+    }
+  };
+  list.addEventListener("change", (event) => onEdit(event, true));
+  list.addEventListener("input", (event) => onEdit(event, false));
+  // Statuts « il y a N s » à jour tant que l'onglet est affiché.
+  setInterval(() => {
+    if (Bot.tab !== "events" || !isWindowShown("botWindow")) return;
+    for (const ev of Bot.customEvents) botCeRefreshStatus(ev.id);
+  }, 1000);
+  botRenderCustomEvents();
+}
+
 function tickBot(dt) {
   // Seul l'ordre de combat de ce tick peut imposer le NPC au navigateur.
   Bot.combatMoveTargetId = null;
@@ -16034,6 +16352,9 @@ function tickBot(dt) {
     botRefreshHudThrottled(dt);
     return;
   }
+
+  // Custom events (conditions -> actions), avant les compétences auto.
+  try { botTickCustomEvents(dt); } catch {}
 
   // Compétences auto : IEM si assailli par N+, ISH si coque critique.
   // Vérifiés prêts avant appel (pas de spam de toasts de recharge).
