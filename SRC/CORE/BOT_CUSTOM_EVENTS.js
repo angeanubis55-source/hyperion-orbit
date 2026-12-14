@@ -35,15 +35,45 @@ export const BOT_CE_CONDITIONS = Object.freeze([
 
 // Actions. param : liste à choisir (formation, config, ammo) ; hold : durée
 // de maintien (s) pendant laquelle le bot garde ce choix au lieu du sien.
+// group : rubrique de la liste déroulante. Toute action est vérifiée avant de
+// partir (stock, recharge, possession, vaisseau) : si elle ne peut pas être
+// lancée, elle est sautée sans rien consommer.
+export const BOT_CE_ACTION_GROUPS = Object.freeze([
+  { id: "extras", label: "Extras" },
+  { id: "tech", label: "High tech & aptitudes" },
+  { id: "weapons", label: "Roquettes, mines & feux" },
+  { id: "setup", label: "Réglages" },
+  { id: "bar", label: "Barre d'action & touches" },
+]);
 export const BOT_CE_ACTIONS = Object.freeze([
-  { id: "iem", label: "Lancer une IEM" },
-  { id: "ish", label: "Lancer une ISH" },
-  { id: "smb", label: "Lancer une SMB" },
-  { id: "cloak", label: "Se camoufler" },
-  { id: "formation", label: "Passer en formation", param: "formation", hold: true },
-  { id: "config", label: "Passer en configuration", param: "config", hold: true },
-  { id: "ammo", label: "Passer en munition", param: "ammo", hold: true },
+  { id: "iem", label: "Lancer une IEM", group: "extras" },
+  { id: "ish", label: "Lancer une ISH", group: "extras" },
+  { id: "smb", label: "Lancer une SMB", group: "extras" },
+  { id: "cloak", label: "Se camoufler", group: "extras" },
+  { id: "tech", label: "Utiliser une high tech", param: "tech", group: "tech" },
+  { id: "ability", label: "Utiliser une aptitude", param: "ability", group: "tech" },
+  { id: "rocket", label: "Tirer une roquette", param: "rocket", group: "weapons" },
+  { id: "salvo", label: "Tirer une salve (lance-roquettes)", group: "weapons" },
+  { id: "mine", label: "Poser une mine", param: "mine", group: "weapons" },
+  { id: "firework", label: "Poser un feu d'artifice", param: "firework", group: "weapons" },
+  { id: "formation", label: "Passer en formation", param: "formation", hold: true, group: "setup" },
+  { id: "config", label: "Passer en configuration", param: "config", hold: true, group: "setup" },
+  { id: "ammo", label: "Passer en munition", param: "ammo", hold: true, group: "setup" },
+  { id: "pet", label: "Mode P.E.T", param: "pet", group: "setup" },
+  // Touche du jeu (raccourci des paramètres) et slot de la barre d'action
+  // (1-20 : barre principale, 21-30 : barre rapide) : le contenu est vérifié
+  // comme l'action correspondante avant d'être joué.
+  { id: "key", label: "Presser une touche", param: "key", group: "bar" },
+  { id: "slot", label: "Utiliser un slot", param: "slot", group: "bar" },
 ].map((a) => Object.freeze(a)));
+
+// Raccourcis jouables par un custom event (les slots ont leur action, et
+// Start / Stop Bot arrêterait le bot lui-même).
+export const BOT_CE_KEY_ACTIONS = Object.freeze([
+  "toggleAttack", "fireRocket", "switchConfig", "portal", "petToggle", "petCombat",
+  "tertiaryToggle", "toggleDock", "toggleWindows",
+]);
+export const BOT_CE_SLOT_COUNT = 30;
 
 export const BOT_CE_HOLD_DEFAULT = 10;
 export const BOT_CE_HOLD_MAX = 3600;
@@ -72,7 +102,8 @@ export function newBotCeAction(type = "iem") {
   const def = actDef(type) || actDef("iem");
   return {
     type: def.id,
-    value: def.param === "config" ? "1" : def.param === "ammo" ? "x1" : def.param === "formation" ? "standard" : "",
+    value: def.param === "config" ? "1" : def.param === "ammo" ? "x1" : def.param === "formation" ? "standard"
+      : def.param === "key" ? "toggleAttack" : def.param === "slot" ? "1" : def.param === "pet" ? "combat" : "",
     hold: def.hold ? BOT_CE_HOLD_DEFAULT : 0,
   };
 }
@@ -100,6 +131,15 @@ function normAct(raw, { formations = null, ammos = null } = {}) {
   if (def.param === "config") value = value === "2" ? "2" : "1";
   else if (def.param === "ammo") value = ammos && !ammos.includes(value.toLowerCase()) ? "x1" : (value.toLowerCase() || "x1");
   else if (def.param === "formation") value = formations && !formations.includes(value) ? (formations[0] || "standard") : (value || "standard");
+  else if (def.param === "key") value = BOT_CE_KEY_ACTIONS.includes(value) ? value : "toggleAttack";
+  else if (def.param === "slot") value = String(intIn(value, 1, BOT_CE_SLOT_COUNT, 1));
+  // Aptitude : gardée telle quelle (elle peut appartenir à un autre vaisseau).
+  else if (def.param === "ability") value = /^ability_[\w-]{1,100}$/.test(value) ? value : "";
+  // Tech, roquette, mine, feu : identifiant du catalogue (vérifié au lancement).
+  else if (def.param === "tech" || def.param === "rocket" || def.param === "mine" || def.param === "firework") {
+    value = /^[\w-]{1,60}$/.test(value) ? value.toLowerCase() : "";
+  }
+  else if (def.param === "pet") value = /^(passive|combat|gear:[a-z0-9_-]{1,20})$/.test(value) ? value : "combat";
   else value = "";
   return { type: def.id, value, hold: def.hold ? intIn(raw?.hold, 0, BOT_CE_HOLD_MAX, BOT_CE_HOLD_DEFAULT) : 0 };
 }

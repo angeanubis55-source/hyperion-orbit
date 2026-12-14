@@ -55,6 +55,7 @@ import { botCatalogGroups, botMapGroupKey, botMapGroupLabel, botMapsLabel, build
 import { watchSelects } from "../../UI/UI_SELECT_COMBO.js";
 import {
   BOT_CE_ACTIONS, BOT_CE_CONDITIONS, BOT_CE_MAX_ACTS, BOT_CE_MAX_CONDS, BOT_CE_MAX_EVENTS, BOT_CE_HOLD_MAX,
+  BOT_CE_KEY_ACTIONS, BOT_CE_SLOT_COUNT, BOT_CE_ACTION_GROUPS,
   botCeActionDef, botCeConditionDef, botCustomEventDue, markBotCustomEventFired, newBotCeAction,
   newBotCeCondition, newBotCustomEvent, normalizeBotCustomEvents,
 } from "./BOT_CUSTOM_EVENTS.js";
@@ -1503,6 +1504,9 @@ let toggleActionDockMenu = null;
 // 3e barre : ouverte = les touches des slots pilotent ses 20 cases, puis elle
 // se referme automatiquement. Fermée = touches et clics inopérants sur elle.
 let isTertiaryActionBarOpen = () => false;
+// Bouton ORIGINAL d'une action de la barre ("ability:…", "ammo:x4"…), renseigné
+// par initializeCustomActionBar (custom events du bot).
+let actionButtonLookup = () => null;
 let collapseTertiaryActionBar = () => {};
 let toggleTertiaryActionBar = null;
 // Re-rend l'onglet actif de la palette (ex : Aptitudes après changement de vaisseau).
@@ -8265,6 +8269,7 @@ function initializeCustomActionBar() {
     button.dataset.ammoWired = "1";
     button.addEventListener("click", () => { playDockSelectSound(player.ammo.active !== key); startAttack(key); });
   }
+  actionButtonLookup = (id) => byId.get(String(id)) || null;
   let saved = [];
   try { saved = JSON.parse(localStorage.getItem(ACTION_BAR_LAYOUT_KEY) || "[]"); } catch {}
   const layout = Array.from({ length: 20 }, (_, index) => saved[index] || null);
@@ -15973,25 +15978,25 @@ function botCeContext() {
 }
 
 // Joue une action ; renvoie son libellé pour le journal, "" si elle n'a pas
-// pu partir (recharge, stock vide, déjà camouflé...).
+// pu partir. RÈGLE : rien ne part sans être vérifié avant (stock, recharge,
+// possession, vaisseau, cible) — une action impossible est sautée en
+// silence, sans rien consommer ni afficher d'erreur.
 function botCeRunAction(act) {
   switch (act.type) {
-    case "iem":
-      if (pulseCd > 0 || extraCount("iem") < 1) return "";
-      usePulse(); return "IEM";
-    case "ish":
-      if (ishCd > 0 || extraCount("ish") < 1) return "";
-      useIsh(); return "ISH";
-    case "smb":
-      if (smbCd > 0 || extraCount("smb") < 1) return "";
-      useSmb(); return "SMB";
-    case "cloak":
-      if (isPlayerCpuCloaked() || isPlayerCloaked() || cloakCd > 0 || extraCount("cloak") < 1) return "";
-      toggleCpuCloak();
-      return isPlayerCpuCloaked() ? "camouflage" : "";
+    case "iem": return botCeUseActionId("skill:pulse");
+    case "ish": return botCeUseActionId("skill:ish");
+    case "smb": return botCeUseActionId("skill:smb");
+    case "cloak": return botCeUseActionId("skill:cloak");
+    case "tech": return botCeUseActionId(`tech:${act.value}`);
+    case "ability": return botCeUseActionId(`ability:${act.value}`);
+    case "rocket": return botCeUseActionId(`rocket:${act.value}`);
+    case "salvo": return botCeUseActionId("skill:launcherUse");
+    case "mine": return botCeUseActionId(`mine:${act.value}`);
+    case "firework": return botCeUseActionId(`firework:${act.value}`);
+    case "pet": return botCeUseActionId(`petmode:${act.value}`);
     case "formation": {
       const f = DRONE_FORMATIONS.find((x) => x.id === act.value);
-      if (!f) return "";
+      if (!f || botCeFormationBlock(f.id) === "locked") return "";
       botCeHold("form", f.id, act.hold);
       botApplyFormation(f.id);
       return `formation ${botFormationLabel(f)}${act.hold > 0 ? ` (${act.hold} s)` : ""}`;
@@ -16009,9 +16014,239 @@ function botCeRunAction(act) {
       if (player.ammo.active !== key) setAmmo(key);
       return `munition ${key.toUpperCase()}${act.hold > 0 ? ` (${act.hold} s)` : ""}`;
     }
+    case "key": {
+      if (!BOT_CE_KEY_ACTIONS.includes(act.value)) return "";
+      const code = getKeybind(act.value);
+      if (!code || !botCeKeyReady(act.value)) return "";
+      // Même chemin qu'un appui réel, relâché aussitôt (pas de touche collée).
+      triggerBoundCommand(code, false);
+      try { keyboard.keyUp(code); } catch {}
+      return `touche ${codeLabel(code)} (${KEYBIND_LABELS[act.value] || act.value})`;
+    }
+    case "slot": {
+      const n = Number(act.value);
+      const id = botCeSlotActionId(n);
+      if (!id) return "";
+      const label = botCeUseActionId(id);
+      return label ? `slot ${n} (${label})` : "";
+    }
     default:
       return "";
   }
+}
+
+// Cible verrouillée vivante et à portée de tir (roquettes, salves).
+function botCeTargetInRange() {
+  let t = null;
+  try { t = Target.get(); } catch { t = null; }
+  if (!t || !(Number(t.hp) > 0)) return false;
+  try { if (netPvpBlocked(t)) return false; } catch {}
+  return dist2(player.x, player.y, t.x, t.y) <= playerRange * playerRange;
+}
+
+// Formation : "locked" (non possédée / pas assez de drones), "active"
+// (déjà en place) ou "" (possible).
+function botCeFormationBlock(id) {
+  const u = account?.user;
+  const f = DRONE_FORMATIONS.find((x) => x.id === id);
+  if (!u || !f) return "locked";
+  if (!Array.isArray(u.drones?.formations) || !u.drones.formations.includes(id)) return "locked";
+  if ((u.drones.items?.length || 0) < (Number(f.minDrones) || 0)) return "locked";
+  let activeId = "";
+  try { activeId = String(getActiveDroneFormation(u)?.id || ""); } catch {}
+  return activeId === id ? "active" : "";
+}
+
+// Tech : "" si elle peut partir maintenant, sinon la raison (pour la liste).
+function botCeTechBlock(id) {
+  const key = String(id || "").toLowerCase();
+  if (!TECH_DOCK_ITEMS.some((t) => t.id === key)) return "inconnue";
+  if (TECH_TYPES[key] && techCount(key) < 1) return "stock vide";
+  if (techCooldownLeftSec(key) > 0) return "recharge";
+  if (key === "speed-burst" && (Number(player.speedBurstT) || 0) > 0) return "active";
+  if (key === "chain-impulse" && player.chainArmed === true) return "active";
+  if (key === "precision-targeter" && techPrecisionActive()) return "active";
+  if (key === "energy-leech" && techEnergyLeechActive()) return "active";
+  if (key === "npc-bomb" && techNpcBombFrom && performance.now() - techNpcBombFrom < NPC_BOMB_DURATION_MS) return "active";
+  if ((key === "shield-backup" || key === "shield-backup-2") && !(Number(player.shMax) > 0 && Number(player.sh) < Number(player.shMax))) return "bouclier plein";
+  if ((key === "battle-repair-bot" || key === "battle-repair-bot-2") && !(Number(player.hp) < Number(player.hpMax))) return "coque pleine";
+  return "";
+}
+
+// Mode P.E.T : "" si on peut y passer maintenant.
+function botCePetBlock(value) {
+  let entries = null;
+  try { entries = petModeEntries(); } catch { return "indisponible"; }
+  if (!entries?.has) return "pas de P.E.T";
+  const opt = entries.opts.find((o) => o.value === value);
+  if (!opt) return "gear non équipé";
+  if (entries.want === value) return "déjà actif";
+  if (opt.disabled) return "recharge";
+  try { if (kkRunActive()) return "kamikaze en cours"; } catch {}
+  if (value.startsWith("gear:") && !(Math.floor(Number(account.user?.pet?.fuel) || 0) > 0)) return "plus de carburant";
+  return "";
+}
+
+// Touche : refuse ce qui ne pourrait pas marcher (roquette sans stock...).
+function botCeKeyReady(action) {
+  if (action === "fireRocket") {
+    const r = activeRocket();
+    return !!r && r.manual !== false && rocketCount(r.id) > 0 && rocketCooldownLeft(r.id) <= 0 && botCeTargetInRange();
+  }
+  if (action === "petToggle" || action === "petCombat") return account?.user?.pet?.owned === true;
+  return true;
+}
+
+// Vérifie puis joue une action de la barre (même identifiant que les slots :
+// ammo:x4, skill:pulse, tech:speed-burst, ability:..., rocket:..., mine:...).
+// Renvoie son libellé, ou "" si elle ne peut pas partir.
+function botCeUseActionId(actionId) {
+  const id = String(actionId || "");
+  const sep = id.indexOf(":");
+  if (sep < 0 || player.dead || !started) return "";
+  const fam = id.slice(0, sep);
+  const val = id.slice(sep + 1);
+  const click = () => { const b = actionButtonLookup(id); if (!b) return false; b.click(); return true; };
+  switch (fam) {
+    case "skill":
+      if (val === "pulse") {
+        if (pulseCd > 0 || extraCount("iem") < 1) return "";
+        usePulse(); return "IEM";
+      }
+      if (val === "ish") {
+        if (ishCd > 0 || extraCount("ish") < 1) return "";
+        useIsh(); return "ISH";
+      }
+      if (val === "smb") {
+        if (smbCd > 0 || extraCount("smb") < 1) return "";
+        useSmb(); return "SMB";
+      }
+      if (val === "cloak") {
+        if (isPlayerCpuCloaked() || isPlayerCloaked() || cloakCd > 0 || extraCount("cloak") < 1) return "";
+        try { if (cloakBlockedOnMap()) return ""; } catch {}
+        toggleCpuCloak();
+        return isPlayerCpuCloaked() ? "camouflage" : "";
+      }
+      if (val === "launcherUse") {
+        const rid = String(player.launcherActive || "").toLowerCase();
+        if (getRocketType(rid)?.manual !== false || launcherLitNow() <= 0 || !botCeTargetInRange()) return "";
+        return tryFireSalvo() ? `salve ${getRocketType(rid)?.short || rid.toUpperCase()}` : "";
+      }
+      return ""; // Réparation : automatique, rien à lancer.
+    case "ammo": {
+      const key = val.toLowerCase();
+      if (!AMMO[key] || (key !== "x1" && ammoCount(key) < 1)) return "";
+      return click() ? `munition ${key.toUpperCase()}` : "";
+    }
+    case "tech": {
+      if (botCeTechBlock(val)) return "";
+      triggerTech(val);
+      return `high tech ${botCeTechName(val)}`;
+    }
+    case "ability": {
+      const group = currentAbilityShipMatch();
+      // Aptitude d'un autre vaisseau, en recharge ou modules brouillés : rien.
+      if (!group?.ids?.includes(val)) return "";
+      try { if (Number(getAbilityCooldown(val)?.left) > 0) return ""; } catch {}
+      if ((player.jamT || 0) > 0) return "";
+      return click() ? `aptitude ${botCeAbilityName(val)}` : "";
+    }
+    case "rocket": {
+      const r = getRocketType(val);
+      if (!r || rocketCount(r.id) < 1) return "";
+      if (r.manual === false) {
+        // Lance-roquettes : le clic ne fait que le sélectionner.
+        if (String(player.launcherActive || "").toLowerCase() === r.id) return "";
+        return click() ? `lance-roquettes ${r.short || r.id}` : "";
+      }
+      if (rocketCooldownLeft(r.id) > 0 || !botCeTargetInRange()) return "";
+      // Tir de CE type sans changer la roquette choisie par le joueur.
+      const prev = player.rocketActive;
+      player.rocketActive = r.id;
+      let ok = false;
+      try { ok = tryFireRocket({ strict: true, auto: true }); } finally { player.rocketActive = prev; }
+      try { updateAmmoUI(); } catch {}
+      return ok ? `roquette ${r.short || r.id}` : "";
+    }
+    case "mine":
+      if (!getMineType(val) || mineStock(val) < 1 || mineLayBusy) return "";
+      layMine(val);
+      return `mine ${getMineType(val)?.code || val}`;
+    case "firework":
+      if (!getFireworkType(val) || fireworkStock(val) < 1 || fireworkLaunchBusy) return "";
+      launchFirework(val);
+      return getFireworkType(val)?.name || "feu d'artifice";
+    case "formation": {
+      const f = DRONE_FORMATIONS.find((x) => x.id === val);
+      if (!f || botCeFormationBlock(val)) return "";
+      botApplyFormation(val);
+      return `formation ${botFormationLabel(f)}`;
+    }
+    case "petmode": {
+      if (botCePetBlock(val)) return "";
+      applyPetModeValue(val);
+      return `P.E.T ${botCePetLabel(val)}`;
+    }
+    default:
+      return "";
+  }
+}
+
+function botCeTechName(id) {
+  const key = String(id || "").toLowerCase();
+  return TECH_TYPES[key]?.name || TECH_DOCK_ITEMS.find((t) => t.id === key)?.label || key;
+}
+
+function botCePetLabel(value) {
+  if (value === "passive") return "Passif";
+  if (value === "combat") return "Combat";
+  try {
+    const o = petModeEntries().opts.find((x) => x.value === value);
+    if (o) return o.short || o.label;
+  } catch {}
+  return String(value).replace(/^gear:/, "").toUpperCase();
+}
+
+// Slot n (1-20 : barre principale, 21-30 : barre rapide) : bouton d'action
+// posé dedans, ou null si vide.
+function botCeSlotButton(n) {
+  if (!(n >= 1 && n <= BOT_CE_SLOT_COUNT)) return null;
+  const sel = n <= 20 ? "#ammoBar .actionSlots > .actionSlot" : "#ammoBar .tertiarySlots > .actionSlot";
+  const slot = document.querySelectorAll(sel)[n <= 20 ? n - 1 : n - 21];
+  return slot?.querySelector(".ammoBtn, .rocketQuickAction, .launcherAutoBtn") || null;
+}
+
+function botCeSlotActionId(n) {
+  const btn = botCeSlotButton(n);
+  if (!btn) return "";
+  return String(btn.dataset.actionId
+    || (btn.dataset.ammo ? `ammo:${btn.dataset.ammo}` : btn.dataset.skill ? `skill:${btn.dataset.skill}` : ""));
+}
+
+// Ce que contient le slot n, en clair (« X4 », « Tortue », « vide »).
+function botCeSlotContent(n) {
+  const btn = botCeSlotButton(n);
+  if (!btn) return "vide";
+  const id = botCeSlotActionId(n);
+  if (id.startsWith("ability:")) return botCeAbilityName(id.slice(8));
+  if (id.startsWith("tech:")) return botCeTechName(id.slice(5));
+  if (id.startsWith("petmode:")) return `P.E.T ${botCePetLabel(id.slice(8))}`;
+  if (id === "skill:launcherUse") return "salve lance-roquettes";
+  const text = btn.querySelector("strong, span")?.textContent?.trim();
+  if (text) return text;
+  if (id.startsWith("ammo:")) return id.slice(5).toUpperCase();
+  return String(btn.title || id).split("\n")[0].slice(0, 40) || "action";
+}
+
+// Touche d'un slot (slots 1-20) ; barre rapide : touches 1..0 une fois ouverte.
+function botCeSlotKey(n) {
+  if (n <= 20) return codeLabel(getKeybind(`slot${n}`));
+  return "barre rapide";
+}
+
+function botCeAbilityName(id) {
+  try { const info = getAbilityInfo(id); if (info?.name) return info.name; } catch {}
+  return String(id).replace(/^ability_/, "").replace(/[-_]+/g, " ");
 }
 
 function botTickCustomEvents(dt) {
@@ -16059,19 +16294,87 @@ function botCeConditionOptions(selected) {
 }
 
 function botCeActionOptions(selected) {
-  return BOT_CE_ACTIONS.map((a) => `<option value="${a.id}"${a.id === selected ? " selected" : ""}>${escapeHtml(a.label)}</option>`).join("");
+  return BOT_CE_ACTION_GROUPS.map((g) => {
+    const items = BOT_CE_ACTIONS.filter((a) => a.group === g.id);
+    if (!items.length) return "";
+    return `<optgroup label="${escapeHtml(i18nText(g.label))}">`
+      + items.map((a) => `<option value="${a.id}"${a.id === selected ? " selected" : ""}>${escapeHtml(a.label)}</option>`).join("")
+      + `</optgroup>`;
+  }).join("");
+}
+
+// Première valeur utile quand on choisit un type d'action (ce qu'on possède).
+function botCeDefaultValue(type) {
+  try {
+    if (type === "ability") return currentAbilityShipMatch()?.ids?.[0] || "";
+    if (type === "tech") return (TECH_DOCK_ITEMS.find((t) => techCount(t.id) > 0) || TECH_DOCK_ITEMS[0])?.id || "";
+    if (type === "rocket") {
+      const ids = ROCKET_IDS.filter((id) => getRocketType(id)?.manual !== false);
+      return ids.find((id) => rocketCount(id) > 0) || ids[0] || "";
+    }
+    if (type === "mine") { const all = Object.values(MINE_TYPES); return (all.find((m) => mineStock(m.id) > 0) || all[0])?.id || ""; }
+    if (type === "firework") { const all = Object.values(FIREWORK_TYPES); return (all.find((f) => fireworkStock(f.id) > 0) || all[0])?.id || ""; }
+    if (type === "pet") return "combat";
+  } catch {}
+  return "";
+}
+
+// Libellé d'option avec ce qui bloque (« stock vide », « non possédée »).
+function botCeOpt(value, label, selected, note = "") {
+  return `<option value="${escapeHtml(value)}"${value === selected ? " selected" : ""}>${escapeHtml(note ? `${label} (${note})` : label)}</option>`;
 }
 
 function botCeParamHtml(act) {
   const def = botCeActionDef(act.type);
   if (!def?.param) return "";
   let opts = "";
+  const v = String(act.value || "");
   if (def.param === "formation") {
-    opts = DRONE_FORMATIONS.map((f) => `<option value="${escapeHtml(f.id)}"${f.id === act.value ? " selected" : ""}>${escapeHtml(botFormationLabel(f))}</option>`).join("");
+    opts = DRONE_FORMATIONS.map((f) => botCeOpt(f.id, botFormationLabel(f), v, botCeFormationBlock(f.id) === "locked" ? "non possédée" : "")).join("");
   } else if (def.param === "config") {
-    opts = ["1", "2"].map((n) => `<option value="${n}"${n === act.value ? " selected" : ""}>${n}</option>`).join("");
+    opts = ["1", "2"].map((n) => botCeOpt(n, n, v)).join("");
   } else if (def.param === "ammo") {
     opts = botAmmoOptions(act.value);
+  } else if (def.param === "key") {
+    opts = BOT_CE_KEY_ACTIONS.map((k) => botCeOpt(k, `${codeLabel(getKeybind(k))} (${KEYBIND_LABELS[k] || k})`, v)).join("");
+  } else if (def.param === "slot") {
+    for (let n = 1; n <= BOT_CE_SLOT_COUNT; n++) {
+      const where = n <= 20 ? `Slot ${n}` : `Barre rapide ${n - 20}`;
+      opts += botCeOpt(String(n), `${where} — ${botCeSlotKey(n)} (${botCeSlotContent(n)})`, v);
+    }
+  } else if (def.param === "ability") {
+    const ids = currentAbilityShipMatch()?.ids || [];
+    const list = v && !ids.includes(v) ? [v, ...ids] : ids;
+    if (!list.length) opts = `<option value="">Aucune aptitude sur ce vaisseau</option>`;
+    else opts = list.map((id) => botCeOpt(id, botCeAbilityName(id), v, ids.includes(id) ? "" : "autre vaisseau")).join("");
+  } else if (def.param === "tech") {
+    opts = TECH_DOCK_ITEMS.map((t) => {
+      const n = TECH_TYPES[t.id] ? techCount(t.id) : null;
+      return botCeOpt(t.id, botCeTechName(t.id), v, n == null ? "" : n > 0 ? `×${n}` : "stock vide");
+    }).join("");
+  } else if (def.param === "rocket") {
+    opts = ROCKET_IDS.filter((id) => getRocketType(id)?.manual !== false).map((id) => {
+      const r = getRocketType(id);
+      const n = rocketCount(id);
+      return botCeOpt(id, r?.name || id, v, n > 0 ? `×${n}` : "stock vide");
+    }).join("");
+  } else if (def.param === "mine") {
+    opts = Object.values(MINE_TYPES).map((m) => {
+      const n = mineStock(m.id);
+      return botCeOpt(m.id, `${m.code} — ${m.name}`, v, n > 0 ? `×${n}` : "stock vide");
+    }).join("");
+  } else if (def.param === "firework") {
+    opts = Object.values(FIREWORK_TYPES).map((f) => {
+      const n = fireworkStock(f.id);
+      return botCeOpt(f.id, f.name, v, n > 0 ? `×${n}` : "stock vide");
+    }).join("");
+  } else if (def.param === "pet") {
+    let entries = null;
+    try { entries = petModeEntries(); } catch {}
+    const values = ["passive", "combat", ...(entries?.opts || []).map((o) => o.value).filter((x) => x.startsWith("gear:"))];
+    if (v && !values.includes(v)) values.push(v);
+    const equipped = new Set((entries?.opts || []).map((o) => o.value));
+    opts = values.map((x) => botCeOpt(x, botCePetLabel(x), v, !entries?.has ? "pas de P.E.T" : equipped.has(x) ? "" : "gear non équipé")).join("");
   }
   return `<select data-k="value" aria-label="Choix">${opts}</select>`
     + (def.hold ? `<span class="botCeWord">pendant</span><input data-k="hold" type="number" min="0" max="${BOT_CE_HOLD_MAX}" step="1" value="${act.hold}" aria-label="Durée de maintien (s)" /><span class="botCeUnit">s</span>` : "");
@@ -16199,7 +16502,12 @@ function botWireCustomEvents() {
       const idx = Number(actRow.dataset.ceAct);
       const a = ev.acts[idx];
       if (!a) return;
-      if (k === "type") { ev.acts[idx] = newBotCeAction(el.value); return commit(true); }
+      if (k === "type") {
+        const next = newBotCeAction(el.value);
+        if (!next.value && next.type !== "slot" && next.type !== "key") next.value = botCeDefaultValue(next.type) || next.value;
+        ev.acts[idx] = next;
+        return commit(true);
+      }
       if (k === "value") { a.value = String(el.value); return commit(false); }
       if (k === "hold") {
         if (!final) return;
