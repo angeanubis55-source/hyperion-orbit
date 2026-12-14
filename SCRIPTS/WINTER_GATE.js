@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
   WINTER_CONVOY_DURATION, WINTER_CONVOY_HP, WINTER_CONVOY_LEG, WINTER_CONVOY_SPEED, WINTER_CONVOY_WORLD,
-  createWinterConvoyRoute, isWinterGateActive, winterConvoyReward, winterConvoyWave, winterGateSession,
+  createWinterConvoyRoute, isWinterGateActive, winterConvoyBossMult, winterConvoyReward, winterConvoyWave, winterGateSession,
 } from "../SRC/CORE/WINTER_CONVOY.js";
 
 // Fin de session affichée avant la fermeture (récompense, retour base).
@@ -174,7 +174,7 @@ function attachSim(sim) {
 
 // Départ d'une étape : vague cumulative + prochain arrêt.
 function startLeg(sim, ctx) {
-  try { sim.spawnConvoyAttackers(winterConvoyWave(gate.wave)); } catch {}
+  try { sim.spawnConvoyAttackers(winterConvoyWave(gate.wave), Date.now(), { mult: winterConvoyBossMult(gate.wave + 1) }); } catch {}
   gate.stopAt = gate.dist + WINTER_CONVOY_LEG;
   gate.moving = true;
 }
@@ -311,7 +311,7 @@ function tickInner(room, sim, ctx, now, dt) {
     // cours réapparaît (sinon elle compterait comme tuée).
     if (gate.respawnWave) {
       gate.respawnWave = false;
-      try { sim.spawnConvoyAttackers(winterConvoyWave(gate.wave)); } catch {}
+      try { sim.spawnConvoyAttackers(winterConvoyWave(gate.wave), Date.now(), { mult: winterConvoyBossMult(gate.wave + 1) }); } catch {}
     }
     if (!(c.hp > 0)) {
       finish("destroyed", room, sim, ctx, now);

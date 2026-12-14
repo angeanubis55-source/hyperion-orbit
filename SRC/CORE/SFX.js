@@ -215,7 +215,7 @@ enabled: true,
         api.load("mimesisHolo", "AUDIO/MIMESIS_HOLOGRAM.mp3"),
         api.load("mimesisLaugh", "AUDIO/MIMESIS_CLONE_LAUGH.mp3"),
         api.load("retiarusCharge", "AUDIO/RETIARUS_CHARGE.mp3"),
-        // GG d'hiver : début des vagues des Bonhomes Enneigées (35+).
+        // GG d'hiver : début des vagues des Bonhomes Enneigées (40+).
         api.load("winterBossWave", "AUDIO/SF_SORCIERE_19.mp3"),
         api.load("sfx_shot_roquettes", "AUDIO/SFX_SHOT_ROQUETTES.mp3"),
         api.load("sfx_shot_lance_roquettes", "AUDIO/SFX_SHOT_LANCE_ROQUETTES.mp3"),

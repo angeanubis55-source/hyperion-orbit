@@ -145,15 +145,29 @@ export function createWinterConvoyRoute(seed) {
 }
 
 // Bonhome Enneigée : à partir de la vague WINTER_CONVOY_BOSS_FROM_WAVE, il
-// remplace toute la vague (1 à la 35e, 2 à la 36e, +1 par vague).
+// remplace toute la vague, seul. À chaque vague suivante, sa vie et tous
+// ses dégâts (sauf la SMB, fixe) sont multipliés par WINTER_CONVOY_BOSS_GROWTH
+// (x1,5 à la 41e, x2,25 à la 42e...).
 export const WINTER_CONVOY_BOSS_TYPE = "npc_Convoy_Snowman";
-export const WINTER_CONVOY_BOSS_FROM_WAVE = 35;
+export const WINTER_CONVOY_BOSS_FROM_WAVE = 40;
+export const WINTER_CONVOY_BOSS_GROWTH = 1.5;
+// Escorte du Bonhome : petits bonshommes (stats du Kristallin). Un petit
+// tué en fait apparaître 2 (npc_Convoy_Snowman_Mini.convoySplit) ; le
+// Bonhome tué emporte tous les petits.
+export const WINTER_CONVOY_BOSS_MINION_TYPE = "npc_Convoy_Snowman_Mini";
+export const WINTER_CONVOY_BOSS_MINIONS = 49;
+// Multiplicateur de vie et de dégâts du Bonhome à la vague n° `n`.
+export function winterConvoyBossMult(n) {
+  const wave = Math.max(1, Math.floor(Number(n) || 1));
+  return wave < WINTER_CONVOY_BOSS_FROM_WAVE ? 1 : WINTER_CONVOY_BOSS_GROWTH ** (wave - WINTER_CONVOY_BOSS_FROM_WAVE);
+}
 
 // Nombre de `type` dans la vague n° `n` (1 = première).
 export function winterConvoyTypeCount(type, n) {
   const wave = Math.max(1, Math.floor(Number(n) || 1));
   if (wave >= WINTER_CONVOY_BOSS_FROM_WAVE) {
-    return type === WINTER_CONVOY_BOSS_TYPE ? wave - WINTER_CONVOY_BOSS_FROM_WAVE + 1 : 0;
+    if (type === WINTER_CONVOY_BOSS_TYPE) return 1;
+    return type === WINTER_CONVOY_BOSS_MINION_TYPE ? WINTER_CONVOY_BOSS_MINIONS : 0;
   }
   const entry = WINTER_CONVOY_WAVE_TYPES.find(([t]) => t === type);
   if (!entry || wave < entry[1]) return 0;
@@ -164,14 +178,15 @@ export function winterConvoyTypeCount(type, n) {
 // Taille de la vague n° `n` (1 = première).
 export function winterConvoyWaveCount(n) {
   return WINTER_CONVOY_WAVE_TYPES.reduce((sum, [type]) => sum + winterConvoyTypeCount(type, n), 0)
-    + winterConvoyTypeCount(WINTER_CONVOY_BOSS_TYPE, n);
+    + winterConvoyTypeCount(WINTER_CONVOY_BOSS_TYPE, n) + winterConvoyTypeCount(WINTER_CONVOY_BOSS_MINION_TYPE, n);
 }
 
 // Vague n° `index` (0 = première) : liste de types à faire apparaître.
 export function winterConvoyWave(index) {
   const n = Math.max(0, Math.floor(Number(index) || 0)) + 1;
   const bosses = winterConvoyTypeCount(WINTER_CONVOY_BOSS_TYPE, n);
-  if (bosses > 0) return Array(bosses).fill(WINTER_CONVOY_BOSS_TYPE);
+  // Bonhome en tête : ses petits lui sont rattachés au spawn (NPC_ROOM).
+  if (bosses > 0) return [...Array(bosses).fill(WINTER_CONVOY_BOSS_TYPE), ...Array(winterConvoyTypeCount(WINTER_CONVOY_BOSS_MINION_TYPE, n)).fill(WINTER_CONVOY_BOSS_MINION_TYPE)];
   const types = [];
   for (const [type] of WINTER_CONVOY_WAVE_TYPES) {
     for (let k = winterConvoyTypeCount(type, n); k > 0; k--) types.push(type);

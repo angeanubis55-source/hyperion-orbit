@@ -3848,20 +3848,22 @@ NPC_TYPES.npc_Convoy_Kristalidzione = {
 for (const type of ["npc_Convoy_Ultra_Kristallon", "npc_Convoy_Kristalidzione"]) {
   NPC_TYPES[type].bulletSprite = { ...NPC_TYPES.npc_Kristallon.bulletSprite };
 }
-// Bonhome Enneigée (GG d'hiver, seul dans les vagues dès la 35e) : vie de
+// Bonhome Enneigée (GG d'hiver, seul dans les vagues dès la 40e) : vie de
 // l'Ultra Kristallon, sans bouclier. 300 000 par seconde sur le convoi, en
 // boules de neige (bulletSprite.snowball, dessinées par le client), plus des
 // aptitudes aléatoires sans palier (convoyBoss, SCRIPTS/NPC_ROOM.js) :
 // salve de boules de neige sur tous les joueurs, IEM, SMB.
 NPC_TYPES.npc_Convoy_Snowman = {
   name: "<=< Bonhome Enneigée >=>",
+  // Même apparence que ses Petits Bonhomes (sprite, taille, nom, vitesse,
+  // portée, pas de bouclier) : seul son comportement le trahit.
   sprite: { path: "NPC/NPC_SPRITES/SNOWMAN/", frames: 32, firstNumber: 1, ext: ".png", w: 113, h: 100, angleOffset: Math.PI, flipX: false, flipY: false },
   playSprite: false,
   passiveNative: false,
   spriteSpeed: 0,
   bulletSprite: { snowball: true, size: 15 },
-  r: 30, hp: convoyUltra.hp, shield: 0, speed: 200,
-  bulletDmg: 300000, bulletSpeed: 1600, shootRange: 700, shootRate: 1, burst: 1,
+  r: 30, hp: convoyUltra.hp, shield: 0, speed: NPC_TYPES.npc_Kristallin.speed,
+  bulletDmg: 300000, bulletSpeed: 1600, shootRange: NPC_TYPES.npc_Kristallin.shootRange, shootRate: 1, burst: 1,
   // 300 000 par seconde : aucun tir raté sur le convoi.
   missChance: 0,
   convoyBoss: Object.freeze({
@@ -3876,6 +3878,26 @@ NPC_TYPES.npc_Convoy_Snowman = {
     smbRadius: 500,
   }),
 };
+// Faux Bonhome (escorte du Bonhome Enneigée, 49 par vague) : apparence du
+// vrai (même nom, même sprite, même taille), comportement du Kristallin
+// (vitesse, tir, récompenses) et aucune aptitude (ni salve, ni IEM, ni SMB).
+// Vie + bouclier du Kristallin en vie seule : pas de barre de bouclier qui
+// le distinguerait du vrai. convoySplit : tué, il en fait apparaître
+// `count` à sa place (au plus `maxAlive` faux en vie autour d'un même vrai).
+NPC_TYPES.npc_Convoy_Snowman_Mini = {
+  ...NPC_TYPES.npc_Kristallin,
+  name: NPC_TYPES.npc_Convoy_Snowman.name,
+  sprite: { ...NPC_TYPES.npc_Convoy_Snowman.sprite },
+  playSprite: false,
+  spriteSpeed: 0,
+  r: NPC_TYPES.npc_Convoy_Snowman.r,
+  hp: NPC_TYPES.npc_Kristallin.hp + NPC_TYPES.npc_Kristallin.shield,
+  shield: 0,
+  bulletSprite: { snowball: true, size: 15 },
+  bulletSpeed: 1600,
+  convoySplit: Object.freeze({ count: 2, maxAlive: 200 }),
+};
+delete NPC_TYPES.npc_Convoy_Snowman_Mini.onKill;
 // Récompenses des attaquants du convoi : barème réduit de la GG d'hiver
 // (resolveNpcReward, WINTER_CONVOY_REWARD_FACTOR), identique au serveur.
 for (const type of Object.keys(NPC_TYPES)) {

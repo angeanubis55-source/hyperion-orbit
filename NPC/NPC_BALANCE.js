@@ -67,6 +67,8 @@ export const NPC_REWARDS = Object.freeze({
   npc_Kristalidzione: { credits: 600000000, exp: 122880000, honor: 983040 },
   // Bonhome Enneigée (GG d'hiver, npc_Convoy_Snowman) : 4 fois l'Ultra Kristallon.
   npc_Snowman: { credits: 1200000000, exp: 245760000, honor: 1966080 },
+  // Petit Bonhome (npc_Convoy_Snowman_Mini) : comme le Kristallin.
+  npc_Snowman_Mini: { credits: 19200, exp: 9600, honor: 32 },
   npc_Vagrant: { credits: 45000, exp: 9000, honor: 12 },
   npc_Marauder: { credits: 90000, exp: 18000, honor: 24 },
   npc_Outcast: { credits: 150000, exp: 27000, honor: 36 },

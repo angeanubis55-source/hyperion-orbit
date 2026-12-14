@@ -43823,7 +43823,10 @@ function drawEnemyBody(e, exactFrame = null) {
   const h = e.isBoss ? baseH * 1.05 : baseH;
 
   ctx.save();
-  ctx.imageSmoothingEnabled = false;
+  // sprite.smooth === "high" (images agrandies, ex. Bonhome Enneigée) : lissage
+  // haute qualité ; sinon pixel-net comme les autres NPC.
+  ctx.imageSmoothingEnabled = sp.smooth === "high";
+  if (sp.smooth === "high") ctx.imageSmoothingQuality = "high";
   const brightness = getNpcSpriteBrightness(e);
   if (brightness < 1) {
     const existingFilter = ctx.filter && ctx.filter !== "none" ? `${ctx.filter} ` : "";

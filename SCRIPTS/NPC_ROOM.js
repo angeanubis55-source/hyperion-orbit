@@ -1969,17 +1969,35 @@ drainPlayerHits() {
   }
 
   // --- GG d'hiver : attaquants du convoi (vagues de SCRIPTS/WINTER_GATE.js) ---
-  spawnConvoyAttackers(types, nowMs = Date.now()) {
+  // opts.mult : vie et dégâts des NPC à aptitudes de convoi (Bonhome
+  // Enneigée), plus forts à chaque vague (winterConvoyBossMult).
+  // opts.at { x, y } : apparition autour de ce point (petits bonshommes nés
+  // d'un petit tué) ; opts.masterUid : Bonhome auquel rattacher les petits.
+  // Un Bonhome du lot devient le maître des petits qui le suivent.
+  spawnConvoyAttackers(types, nowMs = Date.now(), opts = {}) {
     const c = this.convoy;
     if (!c) return;
+    let masterUid = opts?.masterUid ? String(opts.masterUid) : null;
     for (const type of types) {
-      const stats = statsFor(type);
-      if (!stats) continue;
+      const base = statsFor(type);
+      if (!base) continue;
+      const mult = NPC_TYPES[type]?.convoyBoss ? Math.max(1, Number(opts?.mult) || 1) : 1;
+      const stats = mult === 1 ? base : {
+        ...base,
+        hpMax: Math.round(base.hpMax * mult), shMax: Math.round(base.shMax * mult),
+        bulletDmg: Math.round(base.bulletDmg * mult),
+      };
       const n = (this.convoySeq = (Number(this.convoySeq) || 0) + 1);
       const uid = `convoy:${n}`;
-      const { x, y } = winterConvoySpawnPoint(c.x, c.y);
+      const at = opts?.at;
+      const { x, y } = at
+        ? { x: clamp(Number(at.x) + (Math.random() - 0.5) * 240, 80, this.world.w - 80), y: clamp(Number(at.y) + (Math.random() - 0.5) * 240, 80, this.world.h - 80) }
+        : winterConvoySpawnPoint(c.x, c.y);
+      const isBoss = !!NPC_TYPES[type]?.convoyBoss;
+      if (isBoss) masterUid = uid;
       this.entries.set(uid, {
         uid, campId: null, type, convoyAttacker: true,
+        convoyMaster: !isBoss && NPC_TYPES[type]?.convoySplit ? masterUid : null,
         x, y, angle: Math.atan2(c.y - y, c.x - x),
         hp: stats.hpMax, sh: stats.shMax,
         hpMax: stats.hpMax, shMax: stats.shMax, r: stats.r,
@@ -1992,9 +2010,35 @@ drainPlayerHits() {
         tx: null, ty: null, killer: null, firstBy: null, lastHitBy: null,
         lockBy: null, lockHitAt: 0, lockReleaseAt: 0, hitHist: [],
         decaying: false, deadAt: 0, ai: {},
+        bossMult: mult,
         seq: n,
       });
     }
+  }
+
+  // Mort d'un attaquant du convoi :
+  // - Bonhome Enneigée : tous ses petits meurent avec lui (explosion, sans
+  //   récompense) ;
+  // - Petit Bonhome : `count` petits apparaissent à sa place tant que son
+  //   Bonhome vit (au plus `maxAlive` petits en vie).
+  onConvoyAttackerDeath(entry, nowMs = Date.now()) {
+    const cfg = NPC_TYPES[entry.type];
+    if (cfg?.convoyBoss) {
+      for (const e of this.entries.values()) {
+        if (!e || e.convoyAttacker !== true || !(e.hp > 0) || e.convoyMaster !== entry.uid) continue;
+        e.hp = 0; e.sh = 0; e.killer = ""; e.cause = "boom"; e.deadAt = nowMs;
+        this.recordDeath({ uid: e.uid, type: e.type, x: Math.round(e.x), y: Math.round(e.y), killer: "", cause: "boom", seq: e.seq || 0, at: nowMs });
+      }
+      return;
+    }
+    const split = cfg?.convoySplit;
+    if (!split || !entry.convoyMaster) return;
+    const master = this.entries.get(entry.convoyMaster);
+    if (!master || !(master.hp > 0)) return;
+    let alive = 0;
+    for (const e of this.entries.values()) if (e && e.hp > 0 && e.convoyMaster === entry.convoyMaster) alive++;
+    const count = Math.max(0, Math.min(Number(split.count) || 2, (Number(split.maxAlive) || 200) - alive));
+    if (count > 0) this.spawnConvoyAttackers(Array(count).fill(entry.type), nowMs, { at: { x: entry.x, y: entry.y }, masterUid: entry.convoyMaster });
   }
 
   convoyAttackersAlive() {
@@ -2216,7 +2260,7 @@ drainPlayerHits() {
       const left = [];
       for (const s of ai.snowPending) {
         if (nowMs < s.at) { left.push(s); continue; }
-        this.playerHits.push({ playerId: s.pid, npcUid: e.uid, damage: Math.max(0, Number(boss.volleyDamage) || 0), kind: "snow" });
+        this.playerHits.push({ playerId: s.pid, npcUid: e.uid, damage: Math.max(0, Number(boss.volleyDamage) || 0) * (Number(e.bossMult) || 1), kind: "snow" });
       }
       ai.snowPending = left;
     }
@@ -2463,6 +2507,7 @@ drainPlayerHits() {
         try { this.releaseCubikonMinions(entry, nowMs); } catch {}
       }
       try { this.spawnOnKillWave(entry, nowMs); } catch {}
+      if (entry.convoyAttacker === true) { try { this.onConvoyAttackerDeath(entry, nowMs); } catch {} }
       try { markDead(this.universe, this.mapId, uid, Date.now()); } catch {}
       const death = { uid, type: entry.type, x: Math.round(entry.x), y: Math.round(entry.y), killer: entry.killer, cause: "gun", seq: entry.seq || 0, at: Date.now() };
       // Joueurs ayant tiré ce NPC avec le bot actif (même un instant).
