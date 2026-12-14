@@ -5907,6 +5907,17 @@ setInterval(() => {
             } catch {}
           }
         }
+        // Bonhome Enneigée (GG d'hiver) : salves de boules de neige, IEM, SMB
+        // (visuels ; les dégâts passent par drainPlayerHits ci-dessous).
+        if (typeof sim.drainConvoyBossFx === "function") {
+          for (const fx of sim.drainConvoyBossFx()) {
+            try {
+              broadcastRoom(room, JSON.stringify({ t: "npcBossFx", kind: String(fx.kind || ""), by: String(fx.uid || ""),
+                x: fx.x, y: fx.y, radius: Number(fx.radius) || 0, speed: Number(fx.speed) || 0,
+                targets: Array.isArray(fx.targets) ? fx.targets.map(String) : [] }));
+            } catch {}
+          }
+        }
         if (typeof sim.drainPlayerHits === "function") {
           const npcHitVictims = new Set();
           for (const hit of sim.drainPlayerHits()) {
@@ -5925,7 +5936,8 @@ setInterval(() => {
             const scramble = activeAbility(s, "ability_mimesis_scramble", now);
             // JAMX Creed de NPC / impulsion de la Gate Of Olympus : impact de
             // zone, jamais esquivé.
-            if (hit?.kind !== "creed" && hit?.kind !== "pulse" && Math.random() < Math.max(0, Math.min(0.9, (Number(s.evade) || 0) + (scramble ? 0.65 : 0)))) continue;
+            // Bonhome Enneigée : boules de neige de salve et SMB, jamais esquivées.
+            if (hit?.kind !== "creed" && hit?.kind !== "pulse" && hit?.kind !== "snow" && hit?.kind !== "smb" && Math.random() < Math.max(0, Math.min(0.9, (Number(s.evade) || 0) + (scramble ? 0.65 : 0)))) continue;
             const hitNow = Date.now();
             const damage = Math.max(0, Math.min(1e8, Number(hit?.damage) || 0));
             if (!(damage > 0)) continue;

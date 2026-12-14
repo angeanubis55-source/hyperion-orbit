@@ -144,9 +144,17 @@ export function createWinterConvoyRoute(seed) {
   return Object.freeze({ seed, points: Object.freeze(points.map((p) => Object.freeze(p))), length, pointAt });
 }
 
+// Bonhome Enneigée : à partir de la vague WINTER_CONVOY_BOSS_FROM_WAVE, il
+// remplace toute la vague (1 à la 35e, 2 à la 36e, +1 par vague).
+export const WINTER_CONVOY_BOSS_TYPE = "npc_Convoy_Snowman";
+export const WINTER_CONVOY_BOSS_FROM_WAVE = 35;
+
 // Nombre de `type` dans la vague n° `n` (1 = première).
 export function winterConvoyTypeCount(type, n) {
   const wave = Math.max(1, Math.floor(Number(n) || 1));
+  if (wave >= WINTER_CONVOY_BOSS_FROM_WAVE) {
+    return type === WINTER_CONVOY_BOSS_TYPE ? wave - WINTER_CONVOY_BOSS_FROM_WAVE + 1 : 0;
+  }
   const entry = WINTER_CONVOY_WAVE_TYPES.find(([t]) => t === type);
   if (!entry || wave < entry[1]) return 0;
   const [, from, start, every] = entry;
@@ -155,12 +163,15 @@ export function winterConvoyTypeCount(type, n) {
 
 // Taille de la vague n° `n` (1 = première).
 export function winterConvoyWaveCount(n) {
-  return WINTER_CONVOY_WAVE_TYPES.reduce((sum, [type]) => sum + winterConvoyTypeCount(type, n), 0);
+  return WINTER_CONVOY_WAVE_TYPES.reduce((sum, [type]) => sum + winterConvoyTypeCount(type, n), 0)
+    + winterConvoyTypeCount(WINTER_CONVOY_BOSS_TYPE, n);
 }
 
 // Vague n° `index` (0 = première) : liste de types à faire apparaître.
 export function winterConvoyWave(index) {
   const n = Math.max(0, Math.floor(Number(index) || 0)) + 1;
+  const bosses = winterConvoyTypeCount(WINTER_CONVOY_BOSS_TYPE, n);
+  if (bosses > 0) return Array(bosses).fill(WINTER_CONVOY_BOSS_TYPE);
   const types = [];
   for (const [type] of WINTER_CONVOY_WAVE_TYPES) {
     for (let k = winterConvoyTypeCount(type, n); k > 0; k--) types.push(type);

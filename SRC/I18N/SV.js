@@ -5352,6 +5352,8 @@ export default {
     "{0} spin(s)": "{0} snurr",
     "[ {0} ]": "[ {0} ]",
     "Vie restante : {0}": "Återstående liv: {0}",
+    "Vague {0} - {1} Npc restant": "Våg {0} - {1} NPC kvar",
+    "Vague {0} - {1} Npc restants": "Våg {0} - {1} NPC kvar",
     "{0} vies restantes": "{0} liv kvar",
     "{0} vie restante": "{0} liv kvar",
     "{0} (toi)": "{0} (du)",

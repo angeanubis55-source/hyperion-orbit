@@ -5352,6 +5352,8 @@ export default {
     "{0} spin(s)": "{0} Spin(s)",
     "[ {0} ]": "[ {0} ]",
     "Vie restante : {0}": "Verbleibendes Leben: {0}",
+    "Vague {0} - {1} Npc restant": "Welle {0} - {1} NPC übrig",
+    "Vague {0} - {1} Npc restants": "Welle {0} - {1} NPCs übrig",
     "{0} vies restantes": "{0} Leben übrig",
     "{0} vie restante": "{0} Leben übrig",
     "{0} (toi)": "{0} (du)",

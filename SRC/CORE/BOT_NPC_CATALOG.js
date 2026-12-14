@@ -24,7 +24,7 @@ import {
   WINTER_TYPES,
   isWinterEventActive,
 } from "../../NPC/NPC_WINTER.js";
-import { WINTER_CONVOY_WAVE_TYPES } from "./WINTER_CONVOY.js";
+import { WINTER_CONVOY_BOSS_TYPE, WINTER_CONVOY_WAVE_TYPES } from "./WINTER_CONVOY.js";
 
 // Icy des (Super) Ice Meteoroid (variante <=< Icy >=>, minions façon Cubikon).
 export const WINTER_ICY_TYPE = "npc_Meteoroid_Icy";
@@ -69,7 +69,7 @@ export const BOT_EVENT_NPCS = Object.freeze([
     id: "winter_gg",
     label: "GG d'hiver",
     isActive: (now) => isWinterEventActive(now),
-    rows: ({ npcTypes = {} } = {}) => WINTER_CONVOY_WAVE_TYPES.map(([type]) => ({
+    rows: ({ npcTypes = {} } = {}) => [...WINTER_CONVOY_WAVE_TYPES.map(([type]) => type), WINTER_CONVOY_BOSS_TYPE].map((type) => ({
       key: `event:winter_gg:${type}`,
       name: String(npcTypes?.[type]?.name || type),
       types: [type],

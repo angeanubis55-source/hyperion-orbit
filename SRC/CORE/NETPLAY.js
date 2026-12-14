@@ -865,6 +865,12 @@ export function drainNetIemHitInbox() {
   if (!netIemHitInbox.length) return [];
   return netIemHitInbox.splice(0, netIemHitInbox.length);
 }
+// Bonhome Enneigée (GG d'hiver) : { kind: snow | iem | smb, by, x, y, radius, speed, targets }.
+const netBossFxInbox = [];
+export function drainNetBossFxInbox() {
+  if (!netBossFxInbox.length) return [];
+  return netBossFxInbox.splice(0, netBossFxInbox.length);
+}
 // Tirs allies exacts (vrais + faux) : { t:shot/rshot, ... } a jouer aussitot.
 const netShotInbox = [];
 // Canon à particules des autres joueurs (animation seulement).
@@ -1843,12 +1849,23 @@ export function ensureNetplayConnection() {
         until: Math.max(0, Number(msg.until) || 0) });
       return;
     }
+    if (msg.t === "npcBossFx" && msg && typeof msg === "object") {
+      if (netBossFxInbox.length > 32) netBossFxInbox.shift();
+      netBossFxInbox.push({
+        kind: String(msg.kind || ""), by: String(msg.by || ""),
+        x: Number(msg.x) || 0, y: Number(msg.y) || 0,
+        radius: Math.max(0, Number(msg.radius) || 0), speed: Math.max(0, Number(msg.speed) || 0),
+        targets: Array.isArray(msg.targets) ? msg.targets.slice(0, 64).map(String) : [],
+      });
+      return;
+    }
     if (msg.t === "winterGate" && msg && typeof msg === "object") {
       const num = (v) => Number(v) || 0;
       netWinterGate = {
         phase: String(msg.phase || "closed"),
         startAt: num(msg.startAt), endAt: num(msg.endAt), nextOpenAt: num(msg.nextOpenAt),
         wave: Math.max(1, Math.floor(num(msg.wave))),
+        left: Math.max(0, Math.floor(num(msg.left))),
         reason: String(msg.reason || ""),
         convoy: Number.isFinite(Number(msg.x)) && Number.isFinite(Number(msg.y)) ? {
           x: num(msg.x), y: num(msg.y), vx: num(msg.vx), vy: num(msg.vy), angle: num(msg.angle),

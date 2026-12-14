@@ -3848,6 +3848,34 @@ NPC_TYPES.npc_Convoy_Kristalidzione = {
 for (const type of ["npc_Convoy_Ultra_Kristallon", "npc_Convoy_Kristalidzione"]) {
   NPC_TYPES[type].bulletSprite = { ...NPC_TYPES.npc_Kristallon.bulletSprite };
 }
+// Bonhome Enneigée (GG d'hiver, seul dans les vagues dès la 35e) : vie de
+// l'Ultra Kristallon, sans bouclier. 300 000 par seconde sur le convoi, en
+// boules de neige (bulletSprite.snowball, dessinées par le client), plus des
+// aptitudes aléatoires sans palier (convoyBoss, SCRIPTS/NPC_ROOM.js) :
+// salve de boules de neige sur tous les joueurs, IEM, SMB.
+NPC_TYPES.npc_Convoy_Snowman = {
+  name: "<=< Bonhome Enneigée >=>",
+  sprite: { path: "NPC/NPC_SPRITES/SNOWMAN/", frames: 32, firstNumber: 1, ext: ".png", w: 113, h: 100, angleOffset: Math.PI, flipX: false, flipY: false },
+  playSprite: false,
+  passiveNative: false,
+  spriteSpeed: 0,
+  bulletSprite: { snowball: true, size: 15 },
+  r: 30, hp: convoyUltra.hp, shield: 0, speed: 200,
+  bulletDmg: 300000, bulletSpeed: 1600, shootRange: 700, shootRate: 1, burst: 1,
+  // 300 000 par seconde : aucun tir raté sur le convoi.
+  missChance: 0,
+  convoyBoss: Object.freeze({
+    // Délais aléatoires (secondes, [min, max]) entre deux aptitudes.
+    volleyEvery: Object.freeze([6, 14]),
+    volleyDamage: 12000,
+    // Vitesse des boules de neige de la salve (px/s) : les dégâts tombent à l'arrivée.
+    snowSpeed: 1600,
+    iemEvery: Object.freeze([10, 25]),
+    smbEvery: Object.freeze([12, 30]),
+    smbDamage: 50000,
+    smbRadius: 500,
+  }),
+};
 // Récompenses des attaquants du convoi : barème réduit de la GG d'hiver
 // (resolveNpcReward, WINTER_CONVOY_REWARD_FACTOR), identique au serveur.
 for (const type of Object.keys(NPC_TYPES)) {

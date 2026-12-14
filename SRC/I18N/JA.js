@@ -5352,6 +5352,8 @@ export default {
     "{0} spin(s)": "スピン {0} 回",
     "[ {0} ]": "[ {0} ]",
     "Vie restante : {0}": "残りライフ：{0}",
+    "Vague {0} - {1} Npc restant": "ウェーブ {0} - 残りNPC {1}",
+    "Vague {0} - {1} Npc restants": "ウェーブ {0} - 残りNPC {1}",
     "{0} vies restantes": "残りライフ {0}",
     "{0} vie restante": "残りライフ {0}",
     "{0} (toi)": "{0}（あなた）",

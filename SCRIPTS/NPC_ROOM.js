@@ -2168,16 +2168,92 @@ drainPlayerHits() {
     e.x = clamp(e.x + move.mxv * spd * dt, 80, this.world.w - 80);
     e.y = clamp(e.y + move.myv * spd * dt, 80, this.world.h - 80);
     e.angle = Math.atan2(c.y - e.y, c.x - e.x);
+    const cfg = NPC_TYPES[e.type];
+    if (cfg?.convoyBoss && !frozen) {
+      try { this.tickConvoyBossSkills(e, cfg.convoyBoss, nowMs); } catch {}
+    }
     e.shootCd = Math.max(0, Number(e.shootCd || 0) - dt);
     if (frozen || e.canShoot === false || !(e.shootRate > 0) || e.shootCd > 0) return;
     if (nowMs < Number(e._redirectSilenceUntil || 0)) return;
     if (Math.hypot(c.x - e.x, c.y - e.y) > range) return;
     e.shootCd = (1 / Math.max(0.001, e.shootRate)) * (0.85 + Math.random() * 0.3);
+    const baseMiss = Number.isFinite(Number(cfg?.missChance)) ? Number(cfg.missChance) : 0.15;
     for (let shot = 0; shot < e.burst; shot++) {
       const accuracyPenalty = nowMs < Number(e.accuracyUntil || 0) ? Number(e.accuracyPenaltyPct) || 0 : 0;
-      if (Math.random() < Math.min(1, 0.15 + accuracyPenalty / 100)) continue;
+      if (Math.random() < Math.min(1, baseMiss + accuracyPenalty / 100)) continue;
       c.hp = Math.max(0, c.hp - Math.max(1, Math.round(e.bulletDmg * (0.95 + Math.random() * 0.1))));
     }
+  }
+
+  // Bonhome Enneigée (NPC_TYPES[type].convoyBoss) : aptitudes à intervalles
+  // aléatoires, sans palier de vie.
+  // - salve : une boule de neige sur chaque joueur de la map, dégâts à
+  //   l'arrivée (distance / snowSpeed) ;
+  // - IEM : casse les verrous posés sur lui (client) et dissipe ses
+  //   ralentissements et gels ;
+  // - SMB : dégâts aux joueurs dans le rayon.
+  // Visuels diffusés par MULTI_SERVER (drainConvoyBossFx -> npcBossFx).
+  tickConvoyBossSkills(e, boss, nowMs) {
+    const ai = e.ai || (e.ai = {});
+    const roll = (range) => {
+      const [a, b] = Array.isArray(range) ? range : [10, 20];
+      return nowMs + (Number(a) + Math.random() * (Number(b) - Number(a))) * 1000;
+    };
+    if (!ai.bossInit) {
+      ai.bossInit = true;
+      ai.volleyAt = roll(boss.volleyEvery);
+      ai.iemAt = roll(boss.iemEvery);
+      ai.smbAt = roll(boss.smbEvery);
+      ai.snowPending = [];
+    }
+    const fx = this.convoyBossFx || (this.convoyBossFx = []);
+    const pushFx = (item) => {
+      if (fx.length > 64) fx.shift();
+      fx.push({ uid: e.uid, x: Math.round(e.x), y: Math.round(e.y), ...item });
+    };
+    // Boules de neige arrivées : dégâts.
+    if (ai.snowPending.length) {
+      const left = [];
+      for (const s of ai.snowPending) {
+        if (nowMs < s.at) { left.push(s); continue; }
+        this.playerHits.push({ playerId: s.pid, npcUid: e.uid, damage: Math.max(0, Number(boss.volleyDamage) || 0), kind: "snow" });
+      }
+      ai.snowPending = left;
+    }
+    if (nowMs >= ai.volleyAt) {
+      ai.volleyAt = roll(boss.volleyEvery);
+      const speed = Math.max(200, Number(boss.snowSpeed) || 1600);
+      const targets = [];
+      for (const [pid, p] of this.players) {
+        if (!this.validTarget(p)) continue;
+        targets.push(pid);
+        const travel = Math.min(4000, Math.hypot(p.x - e.x, p.y - e.y) / speed * 1000);
+        ai.snowPending.push({ pid, at: nowMs + travel });
+      }
+      if (targets.length) pushFx({ kind: "snow", targets: targets.slice(0, 64), speed });
+    }
+    if (nowMs >= ai.iemAt) {
+      ai.iemAt = roll(boss.iemEvery);
+      e.slowUntil = 0;
+      e.slowPct = 0;
+      e.freezeUntil = 0;
+      pushFx({ kind: "iem" });
+    }
+    if (nowMs >= ai.smbAt) {
+      ai.smbAt = roll(boss.smbEvery);
+      const radius = Math.max(1, Number(boss.smbRadius) || 500);
+      for (const [pid, p] of this.players) {
+        if (!this.validTarget(p)) continue;
+        if (Math.hypot(p.x - e.x, p.y - e.y) > radius) continue;
+        this.playerHits.push({ playerId: pid, npcUid: e.uid, damage: Math.max(0, Number(boss.smbDamage) || 0), kind: "smb" });
+      }
+      pushFx({ kind: "smb", radius });
+    }
+  }
+
+  drainConvoyBossFx() {
+    if (!this.convoyBossFx?.length) return [];
+    return this.convoyBossFx.splice(0, this.convoyBossFx.length);
   }
 
   applyHit(clientId, hit) {

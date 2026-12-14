@@ -204,6 +204,8 @@ function statePayload(now) {
     endAt: gate.endAt,
     nextOpenAt: winterGateSession(now).nextOpenAt,
     wave: gate.wave + 1,
+    // NPC de la vague encore en vie (bandeau sous la vie du convoi).
+    left: gate.phase === "run" ? Math.max(0, Math.floor(Number(gate.left) || 0)) : 0,
     reason: gate.reason,
     now,
     ...(c ? {
@@ -244,6 +246,7 @@ export function tickWinterGate(room, sim, ctx) {
   gate.lastTick = now;
   try {
     tickInner(room, sim, ctx, now, dt);
+    try { gate.left = sim && typeof sim.convoyAttackersAlive === "function" ? sim.convoyAttackersAlive() : 0; } catch {}
   } finally {
     if (gate.phase !== gate.savedPhase || (gate.phase === "run" && now - gate.savedAt >= PERSIST_MS)) persistWinterGate(now);
     const every = gate.phase === "run" ? SEND_RUN_MS : SEND_IDLE_MS;

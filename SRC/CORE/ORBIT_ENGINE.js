@@ -44,7 +44,7 @@ import { computeBotCombatMove, computeBotWallMove, isPointInWall } from "./BOT_N
 import {
   WINTER_CONVOY_DURATION, WINTER_CONVOY_HP, WINTER_CONVOY_ID, WINTER_CONVOY_RADIUS, WINTER_CONVOY_SCALE,
   createWinterConvoyRoute, winterFrostPoints, winterGateArrival, winterGateSession, winterGateWindowLabel,
-  isWinterGateActive, winterPeriodFrostPoints, winterRankingPeriod,
+  isWinterGateActive, winterPeriodFrostPoints, winterRankingPeriod, WINTER_CONVOY_BOSS_FROM_WAVE,
 } from "./WINTER_CONVOY.js";
 import {
   LEVIATHAN_BOSS, LEVIATHAN_BOSS_DAMAGE_PER_POINT, LEVIATHAN_FORTRESS_TYPE, LEVIATHAN_GATE_NAME, LEVIATHAN_TYPES, isLeviathanBossType, isLeviathanGateActive,
@@ -192,7 +192,7 @@ import { createRadiationSystem } from "./RADIATION_SYSTEM.js";
 import { renderSpeedGuard } from "./SPEED_GUARD_UI.js";
 import { sendPetLink, takePetLinkDenied, netPortalCooldownLeftMs, netServerMessageAge, netSimulationStep, netGameTimeMs, netSpeedGuardActive, queueGameLogForServer } from "./NETPLAY.js";
   import { pushNetplayLocal, sendNetplayBackgroundState, netplayLocalUpdateDue, getNetplayRemotes, tickNetplayRemotes, getNetNpcs, getNetDeaths, drainNetGone, getNetBoxes, drainNetBoxInbox, drainNetDmgInbox, drainNetHealInbox, drainNetShotEvents, drainNetSkillInbox, drainNetSkillDenied, clearNetShots, clearNetplayGameplay, sendShotEvent, sendSkillUse, sendHealAlly, sendPvpHit, sendPvpPetHit, getNetSelf, setNetInstanceMode, clearNetBoxes, claimNetBox, requestBoxSync, netBoxSyncAgeMs, netBoxSnapshotReady, netInInstance, sendNetHit, netMyId, netplayStatus, sendPing, netLatencyMs, netPongAge, netHelloAckAge, netServerVersion, netConnected, forceNetReconnect, ensureNetplayConnection, drainNetPvpKillInbox, drainNetPvpPetKillInbox, takeNetNpcReward, sendPvpLoot, sendPvpLootTake, drainNetPvpLootInbox,
-  drainNetPvpLootTakeInbox, drainNetAdminKickInbox, drainNetAdminBoomInbox, drainNetBannedInbox, drainNetCheatInbox, netDisconnect, drainNetSunInbox, drainNetSundayInbox, drainNetStrikeInbox, sendStrikeClaim, requestStrikeSync, drainNetPcannonInbox, sendPcannonFx, drainNetDecloakInbox, sendExtraUse, drainNetExtraInbox, drainNetIemHitInbox, drainNetStationDmgInbox, getNetClanBases, getNetStationOwners,
+  drainNetPvpLootTakeInbox, drainNetAdminKickInbox, drainNetAdminBoomInbox, drainNetBannedInbox, drainNetCheatInbox, netDisconnect, drainNetSunInbox, drainNetSundayInbox, drainNetStrikeInbox, sendStrikeClaim, requestStrikeSync, drainNetPcannonInbox, sendPcannonFx, drainNetDecloakInbox, sendExtraUse, drainNetExtraInbox, drainNetIemHitInbox, drainNetBossFxInbox, drainNetStationDmgInbox, getNetClanBases, getNetStationOwners,
   getNetGroup, getNetLowRaid, takeNetLowRaidReward, getNetWinterGate, takeNetWinterGateReward, getNetLeviathanGate, drainNetLeviathanEvents, setNetNpcRewardHandler, getNetServerRestartAt, consumeNetServerRestart, getMyClanTag, getClanRelation, setMyClanTag, setNetDiplo, netIsAuthed, sendStationInstall, sendStationUninstall, sendStationBuild, sendStationReplace, sendStationCancelReplace, sendStationRepair, sendStationDeflectToggle, requestStationSync, sendStationHit, requestStarJumpArrival, requestHangarArrival, finishHangarArrival } from "./NETPLAY.js";
 import {
   createGatePortalState,
@@ -22547,7 +22547,47 @@ function preloadPetSprites() {
   return jobs;
 }
 
+// Boule de neige du Bonhome Enneigée (bulletSprite.snowball) : boule blanche
+// de `size` px (taille fixe, sans l'échelle des munitions) et traînée douce
+// mais bien marquée derrière elle, dans le sens opposé au vol.
+function drawSnowball(x, y, ang, size = 15) {
+  const r = Math.max(2, Number(size) || 15) / 2;
+  const bx = -Math.cos(ang), by = -Math.sin(ang);
+  const px = -by, py = bx;
+  ctx.save();
+  // Halo large et pâle, puis cœur de traînée plus dense et plus court.
+  for (const [len, width, a0] of [[r * 14, r * 1.15, 0.22], [r * 8, r * 0.8, 0.6]]) {
+    const ex = x + bx * len, ey = y + by * len;
+    const g = ctx.createLinearGradient(x, y, ex, ey);
+    g.addColorStop(0, `rgba(240,248,255,${a0})`);
+    g.addColorStop(0.4, `rgba(220,236,255,${a0 * 0.45})`);
+    g.addColorStop(1, "rgba(210,230,255,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(x + px * width, y + py * width);
+    ctx.lineTo(ex, ey);
+    ctx.lineTo(x - px * width, y - py * width);
+    ctx.closePath();
+    ctx.fill();
+  }
+  const rg = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r);
+  rg.addColorStop(0, "#ffffff");
+  rg.addColorStop(0.7, "#f3f8ff");
+  rg.addColorStop(1, "#cfe0f5");
+  ctx.shadowColor = "rgba(225,238,255,0.9)";
+  ctx.shadowBlur = 8;
+  ctx.fillStyle = rg;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawBulletSprite(x, y, ang, key, side, scale = 1, spriteOverride = null) {
+  if (side === "npc" && spriteOverride?.snowball) {
+    drawSnowball(x, y, ang, spriteOverride.size || 15);
+    return;
+  }
   if (side === "npc") {
     if (spriteOverride && spriteOverride.src) {
       const img = getCachedImage(spriteOverride.src);
@@ -34100,6 +34140,74 @@ function npcIemBlast(e, cfg = {}) {
   try { showNotification(`IEM du ${NPC_TYPES[e.type]?.name || "Saimon"} !`, 2, "info"); } catch {}
 }
 
+// Bonhome Enneigée (GG d'hiver, multi) : effets décidés par le serveur
+// (SCRIPTS/NPC_ROOM.js tickConvoyBossSkills) ; les dégâts arrivent par
+// l'état joueur, ici seulement les visuels et le verrou.
+function playNpcBossFx(fx) {
+  const foe = enemies.find((x) => x && String(x._netUid || "") === String(fx.by || "") && x.hp > 0) || null;
+  const x = foe ? foe.x : Number(fx.x) || 0;
+  const y = foe ? foe.y : Number(fx.y) || 0;
+  if (fx.kind === "iem") {
+    try { spawnPulseFx(x, y, 1, false, foe?.id ?? null); } catch {}
+    try { playNetSpatialSound("pulseIEM", x, y, { cooldown: 0.1 }); } catch {}
+    if (!foe || player.dead) return;
+    // Même effet que l'IEM des NPC : verrou cassé, pas de reverrouillage 3 s.
+    let wasLocked = false;
+    try { wasLocked = Target.get() === foe; } catch {}
+    if (wasLocked) {
+      try { stopAttack(); } catch {}
+      try { Target.clear(); } catch {}
+      try { showNotification(`IEM du ${NPC_TYPES[foe.type]?.name || "NPC"} !`, 2, "info"); } catch {}
+    }
+    const now = performance.now();
+    const ids = Array.isArray(player.iemNoLockIds) ? player.iemNoLockIds : [];
+    player.iemNoLockIds = ids
+      .filter((entry) => entry && entry.until > now && entry.id !== foe.id)
+      .concat([{ id: foe.id, until: now + 3000 }])
+      .slice(-12);
+    return;
+  }
+  if (fx.kind === "smb") {
+    try { ensureSmbFxLoaded(); } catch {}
+    try { spawnSmbFx(x, y, 1, false); } catch {}
+    try { playNetSpatialSound("smbBomb", x, y, { cooldown: 0.1 }); } catch {}
+    return;
+  }
+  if (fx.kind === "snow") {
+    const sprite = NPC_TYPES.npc_Convoy_Snowman?.bulletSprite || { snowball: true, size: 15 };
+    const spd = Math.max(200, Number(fx.speed) || 1600);
+    const me = String(netMyId() || "");
+    let remotes = null;
+    try { remotes = getNetplayRemotes(); } catch { remotes = null; }
+    for (const id of fx.targets || []) {
+      const mine = String(id) === me;
+      let tx, ty;
+      if (mine) {
+        if (player.dead) continue;
+        tx = player.x; ty = player.y;
+      } else {
+        const fr = remotes?.get(String(id));
+        if (!fr || fr.dead) continue;
+        tx = Number(fr.rx ?? fr.x); ty = Number(fr.ry ?? fr.y);
+      }
+      if (![tx, ty].every(Number.isFinite)) continue;
+      const dx = tx - x, dy = ty - y, dist = Math.hypot(dx, dy) || 1;
+      // Vers moi : visuel téléguidé (bulle d'impact, zéro dégât local).
+      // Vers un autre joueur : téléguidé par _netFriend (cible "escort"
+      // inexistante, pour ne jamais revenir vers moi).
+      addCappedProjectile(enemyBullets, {
+        x: x + dx / dist * 40, y: y + dy / dist * 40,
+        vx: dx / dist * spd, vy: dy / dist * spd, spd, r: 7,
+        life: dist / spd + 1, dmg: 0, key: "x1", scale: 1, sprite,
+        ...(mine
+          ? { target: "player", homing: true, visual: true }
+          : { target: "escort", targetId: "__snowball__", homing: false, _netFriend: String(id) }),
+        ownerId: foe?.id ?? null, miss: false,
+      }, ENTITY_LIMITS.enemyBullets);
+    }
+  }
+}
+
 // Proie revendiquée par un JPC vivant (solo) : même règle qu'en multi —
 // pas de récompense partagée tant que le bot est dessus ; le tuer libère
 // la proie (rouge + récompenses normales).
@@ -35575,6 +35683,11 @@ function processDeaths() {
         } catch {}
       }
     }
+  } catch {}
+  // Bonhome Enneigée (GG d'hiver) : salves de boules de neige, IEM, SMB.
+  try {
+    const list = drainNetBossFxInbox();
+    for (const fx of list) { try { playNpcBossFx(fx); } catch {} }
   } catch {}
   return measureGameTask("processDeaths", processDeathsMeasured);
 }
@@ -50552,6 +50665,10 @@ function tickWinterConvoy(dt) {
   if (st.phase === "run" && st.wave !== c.wave) {
     c.wave = st.wave;
     showNotification(`Vague ${st.wave} — protège le convoi !`, 3, "info");
+    // Vagues des Bonhomes Enneigées : rire de sorcière à chaque nouvelle vague.
+    if (st.wave >= WINTER_CONVOY_BOSS_FROM_WAVE) {
+      try { SFX.play("winterBossWave", { cooldown: 1 }); } catch {}
+    }
   }
 }
 
@@ -50607,6 +50724,13 @@ function drawWinterConvoyHud(ox, oy) {
   ctx.font = "700 14px system-ui";
   ctx.textBaseline = "top";
   ctx.fillText(`Vie restante : ${formatInteger(Math.ceil(esc.hp))}`, sx, by + bh + 5);
+  // Vague en cours et NPC encore en vie (compte serveur, toute la map).
+  let st = null;
+  try { st = getNetWinterGate(); } catch { st = null; }
+  if (st?.phase === "run") {
+    const left = Math.max(0, Math.floor(Number(st.left) || 0));
+    ctx.fillText(`Vague ${st.wave} - ${formatInteger(left)} Npc restant${left > 1 ? "s" : ""}`, sx, by + bh + 24);
+  }
   worldTextScale = prevTextScale;
   ctx.restore();
 }
