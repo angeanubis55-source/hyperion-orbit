@@ -119,7 +119,7 @@ import {
   unlockCurrentUserTitle,
   refreshCurrentUserTitles,
 } from "./ACCOUNT.js";
-import { extrasCapacity, fitSlotsWithExtras, shipExtraKeys, EXTRA_RADAR_BONUS, EXTRA_PET_FUEL_THRESHOLD, EXTRA_PET_FUEL_BUY, EXTRA_REPAIR_SEC, EXTRA_AIM_MISS_CUT, EXTRA_SHIELD_REGEN_PCT, RAYGUN_DAMAGE, RAYGUN_VARIANCE, RAYGUN_PROC_CHANCE, RAYGUN_ABILITY, PARTICLE_CANNON_DEFS, PCANNON_SHOT_ORDER, AURUM_BURN_ABILITY, AURUM_BURN_SEC, AURUM_BURN_TICK_DMG, AURUM_BURN_TICKS_PER_SEC, AURUM_BURN_CHUNK_SEC, AURUM_BURN_CHUNK_DMG, AURUM_BURN_CHUNKS, AURUM_SKILL_FRAMES, AURUM_SKILL_FPS } from "../DATA/SHIP_EXTRAS.js";
+import { extrasCapacity, fitSlotsWithExtras, shipExtraKeys, EXTRA_RADAR_BONUS, EXTRA_PET_FUEL_THRESHOLD, EXTRA_PET_FUEL_BUY, EXTRA_REPAIR_SEC, EXTRA_AIM_MISS_CUT, EXTRA_SHIELD_REGEN_PCT, RAYGUN_DAMAGE, RAYGUN_VARIANCE, RAYGUN_PROC_CHANCE, RAYGUN_ABILITY, PARTICLE_CANNON_DEFS, PCANNON_SHOT_ORDER, AURUM_BURN_ABILITY, AURUM_BURN_SEC, AURUM_BURN_TICK_DMG, AURUM_BURN_TICKS_PER_SEC, AURUM_BURN_CHUNK_SEC, AURUM_BURN_CHUNK_DMG, AURUM_BURN_CHUNKS, AURUM_SKILL_FRAMES, AURUM_SKILL_FPS, CORROSIVE_SKILL_FRAMES, CORROSIVE_SKILL_FPS, CORROSIVE_PEN_SEC, CORROSIVE_PEN_BONUS, THERMAL_BURST_ABILITY, THERMAL_SKILL_FRAMES, THERMAL_SKILL_FPS, THERMAL_BURST_SEC, THERMAL_BURST_DMG, ELECTRO_ARC_ABILITY, ELECTRO_SKILL_FRAMES, ELECTRO_SKILL_FPS, ELECTRO_ARC_SEC, ELECTRO_ARC_TARGETS, ELECTRO_ARC_RADIUS, ELECTRO_ARC_DMG } from "../DATA/SHIP_EXTRAS.js";
 import { pumpSharedAuction } from "./AUCTION_NET.js";
 import { apiLeviathanRankingClaim, apiWinterRankingClaim, flushNetUser, netActive, netList, noteNetConsumption, noteNetCreditGain, noteNetPetFuelConsumed, noteNetPurchase, noteNetResourceGain, noteNetServerReward, noteNetUpgradeConsumed } from "./ACCOUNT_NET.js";
 import {
@@ -35129,6 +35129,8 @@ function damageEnemy(e, dmg, shieldPenetration, crit, opts = {}) {
   if (holoWeak) dmg = Number(dmg || 0) * (1 + HOLO_WEAKEN);
   // Target Marker (Spearhead) : +10 % de pénétration sur la cible marquée.
   if (!opts.noWeaken && e && (e.markT || 0) > 0) pen = Number(pen || 0) + MARK_PEN;
+  // Canon corrosif : +30 % de pénétration pendant l'effet (1 s).
+  if (!opts.noWeaken && corrodePenOn(e)) pen = Number(pen || 0) + CORROSIVE_PEN_BONUS;
   pen = Math.max(0, Math.min(1, Number(pen || 0)));
   // Distribution officielle par alien ("shield spread", défaut 80/20) :
   // surchargeable par type dans NPC_TYPES.
@@ -36212,6 +36214,9 @@ const PCANNON_SHOTS = Object.freeze([
   Object.freeze({ dir: "COMBAT/RAYGUN/cannon_shot_aurum", frames: 19, x0: 96, x1: 500 }),
 ]);
 const PCANNON_AURUM_IDX = 3;
+const PCANNON_CORROSIVE_IDX = 2;
+const PCANNON_THERMAL_IDX = 0;
+const PCANNON_ELECTRO_IDX = 1;
 const PCANNON_FPS = 30;
 // Bouche du canon dans l'image 512x256 (point posé sur le centre du vaisseau).
 const PCANNON_ORIGIN_X = 235;
@@ -36225,6 +36230,9 @@ function preloadRaygun() {
     for (let i = 1; i <= shot.frames; i++) { try { loadImage(`${shot.dir}/${i}.png`); } catch {} }
   }
   preloadAurumSkill();
+  preloadCorrodeSkill();
+  preloadThermalSkill();
+  preloadElectroSkill();
 }
 function tickRaygun() {
   if (hasShipExtra("particle")) preloadRaygun();
@@ -36245,8 +36253,42 @@ function tickRaygun() {
         : () => getEnemyById(tid) || netPlayerProxies.get(tid) || netPetProxies.get(tid) || null;
       aurumStart({ key: `net:${String(m.by || "?")}:${String(tid ?? "")}`, getPos, x: Number(m.tx), y: Number(m.ty) });
     }
+    // Corrosif : animation sur la cible chez tout le monde (visuel ; le
+    // bonus de pénétration du tireur est appliqué par le serveur).
+    if (shot === PCANNON_SHOTS[PCANNON_CORROSIVE_IDX]) {
+      let tid = null;
+      try { tid = netVisualTarget(Number(m.tx), Number(m.ty), 500); } catch {}
+      const getPos = tid == null ? null
+        : () => getEnemyById(tid) || netPlayerProxies.get(tid) || netPetProxies.get(tid) || null;
+      corrodeStart({ key: `net:${String(m.by || "?")}:${String(tid ?? "")}`, getPos, x: Number(m.tx), y: Number(m.ty) });
+    }
+    // Thermique : animation sur la cible chez tout le monde (visuel ; les
+    // dégâts bonus ne viennent que du jeu du tireur).
+    if (shot === PCANNON_SHOTS[PCANNON_THERMAL_IDX]) {
+      let tid = null;
+      try { tid = netVisualTarget(Number(m.tx), Number(m.ty), 500); } catch {}
+      const getPos = tid == null ? null
+        : () => getEnemyById(tid) || netPlayerProxies.get(tid) || netPetProxies.get(tid) || null;
+      thermalStart({ key: `net:${String(m.by || "?")}:${String(tid ?? "")}`, getPos, x: Number(m.tx), y: Number(m.ty) });
+    }
+    // Électrique : éclairs vers les cibles choisies par le tireur (visuel).
+    if (shot === PCANNON_SHOTS[PCANNON_ELECTRO_IDX] && Array.isArray(m.arcs) && m.arcs.length) {
+      const resolve = (x, y, range) => {
+        let id = null;
+        try { id = netVisualTarget(x, y, range); } catch {}
+        return id == null ? null : () => getEnemyById(id) || netPlayerProxies.get(id) || netPetProxies.get(id) || null;
+      };
+      const arcs = [];
+      for (const a of m.arcs.slice(0, ELECTRO_ARC_TARGETS)) {
+        const x = Number(a?.[0]), y = Number(a?.[1]);
+        if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+        arcs.push({ getPos: resolve(x, y, 250), x, y });
+      }
+      if (arcs.length) electroStart({ getPos: resolve(Number(m.tx), Number(m.ty), 500), x: Number(m.tx), y: Number(m.ty), arcs });
+    }
   }
   try { tickAurumBurns(); } catch {}
+  try { tickThermalBursts(); } catch {}
 }
 // Appelé à chaque tir laser du vaisseau : 35 % de chance de déclencher le canon.
 function raygunOnLaserShot(t) {
@@ -36259,9 +36301,15 @@ function raygunOnLaserShot(t) {
   const fixedIdx = hasShipExtra("particle_aurum") ? PCANNON_AURUM_IDX : hasShipExtra("particle_thermal") ? 0 : hasShipExtra("particle_electro") ? 1 : hasShipExtra("particle_corrosive") ? 2 : -1;
   const shotIdx = fixedIdx >= 0 ? fixedIdx : Math.floor(Math.random() * PCANNON_SHOTS.length);
   const shot = PCANNON_SHOTS[shotIdx];
+  // Électrique : cibles des éclairs choisies au tir (envoyées aux autres).
+  const electroTargets = shotIdx === PCANNON_ELECTRO_IDX ? pickElectroArcTargets(t) : [];
   // Direction figée au tir : du vaisseau vers la position du NPC à cet instant.
   raygunFx.push({ shot, t0: performance.now(), ax: player.x, ay: player.y, ar: player.r, tx: t.x, ty: t.y });
-  try { sendPcannonFx({ s: shotIdx, ax: player.x, ay: player.y, tx: t.x, ty: t.y }); } catch {}
+  try {
+    sendPcannonFx({ s: shotIdx, ax: player.x, ay: player.y, tx: t.x, ty: t.y,
+      tid: fixedIdx === PCANNON_CORROSIVE_IDX ? (t._netPlayer || t._netUid || "") : "",
+      arcs: electroTargets.map((e) => [e.x, e.y]) });
+  } catch {}
   if (raygunFx.length > 6) raygunFx.shift();
   player.combatT = 5.0;
   try { breakPoliceCloak(); } catch {}
@@ -36280,6 +36328,284 @@ function raygunOnLaserShot(t) {
   // tireur). Déjà en feu : aurumStart ne fait rien.
   if (fixedIdx === PCANNON_AURUM_IDX && out && (out.total || 0) > 0) {
     aurumStart({ key: t, getPos: () => (t && !(Number.isFinite(Number(t.hp)) && !(Number(t.hp) > 0)) ? t : null), x: t.x, y: t.y, target: t });
+  }
+  // Corrosif : animation 1 s sur la cible + 30 % de pénétration pendant ce
+  // temps (seulement avec le canon corrosif équipé ; ancien CPU : visuel).
+  if (shotIdx === PCANNON_CORROSIVE_IDX && out && (out.total || 0) > 0) {
+    corrodeStart({ key: t, getPos: () => (t && !(Number.isFinite(Number(t.hp)) && !(Number(t.hp) > 0)) ? t : null),
+      x: t.x, y: t.y, target: t, mine: fixedIdx === PCANNON_CORROSIVE_IDX });
+  }
+  // Thermique : animation sur la cible, puis 16 571 dégâts bonus à la fin
+  // (seulement avec le canon thermique équipé ; ancien CPU : visuel).
+  if (shotIdx === PCANNON_THERMAL_IDX && out && (out.total || 0) > 0) {
+    thermalStart({ key: t, getPos: () => (t && !(Number.isFinite(Number(t.hp)) && !(Number(t.hp) > 0)) ? t : null),
+      x: t.x, y: t.y, target: t, mine: fixedIdx === PCANNON_THERMAL_IDX });
+  }
+  // Électrique : un éclair vers chaque cible choisie (1 s) et 15 200 dégâts
+  // chacune (seulement avec le canon électrique équipé ; ancien CPU : visuel).
+  if (electroTargets.length && out && (out.total || 0) > 0) {
+    const alive = (e) => () => (e && !(Number.isFinite(Number(e.hp)) && !(Number(e.hp) > 0)) ? e : null);
+    electroStart({ getPos: alive(t), x: t.x, y: t.y,
+      arcs: electroTargets.map((e) => ({ getPos: alive(e), x: e.x, y: e.y })) });
+    if (fixedIdx === PCANNON_ELECTRO_IDX) {
+      for (const e of electroTargets) {
+        let o = null;
+        try { o = damageEnemy(e, ELECTRO_ARC_DMG, undefined, { chance: 0, mult: 1 }, { ability: ELECTRO_ARC_ABILITY, fixedDamage: true }); } catch {}
+        if (o && (o.total || 0) > 0) { try { queueVolleyFloat(e, o, volleySeq++, 1); } catch {} }
+      }
+    }
+  }
+}
+
+// ============================================================
+// Canon électrique : comme le lien du P.E.T, jusqu'à 5 cibles (NPC ou
+// joueurs ennemis) tirées au hasard dans un rayon de 600 autour de la
+// cible touchée. « cannon_skill_electro » (éclair horizontal 512 px,
+// 30 images = 1 s) est étiré de la cible vers chacune. Visible par tous.
+// ============================================================
+const ELECTRO_SKILL = Object.freeze({ dir: "COMBAT/RAYGUN/cannon_skill_electro", frames: ELECTRO_SKILL_FRAMES, fps: ELECTRO_SKILL_FPS, x0: 10, x1: 503, cy: 256 });
+const electroFx = [];
+var electroSkillPreloaded = false;
+function preloadElectroSkill() {
+  if (electroSkillPreloaded) return;
+  electroSkillPreloaded = true;
+  for (let i = 1; i <= ELECTRO_SKILL.frames; i++) { try { loadImage(`${ELECTRO_SKILL.dir}/${i}.png`); } catch {} }
+}
+// Cibles au hasard autour de la cible touchée : NPC vivants et joueurs
+// d'une autre firme (le serveur revalide les règles PvP).
+function pickElectroArcTargets(center) {
+  const pool = [];
+  const r2 = ELECTRO_ARC_RADIUS * ELECTRO_ARC_RADIUS;
+  const near = (e) => {
+    const dx = Number(e.x) - Number(center.x), dy = Number(e.y) - Number(center.y);
+    return Number.isFinite(dx) && Number.isFinite(dy) && dx * dx + dy * dy <= r2;
+  };
+  try {
+    for (const e of enemies) {
+      if (!e || e === center || !(Number(e.hp) > 0) || e._netPlayer || e._netPet || e.isPetTarget) continue;
+      try { if (isOwnPetTarget(e)) continue; } catch {}
+      if (near(e)) pool.push(e);
+    }
+  } catch {}
+  try {
+    const noPvp = rules?.convoy === true || rules?.leviathan === true;
+    const remotes = getNetplayRemotes?.();
+    const myFirm = String(account?.user?.faction || "").toLowerCase();
+    if (!noPvp && remotes) {
+      for (const [rid, e] of netPlayerProxies) {
+        if (!e || e === center || !(Number(e.hp) > 0) || pool.includes(e)) continue;
+        const r = remotes.get(rid);
+        if (!r || r.dead || r.cloaked || r.cloakCpu) continue;
+        const rf = String(r.firm || "").toLowerCase();
+        if (myFirm && rf && rf === myFirm) continue;
+        if (near(e)) pool.push(e);
+      }
+    }
+  } catch {}
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, ELECTRO_ARC_TARGETS);
+}
+function electroStart(opts) {
+  preloadElectroSkill();
+  const now = performance.now();
+  electroFx.push({ getPos: opts.getPos || null, x: Number(opts.x) || 0, y: Number(opts.y) || 0,
+    arcs: (opts.arcs || []).map((a) => ({ getPos: a.getPos || null, x: Number(a.x) || 0, y: Number(a.y) || 0 })),
+    t0: now, until: now + ELECTRO_ARC_SEC * 1000 });
+  if (electroFx.length > 8) electroFx.shift();
+}
+function drawElectroFx(ox, oy) {
+  if (!electroFx.length) return;
+  const now = performance.now();
+  const follow = (o) => {
+    let p = null;
+    try { p = o.getPos ? o.getPos() : null; } catch { p = null; }
+    if (p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y))) { o.x = Number(p.x); o.y = Number(p.y); }
+  };
+  for (let i = electroFx.length - 1; i >= 0; i--) {
+    const fx = electroFx[i];
+    if (now >= fx.until) { electroFx.splice(i, 1); continue; }
+    follow(fx);
+    const age = now - fx.t0;
+    const frame = Math.min(ELECTRO_SKILL.frames - 1, Math.floor(age * ELECTRO_SKILL.fps / 1000));
+    const img = getCachedImage(`${ELECTRO_SKILL.dir}/${frame + 1}.png`);
+    if (!(img && img.naturalWidth > 0)) { try { loadImage(`${ELECTRO_SKILL.dir}/${frame + 1}.png`, { priority: true }); } catch {} continue; }
+    const fade = Math.max(0, Math.min(1, age / 80, (fx.until - now) / 150));
+    const span = ELECTRO_SKILL.x1 - ELECTRO_SKILL.x0;
+    for (const a of fx.arcs) {
+      follow(a);
+      const dx = a.x - fx.x, dy = a.y - fx.y;
+      const d = Math.hypot(dx, dy);
+      if (!(d > 8)) continue;
+      const sx = d / span;
+      // Hauteur : réduite pour les éclairs courts, jamais étirée au-delà.
+      const sy = Math.max(0.55, Math.min(1, sx));
+      try {
+        ctx.save();
+        ctx.translate(fx.x + ox, fx.y + oy);
+        ctx.rotate(Math.atan2(dy, dx));
+        ctx.imageSmoothingEnabled = true;
+        ctx.globalAlpha = fade;
+        ctx.drawImage(img, -ELECTRO_SKILL.x0 * sx, -ELECTRO_SKILL.cy * sy, img.naturalWidth * sx, img.naturalHeight * sy);
+        ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = fade * 0.35;
+        ctx.drawImage(img, -ELECTRO_SKILL.x0 * sx, -ELECTRO_SKILL.cy * sy, img.naturalWidth * sx, img.naturalHeight * sy);
+        ctx.restore();
+      } catch { try { ctx.restore(); } catch {} }
+    }
+  }
+}
+
+// ============================================================
+// Canon thermique : « cannon_skill_thermal » joué UNE fois en entier sur la
+// cible (23 images, 30 i/s ≈ 0,77 s, taille réelle 512 px). À la fin de
+// l'animation : 16 571 dégâts bonus (tireur seulement, validés serveur).
+// Cible déjà sous l'effet : rien n'est relancé.
+// ============================================================
+const THERMAL_SKILL = Object.freeze({ dir: "COMBAT/RAYGUN/cannon_skill_thermal", frames: THERMAL_SKILL_FRAMES, fps: THERMAL_SKILL_FPS, size: 512 });
+const thermalFx = [];
+var thermalSkillPreloaded = false;
+function preloadThermalSkill() {
+  if (thermalSkillPreloaded) return;
+  thermalSkillPreloaded = true;
+  for (let i = 1; i <= THERMAL_SKILL.frames; i++) { try { loadImage(`${THERMAL_SKILL.dir}/${i}.png`); } catch {} }
+}
+function thermalStart(opts) {
+  preloadThermalSkill();
+  const now = performance.now();
+  if (thermalFx.some((f) => f.key === opts.key && now < f.until)) return;
+  const prev = thermalFx.findIndex((f) => f.key === opts.key);
+  if (prev >= 0) thermalFx.splice(prev, 1);
+  thermalFx.push({
+    key: opts.key, getPos: opts.getPos || null, x: Number(opts.x) || 0, y: Number(opts.y) || 0,
+    t0: now, until: now + THERMAL_BURST_SEC * 1000, target: opts.target || null, pending: !!opts.mine,
+  });
+  if (thermalFx.length > 12) thermalFx.shift();
+}
+// Dégâts bonus du tireur, une fois l'animation terminée.
+function tickThermalBursts() {
+  if (!thermalFx.length) return;
+  const now = performance.now();
+  for (const fx of thermalFx) {
+    if (!fx.pending || now < fx.until) continue;
+    fx.pending = false;
+    const t = fx.target;
+    if (!t || player.dead || (Number.isFinite(Number(t.hp)) && !(Number(t.hp) > 0))) continue;
+    const reach = playerRange + 1400;
+    if (dist2(player.x, player.y, t.x, t.y) > reach * reach) continue;
+    let out = null;
+    try { out = damageEnemy(t, THERMAL_BURST_DMG, undefined, { chance: 0, mult: 1 }, { ability: THERMAL_BURST_ABILITY, fixedDamage: true }); } catch {}
+    if (out && (out.total || 0) > 0) { try { queueVolleyFloat(t, out, volleySeq++, 1); } catch {} }
+    player.combatT = 5.0;
+  }
+}
+function drawThermalFx(ox, oy) {
+  if (!thermalFx.length) return;
+  const now = performance.now();
+  for (let i = thermalFx.length - 1; i >= 0; i--) {
+    const fx = thermalFx[i];
+    let p = null;
+    try { p = fx.getPos ? fx.getPos() : null; } catch { p = null; }
+    if (p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y))) { fx.x = Number(p.x); fx.y = Number(p.y); }
+    else if (fx.getPos && now < fx.until - 250) fx.until = now + 250;
+    if (now >= fx.until) { if (!fx.pending) thermalFx.splice(i, 1); continue; }
+    const age = now - fx.t0;
+    const pos = Math.min(THERMAL_SKILL.frames - 1, age * THERMAL_SKILL.fps / 1000);
+    const frame = Math.floor(pos);
+    const blend = pos - frame;
+    const img = getCachedImage(`${THERMAL_SKILL.dir}/${frame + 1}.png`);
+    const nextImg = frame + 1 < THERMAL_SKILL.frames ? getCachedImage(`${THERMAL_SKILL.dir}/${frame + 2}.png`) : null;
+    if (!(img && img.naturalWidth > 0)) { try { loadImage(`${THERMAL_SKILL.dir}/${frame + 1}.png`, { priority: true }); } catch {} continue; }
+    const fade = Math.max(0, Math.min(1, age / 80, (fx.until - now) / 120));
+    const size = THERMAL_SKILL.size;
+    const x = fx.x + ox - size / 2, y = fx.y + oy - size / 2;
+    try {
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.globalAlpha = fade;
+      ctx.drawImage(img, x, y, size, size);
+      if (nextImg && nextImg.naturalWidth > 0 && blend > 0.02) {
+        ctx.globalAlpha = fade * blend;
+        ctx.drawImage(nextImg, x, y, size, size);
+      }
+      ctx.restore();
+    } catch { try { ctx.restore(); } catch {} }
+  }
+}
+
+// ============================================================
+// Canon corrosif : « cannon_skill_corrosive » joué UNE fois en entier sur
+// la cible (30 images, 30 i/s = 1 s, taille réelle 256 px). Pendant ce
+// temps : +30 % de pénétration du tireur sur la cible, icône du Marqueur
+// au-dessus de sa barre de vie. Cible déjà corrodée : rien n'est relancé.
+// ============================================================
+const CORRODE_SKILL = Object.freeze({ dir: "COMBAT/RAYGUN/cannon_skill_corrosive", frames: CORROSIVE_SKILL_FRAMES, fps: CORROSIVE_SKILL_FPS, size: 256 });
+const corrodeFx = [];
+var corrodeSkillPreloaded = false;
+function preloadCorrodeSkill() {
+  if (corrodeSkillPreloaded) return;
+  corrodeSkillPreloaded = true;
+  for (let i = 1; i <= CORRODE_SKILL.frames; i++) { try { loadImage(`${CORRODE_SKILL.dir}/${i}.png`); } catch {} }
+}
+function corrodeStart(opts) {
+  preloadCorrodeSkill();
+  const now = performance.now();
+  if (corrodeFx.some((f) => f.key === opts.key && now < f.until)) return;
+  const prev = corrodeFx.findIndex((f) => f.key === opts.key);
+  if (prev >= 0) corrodeFx.splice(prev, 1);
+  corrodeFx.push({
+    key: opts.key, getPos: opts.getPos || null, x: Number(opts.x) || 0, y: Number(opts.y) || 0,
+    t0: now, until: now + CORROSIVE_PEN_SEC * 1000, target: opts.target || null, mine: !!opts.mine, ent: null,
+  });
+  if (corrodeFx.length > 12) corrodeFx.shift();
+}
+// Bonus de pénétration du joueur local sur cette cible (rayon corrosif).
+function corrodePenOn(e) {
+  if (!e || !corrodeFx.length) return false;
+  const now = performance.now();
+  return corrodeFx.some((f) => f.mine && f.target === e && now < f.until);
+}
+// Icône « pénétration » (Marqueur) au-dessus de la barre de vie : visible
+// par tous pendant la corrosion.
+function corrodeIconOn(e) {
+  if (!e || !corrodeFx.length) return false;
+  const now = performance.now();
+  return corrodeFx.some((f) => now < f.until && (f.target === e || f.ent === e));
+}
+function drawCorrodeFx(ox, oy) {
+  if (!corrodeFx.length) return;
+  const now = performance.now();
+  for (let i = corrodeFx.length - 1; i >= 0; i--) {
+    const fx = corrodeFx[i];
+    let p = null;
+    try { p = fx.getPos ? fx.getPos() : null; } catch { p = null; }
+    fx.ent = p || null;
+    if (p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y))) { fx.x = Number(p.x); fx.y = Number(p.y); }
+    else if (fx.getPos && now < fx.until - 250) fx.until = now + 250;
+    if (now >= fx.until) { corrodeFx.splice(i, 1); continue; }
+    const age = now - fx.t0;
+    const pos = Math.min(CORRODE_SKILL.frames - 1, age * CORRODE_SKILL.fps / 1000);
+    const frame = Math.floor(pos);
+    const blend = pos - frame;
+    const img = getCachedImage(`${CORRODE_SKILL.dir}/${frame + 1}.png`);
+    const nextImg = frame + 1 < CORRODE_SKILL.frames ? getCachedImage(`${CORRODE_SKILL.dir}/${frame + 2}.png`) : null;
+    if (!(img && img.naturalWidth > 0)) { try { loadImage(`${CORRODE_SKILL.dir}/${frame + 1}.png`, { priority: true }); } catch {} continue; }
+    const fade = Math.max(0, Math.min(1, age / 100, (fx.until - now) / 150));
+    const size = CORRODE_SKILL.size;
+    const x = fx.x + ox - size / 2, y = fx.y + oy - size / 2;
+    try {
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.globalAlpha = fade;
+      ctx.drawImage(img, x, y, size, size);
+      if (nextImg && nextImg.naturalWidth > 0 && blend > 0.02) {
+        ctx.globalAlpha = fade * blend;
+        ctx.drawImage(nextImg, x, y, size, size);
+      }
+      ctx.restore();
+    } catch { try { ctx.restore(); } catch {} }
   }
 }
 
@@ -52558,7 +52884,8 @@ function draw() {
     // Marqueur / Neutralizing : même sprite marker au slot suivant (côte à côte).
     // En continu : si la frame courante charge encore, on rejoue la dernière
     // prête au lieu de couper.
-    if (e.hp > 0 && ((((e.jamxT || 0) > 0) || ((e.creedT || 0) > 0)) || ((e.markT || 0) > 0) || ((e.neutrT || 0) > 0))) {
+    const corrodeIcon = e.hp > 0 && corrodeIconOn(e);
+    if (e.hp > 0 && ((((e.jamxT || 0) > 0) || ((e.creedT || 0) > 0)) || ((e.markT || 0) > 0) || ((e.neutrT || 0) > 0) || corrodeIcon)) {
       let slot = 0;
       const iconAt = (src, frame, storeKey) => {
         const img = getCachedImage(src.replace("{F}", String(frame)));
@@ -52583,7 +52910,7 @@ function draw() {
         iconAt(`ASSETS/APTITUDES/SPEARHEAD_PLUS_JAMX_CREED_REVERSAL_IMMUNITY/{F}.png`,
           (Math.floor(performance.now() / 1000 * JAMX_SPR_FPS) % JAMX_SPR_FRAMES) + 1, "jamx");
       }
-      if (((e.markT || 0) > 0) || ((e.neutrT || 0) > 0)) {
+      if (((e.markT || 0) > 0) || ((e.neutrT || 0) > 0) || corrodeIcon) {
         iconAt(`ASSETS/APTITUDES/SPEARHEAD_PLUS_NEUTRALIZING_MARKER/{F}.png`,
           (Math.floor(performance.now() / 1000 * MARK_SPR_FPS) % MARK_SPR_FRAMES) + 1, "mark");
       }
@@ -53484,6 +53811,9 @@ function draw() {
   // Canon à particules : par-dessus tout (vaisseaux, NPC, explosions).
   try { drawRaygunFx(ox, oy); } catch {}
   try { drawAurumFx(ox, oy); } catch {}
+  try { drawCorrodeFx(ox, oy); } catch {}
+  try { drawThermalFx(ox, oy); } catch {}
+  try { drawElectroFx(ox, oy); } catch {}
   if (floatsAfterRaygun) { try { drawFloatsNow(); } catch {} }
   // Dégâts reçus (et autres chiffres sur notre vaisseau) : par-dessus tout.
   try { drawCombatFloatTexts(ctx, floatTexts, floatOpts("top")); } catch {}

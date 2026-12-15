@@ -15,7 +15,7 @@ import { ROCKET_TYPES } from "../COMBAT/ROCKET_TYPES.js";
 import { abilityShipKeyFor, getAbilitiesForShip, HYPERION_QA_DAMAGE, HYPERION_QA_BURST_SEC, HYPERION_QA_SALVOS } from "../SHIP/SHIP_ABILITIES.js";
 import { acBucket } from "./ANTICHEAT.js";
 import { isAbilityDamage, validateAbilityDamage } from "../SRC/CORE/ABILITY_COMBAT_RULES.js";
-import { getShipExtraDef, getParticleCannonDef, particleCannonDamage, RAYGUN_ABILITY, RAYGUN_DAMAGE, RAYGUN_VARIANCE, RAYGUN_SERVER_CAP, RAYGUN_SERVER_PER_SEC, AURUM_BURN_ABILITY, AURUM_BURN_CHUNK_DMG, AURUM_BURN_SERVER_CAP, AURUM_BURN_SERVER_PER_SEC } from "../SRC/DATA/SHIP_EXTRAS.js";
+import { getShipExtraDef, getParticleCannonDef, particleCannonDamage, RAYGUN_ABILITY, RAYGUN_DAMAGE, RAYGUN_VARIANCE, RAYGUN_SERVER_CAP, RAYGUN_SERVER_PER_SEC, AURUM_BURN_ABILITY, AURUM_BURN_CHUNK_DMG, AURUM_BURN_SERVER_CAP, AURUM_BURN_SERVER_PER_SEC, THERMAL_BURST_ABILITY, THERMAL_BURST_DMG, THERMAL_BURST_SERVER_CAP, THERMAL_BURST_SERVER_PER_SEC, ELECTRO_ARC_ABILITY, ELECTRO_ARC_DMG, ELECTRO_ARC_RADIUS, ELECTRO_ARC_SERVER_CAP, ELECTRO_ARC_SERVER_PER_SEC } from "../SRC/DATA/SHIP_EXTRAS.js";
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v) || 0));
 const pct = (v) => 1 + Math.max(0, Number(v) || 0) / 100;
@@ -170,6 +170,25 @@ export function validateCombatHit(profile, message, state = null, now = Date.now
     if (state && !acBucket(state, "AurumBurn", now, AURUM_BURN_SERVER_CAP, AURUM_BURN_SERVER_PER_SEC, 1)) return null;
     return { uid: message.uid, target: message.target, dmg, kind: "direct", pen: profile.penetration,
       critChance: 0, critMult: 1, variance: 0, ability: AURUM_BURN_ABILITY };
+  }
+  // Bonus thermique : canon thermique équipé, 16 571 max, cadence bornée.
+  if (message.ability === THERMAL_BURST_ABILITY) {
+    if (profile.particleShot !== "thermal") return null;
+    if (!Number.isFinite(dmg) || !(dmg > 0) || dmg > THERMAL_BURST_DMG) return null;
+    if (target && state && Math.hypot(Number(target.x) - Number(state.x), Number(target.y) - Number(state.y)) > profile.range + 1500) return null;
+    if (state && !acBucket(state, "ThermalBurst", now, THERMAL_BURST_SERVER_CAP, THERMAL_BURST_SERVER_PER_SEC, 1)) return null;
+    return { uid: message.uid, target: message.target, dmg, kind: "direct", pen: profile.penetration,
+      critChance: 0, critMult: 1, variance: 0, ability: THERMAL_BURST_ABILITY };
+  }
+  // Éclairs électriques : canon électrique équipé, 15 200 max par cible,
+  // cibles autour de la cible du rayon (portée + 600), cadence bornée.
+  if (message.ability === ELECTRO_ARC_ABILITY) {
+    if (profile.particleShot !== "electro") return null;
+    if (!Number.isFinite(dmg) || !(dmg > 0) || dmg > ELECTRO_ARC_DMG) return null;
+    if (target && state && Math.hypot(Number(target.x) - Number(state.x), Number(target.y) - Number(state.y)) > profile.range + ELECTRO_ARC_RADIUS + 400) return null;
+    if (state && !acBucket(state, "ElectroArc", now, ELECTRO_ARC_SERVER_CAP, ELECTRO_ARC_SERVER_PER_SEC, 1)) return null;
+    return { uid: message.uid, target: message.target, dmg, kind: "direct", pen: profile.penetration,
+      critChance: 0, critMult: 1, variance: 0, ability: ELECTRO_ARC_ABILITY };
   }
   if (isAbilityDamage(message.ability)) return validateAbilityDamage(profile, message, state, target, now);
   if (!Number.isFinite(dmg) || dmg < 0 || dmg > profile.maxDamage) return null;

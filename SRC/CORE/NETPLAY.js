@@ -2731,6 +2731,18 @@ export function sendPcannonFx(ev) {
       if (!Number.isFinite(Number(ev[k]))) return;
       o[k] = Math.round(Number(ev[k]));
     }
+    // Cible du rayon corrosif (id joueur ou uid NPC) : bonus de pénétration
+    // appliqué par le serveur.
+    if (ev.tid != null && String(ev.tid) !== "") o.tid = String(ev.tid).slice(0, 64);
+    // Éclairs électriques : points visés (5 max), rejoués chez les autres.
+    if (Array.isArray(ev.arcs) && ev.arcs.length) {
+      const arcs = [];
+      for (const a of ev.arcs.slice(0, 5)) {
+        if (!Array.isArray(a) || !Number.isFinite(Number(a[0])) || !Number.isFinite(Number(a[1]))) continue;
+        arcs.push([Math.round(Number(a[0])), Math.round(Number(a[1]))]);
+      }
+      if (arcs.length) o.arcs = arcs;
+    }
     ws.send(JSON.stringify(o));
   } catch {}
 }
@@ -2893,7 +2905,7 @@ export function sendPvpPetHit(hit) {
     const h = { t: "pvpPetHit", target: String(hit.target) };
     if (typeof hit.rocket === "string") h.rocket = hit.rocket.slice(0, 16);
     // Canon à particules : validé comme tel côté serveur.
-    if (hit.ability === "ability_extra_raygun" || hit.ability === "ability_extra_aurum_burn") h.ability = hit.ability;
+    if (hit.ability === "ability_extra_raygun" || hit.ability === "ability_extra_aurum_burn" || hit.ability === "ability_extra_thermal_burst" || hit.ability === "ability_extra_electro_arc") h.ability = hit.ability;
     if (hit.kind === "sab") {
       h.kind = "sab";
       h.dmg = Math.max(0, Number(hit.dmg) || 0);

@@ -80,6 +80,37 @@ export const AURUM_BURN_CHUNK_DMG = Math.round(AURUM_BURN_TOTAL_DMG / AURUM_BURN
 // Cadence serveur : 3 paquets en ≈ 1 s par brûlure, avec de la marge.
 export const AURUM_BURN_SERVER_CAP = 4;
 export const AURUM_BURN_SERVER_PER_SEC = 3.5;
+// Corrosif : l'animation « cannon_skill_corrosive » (30 images à 30 i/s,
+// 1 s) est jouée sur la cible touchée ; pendant ce temps, le tireur gagne
+// +30 % de pénétration de bouclier sur elle (icône du Marqueur Spearhead).
+// Une cible déjà corrodée n'est ni relancée ni prolongée.
+export const CORROSIVE_SKILL_FRAMES = 30;
+export const CORROSIVE_SKILL_FPS = 30;
+export const CORROSIVE_PEN_SEC = CORROSIVE_SKILL_FRAMES / CORROSIVE_SKILL_FPS;
+export const CORROSIVE_PEN_BONUS = 0.30;
+// Thermique : « cannon_skill_thermal » (23 images à 30 i/s ≈ 0,77 s) joué
+// sur la cible touchée ; à la fin de l'animation, 16 571 dégâts bonus.
+// Une cible déjà sous l'effet n'est pas relancée.
+export const THERMAL_BURST_ABILITY = "ability_extra_thermal_burst";
+export const THERMAL_SKILL_FRAMES = 23;
+export const THERMAL_SKILL_FPS = 30;
+export const THERMAL_BURST_SEC = THERMAL_SKILL_FRAMES / THERMAL_SKILL_FPS;
+export const THERMAL_BURST_DMG = 16571;
+export const THERMAL_BURST_SERVER_CAP = 2;
+export const THERMAL_BURST_SERVER_PER_SEC = 1.5;
+// Électrique : comme le lien du P.E.T, jusqu'à 5 cibles (NPC ou joueurs)
+// tirées au hasard dans un rayon de 600 autour de la cible touchée ;
+// « cannon_skill_electro » (30 images à 30 i/s = 1 s) joue un éclair vers
+// chacune, 15 200 dégâts par cible.
+export const ELECTRO_ARC_ABILITY = "ability_extra_electro_arc";
+export const ELECTRO_SKILL_FRAMES = 30;
+export const ELECTRO_SKILL_FPS = 30;
+export const ELECTRO_ARC_SEC = ELECTRO_SKILL_FRAMES / ELECTRO_SKILL_FPS;
+export const ELECTRO_ARC_TARGETS = 5;
+export const ELECTRO_ARC_RADIUS = 600;
+export const ELECTRO_ARC_DMG = 15200;
+export const ELECTRO_ARC_SERVER_CAP = 6;
+export const ELECTRO_ARC_SERVER_PER_SEC = 4;
 export function getParticleCannonDef(itemId) {
   return PARTICLE_CANNON_DEFS[String(itemId || "")] || null;
 }

@@ -298,6 +298,9 @@ function pageEquipement() {
       `À chaque tir laser, ${gold(pct(RAYGUN_PROC_CHANCE * 100))} de chance de tirer aussi un rayon (dégâts ±${pct(RAYGUN_VARIANCE * 100)}).`,
       "Touche toutes les cibles : NPC, joueurs, P.E.T, stations. Le rayon est visible par tous les joueurs de la map.",
       "Aurum (assemblage uniquement) : après le rayon, la cible brûle pendant 1 s (30 000 dégâts, chiffres dorés visibles par tous). Un rayon sur une cible qui brûle déjà ne relance pas la brûlure.",
+      "Corrosif : après le rayon, l'effet corrosif joue 1 s sur la cible (visible par tous) et tes tirs gagnent +30 % de pénétration contre elle pendant ce temps (icône du Marqueur au-dessus de sa barre de vie).",
+      "Thermique : après le rayon, l'effet thermique joue sur la cible (visible par tous) puis inflige 16 571 dégâts bonus à la fin de l'animation.",
+      "Électrique : après le rayon, comme le lien du P.E.T, des éclairs partent de la cible vers 5 cibles au hasard (NPC ou joueurs) dans un rayon de 600 pendant 1 s : 15 200 dégâts chacune, visibles par tous.",
     ]) + table(["", "Canon", "Dégâts du rayon", "Prix"], particles), { note: "En boutique : onglet Canons lasers, sous le Xénocide." }),
     card(`Amélioration (lvl.1 → lvl.${UPGRADE_MAX_LEVEL})`, list([
       `Fenêtre <b>Amélioration</b> (dock) : lasers, générateurs de bouclier et de vitesse, ${gold(`+${UPGRADE_PCT_PER_LEVEL} %`)} de la stat de l'objet par niveau.`,

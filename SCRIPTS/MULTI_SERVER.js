@@ -42,6 +42,7 @@ import { pilotSkillMults } from "../SRC/DATA/PILOT_SKILLS.js";
 import { techKeyForSkill } from "../SRC/DATA/TECHS.js";
 import { combatProfile, validateCombatHit, syncDeclaredFormation, accountWithFormation } from "./COMBAT_PROFILE.js";
 import { profileAbilityCooldown } from "../DRONE/DRONE_DESIGNS.js";
+import { CORROSIVE_PEN_SEC, CORROSIVE_PEN_BONUS } from "../SRC/DATA/SHIP_EXTRAS.js";
 import { selectNpcSnapshot } from "./NPC_SNAPSHOT.js";
 import { updateClockGuard, stopRejectedMotion } from "./CLOCK_GUARD.js";
 import { takeMovement, useMovementAbility, stopMovementAbility, syncMovementAbility, movementSpeed, usePhaseOut, shipOwnsAbility, dashTargetKey, isMovementAbilityKey } from "./MOVEMENT_RULES.js";
@@ -280,8 +281,19 @@ function awardPlayerKill(room, id, victim, now) {
 // (+50 % dégâts bouclier), Holo (+10 % totaux), Marqueur (+10 % péné).
 // Les ralentissements transitent déjà par les hits de statut.
 function casterDebuffOn(state, targetId, now) {
-  try { return fxDebuffsOn(state?._abilityFx, targetId, now); } catch {}
+  try {
+    const out = fxDebuffsOn(state?._abilityFx, targetId, now);
+    const cp = corrodePenOf(state, targetId, now);
+    if (cp > out.penBonus) out.penBonus = cp;
+    return out;
+  } catch {}
   return { weaken: 0, penBonus: 0, dmgMult: 1 };
+}
+// Canon corrosif : +30 % de pénétration du tireur sur sa cible pendant 1 s.
+function corrodePenOf(state, targetId, now) {
+  const c = state?._corrode;
+  if (!c || !(Number(c.until) > now) || String(c.target || "") !== String(targetId || "")) return 0;
+  return CORROSIVE_PEN_BONUS;
 }
 function isLinkedRepair(skill) {
   return healSpecFor(skill)?.mode === "hot";
@@ -4293,6 +4305,8 @@ if (!payTechUse(ws, accountId, skill)) return;
             debWeaken = Math.max(debWeaken, dd.weaken);
             debDmgMult = Math.max(debDmgMult, dd.dmgMult);
             debPenBonus = Math.max(debPenBonus, dd.penBonus);
+            // Corrosion : bonus propre au tireur (pas aux autres joueurs).
+            if (pentry?.state === me.state) debPenBonus = Math.max(debPenBonus, corrodePenOf(me.state, foe.state.id, now));
           }
         } catch {}
         let evadeEff = Math.max(0, Math.min(0.9, Number(foe.state.evade) || 0));
@@ -4616,6 +4630,17 @@ if (!payTechUse(ws, accountId, skill)) return;
         const out = { t: "pcannon", by: id, map: mapId, s: Math.max(0, Math.min(3, Math.floor(Number(msg.s) || 0))) };
         // Rayon Aurum (s = 3) : seulement avec le canon Aurum équipé.
         if (out.s === 3 && profile.particleShot !== "aurum") return;
+        // Rayon corrosif : +30 % de pénétration sur la cible pendant 1 s
+        // (canon corrosif équipé ; une cible déjà corrodée n'est pas relancée).
+        if (out.s === 2 && profile.particleShot === "corrosive" && msg.tid != null && String(msg.tid) !== "") {
+          const nowC = Date.now();
+          const tid = String(msg.tid).slice(0, 64);
+          const shooterState = room.get(id)?.state || state;
+          const cur = shooterState._corrode;
+          if (!(cur && String(cur.target) === tid && Number(cur.until) > nowC)) {
+            shooterState._corrode = { target: tid, until: nowC + CORROSIVE_PEN_SEC * 1000 };
+          }
+        }
         for (const k of ["ax", "ay", "tx", "ty"]) {
           const v = Number(msg[k]);
           if (!Number.isFinite(v)) return;
@@ -4624,6 +4649,16 @@ if (!payTechUse(ws, accountId, skill)) return;
         const range = Math.max(800, Number(profile.range) || 0) + 400;
         if (Number.isFinite(Number(state.x)) && Math.hypot(out.ax - Number(state.x), out.ay - Number(state.y)) > 600) return;
         if (Math.hypot(out.tx - out.ax, out.ty - out.ay) > range) return;
+        // Éclairs électriques (s = 1) : 5 points max, autour de la cible.
+        if (out.s === 1 && Array.isArray(msg.arcs)) {
+          const arcs = [];
+          for (const a of msg.arcs.slice(0, 5)) {
+            const x = Number(a?.[0]), y = Number(a?.[1]);
+            if (!Number.isFinite(x) || !Number.isFinite(y) || Math.hypot(x - out.tx, y - out.ty) > 900) continue;
+            arcs.push([Math.round(x), Math.round(y)]);
+          }
+          if (arcs.length) out.arcs = arcs;
+        }
         broadcastRoom(room, JSON.stringify(out), id);
       } catch {}
       return;
