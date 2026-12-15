@@ -90,7 +90,7 @@ const SECTOR_RE = /^[123]-([1-8]|bl)$/;
 
 // Ordre officiel des Galaxy Gates (filtre "Galaxy Gates Alpha"...).
 const GATE_ORDER = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "qz"];
-const GATE_NAMES = { qz: "QZ" };
+const GATE_NAMES = { qz: "QZ", eternal: "Nosta" };
 
 // Groupe de filtre d'une map : "x-1".."x-8", "x-bl", "gg:<gate>",
 // sinon la map elle-même ("4-1", "5-2", "maudite"...).

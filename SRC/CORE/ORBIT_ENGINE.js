@@ -19504,7 +19504,8 @@ ui.ggTabs?.addEventListener("click", event => {
 // ✅ onglets de catégorie Classique / Spéciaux (la sélection pilote l'affichage).
 // Mode infini désactivé : Eternal est dans les GG classiques, l'onglet
 // Spéciaux (qui ne contenait qu'elle) est retiré.
-if (!ETERNAL_INFINITE_MODE) document.querySelector('[data-gg-cat="special"]')?.remove();
+// Avec le seul onglet « Classique », la barre de catégories ne sert à rien.
+if (!ETERNAL_INFINITE_MODE) document.querySelector("#galaxyGateWindow .ggCatButtons")?.remove();
 document.querySelectorAll("[data-gg-cat]").forEach((button) => {  button.addEventListener("click", () => {
     if (button.dataset.ggCat === "special") {
       if (GALAXY_GATE_DEFINITIONS[selectedGalaxyGateId]) lastClassicGalaxyGateId = selectedGalaxyGateId;

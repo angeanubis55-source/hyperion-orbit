@@ -29,7 +29,7 @@ export function init() {
     createSFX,
 
     rules: {
-      mapLabel: "GG Eternal",
+      mapLabel: "GG Nosta",
       mode: "gate",
       // ✅ mode infini seulement : vagues enchaînées automatiquement (pas de
       // portails continuer/retour). En GG classique : portails comme la Beta.

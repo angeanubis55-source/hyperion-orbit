@@ -5720,7 +5720,10 @@ html body #profileOverlay .profileHeaderTop .profileTitle, html body #profileOve
   height:100%;
   box-sizing:border-box;
   display:grid;
-  grid-template-rows:auto minmax(0,1fr);
+  /* Soldes, titre, liste : seule la liste prend la hauteur en plus (le
+     titre ne doit pas descendre quand la colonne des portails s'allonge). */
+  grid-template-rows:auto auto minmax(0,1fr);
+  align-content:start;
   gap:9px;
   padding:0 0 0 13px;
   border:none;
