@@ -3,14 +3,15 @@
 // Un vaisseau n'a un effet que si son id apparait ici.
 export const SHIP_EFFECTS = {
   // Neon : aura Neonbody commune, dessinée sous la coque (fps natif 30).
-  // Jouée une fois avec fondu d'entrée / sortie, puis 1 s de pause (gapSec).
-  "bigboy_neon": { path: "SHIP/SHIP_EFFECTS/SHIP_NEON_EFFET/", frames: 26, w: 300, h: 300, fps: 30, under: true, fadeSec: 0.2, gapSec: 1 },
-  "citadel_plus_neon": { path: "SHIP/SHIP_EFFECTS/SHIP_NEON_EFFET/", frames: 26, w: 460, h: 460, fps: 30, under: true, fadeSec: 0.2, gapSec: 1 },
-  "goliath_plus_neon": { path: "SHIP/SHIP_EFFECTS/SHIP_NEON_EFFET/", frames: 26, w: 300, h: 300, fps: 30, under: true, fadeSec: 0.2, gapSec: 1 },
-  "orcus_neon": { path: "SHIP/SHIP_EFFECTS/SHIP_NEON_EFFET/", frames: 26, w: 438, h: 438, fps: 30, under: true, fadeSec: 0.2, gapSec: 1 },
-  "pusat_plus_neon": { path: "SHIP/SHIP_EFFECTS/SHIP_NEON_EFFET/", frames: 26, w: 385, h: 385, fps: 30, under: true, fadeSec: 0.2, gapSec: 1 },
-  "solace_plus_neon": { path: "SHIP/SHIP_EFFECTS/SHIP_NEON_EFFET/", frames: 26, w: 303, h: 303, fps: 30, under: true, fadeSec: 0.2, gapSec: 1 },
-  "solaris_plus_neon": { path: "SHIP/SHIP_EFFECTS/SHIP_NEON_EFFET/", frames: 26, w: 613, h: 613, fps: 30, under: true, fadeSec: 0.2, gapSec: 1 },
+  // Boucle sans coupure : deux lectures décalées d'une demi-boucle en fondu
+  // croisé (loopBlend), la fin de l'animation ne raccordant pas avec le début.
+  "bigboy_neon": { path: "SHIP/SHIP_EFFECTS/SHIP_NEON_EFFET/", frames: 26, w: 300, h: 300, fps: 30, under: true, loopBlend: true },
+  "citadel_plus_neon": { path: "SHIP/SHIP_EFFECTS/SHIP_NEON_EFFET/", frames: 26, w: 460, h: 460, fps: 30, under: true, loopBlend: true },
+  "goliath_plus_neon": { path: "SHIP/SHIP_EFFECTS/SHIP_NEON_EFFET/", frames: 26, w: 300, h: 300, fps: 30, under: true, loopBlend: true },
+  "orcus_neon": { path: "SHIP/SHIP_EFFECTS/SHIP_NEON_EFFET/", frames: 26, w: 438, h: 438, fps: 30, under: true, loopBlend: true },
+  "pusat_plus_neon": { path: "SHIP/SHIP_EFFECTS/SHIP_NEON_EFFET/", frames: 26, w: 385, h: 385, fps: 30, under: true, loopBlend: true },
+  "solace_plus_neon": { path: "SHIP/SHIP_EFFECTS/SHIP_NEON_EFFET/", frames: 26, w: 303, h: 303, fps: 30, under: true, loopBlend: true },
+  "solaris_plus_neon": { path: "SHIP/SHIP_EFFECTS/SHIP_NEON_EFFET/", frames: 26, w: 613, h: 613, fps: 30, under: true, loopBlend: true },
   "berserker_elysium": { path: "SHIP/SHIP_EFFECTS/SHIP_BERSERKER-ELYSIUM_EFFET/", frames: 60, w: 350, h: 350 },
   "berserker_empyrian": { path: "SHIP/SHIP_EFFECTS/SHIP_BERSERKER-EMPYRIAN_EFFET/", frames: 94, w: 500, h: 500 },
   "berserker_epion": { path: "SHIP/SHIP_EFFECTS/SHIP_BERSERKER-EPION_EFFET/", frames: 50, w: 300, h: 244 },

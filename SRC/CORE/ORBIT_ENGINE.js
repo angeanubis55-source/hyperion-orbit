@@ -23574,6 +23574,27 @@ function drawShipEffectOverlay(under = false) {
   if (!shipEffectReady || !shipEffectImgs || !shipEffectImgs.length) return;
   const t = performance.now() / 1000;
   const fps = Number(info.fps) || SHIP_EFFECT_FPS;
+  // Boucle sans coupure (loopBlend) : deux lectures décalées d'une
+  // demi-boucle, pondérées sin² / cos² (somme = 1). Chacune est invisible
+  // au moment où elle repasse de la dernière image à la première.
+  if (info.loopBlend) {
+    const dur = info.frames / fps;
+    const p = (t % dur) / dur;
+    const wA = Math.sin(Math.PI * p) ** 2;
+    const layers = [[p, wA], [(p + 0.5) % 1, 1 - wA]];
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    const baseAlpha = ctx.globalAlpha;
+    for (const [lp, w] of layers) {
+      if (w < 0.01) continue;
+      const img = shipEffectImgs[Math.min(info.frames - 1, Math.floor(lp * info.frames))];
+      if (!isImgReady(img)) continue;
+      ctx.globalAlpha = baseAlpha * w;
+      drawCenteredImage(ctx, img, info.w, info.h);
+    }
+    ctx.restore();
+    return;
+  }
   // Effet à cycle (gapSec) : une lecture complète avec fondu d'entrée et de
   // sortie, puis une pause avant de recommencer. Sinon : boucle continue.
   const gap = Math.max(0, Number(info.gapSec) || 0);
