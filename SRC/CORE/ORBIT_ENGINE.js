@@ -23573,7 +23573,27 @@ function drawShipEffectOverlay(under = false) {
   if (!info || !!info.under !== !!under) return;
   if (!shipEffectReady || !shipEffectImgs || !shipEffectImgs.length) return;
   const t = performance.now() / 1000;
-  const idx = Math.floor(t * (Number(info.fps) || SHIP_EFFECT_FPS)) % info.frames;
+  const fps = Number(info.fps) || SHIP_EFFECT_FPS;
+  // Effet à cycle (gapSec) : une lecture complète avec fondu d'entrée et de
+  // sortie, puis une pause avant de recommencer. Sinon : boucle continue.
+  const gap = Math.max(0, Number(info.gapSec) || 0);
+  if (gap > 0) {
+    const dur = info.frames / fps;
+    const phase = t % (dur + gap);
+    if (phase >= dur) return;
+    const idx = Math.min(info.frames - 1, Math.floor(phase * fps));
+    const img = shipEffectImgs[idx];
+    if (!isImgReady(img)) return;
+    const fade = Math.max(0.001, Number(info.fadeSec) || 0);
+    const alpha = Math.max(0, Math.min(1, phase / fade, (dur - phase) / fade));
+    ctx.save();
+    ctx.globalAlpha *= alpha;
+    ctx.imageSmoothingEnabled = false;
+    drawCenteredImage(ctx, img, info.w, info.h);
+    ctx.restore();
+    return;
+  }
+  const idx = Math.floor(t * fps) % info.frames;
   const img = shipEffectImgs[idx];
   if (!isImgReady(img)) return;
   ctx.imageSmoothingEnabled = false;
