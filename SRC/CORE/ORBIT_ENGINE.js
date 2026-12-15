@@ -119,7 +119,7 @@ import {
   unlockCurrentUserTitle,
   refreshCurrentUserTitles,
 } from "./ACCOUNT.js";
-import { extrasCapacity, fitSlotsWithExtras, shipExtraKeys, EXTRA_RADAR_BONUS, EXTRA_PET_FUEL_THRESHOLD, EXTRA_PET_FUEL_BUY, EXTRA_REPAIR_SEC, EXTRA_AIM_MISS_CUT, EXTRA_SHIELD_REGEN_PCT, RAYGUN_DAMAGE, RAYGUN_VARIANCE, RAYGUN_PROC_CHANCE, RAYGUN_ABILITY, PARTICLE_CANNON_DEFS } from "../DATA/SHIP_EXTRAS.js";
+import { extrasCapacity, fitSlotsWithExtras, shipExtraKeys, EXTRA_RADAR_BONUS, EXTRA_PET_FUEL_THRESHOLD, EXTRA_PET_FUEL_BUY, EXTRA_REPAIR_SEC, EXTRA_AIM_MISS_CUT, EXTRA_SHIELD_REGEN_PCT, RAYGUN_DAMAGE, RAYGUN_VARIANCE, RAYGUN_PROC_CHANCE, RAYGUN_ABILITY, PARTICLE_CANNON_DEFS, PCANNON_SHOT_ORDER, AURUM_BURN_ABILITY, AURUM_BURN_SEC, AURUM_BURN_TICK_DMG, AURUM_BURN_TICKS_PER_SEC, AURUM_BURN_CHUNK_SEC, AURUM_BURN_CHUNK_DMG, AURUM_BURN_CHUNKS, AURUM_SKILL_FRAMES, AURUM_SKILL_FPS } from "../DATA/SHIP_EXTRAS.js";
 import { pumpSharedAuction } from "./AUCTION_NET.js";
 import { apiLeviathanRankingClaim, apiWinterRankingClaim, flushNetUser, netActive, netList, noteNetConsumption, noteNetCreditGain, noteNetPetFuelConsumed, noteNetPurchase, noteNetResourceGain, noteNetServerReward, noteNetUpgradeConsumed } from "./ACCOUNT_NET.js";
 import {
@@ -20080,6 +20080,56 @@ function setGalaxyGatePreviewPortal(gateId, fallbackSrc) {
   try { skin = getPortalSkinForMap(gateId); } catch { skin = null; }
   const jumpSrc = skin?.jump?.src || fallbackSrc;
   if (jumpSrc && imgEl.getAttribute("src") !== jumpSrc) imgEl.src = jumpSrc;
+  normalizeGgPortalImage(imgEl);
+}
+
+// Portails de la fenêtre Galaxy Gates : même taille visible pour toutes
+// les GG. Les images ont des marges transparentes très différentes
+// (0 % à 22 %) : on mesure la partie visible (alpha) une fois par image,
+// puis on l'agrandit / la réduit pour que son plus grand côté occupe
+// GG_PORTAL_VISIBLE_FILL du cadre, recentrée.
+const GG_PORTAL_VISIBLE_FILL = 0.92;
+const ggPortalBoxCache = new Map();
+function measureGgPortalBox(img) {
+  const key = img.currentSrc || img.src;
+  if (ggPortalBoxCache.has(key)) return ggPortalBoxCache.get(key);
+  let box = null;
+  try {
+    const w = img.naturalWidth, h = img.naturalHeight;
+    const k = Math.min(1, 256 / Math.max(w, h));
+    const cw = Math.max(1, Math.round(w * k)), ch = Math.max(1, Math.round(h * k));
+    const c = document.createElement("canvas");
+    c.width = cw; c.height = ch;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    g.drawImage(img, 0, 0, cw, ch);
+    const data = g.getImageData(0, 0, cw, ch).data;
+    let x0 = cw, y0 = ch, x1 = -1, y1 = -1;
+    for (let y = 0; y < ch; y++) {
+      for (let x = 0; x < cw; x++) {
+        if (data[(y * cw + x) * 4 + 3] > 40) {
+          if (x < x0) x0 = x; if (x > x1) x1 = x;
+          if (y < y0) y0 = y; if (y > y1) y1 = y;
+        }
+      }
+    }
+    if (x1 >= x0 && y1 >= y0) {
+      const m = Math.max(cw, ch);
+      box = { vis: Math.max(x1 - x0 + 1, y1 - y0 + 1) / m, cx: ((x0 + x1 + 1) / 2 - cw / 2) / m, cy: ((y0 + y1 + 1) / 2 - ch / 2) / m };
+    }
+  } catch { box = null; }
+  ggPortalBoxCache.set(key, box);
+  return box;
+}
+function normalizeGgPortalImage(imgEl) {
+  const apply = () => {
+    const box = imgEl.naturalWidth > 0 ? measureGgPortalBox(imgEl) : null;
+    if (!box || !(box.vis > 0)) { imgEl.style.transform = ""; return; }
+    const k = GG_PORTAL_VISIBLE_FILL / box.vis;
+    const dx = -box.cx * k * 100, dy = -box.cy * k * 100;
+    imgEl.style.transform = `translate(calc(-50% + ${dx.toFixed(2)}%), calc(-50% + ${dy.toFixed(2)}%)) scale(${k.toFixed(4)})`;
+  };
+  if (imgEl.complete && imgEl.naturalWidth > 0) apply();
+  else imgEl.addEventListener("load", apply, { once: true });
 }
 
 // ============================================================
@@ -23517,11 +23567,13 @@ function shipEffectInfo() {
 }
 
 // Dessine l'effet superposé par-dessus le vaisseau (boucle à l'infini, 60 fps).
-function drawShipEffectOverlay() {
+// under=true : effets dessinés sous la coque (aura Neonbody).
+function drawShipEffectOverlay(under = false) {
   const info = SHIP_EFFECTS[shipEffectFor];
-  if (!info || !shipEffectReady || !shipEffectImgs || !shipEffectImgs.length) return;
+  if (!info || !!info.under !== !!under) return;
+  if (!shipEffectReady || !shipEffectImgs || !shipEffectImgs.length) return;
   const t = performance.now() / 1000;
-  const idx = Math.floor(t * SHIP_EFFECT_FPS) % info.frames;
+  const idx = Math.floor(t * (Number(info.fps) || SHIP_EFFECT_FPS)) % info.frames;
   const img = shipEffectImgs[idx];
   if (!isImgReady(img)) return;
   ctx.imageSmoothingEnabled = false;
@@ -35373,11 +35425,25 @@ function laserDpsBreakdown() {
   };
 }
 
+// Bonus de design (Neon) du vaisseau actif : chance de déclencher le canon
+// à particules / critique des roquettes et du lance-roquettes (en points).
+function activeShipParticleProcBonus() {
+  try { return Math.max(0, Number(getShipEffectStats(ACTIVE_SHIP?.id)?.particleProcPct) || 0) / 100; } catch { return 0; }
+}
+function activeShipRocketCrit() {
+  let bonus = 0;
+  try { bonus = Math.max(0, Number(getShipEffectStats(ACTIVE_SHIP?.id)?.rocketCritPct) || 0) / 100; } catch { bonus = 0; }
+  // Sans bonus : critique par défaut (5 %, ×1,5) comme avant.
+  return bonus > 0 ? { chance: Math.min(1, 0.05 + bonus), mult: 1.5 } : undefined;
+}
+
 function applyRocketHit(e, b, recipient = player) {
   if (b.ability && hyperionTargetBlocked(e, false)) return emptyEnemyDamageResult();
   if (!e || e.hp <= 0 || e._bossEncounter?.invulnerable) return emptyEnemyDamageResult();
   const effect = b.rocketEffect || null;
-  const direct = b.dmg > 0 ? damageEnemy(e, b.dmg, effect?.pierceShield ? 1 : effect?.piercePct, undefined, {
+  // Roquettes des P.E.T / escortes : pas de bonus du vaisseau.
+  const rocketCrit = b.ownerEscortId ? undefined : activeShipRocketCrit();
+  const direct = b.dmg > 0 ? damageEnemy(e, b.dmg, effect?.pierceShield ? 1 : effect?.piercePct, rocketCrit, {
     noWeaken: true, slowPct: effect?.slowPct, slowSec: effect?.duration, freezeSec: effect?.freezeSec, rocket: b.key,
     ability: b.ability,
     accuracyPenaltyPct: effect?.accuracyPenaltyPct,
@@ -36102,7 +36168,9 @@ const PCANNON_SHOTS = Object.freeze([
   Object.freeze({ dir: "COMBAT/RAYGUN/cannon_shot_thermal", frames: 36, x0: 105, x1: 448 }),
   Object.freeze({ dir: "COMBAT/RAYGUN/cannon_shot_electro", frames: 35, x0: 105, x1: 449 }),
   Object.freeze({ dir: "COMBAT/RAYGUN/cannon_shot_corrosive", frames: 36, x0: 105, x1: 400 }),
+  Object.freeze({ dir: "COMBAT/RAYGUN/cannon_shot_aurum", frames: 19, x0: 96, x1: 500 }),
 ]);
+const PCANNON_AURUM_IDX = 3;
 const PCANNON_FPS = 30;
 // Bouche du canon dans l'image 512x256 (point posé sur le centre du vaisseau).
 const PCANNON_ORIGIN_X = 235;
@@ -36115,6 +36183,7 @@ function preloadRaygun() {
   for (const shot of PCANNON_SHOTS) {
     for (let i = 1; i <= shot.frames; i++) { try { loadImage(`${shot.dir}/${i}.png`); } catch {} }
   }
+  preloadAurumSkill();
 }
 function tickRaygun() {
   if (hasShipExtra("particle")) preloadRaygun();
@@ -36127,7 +36196,16 @@ function tickRaygun() {
     preloadRaygun();
     raygunFx.push({ shot, t0: performance.now(), ax: Number(m.ax), ay: Number(m.ay), ar: 18, tx: Number(m.tx), ty: Number(m.ty) });
     if (raygunFx.length > 6) raygunFx.shift();
+    // Aurum : la cible brûle 3 s chez tout le monde (visuel seulement ici).
+    if (shot === PCANNON_SHOTS[PCANNON_AURUM_IDX]) {
+      let tid = null;
+      try { tid = netVisualTarget(Number(m.tx), Number(m.ty), 500); } catch {}
+      const getPos = tid == null ? null
+        : () => getEnemyById(tid) || netPlayerProxies.get(tid) || netPetProxies.get(tid) || null;
+      aurumStart({ key: `net:${String(m.by || "?")}:${String(tid ?? "")}`, getPos, x: Number(m.tx), y: Number(m.ty) });
+    }
   }
+  try { tickAurumBurns(); } catch {}
 }
 // Appelé à chaque tir laser du vaisseau : 35 % de chance de déclencher le canon.
 function raygunOnLaserShot(t) {
@@ -36135,9 +36213,9 @@ function raygunOnLaserShot(t) {
   // Toutes les cibles du tir laser : NPC, joueurs, P.E.T, stations...
   if (!t || (Number.isFinite(Number(t.hp)) && !(Number(t.hp) > 0))) return;
   if (dist2(player.x, player.y, t.x, t.y) > playerRange * playerRange) return;
-  if (Math.random() >= RAYGUN_PROC_CHANCE) return;
+  if (Math.random() >= RAYGUN_PROC_CHANCE + activeShipParticleProcBonus()) return;
   // Canon équipé dans l'emplacement dédié : son rayon. Ancien CPU : au hasard.
-  const fixedIdx = hasShipExtra("particle_thermal") ? 0 : hasShipExtra("particle_electro") ? 1 : hasShipExtra("particle_corrosive") ? 2 : -1;
+  const fixedIdx = hasShipExtra("particle_aurum") ? PCANNON_AURUM_IDX : hasShipExtra("particle_thermal") ? 0 : hasShipExtra("particle_electro") ? 1 : hasShipExtra("particle_corrosive") ? 2 : -1;
   const shotIdx = fixedIdx >= 0 ? fixedIdx : Math.floor(Math.random() * PCANNON_SHOTS.length);
   const shot = PCANNON_SHOTS[shotIdx];
   // Direction figée au tir : du vaisseau vers la position du NPC à cet instant.
@@ -36150,13 +36228,159 @@ function raygunOnLaserShot(t) {
   // 50 000 ±5 % (pas pile la même valeur à chaque tir).
   // Dégâts du canon équipé (thermique / électrique / corrosif), ancien CPU : 50 000.
   const baseDmg = fixedIdx >= 0
-    ? (Object.values(PARTICLE_CANNON_DEFS).find((d) => d.shot === ["thermal", "electro", "corrosive"][fixedIdx])?.damage || RAYGUN_DAMAGE)
+    ? (Object.values(PARTICLE_CANNON_DEFS).find((d) => d.shot === PCANNON_SHOT_ORDER[fixedIdx])?.damage || RAYGUN_DAMAGE)
     : RAYGUN_DAMAGE;
   const rayDmg = Math.round(baseDmg * (1 - RAYGUN_VARIANCE + Math.random() * 2 * RAYGUN_VARIANCE));
   try { out = damageEnemy(t, rayDmg, undefined, { chance: 0, mult: 1 }, { ability: RAYGUN_ABILITY, fixedDamage: true }); } catch {}
   // Contrainte « Sans canon à particules » : cette cible ne comptera pas.
   if (out && (out.total || 0) > 0) noteQuestTargetHit(t, "raygun");
   if (out && (out.total || 0) > 0) { try { queueVolleyFloat(t, out, volleySeq++, 1); } catch {} }
+  // Aurum : la cible touchée brûle le temps de l'effet (dégâts réels côté
+  // tireur). Déjà en feu : aurumStart ne fait rien.
+  if (fixedIdx === PCANNON_AURUM_IDX && out && (out.total || 0) > 0) {
+    aurumStart({ key: t, getPos: () => (t && !(Number.isFinite(Number(t.hp)) && !(Number(t.hp) > 0)) ? t : null), x: t.x, y: t.y, target: t });
+  }
+}
+
+// ============================================================
+// Canon Aurum : brûlure dorée (sphère « cannon_skill_aurum » jouée UNE fois
+// en entier sur la cible + chiffres dorés foncés projetés dans tous les
+// sens, 30/s). Pendant qu'elle brûle, un nouveau rayon Aurum ne relance
+// rien (ni l'effet, ni la brûlure).
+// Visible par tous : les autres joueurs la rejouent depuis l'animation
+// pcannon (s = 3) ; seuls les dégâts du tireur sont réels.
+// ============================================================
+const AURUM_SKILL = Object.freeze({ dir: "COMBAT/RAYGUN/cannon_skill_aurum", frames: AURUM_SKILL_FRAMES, fps: AURUM_SKILL_FPS, size: 300 });
+const AURUM_NUM_LIFE_MS = 650;
+const aurumFx = [];
+var aurumSkillPreloaded = false;
+function preloadAurumSkill() {
+  if (aurumSkillPreloaded) return;
+  aurumSkillPreloaded = true;
+  for (let i = 1; i <= AURUM_SKILL.frames; i++) { try { loadImage(`${AURUM_SKILL.dir}/${i}.png`); } catch {} }
+}
+// La cible brûle-t-elle déjà (effet Aurum en cours) ?
+function aurumBurning(key) {
+  const now = performance.now();
+  return aurumFx.some((f) => f.key === key && now < f.until);
+}
+// Nouvelle brûlure. Cible déjà en feu : rien (ni effet rejoué, ni prolongé).
+function aurumStart(opts) {
+  preloadAurumSkill();
+  const now = performance.now();
+  const until = now + AURUM_BURN_SEC * 1000;
+  if (aurumBurning(opts.key)) return;
+  const prev = aurumFx.findIndex((f) => f.key === opts.key);
+  if (prev >= 0) aurumFx.splice(prev, 1);
+  aurumFx.push({
+    key: opts.key, getPos: opts.getPos || null, x: Number(opts.x) || 0, y: Number(opts.y) || 0,
+    t0: now, until, lastDraw: now, acc: 0, nums: [],
+    target: opts.target || null,
+    nextChunk: now + AURUM_BURN_CHUNK_SEC * 1000,
+    chunksLeft: opts.target ? AURUM_BURN_CHUNKS : 0,
+  });
+  if (aurumFx.length > 12) aurumFx.shift();
+}
+// Dégâts de brûlure du tireur : un paquet toutes les 0,5 s (6 x 4 500).
+function tickAurumBurns() {
+  if (!aurumFx.length) return;
+  const now = performance.now();
+  for (const fx of aurumFx) {
+    if (!fx.target || fx.chunksLeft <= 0) continue;
+    while (fx.chunksLeft > 0 && now >= fx.nextChunk) {
+      fx.chunksLeft--;
+      fx.nextChunk += AURUM_BURN_CHUNK_SEC * 1000;
+      const t = fx.target;
+      if (!t || player.dead || (Number.isFinite(Number(t.hp)) && !(Number(t.hp) > 0))) { fx.chunksLeft = 0; break; }
+      const reach = playerRange + 1400;
+      if (dist2(player.x, player.y, t.x, t.y) > reach * reach) continue;
+      try { damageEnemy(t, AURUM_BURN_CHUNK_DMG, undefined, { chance: 0, mult: 1 }, { ability: AURUM_BURN_ABILITY, fixedDamage: true }); } catch {}
+      player.combatT = 5.0;
+    }
+  }
+}
+function drawAurumFx(ox, oy) {
+  if (!aurumFx.length) return;
+  const now = performance.now();
+  for (let i = aurumFx.length - 1; i >= 0; i--) {
+    const fx = aurumFx[i];
+    // Suit la cible ; cible perdue (morte, hors vue) : fin rapide sur place.
+    let p = null;
+    try { p = fx.getPos ? fx.getPos() : null; } catch { p = null; }
+    if (p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y))) { fx.x = Number(p.x); fx.y = Number(p.y); fx.r = Number(p.r) || fx.r; }
+    else if (fx.getPos && now < fx.until - 250) fx.until = now + 250;
+    const dtMs = Math.min(100, Math.max(0, now - fx.lastDraw));
+    fx.lastDraw = now;
+    // Nouveaux chiffres (30/s) tant que la brûlure dure.
+    if (now < fx.until) {
+      fx.acc += dtMs * AURUM_BURN_TICKS_PER_SEC / 1000;
+      while (fx.acc >= 1) {
+        fx.acc -= 1;
+        const ang = Math.random() * Math.PI * 2;
+        fx.nums.push({ t0: now - Math.random() * dtMs, ang, spd: 90 + Math.random() * 110, off: 6 + Math.random() * 14, rot: (Math.random() - 0.5) * 0.5 });
+      }
+    }
+    fx.nums = fx.nums.filter((n) => now - n.t0 < AURUM_NUM_LIFE_MS);
+    if (now >= fx.until && !fx.nums.length) { aurumFx.splice(i, 1); continue; }
+    const cx = fx.x + ox, cy = fx.y + oy;
+    // Sphère dorée sur la cible : l'animation complète, une seule fois, à
+    // 30 i/s (≈ 1 s). Fondu entre deux images pour rester fluide.
+    if (now < fx.until) {
+      const age = now - fx.t0;
+      const pos = Math.min(AURUM_SKILL.frames - 1, age * AURUM_SKILL.fps / 1000);
+      const frame = Math.floor(pos);
+      const blend = pos - frame;
+      const img = getCachedImage(`${AURUM_SKILL.dir}/${frame + 1}.png`);
+      const nextImg = frame + 1 < AURUM_SKILL.frames ? getCachedImage(`${AURUM_SKILL.dir}/${frame + 2}.png`) : null;
+      if (img && img.naturalWidth > 0) {
+        const fade = Math.min(1, age / 120, (fx.until - now) / 200);
+        // Taille réelle de l'animation (300 px), quelle que soit la cible.
+        const size = AURUM_SKILL.size;
+        const x = cx - size / 2, y = cy - size / 2;
+        try {
+          ctx.save();
+          ctx.imageSmoothingEnabled = true;
+          ctx.globalAlpha = Math.max(0, fade);
+          ctx.drawImage(img, x, y, size, size);
+          if (nextImg && nextImg.naturalWidth > 0 && blend > 0.02) {
+            ctx.globalAlpha = Math.max(0, fade) * blend;
+            ctx.drawImage(nextImg, x, y, size, size);
+          }
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha = Math.max(0, fade) * 0.3;
+          ctx.drawImage(img, x, y, size, size);
+          ctx.restore();
+        } catch { try { ctx.restore(); } catch {} }
+      } else { try { loadImage(`${AURUM_SKILL.dir}/${frame + 1}.png`, { priority: true }); } catch {} }
+    }
+    // Chiffres « 300 » dorés foncés qui partent dans tous les sens.
+    if (fx.nums.length) {
+      try {
+        ctx.save();
+        ctx.font = "bold 13px Verdana, Arial, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.lineJoin = "round";
+        ctx.lineWidth = 3;
+        const txt = String(AURUM_BURN_TICK_DMG);
+        for (const n of fx.nums) {
+          const k = (now - n.t0) / AURUM_NUM_LIFE_MS;
+          const d = n.off + n.spd * (1 - (1 - k) * (1 - k)) * (AURUM_NUM_LIFE_MS / 1000);
+          const x = cx + Math.cos(n.ang) * d, y = cy + Math.sin(n.ang) * d;
+          ctx.save();
+          ctx.globalAlpha = k < 0.7 ? 1 : Math.max(0, (1 - k) / 0.3);
+          ctx.translate(x, y);
+          ctx.rotate(n.rot);
+          ctx.strokeStyle = "rgba(40,22,0,0.9)";
+          ctx.strokeText(txt, 0, 0);
+          ctx.fillStyle = "#b8860b";
+          ctx.fillText(txt, 0, 0);
+          ctx.restore();
+        }
+        ctx.restore();
+      } catch { try { ctx.restore(); } catch {} }
+    }
+  }
 }
 // Rayon : image à sa vraie taille, son CENTRE joué sur le centre de la
 // cible (position au moment du tir), orientée du vaisseau vers la cible.
@@ -42007,6 +42231,11 @@ function drawPlayerBody() {
   if (isLeonovHomeActive()) {
     const sil = outlineSilhouette(`ship:${pack?.id || "player"}:${idx}`, img, w, h, "#259abb");
     strokeOutlineCentered(sil, w, h, "#259abb", petLocatorPulse());
+  }
+  // Aura sous la coque (designs Neon).
+  if (GAME_SETTINGS.shipEffect) {
+    loadShipEffect(pack?.id);
+    drawShipEffectOverlay(true);
   }
   // Lissage du rendu graphique : aux positions fractionnaires (en mouvement),
   // le vaisseau suit en continu au lieu d'accrocher d'un pixel à l'autre.
@@ -51327,7 +51556,8 @@ function tickWinterConvoy(dt) {
   if (done) {
     c.leaving = true;
     if (done.reason === "destroyed") {
-      try { spawnExplosion(esc.x, esc.y, 2); } catch {}
+      // Explosion à taille normale (comme un NPC détruit).
+      try { spawnExplosion(esc.x, esc.y, 1.0); } catch {}
       const i = escortShips.indexOf(esc);
       if (i >= 0) escortShips.splice(i, 1);
     }
@@ -53212,6 +53442,7 @@ function draw() {
   if (displayHalosOn()) drawPulseFx(ox, oy);
   // Canon à particules : par-dessus tout (vaisseaux, NPC, explosions).
   try { drawRaygunFx(ox, oy); } catch {}
+  try { drawAurumFx(ox, oy); } catch {}
   if (floatsAfterRaygun) { try { drawFloatsNow(); } catch {} }
   // Dégâts reçus (et autres chiffres sur notre vaisseau) : par-dessus tout.
   try { drawCombatFloatTexts(ctx, floatTexts, floatOpts("top")); } catch {}

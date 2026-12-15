@@ -3,6 +3,7 @@
 import { computeHangarStats } from "../SHIP/SHIP_HANGARS.js";
 import { droneDesignCooldown } from "../DRONE/DRONE_DESIGNS.js";
 import { getShipDesignBaseId, getShipPackById } from "../SHIP/SHIP_PACKS.js";
+import { getShipEffectStats } from "../SHIP/SHIP_BONUSES.js";
 import { activeBoosterMults, GROUP_BOOSTER_BONUS } from "../SRC/DATA/BOOSTERS.js";
 import { pilotSkillMults } from "../SRC/DATA/PILOT_SKILLS.js";
 import { UPGRADE_ORE_BONUS } from "../SRC/DATA/RESOURCES.js";
@@ -14,7 +15,7 @@ import { ROCKET_TYPES } from "../COMBAT/ROCKET_TYPES.js";
 import { abilityShipKeyFor, getAbilitiesForShip, HYPERION_QA_DAMAGE, HYPERION_QA_BURST_SEC, HYPERION_QA_SALVOS } from "../SHIP/SHIP_ABILITIES.js";
 import { acBucket } from "./ANTICHEAT.js";
 import { isAbilityDamage, validateAbilityDamage } from "../SRC/CORE/ABILITY_COMBAT_RULES.js";
-import { getShipExtraDef, getParticleCannonDef, particleCannonDamage, RAYGUN_ABILITY, RAYGUN_DAMAGE, RAYGUN_VARIANCE, RAYGUN_SERVER_CAP, RAYGUN_SERVER_PER_SEC } from "../SRC/DATA/SHIP_EXTRAS.js";
+import { getShipExtraDef, getParticleCannonDef, particleCannonDamage, RAYGUN_ABILITY, RAYGUN_DAMAGE, RAYGUN_VARIANCE, RAYGUN_SERVER_CAP, RAYGUN_SERVER_PER_SEC, AURUM_BURN_ABILITY, AURUM_BURN_CHUNK_DMG, AURUM_BURN_SERVER_CAP, AURUM_BURN_SERVER_PER_SEC } from "../SRC/DATA/SHIP_EXTRAS.js";
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v) || 0));
 const pct = (v) => 1 + Math.max(0, Number(v) || 0) / 100;
@@ -110,12 +111,16 @@ export function combatProfile(user, mapId, configNo = null, groupBoosters = {}) 
       // SMB + impacts des aptitudes : enveloppe compatible avec les coques.
       50000, hpMax * 0.25), 1, 1e8),
     rocketIds,
+    // Designs Neon : +N points de critique sur les roquettes (lance-roquettes compris).
+    rocketCritBonus: clamp(Number(getShipEffectStats(ship.id)?.rocketCritPct) / 100, 0, 0.5),
     // Extras CPU équipés (clés d'effet).
     // + « particle » si un canon à particules est dans son emplacement dédié.
     extras: [...(Array.isArray(fit.extras) ? fit.extras : []).map((id) => getShipExtraDef(id)?.key).filter(Boolean),
       ...((Array.isArray(fit.particle) ? fit.particle : []).some((id) => getParticleCannonDef(id)) ? ["particle"] : [])],
     // Dégâts de base du canon à particules équipé.
     particleDamage: particleCannonDamage(fit.particle),
+    // Rayon du canon équipé (« aurum » : brûlure autorisée).
+    particleShot: (Array.isArray(fit.particle) ? fit.particle : []).map((id) => getParticleCannonDef(id)?.shot).find(Boolean) || "",
     cloakSkill: abilities.find(a => /cloak/.test(a.id)) || null,
     petOwned: !!pet?.owned,
     // Lien PV (G-HPL) équipé sur le P.E.T de cette config.
@@ -157,6 +162,15 @@ export function validateCombatHit(profile, message, state = null, now = Date.now
     return { uid: message.uid, target: message.target, dmg, kind: "direct", pen: profile.penetration,
       critChance: 0, critMult: 1, variance: 0, ability: RAYGUN_ABILITY };
   }
+  // Brûlure Aurum : canon Aurum équipé, paquet de 4 500 max, cadence bornée.
+  if (message.ability === AURUM_BURN_ABILITY) {
+    if (profile.particleShot !== "aurum") return null;
+    if (!Number.isFinite(dmg) || !(dmg > 0) || dmg > AURUM_BURN_CHUNK_DMG) return null;
+    if (target && state && Math.hypot(Number(target.x) - Number(state.x), Number(target.y) - Number(state.y)) > profile.range + 1500) return null;
+    if (state && !acBucket(state, "AurumBurn", now, AURUM_BURN_SERVER_CAP, AURUM_BURN_SERVER_PER_SEC, 1)) return null;
+    return { uid: message.uid, target: message.target, dmg, kind: "direct", pen: profile.penetration,
+      critChance: 0, critMult: 1, variance: 0, ability: AURUM_BURN_ABILITY };
+  }
   if (isAbilityDamage(message.ability)) return validateAbilityDamage(profile, message, state, target, now);
   if (!Number.isFinite(dmg) || dmg < 0 || dmg > profile.maxDamage) return null;
   const hit = { uid: message.uid, target: message.target, dmg,
@@ -172,6 +186,7 @@ export function validateCombatHit(profile, message, state = null, now = Date.now
     if (!profile.rocketIds.includes(rocketKey) && !(now < Number(state?._launchedRocketIds?.[rocketKey] || 0))) return null;
     const effect = ROCKET_TYPES[rocketKey]?.effect || {};
     hit.rocket = rocketKey;
+    if (Number(profile.rocketCritBonus) > 0) hit.critChance = clamp(Number(hit.critChance) + Number(profile.rocketCritBonus), 0, 1);
     if (free) { cast.hits++; hit.ability = cast.key; }
     hit.accuracyPenaltyPct = effect.accuracyPenaltyPct || 0;
     hit.accuracySec = effect.duration || 0;

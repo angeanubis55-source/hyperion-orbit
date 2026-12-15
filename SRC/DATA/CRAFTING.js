@@ -488,6 +488,84 @@ export const CRAFTING_RECIPES = Object.freeze([
     },
     output: { ships: { sentinel: 1 } },
   }),
+  // ---- Designs Neon (assemblage uniquement, masqués de la boutique) ----
+  Object.freeze({
+    id: "craft_bigboy_neon",
+    name: "Bigboy Neon",
+    description: "Design Neon du Bigboy.\n+10 % de chance de déclencher le canon à particules à chaque tir.\n+10 % de chance de critique des roquettes et du lance-roquettes.",
+    rarity: "legendary",
+    costs: {
+      credits: 500000000,
+      resources: { nano_case: 40, nano_condensator: 15, prismatic_socket: 15, hybrid_processor: 10, micro_transistor: 10, high_frequency_cable: 25, seprom: 20000 },
+    },
+    output: { ships: { bigboy_neon: 1 } },
+  }),
+  Object.freeze({
+    id: "craft_citadel_plus_neon",
+    name: "Citadel Plus Neon",
+    description: "Design Neon du Citadel Plus.\n+10 % de chance de déclencher le canon à particules à chaque tir.\n+10 % de chance de critique des roquettes et du lance-roquettes.",
+    rarity: "legendary",
+    costs: {
+      credits: 500000000,
+      resources: { nano_case: 40, nano_condensator: 15, prismatic_socket: 15, hybrid_processor: 10, micro_transistor: 10, high_frequency_cable: 25, seprom: 20000 },
+    },
+    output: { ships: { citadel_plus_neon: 1 } },
+  }),
+  Object.freeze({
+    id: "craft_goliath_plus_neon",
+    name: "Goliath Plus Neon",
+    description: "Design Neon du Goliath Plus.\n+10 % de chance de déclencher le canon à particules à chaque tir.\n+10 % de chance de critique des roquettes et du lance-roquettes.",
+    rarity: "legendary",
+    costs: {
+      credits: 500000000,
+      resources: { nano_case: 40, nano_condensator: 15, prismatic_socket: 15, hybrid_processor: 10, micro_transistor: 10, high_frequency_cable: 25, seprom: 20000 },
+    },
+    output: { ships: { goliath_plus_neon: 1 } },
+  }),
+  Object.freeze({
+    id: "craft_orcus_neon",
+    name: "Orcus Neon",
+    description: "Design Neon du Orcus.\n+10 % de chance de déclencher le canon à particules à chaque tir.\n+10 % de chance de critique des roquettes et du lance-roquettes.",
+    rarity: "legendary",
+    costs: {
+      credits: 500000000,
+      resources: { nano_case: 40, nano_condensator: 15, prismatic_socket: 15, hybrid_processor: 10, micro_transistor: 10, high_frequency_cable: 25, seprom: 20000 },
+    },
+    output: { ships: { orcus_neon: 1 } },
+  }),
+  Object.freeze({
+    id: "craft_pusat_plus_neon",
+    name: "Pusat Plus Neon",
+    description: "Design Neon du Pusat Plus.\n+10 % de chance de déclencher le canon à particules à chaque tir.\n+10 % de chance de critique des roquettes et du lance-roquettes.",
+    rarity: "legendary",
+    costs: {
+      credits: 500000000,
+      resources: { nano_case: 40, nano_condensator: 15, prismatic_socket: 15, hybrid_processor: 10, micro_transistor: 10, high_frequency_cable: 25, seprom: 20000 },
+    },
+    output: { ships: { pusat_plus_neon: 1 } },
+  }),
+  Object.freeze({
+    id: "craft_solace_plus_neon",
+    name: "Solace Plus Neon",
+    description: "Design Neon du Solace Plus.\n+10 % de chance de déclencher le canon à particules à chaque tir.\n+10 % de chance de critique des roquettes et du lance-roquettes.",
+    rarity: "legendary",
+    costs: {
+      credits: 500000000,
+      resources: { nano_case: 40, nano_condensator: 15, prismatic_socket: 15, hybrid_processor: 10, micro_transistor: 10, high_frequency_cable: 25, seprom: 20000 },
+    },
+    output: { ships: { solace_plus_neon: 1 } },
+  }),
+  Object.freeze({
+    id: "craft_solaris_plus_neon",
+    name: "Solaris Plus Neon",
+    description: "Design Neon du Solaris Plus.\n+10 % de chance de déclencher le canon à particules à chaque tir.\n+10 % de chance de critique des roquettes et du lance-roquettes.",
+    rarity: "legendary",
+    costs: {
+      credits: 500000000,
+      resources: { nano_case: 40, nano_condensator: 15, prismatic_socket: 15, hybrid_processor: 10, micro_transistor: 10, high_frequency_cable: 25, seprom: 20000 },
+    },
+    output: { ships: { solaris_plus_neon: 1 } },
+  }),
   // ---- Base de Combat (canons + modules, visuels ASSETS/BATTLESTATION) ----
   Object.freeze({
     id: "craft_station_core",
@@ -677,6 +755,17 @@ export const CRAFTING_RECIPES = Object.freeze([
       resources: { npc_debris: 2500 },
     },
     output: { items: { ticket_module_roll: 1 } },
+  }),
+  Object.freeze({
+    id: "craft_particle_cannon_aurum",
+    name: "Canon à particules Aurum",
+    description: "Rayon Aurum (85 000 dégâts) puis brûlure dorée d'1 s sur la cible.",
+    rarity: "legendary",
+    costs: {
+      credits: 2000000000,
+      resources: { nano_case: 80, nano_condensator: 30, prismatic_socket: 30, hybrid_processor: 20, micro_transistor: 20, high_frequency_cable: 50, seprom: 50000 },
+    },
+    output: { items: { particle_cannon_aurum: 1 } },
   }),
   // ---- Halloween (event uniquement : masquées hors event, items conservés) ----
   // Protocoles P.E.T niveau 5 (+25 % du N4).

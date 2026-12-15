@@ -97,14 +97,15 @@ export const GALAXY_GATE_DEFINITIONS = Object.freeze({
   kappa: Object.freeze({ id: "kappa", name: "Kappa", group: "kappa", requiredParts: 120, maxWaves: 11, maxLives: 5, image: "ASSETS/KAPPA_PORTAL/DESACTIVE.png", completion: defineCompletionReward({ exp: 13500000, honor: 487500, credits: 60000000, x4: 45000 }), rewardScale: 1 }),
   // ✅ Lambda : roue de spin isolée (groupe "lambda"), 45 pièces / 7 vagues de Boss (officiel).
   lambda: Object.freeze({ id: "lambda", name: "Lambda", group: "lambda", requiredParts: 45, maxWaves: 7, maxLives: 5, image: "ASSETS/LAMBDA_PORTAL/DESACTIVE.png", completion: defineCompletionReward({ exp: 4125000, honor: 150000, credits: 15000000, x4: 15000 }), rewardScale: 1 }),
-  // ✅ Omicron : roue de spin isolée (groupe "omicron"), 60 pièces / 8 vagues
+  // ✅ Omicron : roue de spin isolée (groupe "omicron"), 200 pièces / 8 vagues
   // (NPC standard, deux familles par vague, Emperor Kristallon en finale).
-  // Aucun crédit / XP / honneur : ressources d'assemblage directes au kill
-  // + pack de ressources à la fin.
-  omicron: Object.freeze({ id: "omicron", name: "Omicron", group: "omicron", requiredParts: 60, maxWaves: 8, maxLives: 5, image: "ASSETS/RESSOURCES_PORTAL/PORTAIL_RESSOURCES_DESACTIVE.png",
-    completion: Object.freeze({ exp: 0, honor: 0, credits: 0, x4: 0, xenomit: 1000,
-      resources: Object.freeze({ promerium: 5000, seprom: 1250, prometid: 2500, duranium: 2500,
-        kyhalon: 20, tetrathrin: 20, bifenon: 20, schism: 2, diametrion: 10 }) }), rewardScale: 1 }),
+  // Aucun crédit / XP / honneur / minerai : uniquement des ressources
+  // d'assemblage (scrap, mucosum, plasmide, prismatium + aurus, bifenon,
+  // tetrathrin), au kill comme dans le pack de fin.
+  omicron: Object.freeze({ id: "omicron", name: "Omicron", group: "omicron", requiredParts: 200, maxWaves: 8, maxLives: 5, image: "ASSETS/RESSOURCES_PORTAL/PORTAIL_RESSOURCES_DESACTIVE.png",
+    completion: Object.freeze({ exp: 0, honor: 0, credits: 0, x4: 0, xenomit: 0,
+      resources: Object.freeze({ scrap: 400, mucosum: 400, plasmide: 400, prismatium: 400,
+        aurus: 40, bifenon: 40, tetrathrin: 40 }) }), rewardScale: 1 }),
   // ✅ Kronos : PAS de roue (construction fidèle via complétions des autres gates), 21 pièces / 13 vagues Saturn.
   kronos: Object.freeze({ id: "kronos", name: "Kronos", group: null, requiredParts: 21, maxWaves: 13, maxLives: 5, image: "ASSETS/KRONOS_PORTAL/DESACTIVE.png", completion: defineCompletionReward({ exp: 75000000, honor: 1000000, credits: 75000000, x4: 100000, energy: 300 }), rewardScale: 1 }),
   // ✅ Awakened : roue de spin isolée (groupe "awakened"), 666 pièces / 17 vagues.

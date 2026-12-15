@@ -4613,7 +4613,9 @@ if (!payTechUse(ws, accountId, skill)) return;
         const profile = refreshCombatProfile(state, accountId, mapId);
         if (!Array.isArray(profile?.extras) || !profile.extras.includes("particle")) return;
         if (!acBucket(state, "PcannonFx", Date.now(), 3, 1.5, 1)) return;
-        const out = { t: "pcannon", by: id, map: mapId, s: Math.max(0, Math.min(2, Math.floor(Number(msg.s) || 0))) };
+        const out = { t: "pcannon", by: id, map: mapId, s: Math.max(0, Math.min(3, Math.floor(Number(msg.s) || 0))) };
+        // Rayon Aurum (s = 3) : seulement avec le canon Aurum équipé.
+        if (out.s === 3 && profile.particleShot !== "aurum") return;
         for (const k of ["ax", "ay", "tx", "ty"]) {
           const v = Number(msg[k]);
           if (!Number.isFinite(v)) return;

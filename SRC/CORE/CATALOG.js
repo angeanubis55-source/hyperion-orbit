@@ -225,6 +225,7 @@ export const CATALOG = {
     { id: "laser_lf6", name: "laser Xénocide", price: 1500000000, icon: "/ASSETS/LASERS/lf_6_100x100.png", noPet: true, module: { type: "laser", damage: 220, vsMatch: [/^npc_/], vsMult: 420 / 220, vsLabel: "NPC", blMult: 175 / 420, ggBonus: { gate: "awakened", damage: 510 } }, desc: "220 dégâts contre les JOUEURS,\n420 dégâts contre les NPC,\n175 dégâts contre les NPC Blacklight (Impulse, Attend, Invoke, Mindfire),\n+510 dégâts supplémentaire dans la GG Awakened." },
     { id: "particle_cannon_thermal", name: "Canon à particules thermique", price: 10500000000, icon: "/ASSETS/ITEMS/EXTRAS/CANON_PARTICULES_THERMIQUE.png", module: { type: "particle", shot: "thermal" }, desc: "25 % de chance à chaque tir laser de tirer un rayon thermique\n(16 571 dégâts à la cible).\nEmplacement Canon à particules (1 par vaisseau)." },
     { id: "particle_cannon_corrosive", name: "Canon à particules corrosif", price: 35500000000, icon: "/ASSETS/ITEMS/EXTRAS/CANON_PARTICULES_CORROSIF.png", module: { type: "particle", shot: "corrosive" }, desc: "25 % de chance à chaque tir laser de tirer un rayon corrosif\n(32 406 dégâts à la cible).\nEmplacement Canon à particules (1 par vaisseau)." },
+    { id: "particle_cannon_aurum", name: "Canon à particules Aurum", price: 100000000000, shopHidden: true, icon: "/ASSETS/ITEMS/EXTRAS/CANON_PARTICULES_AURUM.png", module: { type: "particle", shot: "aurum" }, desc: "25 % de chance à chaque tir laser de tirer un rayon Aurum\n(85 000 dégâts à la cible),\npuis la cible brûle pendant 1 s (30 000 dégâts).\nEmplacement Canon à particules (1 par vaisseau).\nObtenable uniquement à l'assemblage." },
     { id: "particle_cannon_electro", name: "Canon à particules électrique", price: 75000000000, icon: "/ASSETS/ITEMS/EXTRAS/CANON_PARTICULES_ELECTRIQUE.png", module: { type: "particle", shot: "electro" }, desc: "25 % de chance à chaque tir laser de tirer un rayon électrique\n(76 514 dégâts à la cible).\nEmplacement Canon à particules (1 par vaisseau)." },
     ],
 
@@ -438,6 +439,8 @@ export const CATALOG = {
       name: p.name || p.id,
       price: balancedDesignPrice(p),
       design: { id: p.id, base: getShipDesignBaseId(p.id) },
+      // Designs Neon : assemblage uniquement (SRC/DATA/CRAFTING.js).
+      ...(/_neon$/.test(String(p.id)) ? { shopHidden: true } : {}),
     })),
 };
 

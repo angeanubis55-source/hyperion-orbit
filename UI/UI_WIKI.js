@@ -16,6 +16,7 @@ import { SUNDAY_START_MINUTES, SUNDAY_END_MINUTES, SUNDAY_MAPS, SUNDAY_DMG_MULT,
 import { WINTER_START, WINTER_END, WINTER_SPAWN_GROUPS } from "../NPC/NPC_WINTER.js";
 import { WINTER_CONVOY_DURATION, WINTER_CONVOY_REWARD, WINTER_RANKING_ENDS, WINTER_RANKING_TOP } from "../SRC/CORE/WINTER_CONVOY.js";
 import { PARTICLE_CANNON_DEFS, PARTICLE_SLOTS, RAYGUN_PROC_CHANCE, RAYGUN_VARIANCE } from "../SRC/DATA/SHIP_EXTRAS.js";
+import { CRAFTING_RECIPES } from "../SRC/DATA/CRAFTING.js";
 import { UPGRADE_MAX_LEVEL, UPGRADE_PCT_PER_LEVEL, upgradeCost } from "../SRC/DATA/UPGRADES.js";
 import { PET_DESIGNS, PET_DESIGN_PRICE } from "../PET/PET_DESIGNS.js";
 import { AMMO } from "../COMBAT/AMMO_TYPES.js";
@@ -189,6 +190,15 @@ function shipIcon(pack) {
 function pageVaisseaux() {
   const ships = SHIP_PACKS.filter((p) => p?.id && !isRemovedShipPack(p.id) && !getShipDesignBaseId(p.id) && String(p.id).toLowerCase() !== "police")
     .sort((a, b) => (Number(a.price) || 0) - (Number(b.price) || 0) || String(a.name).localeCompare(String(b.name), "fr"));
+  // Designs Neon : assemblage uniquement, même recette pour tous.
+  const neon = SHIP_PACKS.filter((p) => /_neon$/.test(String(p?.id || "")));
+  const neonRows = neon.map((p) => [img(shipSprite(p), "wikiIco wikiIcoShip"), `<b>${esc(p.name)}</b>`,
+    esc(SHIP_PACKS.find((b) => b.id === getShipDesignBaseId(p.id))?.name || "")]);
+  const neonRecipe = CRAFTING_RECIPES.find((r) => /_neon$/.test(String(r.id)));
+  const neonCost = neonRecipe ? [
+    ...(neonRecipe.costs?.credits ? [`${gold(money(neonRecipe.costs.credits))} <span>crédits</span>`] : []),
+    ...Object.entries(neonRecipe.costs?.resources || {}).map(([id, q]) => `${gold(num(q))} <span>${esc(getResourceName(id, q))}</span>`),
+  ].join(" · ") : "";
   const rows = ships.map((p) => [
     img(shipIcon(p), "wikiIco wikiIcoShip", shipSprite(p)), `<b>${esc(p.name)}</b>`, gold(num(p.hp)), num(p.speed),
     num(p.slots?.lasers), num(p.slots?.gens), num(p.slots?.extras), num(p.slots?.shipMods),
@@ -207,7 +217,15 @@ function pageVaisseaux() {
       "Un design est une apparence rattachée à une coque : il faut posséder le vaisseau parent.",
       "Il garde les stats du vaisseau de base. Certains designs ajoutent un bonus ou une compétence propre, affichés en boutique.",
       "Le prix d'un design dépend de sa coque et de ses bonus propres uniquement.",
+      "Certains designs ont un effet animé (Elysium, Empyrian, Neon...) : option « Afficher les effets de vaisseau » des paramètres.",
+      "Flamme de réacteur : bleue par défaut, propre à certains vaisseaux (Spearhead, Retiarus Plus, Solace Plus Striker, Hyperion Cerevisia, designs Neon). Option « Afficher les moteurs et fumées ».",
     ])),
+    card(`Designs Neon (${neon.length})`, list([
+      "Uniquement à l'assemblage (atelier), jamais en boutique.",
+      "Aura Neon animée sous la coque et flamme de réacteur dorée.",
+      "Bonus : +10 % de chance de déclencher le canon à particules à chaque tir, +10 % de critique des roquettes et du lance-roquettes.",
+      "Recette identique pour les 7 designs :",
+    ]) + `<p>${neonCost}</p>` + table(["", "Design", "Vaisseau requis"], neonRows)),
     card("Caractéristiques", list([
       "<b>Coque :</b> à 0 tu es détruit.",
       "<b>Bouclier :</b> vient des générateurs de bouclier, absorbe une partie des dégâts avant la coque.",
@@ -250,7 +268,7 @@ function pageEquipement() {
   const speeds = CATALOG.speedGen.map((g) => [img(g.icon), `<b>${esc(g.name)}</b>`, gold(`+${num(g.module?.bonusSpeed)}`), gold(money(g.price))]);
   // Canons à particules : emplacement dédié (1 par vaisseau).
   const particles = CATALOG.lasers.filter((l) => l?.module?.type === "particle").map((l) => [img(l.icon), `<b>${esc(l.name)}</b>`,
-    gold(num(PARTICLE_CANNON_DEFS[l.id]?.damage)), gold(money(l.price))]);
+    gold(num(PARTICLE_CANNON_DEFS[l.id]?.damage)), l.shopHidden ? "Assemblage" : gold(money(l.price))]);
   // Extras CPU (hors Logfiles et objets retirés).
   const extras = CATALOG.extras.filter((e) => !e.shopHidden && !e.give?.logDisks && !e.give?.bootyKeys).map((e) => [img(e.icon), `<b>${esc(e.name.replace(/^Extra:\s*/, ""))}</b>`,
     e.desc ? lines(e.desc) : "—", gold(money(e.price))]);
@@ -279,6 +297,7 @@ function pageEquipement() {
       `Emplacement dédié <b>Canon à particules</b> : ${gold(PARTICLE_SLOTS)} par vaisseau.`,
       `À chaque tir laser, ${gold(pct(RAYGUN_PROC_CHANCE * 100))} de chance de tirer aussi un rayon (dégâts ±${pct(RAYGUN_VARIANCE * 100)}).`,
       "Touche toutes les cibles : NPC, joueurs, P.E.T, stations. Le rayon est visible par tous les joueurs de la map.",
+      "Aurum (assemblage uniquement) : après le rayon, la cible brûle pendant 1 s (30 000 dégâts, chiffres dorés visibles par tous). Un rayon sur une cible qui brûle déjà ne relance pas la brûlure.",
     ]) + table(["", "Canon", "Dégâts du rayon", "Prix"], particles), { note: "En boutique : onglet Canons lasers, sous le Xénocide." }),
     card(`Amélioration (lvl.1 → lvl.${UPGRADE_MAX_LEVEL})`, list([
       `Fenêtre <b>Amélioration</b> (dock) : lasers, générateurs de bouclier et de vitesse, ${gold(`+${UPGRADE_PCT_PER_LEVEL} %`)} de la stat de l'objet par niveau.`,
@@ -546,6 +565,7 @@ function bootyBoxCards() {
       "Chaque box demande la clé de sa couleur (boutique, onglet Extras). Sans clé, elle ne s'ouvre pas et le BOT l'ignore.",
       `<b>Ouverture :</b> reste ${gold(`${hold} s`)} sur la box (compte à rebours en camembert). Tirer ne coupe rien, seul un déplacement annule ; revenir dessus recommence à zéro.`,
       "La clé est consommée par le serveur à l'ouverture, puis 1 lot est tiré au hasard (tableau ci-dessous).",
+      "Fenêtre Stats du joueur : la ligne Clés donne le total de tes clés ; survole ou clique le ? pour le détail par couleur.",
       "Le BOT ouvre les booty box si tu as la clé (groupe « Booty Box (clé requise) » de l'onglet Bonus Box).",
     ]) + table(["", "Clé", "Ouvre", "Jours", "Prix"], keyRows), { span: true }),
     card("Contenu des Booty Box", table(["Lot", ...cols.map(([label]) => label)], rows),
@@ -693,14 +713,21 @@ function pageGates() {
       "Tous les NPC de la gate sont 2× plus rapides.",
       "Les vagues s'enchaînent toutes seules, sans repasser par les portails du milieu.",
       "Pas de portail de retour entre deux vagues : désactive-le avant la fin d'une vague pour sortir.",
-      "Récompenses inchangées. Indisponible pour Kronos, Eternal et Awakened.",
+      "Récompenses inchangées.",
+      "Indisponible pour Kronos et Awakened.",
+    ])),
+    card("GG Nosta", list([
+      "Roue isolée, 55 pièces, 11 vagues de NPC old-school, comme la Beta.",
+      "Streuner, Lordakia, Mordon, Saimon, Devolarium, Kristallin, Sibelon, Sibelonit, Kristallon, Protegit, puis le Cubikon en finale.",
+      "NPC et récompense finale identiques à la Beta.",
+      "Le Cubikon détruit, la gate est terminée et tu es renvoyé à la base de ta firme.",
     ])),
     card("GG Omicron (ressources)", list([
-      "Roue isolée, 60 pièces, 8 vagues de NPC standard (deux familles par vague, Emperor Kristallon en finale).",
+      "Roue isolée, 200 pièces, 8 vagues de NPC standard (deux familles par vague, Emperor Kristallon en finale).",
       "Aucun crédit, XP ni honneur au kill : chaque NPC donne directement 1 à 3 lots de ressources d'atelier.",
       "Lordakia / Sibelonit / Lordakium : Mucosum · Saimon / Mordon : Scrap · Devolarium / Sibelon : Plasmide · Kristallin / Kristallon : Prismatium.",
       "15 % de chance par lot d'Aurus, Bifenon ou Tetrathrin à la place. Boss : 2 à 3 lots. Emperor : 10 à 15 lots + 1 de chaque rare.",
-      "Récompense finale : uniquement des ressources (voir tableau).",
+      "Récompense finale : uniquement des ressources d'atelier (Scrap, Mucosum, Plasmide, Prismatium, Aurus, Bifenon, Tetrathrin), sans minerai ni Xénomit.",
     ])),
     card("Samedi Kronos et Dimanche GG", list([
       `<b>Samedi</b> (${hm(GALAXY_EVENT_START_MINUTES)} → ${hm(GALAXY_EVENT_END_MINUTES)}) : spins ${gold(`−${pct(GALAXY_SPIN_DISCOUNT * 100)}`)} et chaque gate terminée donne ${gold(`${KRONOS_PARTS_EVENT_MULTIPLIER} pièces Kronos`)} au lieu d'1.`,
@@ -744,6 +771,7 @@ function pageEvenements() {
       `NPC d'hiver (un seul à la fois par paire de maps) : ${winterNpc}.`,
       `<b>GG d'hiver (convoi du Père Noël) :</b> portail au centre des X-3, sessions communes toutes les 30 min (entrée à :00 et :30, départ 5 min plus tard), ${Math.round(WINTER_CONVOY_DURATION / 60)} min de survie.`,
       `Protège le convoi : la récompense dépend de la vague atteinte (base ${money(WINTER_CONVOY_REWARD.credits)} crédits, ${money(WINTER_CONVOY_REWARD.exp)} XP, ${num(WINTER_CONVOY_REWARD.honor)} honneur, ${num(WINTER_CONVOY_REWARD.ice)} ICE-100 × la vague).`,
+      "À partir de la vague 40, le Bonhomme Enneigé arrive avec 99 faux bonhommes identiques : seul le vrai compte, le détruire fait disparaître tous les faux.",
       `Les box de Noël donnent des points givrés : classement Winter (${WINTER_RANKING_ENDS.length} classements, top ${WINTER_RANKING_TOP} récompensé).`,
     ]), { span: true }),
     card("Halloween", list([
@@ -815,6 +843,7 @@ function pageEconomie() {
       "Transforme les ressources d'assemblage (Scrap, Mucosum, Plasmide, Prismatium, Aurus, Bifenon, Tetrathrin, Kyhalon, Rinusk...) en équipement.",
       "Ces ressources ne prennent pas de place en soute.",
       "Certaines munitions, roquettes et formations s'obtiennent uniquement ici.",
+      "Exclusivités de l'atelier : designs Neon, canon à particules Aurum, laser PR-L Prometheus, gears et protocoles P.E.T niveau 5.",
     ])),
     card("Enchères", list([
       "Des lots tournent régulièrement ; le meilleur enchérisseur gagne à la clôture.",
@@ -853,6 +882,12 @@ function pageBot() {
       "Par NPC : munition, SAB, salve (X6 / RCB), configuration et formation.",
     ])),
     card("Bonus Box", list(["Choisis les box à ramasser.", "Option : ramasser pendant un combat."])),
+    card("Custom events", list([
+      "Règles « si … alors … » : quand toutes les conditions sont vraies (coque, bouclier, cible, nombre d'attaquants, en combat…), les actions sont jouées dans l'ordre.",
+      "Actions : IEM, ISH, SMB, camouflage, high tech, aptitudes du vaisseau, roquettes, salves, mines, feux d'artifice, formation, configuration, munition, mode du P.E.T, touche de raccourci, emplacement de la barre.",
+      "Une action impossible n'est jamais lancée : aptitude d'un autre vaisseau, high tech ou roquette sans stock, recharge en cours, cible hors portée, P.E.T absent.",
+      "La recharge de l'événement évite qu'il se relance en boucle.",
+    ]), { span: true }),
     card("P.E.T", list([
       "Activation, carburant et réparation automatiques.",
       "Comportement principal et secondaire (pendant la recharge d'un gear).",
@@ -888,7 +923,7 @@ function pageSocial() {
       "Le chat permet de discuter avec les autres pilotes connectés.",
     ])),
     card("Classements", list([
-      "Général, expérience, honneur, vagues Eternal, grade.",
+      "Général, expérience, honneur, grade.",
       "NPC & Grades : tes destructions et le calcul de tes points de grade.",
     ])),
     card("Compte et firme", list([

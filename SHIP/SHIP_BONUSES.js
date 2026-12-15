@@ -71,7 +71,20 @@ const SHIP_BASE_INFO = {
 // ---------------------------------------------------------------------------
 // Designs avec un gain propre (effet). competence omise = héritée de la base.
 // ---------------------------------------------------------------------------
+// Designs Neon (assemblage) : +10 % de chance de déclencher le canon à
+// particules à chaque tir laser, +10 % de critique des roquettes et du
+// lance-roquettes (appliqués par le moteur et acceptés par le serveur).
+const NEON_EFFET = "+10% chance canon à particules\n+10% critique roquettes et lance-roquettes";
+const NEON_STATS = Object.freeze({ particleProcPct: 10, rocketCritPct: 10 });
+
 const SHIP_DESIGN_INFO = {
+  bigboy_neon: { effet: NEON_EFFET },
+  citadel_plus_neon: { effet: NEON_EFFET },
+  goliath_plus_neon: { effet: NEON_EFFET },
+  orcus_neon: { effet: NEON_EFFET },
+  pusat_plus_neon: { effet: NEON_EFFET },
+  solace_plus_neon: { effet: NEON_EFFET },
+  solaris_plus_neon: { effet: NEON_EFFET },
   // Goliath
   goliath_bastion: { effet: "+10% Bouclier" },
   goliath_centaur: { effet: "+10% PV" },
@@ -235,6 +248,13 @@ export function getShipBonusInfo(shipId) {
 // à la map courante).
 // ---------------------------------------------------------------------------
 const SHIP_EFFECT_STATS = {
+  bigboy_neon: NEON_STATS,
+  citadel_plus_neon: NEON_STATS,
+  goliath_plus_neon: NEON_STATS,
+  orcus_neon: NEON_STATS,
+  pusat_plus_neon: NEON_STATS,
+  solace_plus_neon: NEON_STATS,
+  solaris_plus_neon: NEON_STATS,
   cyborg: { damagePct: 10 },
   diminisher: { damagePct: 5 },
   goliath_x: { damagePct: 2, expPct: 2 },
@@ -286,6 +306,9 @@ const EMPTY_STATS = {
   speedFlat: 0, speedPct: 0,
   laserHitPct: 0, rocketHitPct: 0,
   expPct: 0, honorPct: 0, penPct: 0,
+  // Canon à particules : points de % ajoutés à la chance de déclenchement.
+  // Roquettes + lance-roquettes : points de % de critique en plus.
+  particleProcPct: 0, rocketCritPct: 0,
 };
 
 function statsKeyFor(shipId) {

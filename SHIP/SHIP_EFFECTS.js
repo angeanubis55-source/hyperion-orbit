@@ -2,6 +2,14 @@
 // Correspondance ship (id) -> effet (dossier Ship_effet). Auto-genere.
 // Un vaisseau n'a un effet que si son id apparait ici.
 export const SHIP_EFFECTS = {
+  // Neon : aura Neonbody commune, dessinée sous la coque (fps natif 30).
+  "bigboy_neon": { path: "SHIP/SHIP_EFFECTS/SHIP_NEON_EFFET/", frames: 26, w: 300, h: 300, fps: 30, under: true },
+  "citadel_plus_neon": { path: "SHIP/SHIP_EFFECTS/SHIP_NEON_EFFET/", frames: 26, w: 460, h: 460, fps: 30, under: true },
+  "goliath_plus_neon": { path: "SHIP/SHIP_EFFECTS/SHIP_NEON_EFFET/", frames: 26, w: 300, h: 300, fps: 30, under: true },
+  "orcus_neon": { path: "SHIP/SHIP_EFFECTS/SHIP_NEON_EFFET/", frames: 26, w: 438, h: 438, fps: 30, under: true },
+  "pusat_plus_neon": { path: "SHIP/SHIP_EFFECTS/SHIP_NEON_EFFET/", frames: 26, w: 385, h: 385, fps: 30, under: true },
+  "solace_plus_neon": { path: "SHIP/SHIP_EFFECTS/SHIP_NEON_EFFET/", frames: 26, w: 303, h: 303, fps: 30, under: true },
+  "solaris_plus_neon": { path: "SHIP/SHIP_EFFECTS/SHIP_NEON_EFFET/", frames: 26, w: 613, h: 613, fps: 30, under: true },
   "berserker_elysium": { path: "SHIP/SHIP_EFFECTS/SHIP_BERSERKER-ELYSIUM_EFFET/", frames: 60, w: 350, h: 350 },
   "berserker_empyrian": { path: "SHIP/SHIP_EFFECTS/SHIP_BERSERKER-EMPYRIAN_EFFET/", frames: 94, w: 500, h: 500 },
   "berserker_epion": { path: "SHIP/SHIP_EFFECTS/SHIP_BERSERKER-EPION_EFFET/", frames: 50, w: 300, h: 244 },
@@ -29,6 +37,8 @@ export const SHIP_EFFECTS = {
   "holo_smite": { path: "SHIP/SHIP_EFFECTS/SHIP_HOLO-SMITE_EFFET/", frames: 53, w: 300, h: 244 },
   "orcus_elysium": { path: "SHIP/SHIP_EFFECTS/SHIP_ORCUS-ELYSIUM_EFFET/", frames: 60, w: 350, h: 350 },
   "orcus_empyrian": { path: "SHIP/SHIP_EFFECTS/SHIP_ORCUS-EMPYRIAN_EFFET/", frames: 94, w: 500, h: 500 },
+  "hyperion_empyrian": { path: "SHIP/SHIP_EFFECTS/SHIP_ORCUS-EMPYRIAN_EFFET/", frames: 94, w: 500, h: 500 },
+  "mimesis_empyrian": { path: "SHIP/SHIP_EFFECTS/SHIP_ORCUS-EMPYRIAN_EFFET/", frames: 94, w: 400, h: 400 },
   "orcus_epion": { path: "SHIP/SHIP_EFFECTS/SHIP_ORCUS-EPION_EFFET/", frames: 50, w: 300, h: 244 },
   "orcus_guardian": { path: "SHIP/SHIP_EFFECTS/SHIP_ORCUS-GUARDIAN_EFFET/", frames: 135, w: 256, h: 256 },
   "orcus_osiris": { path: "SHIP/SHIP_EFFECTS/SHIP_ORCUS-OSIRIS_EFFET/", frames: 55, w: 300, h: 244 },

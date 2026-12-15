@@ -2726,7 +2726,7 @@ export function sendPcannonFx(ev) {
   if (suspended || instanceMode === true) return;
   if (!ws || ws.readyState !== 1 || !ev || typeof ev !== "object") return;
   try {
-    const o = { t: "pcannon", s: Math.max(0, Math.min(2, Math.floor(Number(ev.s) || 0))) };
+    const o = { t: "pcannon", s: Math.max(0, Math.min(3, Math.floor(Number(ev.s) || 0))) };
     for (const k of ["ax", "ay", "tx", "ty"]) {
       if (!Number.isFinite(Number(ev[k]))) return;
       o[k] = Math.round(Number(ev[k]));
@@ -2893,7 +2893,7 @@ export function sendPvpPetHit(hit) {
     const h = { t: "pvpPetHit", target: String(hit.target) };
     if (typeof hit.rocket === "string") h.rocket = hit.rocket.slice(0, 16);
     // Canon à particules : validé comme tel côté serveur.
-    if (hit.ability === "ability_extra_raygun") h.ability = hit.ability;
+    if (hit.ability === "ability_extra_raygun" || hit.ability === "ability_extra_aurum_burn") h.ability = hit.ability;
     if (hit.kind === "sab") {
       h.kind = "sab";
       h.dmg = Math.max(0, Number(hit.dmg) || 0);

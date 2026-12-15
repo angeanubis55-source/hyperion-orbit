@@ -29062,12 +29062,10 @@ display: flex;
 }
 
 
-/* Fenêtre Galaxy Gates : portails agrandis (Omicron : marge transparente -> plus grand). */
+/* Fenêtre Galaxy Gates : portails agrandis. Même taille visible pour
+   toutes les GG : échelle calculée par image (normalizeGgPortalImage). */
 .ggPortalPreview img#ggPortalImage {
   width:min(350px,88%);
-}
-.ggPortalPreview img#ggPortalImage[data-gate="omicron"] {
-  width:min(440px,100%);
 }
 
 /* Fenêtre BOT compacte (bouton − / + de la barre) : seul lecture / pause. */

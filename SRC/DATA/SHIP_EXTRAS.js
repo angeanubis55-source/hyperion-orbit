@@ -55,7 +55,31 @@ export const PARTICLE_CANNON_DEFS = Object.freeze({
   particle_cannon_thermal: Object.freeze({ shot: "thermal", damage: 16571 }),
   particle_cannon_electro: Object.freeze({ shot: "electro", damage: 76514 }),
   particle_cannon_corrosive: Object.freeze({ shot: "corrosive", damage: 32406 }),
+  // Aurum (assemblage) : rayon doré + brûlure de la cible pendant 3 s.
+  particle_cannon_aurum: Object.freeze({ shot: "aurum", damage: 85000, burn: true }),
 });
+// Ordre des rayons (index réseau « s » de l'animation pcannon).
+export const PCANNON_SHOT_ORDER = Object.freeze(["thermal", "electro", "corrosive", "aurum"]);
+// Aurum : la brûlure dure le temps d'UNE lecture complète de l'animation
+// (31 images à 30 i/s ≈ 1 s, vitesse d'origine), 30 chiffres de 1 000 par
+// seconde (30 000 dégâts au total). Une cible qui brûle déjà n'est ni rallumée ni prolongée.
+// Les dégâts réels partent en 3 paquets pour ne pas envoyer
+// des dizaines de messages au serveur ; les chiffres affichés restent 30/s.
+// (3 paquets de 10 000, soit 30 000 au total).
+export const AURUM_BURN_ABILITY = "ability_extra_aurum_burn";
+export const AURUM_SKILL_FRAMES = 31;
+export const AURUM_SKILL_FPS = 30;
+export const AURUM_BURN_SEC = AURUM_SKILL_FRAMES / AURUM_SKILL_FPS;
+export const AURUM_BURN_TICK_DMG = 1000;
+export const AURUM_BURN_TICKS_PER_SEC = 30;
+export const AURUM_BURN_CHUNKS = 3;
+export const AURUM_BURN_CHUNK_SEC = AURUM_BURN_SEC / AURUM_BURN_CHUNKS;
+// Total fixe de la brûlure (les chiffres affichés n'en sont que le visuel).
+export const AURUM_BURN_TOTAL_DMG = 30000;
+export const AURUM_BURN_CHUNK_DMG = Math.round(AURUM_BURN_TOTAL_DMG / AURUM_BURN_CHUNKS);
+// Cadence serveur : 3 paquets en ≈ 1 s par brûlure, avec de la marge.
+export const AURUM_BURN_SERVER_CAP = 4;
+export const AURUM_BURN_SERVER_PER_SEC = 3.5;
 export function getParticleCannonDef(itemId) {
   return PARTICLE_CANNON_DEFS[String(itemId || "")] || null;
 }

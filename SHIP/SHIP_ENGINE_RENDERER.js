@@ -2,6 +2,17 @@ import { SHIP_ENGINE_ASSIGNMENTS, SHIP_ENGINE_POSITIONS } from "./SHIP_ENGINE.js
 
 const TAU = Math.PI * 2;
 
+// Flammes alternatives par engineType (game.xml). Les types absents d'ici
+// retombent sur la flamme par défaut (engine0). Chaque séquence va de la
+// flamme pleine à vide ; son nombre de frames est ramené sur les 16 du défaut.
+const ENGINE_VARIANTS = Object.freeze({
+  1: { path: "ASSETS/SHIP_ENGINE_1/", frames: 5, width: 53, height: 32, anchorX: 2, anchorY: 16 },
+  3: { path: "ASSETS/SHIP_ENGINE_3/", frames: 12, width: 128, height: 128, anchorX: 48, anchorY: 64 },
+  4: { path: "ASSETS/SHIP_ENGINE_4/", frames: 15, width: 60, height: 60, anchorX: 12, anchorY: 30 },
+  5: { path: "ASSETS/SHIP_ENGINE_5/", frames: 16, width: 128, height: 128, anchorX: 11, anchorY: 61 },
+  6: { path: "ASSETS/SHIP_ENGINE_6/", frames: 16, width: 128, height: 128, anchorX: 42, anchorY: 69 },
+});
+
 export class ShipEngine {
   constructor(loadImage, options = {}) {
     this.path = options.path || "ASSETS/SHIP_ENGINE/";
@@ -19,6 +30,25 @@ export class ShipEngine {
     Promise.all(Array.from({ length: this.frames }, (_, index) =>
       loadImage(`${this.path}${index + 1}.png`, { priority: true }).then(image => (this.images[index] = image))
     )).then(() => { this.ready = true; });
+    this.loadImage = loadImage;
+    this.variants = new Map();
+  }
+
+  // Flamme à utiliser pour ce vaisseau : variante chargée à la demande,
+  // ou null pour la flamme par défaut (aussi tant que la variante charge).
+  variant(pack) {
+    const type = Number(this.assignment(pack)?.engineType) || 0;
+    const def = ENGINE_VARIANTS[type];
+    if (!def) return null;
+    let v = this.variants.get(type);
+    if (!v) {
+      v = { ...def, images: new Array(def.frames), ready: false };
+      this.variants.set(type, v);
+      Promise.all(Array.from({ length: def.frames }, (_, index) =>
+        this.loadImage(`${def.path}${index + 1}.png`, { priority: true }).then(image => (v.images[index] = image))
+      )).then(() => { v.ready = true; }).catch(() => {});
+    }
+    return v.ready ? v : null;
   }
 
   assignment(pack) {
@@ -84,7 +114,10 @@ export class ShipEngine {
   draw(ctx, entity, pack, imageReady, exactFrame = null) {
     const state = this.states.get(entity);
     if (!this.ready || !state || state.position >= this.frames - 0.01) return;
-    const image = this.images[Math.min(this.frames - 1, Math.floor(state.position))];
+    const v = this.variant(pack);
+    const image = v
+      ? v.images[Math.min(v.frames - 1, Math.floor(state.position * v.frames / this.frames))]
+      : this.images[Math.min(this.frames - 1, Math.floor(state.position))];
     if (!imageReady(image)) return;
     const frame = exactFrame ?? this.spriteFrame(entity, pack);
     const emitters = this.emitters(entity, pack, frame);
@@ -97,7 +130,8 @@ export class ShipEngine {
       ctx.save();
       ctx.translate(emitter.x, emitter.y);
       ctx.rotate(angle + Math.PI);
-      ctx.drawImage(image, -this.anchorX, -this.anchorY, this.width, this.height);
+      if (v) ctx.drawImage(image, -v.anchorX, -v.anchorY, v.width, v.height);
+      else ctx.drawImage(image, -this.anchorX, -this.anchorY, this.width, this.height);
       ctx.restore();
     }
     ctx.restore();
