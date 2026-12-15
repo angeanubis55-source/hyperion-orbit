@@ -74,10 +74,19 @@ export function rollGalaxyGateResourceRewards(resources, rng = Math.random) {
   }));
 }
 
+// Gate Eternal : ancien mode « vagues infinies » (entrée par CPU, boucles
+// ×2, ×3..., classement par vagues). Désactivé : Eternal est redevenue une
+// GG classique (roue de spin, pièces, 11 vagues comme la Beta). Le code du
+// mode infini reste en place derrière cet interrupteur pour une future gate.
+export const ETERNAL_INFINITE_MODE = false;
+
 export const GALAXY_GATE_DEFINITIONS = Object.freeze({
   alpha: Object.freeze({ id: "alpha", name: "Alpha", group: "ensemble", requiredParts: 34, maxWaves: 11, maxLives: 5, image: "ASSETS/ALPHA_PORTAL/DESACTIVE.png", completion: defineCompletionReward({ exp: 6000000, honor: 150000, credits: 20000000, x4: 30000 }), rewardScale: 1 }),
   beta: Object.freeze({ id: "beta", name: "Beta", group: "ensemble", requiredParts: 48, maxWaves: 11, maxLives: 5, image: "ASSETS/BETA_PORTAL/DESACTIVE.png", completion: defineCompletionReward({ exp: 12000000, honor: 300000, credits: 35000000, x4: 60000 }), rewardScale: 2 }),
   gamma: Object.freeze({ id: "gamma", name: "Gamma", group: "ensemble", requiredParts: 82, maxWaves: 11, maxLives: 5, image: "ASSETS/GAMMA_PORTAL/DESACTIVE.png", completion: defineCompletionReward({ exp: 18000000, honor: 450000, credits: 50000000, x4: 100000 }), rewardScale: 3 }),
+  // ✅ Eternal : GG classique calquée sur la Beta (48 pièces, 11 vagues de NPC
+  // old-school, Cubikon en finale), roue de spin isolée (groupe "eternal").
+  eternal: Object.freeze({ id: "eternal", name: "Eternal", group: "eternal", requiredParts: 48, maxWaves: 11, maxLives: 5, image: "ASSETS/ETERNAL_PORTAL/DESACTIVE.png", completion: defineCompletionReward({ exp: 12000000, honor: 300000, credits: 35000000, x4: 60000 }), rewardScale: 2 }),
   // ✅ Delta : roue de spin isolée (groupe "delta"), 128 pièces / 10 vagues (officiel).
   delta: Object.freeze({ id: "delta", name: "Delta", group: "delta", requiredParts: 128, maxWaves: 10, maxLives: 5, image: "ASSETS/DELTA_PORTAL/DESACTIVE.png", completion: defineCompletionReward({ exp: 13500000, honor: 337500, credits: 65000000, x4: 67500 }), rewardScale: 3 }),
   // ✅ Epsilon : roue de spin isolée (groupe "epsilon"), 99 pièces / 11 vagues pirates (officiel).
@@ -110,7 +119,7 @@ export const KRONOS_PARTS_BY_GATE = Object.freeze({
   alpha: 4, beta: 3, gamma: 1, delta: 1, epsilon: 4, zeta: 1, kappa: 2, lambda: 5,
 });
 // "epsilon", "zeta", "kappa", "lambda" et "awakened" (roues isolées).
-export const GALAXY_GATE_SPIN_GROUPS = Object.freeze(["ensemble", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "awakened"]);
+export const GALAXY_GATE_SPIN_GROUPS = Object.freeze(["ensemble", "eternal", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "awakened"]);
 
 // Groupe de spin d'une gate (roue utilisée pour les pièces/doublons/multiplicateur).
 export function getGalaxyGateSpinGroup(gateId) {
@@ -226,8 +235,8 @@ export function normalizeGalaxyGateState(raw) {
     kronosParts: {},
     lives: {},
     // ✅ multiplicateurs par groupe de spin : "ensemble" (ABG), "delta", "epsilon", "zeta", "kappa", "lambda" et "awakened" isolés.
-    multipliers: { ensemble: 1, delta: 1, epsilon: 1, zeta: 1, kappa: 1, lambda: 1, omicron: 1, awakened: 1 },
-    multiplierArmed: { ensemble: false, delta: false, epsilon: false, zeta: false, kappa: false, lambda: false, omicron: false, awakened: false },
+    multipliers: { ensemble: 1, eternal: 1, delta: 1, epsilon: 1, zeta: 1, kappa: 1, lambda: 1, omicron: 1, awakened: 1 },
+    multiplierArmed: { ensemble: false, eternal: false, delta: false, epsilon: false, zeta: false, kappa: false, lambda: false, omicron: false, awakened: false },
     active: GALAXY_GATE_DEFINITIONS[String(source.active || "").toLowerCase()] ? String(source.active).toLowerCase() : null,
     activeWave: Math.max(1, Math.floor(Number(source.activeWave) || 1)),
     // ✅ progression persistée par gate : permet d'alterner librement
@@ -303,8 +312,8 @@ export function normalizeGalaxyGateState(raw) {
   const clampMult = (value) => Math.min(5, Math.max(1, Math.floor(Number(value) || 1)));
   const legacyScalar = clampMult(source.multiplier);
   const legacyScalarArmed = source.multiplierArmed === true && legacyScalar > 1;
-  const groupMax = { ensemble: legacyScalar, delta: 1, epsilon: 1, zeta: 1, kappa: 1, lambda: 1, omicron: 1, awakened: 1 };
-  const groupArmed = { ensemble: legacyScalarArmed, delta: false, epsilon: false, zeta: false, kappa: false, lambda: false, omicron: false, awakened: false };
+  const groupMax = { ensemble: legacyScalar, eternal: 1, delta: 1, epsilon: 1, zeta: 1, kappa: 1, lambda: 1, omicron: 1, awakened: 1 };
+  const groupArmed = { ensemble: legacyScalarArmed, eternal: false, delta: false, epsilon: false, zeta: false, kappa: false, lambda: false, omicron: false, awakened: false };
   for (const gate of Object.values(GALAXY_GATE_DEFINITIONS)) {
     const group = gate.group || gate.id;
     // Ancien format objet par gate (alpha/beta/gamma) : reporté sur son groupe.

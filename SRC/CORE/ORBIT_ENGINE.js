@@ -141,6 +141,7 @@ import {
   GALAXY_GATE_EQUIPMENT_DROPS,
   rollGalaxyGateEquipmentReward,
   galaxyGateEquipmentRewardMessage,
+  ETERNAL_INFINITE_MODE,
 } from "./GALAXY_GATES.js";
 import { computeHangarStats } from "../../SHIP/SHIP_HANGARS.js";
 import { upgradeMult } from "../DATA/UPGRADES.js";
@@ -15664,10 +15665,10 @@ function botReduceGgReward(reward) {
     botReduced: true };
 }
 
-// Seules Galaxy Gates autorisées au bot : Alpha, Beta, Gamma, Zeta, Kappa.
+// Seules Galaxy Gates autorisées au bot : Alpha, Beta, Gamma, Eternal, Zeta, Kappa.
 // Dans toute autre GG, le bot se met en pause (voir tickBot).
 function botGgGateIds() {
-  return ["alpha", "beta", "gamma", "zeta", "kappa"].filter((id) => GALAXY_GATE_DEFINITIONS[id]);
+  return ["alpha", "beta", "gamma", "eternal", "zeta", "kappa"].filter((id) => GALAXY_GATE_DEFINITIONS[id]);
 }
 
 function botGgPrio(id) {
@@ -19264,7 +19265,7 @@ function renderGalaxyGateWindow(message = "") {
   const state = user?.galaxyGates;
   if (!state) return;
   // ✅ onglet "Spéciaux" : panneau Eternal (pas de spin, entrée CPU).
-  if (selectedGalaxyGateId === ETERNAL_GATE_ID) {
+  if (ETERNAL_INFINITE_MODE && selectedGalaxyGateId === ETERNAL_GATE_ID) {
     renderEternalGatePanel(user, state);
     return;
   }
@@ -19388,6 +19389,7 @@ function renderGalaxyGateWindow(message = "") {
     return `<button type="button" data-gg-gate="${escapeHtml(item.id)}" class="${item.id === gate.id ? "active" : ""}">${escapeHtml(item.name)}<small>${parts}/${item.requiredParts}</small></button>`;
   };
   const ensembleTabs = Object.values(GALAXY_GATE_DEFINITIONS).filter(item => (item.group || item.id) === "ensemble").map(ggTabButton).join("");
+  const eternalTabs = Object.values(GALAXY_GATE_DEFINITIONS).filter(item => (item.group || item.id) === "eternal").map(ggTabButton).join("");
   const deltaTabs = Object.values(GALAXY_GATE_DEFINITIONS).filter(item => (item.group || item.id) === "delta").map(ggTabButton).join("");
   const epsilonTabs = Object.values(GALAXY_GATE_DEFINITIONS).filter(item => (item.group || item.id) === "epsilon").map(ggTabButton).join("");
   const zetaTabs = Object.values(GALAXY_GATE_DEFINITIONS).filter(item => (item.group || item.id) === "zeta").map(ggTabButton).join("");
@@ -19397,6 +19399,7 @@ function renderGalaxyGateWindow(message = "") {
   const awakenedTabs = Object.values(GALAXY_GATE_DEFINITIONS).filter(item => (item.group || item.id) === "awakened").map(ggTabButton).join("");
   const kronosTabs = Object.values(GALAXY_GATE_DEFINITIONS).filter(item => item.id === "kronos").map(ggTabButton).join("");
   ui.ggTabs.innerHTML = `<div class="ggTabsGroup" data-gg-group="ensemble"><div class="ggTabsButtons">${ensembleTabs}</div></div>`
+    + (eternalTabs ? `<div class="ggTabsGroup" data-gg-group="eternal"><div class="ggTabsButtons">${eternalTabs}</div></div>` : "")
     + `<div class="ggTabsGroup" data-gg-group="delta"><div class="ggTabsButtons">${deltaTabs}</div></div>`
     + `<div class="ggTabsGroup" data-gg-group="epsilon"><div class="ggTabsButtons">${epsilonTabs}</div></div>`
     + `<div class="ggTabsGroup" data-gg-group="zeta"><div class="ggTabsButtons">${zetaTabs}</div></div>`
@@ -19499,6 +19502,9 @@ ui.ggTabs?.addEventListener("click", event => {
 });
 
 // ✅ onglets de catégorie Classique / Spéciaux (la sélection pilote l'affichage).
+// Mode infini désactivé : Eternal est dans les GG classiques, l'onglet
+// Spéciaux (qui ne contenait qu'elle) est retiré.
+if (!ETERNAL_INFINITE_MODE) document.querySelector('[data-gg-cat="special"]')?.remove();
 document.querySelectorAll("[data-gg-cat]").forEach((button) => {  button.addEventListener("click", () => {
     if (button.dataset.ggCat === "special") {
       if (GALAXY_GATE_DEFINITIONS[selectedGalaxyGateId]) lastClassicGalaxyGateId = selectedGalaxyGateId;
@@ -19697,7 +19703,7 @@ ui.ggMultiplierBtn?.addEventListener("click", async () => {
 var ggFrenzyPref = (() => { try { return localStorage.getItem("orbit_gg_frenzy") === "1"; } catch { return false; } })();
 function isGalaxyGateFrenzyGate(gateId) {
   const id = String(gateId || "").toLowerCase();
-  return !!GALAXY_GATE_DEFINITIONS[id] && !["kronos", "eternal", "awakened"].includes(id);
+  return !!GALAXY_GATE_DEFINITIONS[id] && !["kronos", "awakened"].includes(id) && !(ETERNAL_INFINITE_MODE && id === "eternal");
 }
 function isGalaxyGateFrenzyActive() {
   return ggFrenzyPref === true && rules?.mode === "gate"
@@ -20570,7 +20576,7 @@ function startZonePortalJump(ptl, entryConfirmed = false) {
   // ✅ Gate Eternal : la gate reste posée pendant le run (elle ne
   // disparaît qu'à la mort). L'entrée est juste vérifiée ici, et la
   // vague repart de 1 (le refresh, lui, reprend la vague sauvée).
-  if (targetMapId === "eternal") {
+  if (ETERNAL_INFINITE_MODE && targetMapId === "eternal") {
     if (!isEternalGateDeployed()) {
       showToast("Gate Eternal non posée — utilise un CPU depuis le panneau Galaxy Gate", 1.8);
       return false;
@@ -22289,7 +22295,7 @@ function isZonePortalAvailable(ptl) {
   // ✅ Leviathan Gate : même portail central, du 30/11 au 13/12 seulement.
   if (gateId === "leviathan") return isLeviathanGateActive();
   // ✅ Gate Eternal : visible sur la map mère uniquement si posée via CPU (pas de stock).
-  if (gateId === "eternal") {
+  if (ETERNAL_INFINITE_MODE && gateId === "eternal") {
     // Appelé par portail et par frame : pas de relecture complète du compte.
     const eternalUser = account.user || getCurrentUserFull();
     if (String(window.__CURRENT_MAP_ID__ || "").toLowerCase() !== getFactionHomeMap(eternalUser?.faction)) return false;
@@ -34089,6 +34095,7 @@ function drawPetLocator(ox, oy) {
 // ✅ Gate Eternal : multiplicateur de boucle (boucles terminées + 1) :
 // ×1 au premier run, ×2 après 11 vagues + continuer, etc.
 function getEternalLoopMultiplier() {
+  if (!ETERNAL_INFINITE_MODE) return 1;
   try {
     if (String(window.__CURRENT_MAP_ID__ || "").toLowerCase() !== "eternal") return 1;
     // ✅ lecture fraîche (pas account.user, potentiellement périmé en multi).
@@ -36564,7 +36571,7 @@ if (
   e.type !== HITAC_SNOW_TYPE &&
   e.type !== HITAC_SNOW_MINION_DRAW_TYPE &&
   // ✅ Gate Eternal : aucun cargo (ni minerais ni box).
-  !String(e.type || "").endsWith("_eternal") &&
+  !(ETERNAL_INFINITE_MODE && String(e.type || "").endsWith("_eternal")) &&
   // ✅ GG Omicron : pas de cargo, box de ressources à la place (plus bas).
   !isResourceGateNpc(e.type) &&
   // Event uniquement (même les retardataires d'après-event ne droppent pas).
@@ -36737,7 +36744,7 @@ if ((e.type === "npc_Cubikon" || e.cubikonMinions) && e.cubikonMinions?.fleeOnDe
     // sans respawn des NPC déjà tués). Seuls les types du plan comptent.
     try {
       const killedEternalId = String(window.__CURRENT_MAP_ID__ || "").toLowerCase();
-      if (rules?.mode === "gate" && killedEternalId === "eternal" && !betweenWaves && e._gateWave === wave) {
+      if (ETERNAL_INFINITE_MODE && rules?.mode === "gate" && killedEternalId === "eternal" && !betweenWaves && e._gateWave === wave) {
         const planTypes = currentWavePlan?.spawns;
         if (Array.isArray(planTypes)) {
           for (const spawn of planTypes) {
@@ -39265,7 +39272,7 @@ function beginWave() {
   try {
     // ✅ Gate Eternal : mémorise la vague (reprise refresh) et retire les
     // NPC déjà tués de la vague en cours (comme les GG classiques).
-    if (rules?.mode === "gate" && gateId === "eternal") {
+    if (ETERNAL_INFINITE_MODE && rules?.mode === "gate" && gateId === "eternal") {
       const eu = getCurrentUserFull();
       if (Math.max(1, Math.floor(Number(eu?.eternalGate?.wave) || 1)) !== wave) {
         const sw = saveEternalGateWave(wave);
@@ -39332,7 +39339,7 @@ function onWaveCleared() {
   // seules, sans portails de choix continuer/retour. La suivante démarre
   // après le compte à rebours standard (recentrage comme le portail continuer).
   if (rules?.autoChainWaves && !mapSwitchInProgress && !player.dead) {
-    const isEternalRun = String(window.__CURRENT_MAP_ID__ || "").toLowerCase() === "eternal";
+    const isEternalRun = ETERNAL_INFINITE_MODE && String(window.__CURRENT_MAP_ID__ || "").toLowerCase() === "eternal";
     if (isEternalRun) {
       // ✅ vague Eternal terminée : compteur total persisté aussitôt
       // (le classement se met à jour à chaque vague). Objet frais
@@ -39355,7 +39362,7 @@ function onWaveCleared() {
     // ✅ dernière vague Eternal : boucle bouclée -> compteur de boucles
     // persisté aussitôt, recentrage au centre, puis portails de choix
     // (continuer = boucle suivante ×N, retour = base, gate conservée).
-    if (String(window.__CURRENT_MAP_ID__ || "").toLowerCase() === "eternal" && wave > 1) {
+    if (ETERNAL_INFINITE_MODE && String(window.__CURRENT_MAP_ID__ || "").toLowerCase() === "eternal" && wave > 1) {
       try {
         const done = recordEternalGateLoopDone();
         if (done.ok) account.user = done.user;
@@ -40903,7 +40910,7 @@ jumpBaseFade: 1,
   const savedGateWave = (rules?.mode === "gate" && account.user?.galaxyGates?.active === activeGateId)
     ? account.user.galaxyGates.activeWave
     // ✅ Eternal : reprend la vague sauvée (refresh), comme les GG classiques.
-    : (rules?.mode === "gate" && activeGateId === "eternal")
+    : (ETERNAL_INFINITE_MODE && rules?.mode === "gate" && activeGateId === "eternal")
       ? Math.max(1, Math.floor(Number(getCurrentUserFull()?.eternalGate?.wave) || 1))
       : 1;
   wave = Math.max(1, Math.floor(Number(savedGateWave) || 1));
@@ -41053,7 +41060,7 @@ function die() {
   const defeatedGateId = String(window.__CURRENT_MAP_ID__ || "").toLowerCase();
   // ✅ Mort en Gate Eternal : le portail ET la progression disparaissent
   // (seule fin possible d'un run, avec la sortie manuelle).
-  if (rules?.mode === "gate" && defeatedGateId === "eternal") {
+  if (ETERNAL_INFINITE_MODE && rules?.mode === "gate" && defeatedGateId === "eternal") {
     try {
       const cleared = clearEternalGateRun();
       if (cleared.ok) {
@@ -45706,7 +45713,7 @@ function tickGatePortalJumps(dt) {
     betweenWaves = false;
     // ✅ Eternal : "continuer" relance les 11 vagues (boucle suivante,
     // déjà comptée et persistée à la fin de la précédente).
-    if (currentGateId === "eternal") wave = 1;
+    if (ETERNAL_INFINITE_MODE && currentGateId === "eternal") wave = 1;
     else wave++;
     const gateId = String(window.__CURRENT_MAP_ID__ || "").toLowerCase();
     if (GALAXY_GATE_DEFINITIONS[gateId]) {
@@ -45720,7 +45727,7 @@ function tickGatePortalJumps(dt) {
     // la carte (même règle que l'entrée en GG). Stoppe le déplacement en
     // cours et recale la caméra pour éviter un panoramique.
     // Eternal exclu : seul l'après-Lordakium recentre (voir onWaveCleared).
-    if (currentGateId !== "eternal") {
+    if (!(ETERNAL_INFINITE_MODE && currentGateId === "eternal")) {
       player.x = clamp(WORLD.w / 2, 80, WORLD.w - 80);
       player.y = clamp(WORLD.h / 2, 80, WORLD.h - 80);
       player.vx = 0;
@@ -45745,7 +45752,7 @@ function tickGatePortalJumps(dt) {
         renderGalaxyGateWindow();
       }
     }
-    if (gateId === "eternal") {
+    if (ETERNAL_INFINITE_MODE && gateId === "eternal") {
       try {
         const left = leaveEternalGateRun();
         if (left.ok) account.user = left.user;
@@ -54643,7 +54650,7 @@ function paintStarMapNode(n) {
       if (String(p.toMap).toLowerCase() === "winter" && !isWinterGateActive()) continue;
       if (String(p.toMap).toLowerCase() === "leviathan" && !isLeviathanGateActive()) continue;
       // ✅ Gate Eternal : point masqué tant qu'elle n'est pas posée via CPU.
-      if (/^[123]-1$/.test(key) && String(p.toMap).toLowerCase() === "eternal"
+      if (ETERNAL_INFINITE_MODE && /^[123]-1$/.test(key) && String(p.toMap).toLowerCase() === "eternal"
         && !isEternalGateDeployed(getCurrentUserFull())) continue;
       let stroke = "rgba(124,240,255,0.9)";
       try { stroke = getMinimapPortalColors(p).stroke || stroke; } catch {}
@@ -56009,7 +56016,7 @@ if (rules?.mode === "gate" && GALAXY_GATE_DEFINITIONS[currentGateMapId] && cur.g
 // ✅ Gate Eternal : accès direct (URL) refusé si pas posée via CPU.
 // Tolérance refresh/restart : si le hangar était déjà dedans, on reste
 // (la synchro du flag peut avoir une seconde de retard).
-if (rules?.mode === "gate" && currentGateMapId === "eternal" && !isEternalGateDeployed(cur)) {
+if (ETERNAL_INFINITE_MODE && rules?.mode === "gate" && currentGateMapId === "eternal" && !isEternalGateDeployed(cur)) {
   let wasInsideEternal = false;
   try {
     const hs = getActiveHangarState();

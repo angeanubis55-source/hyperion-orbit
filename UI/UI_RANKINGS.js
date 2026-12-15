@@ -18,7 +18,6 @@ export function initRankingsUI() {
     board: { body: document.getElementById("rankingRows"), status: document.getElementById("rankingStatus") },
     exp: { body: document.getElementById("rankingRowsExp"), status: document.getElementById("rankingStatusExp") },
     honor: { body: document.getElementById("rankingRowsHonor"), status: document.getElementById("rankingStatusHonor") },
-    eternal: { body: document.getElementById("rankingRowsEternal"), status: document.getElementById("rankingStatusEternal") },
     winter: { body: document.getElementById("rankingRowsWinter"), status: document.getElementById("rankingStatusWinter") },
     leviathan: { body: document.getElementById("rankingRowsLeviathan"), status: document.getElementById("rankingStatusLeviathan") },
   };
@@ -123,11 +122,6 @@ export function initRankingsUI() {
     } else if (kind === "honor") {
       valueOf = (row) => Number(row.honor) || 0;
       sorted.sort((a, b) => valueOf(b) - valueOf(a));
-    } else if (kind === "eternal") {
-      // ✅ vagues Eternal terminées (triées côté serveur, seules les >0 sont envoyées).
-      valueOf = (row) => Number(row.eternalWaves) || 0;
-      sorted = sorted.filter((row) => valueOf(row) > 0);
-      sorted.sort((a, b) => valueOf(b) - valueOf(a));
     } else if (kind === "leviathan") {
       // ✅ points Leviathan (triés côté serveur, seuls les >0 sont envoyés).
       valueOf = (row) => Number(row.leviathanPoints) || 0;
@@ -182,7 +176,6 @@ export function initRankingsUI() {
       renderBoard("board", out.list);
       renderBoard("exp", out.list);
       renderBoard("honor", out.list);
-      renderBoard("eternal", Array.isArray(out.eternal) ? out.eternal : []);
       renderBoard("winter", Array.isArray(out.winter) ? out.winter : []);
       renderBoard("leviathan", Array.isArray(out.leviathan) ? out.leviathan : []);
     } catch {
@@ -225,7 +218,7 @@ export function initRankingsUI() {
         document.querySelectorAll("#rankingWindow [data-ranking-pane]").forEach((pane) => {
           pane.classList.toggle("active", pane.dataset.rankingPane === next);
         });
-        if (next === "board" || next === "exp" || next === "honor" || next === "eternal" || next === "winter" || next === "leviathan") load();
+        if (next === "board" || next === "exp" || next === "honor" || next === "winter" || next === "leviathan") load();
         else try { window.dispatchEvent(new CustomEvent("orbit:ranking-npcs-shown")); } catch {}
       });
     });

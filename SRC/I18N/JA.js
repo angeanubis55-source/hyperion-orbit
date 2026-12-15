@@ -1948,7 +1948,7 @@ export default {
     "Tous les NPC de la gate sont deux fois plus rapides.": "ゲート内のすべてのNPCの速度が2倍になる。",
     "Les vagues s'enchaînent toutes seules : plus besoin de repasser par les portails du milieu.": "ウェーブが自動で連続する：中央のポータルを通り直す必要はない。",
     "Pas de portail de retour entre deux vagues : désactive le mode avant la fin d'une vague pour pouvoir sortir.": "ウェーブ間に帰還ポータルは出ない：退出したい場合はウェーブ終了前にモードを無効にすること。",
-    "Récompenses inchangées. Indisponible pour Kronos, Eternal et Awakened.": "報酬は変わらない。Kronos、Eternal、Awakenedでは利用不可。",
+    "Récompenses inchangées. Indisponible pour Kronos et Awakened.": "報酬は変わらない。Kronos、Awakenedでは利用不可。",
     "Mode Frénésie : Activé": "フレンジーモード：オン",
     "Mode Frénésie : Désactivé": "フレンジーモード：オフ",
     "Mode Frénésie": "フレンジーモード",

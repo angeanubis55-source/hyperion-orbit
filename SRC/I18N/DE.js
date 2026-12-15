@@ -1948,7 +1948,7 @@ export default {
     "Tous les NPC de la gate sont deux fois plus rapides.": "Alle NPCs der Gate sind doppelt so schnell.",
     "Les vagues s'enchaînent toutes seules : plus besoin de repasser par les portails du milieu.": "Die Wellen folgen von selbst: Du musst nicht mehr durch die mittleren Portale.",
     "Pas de portail de retour entre deux vagues : désactive le mode avant la fin d'une vague pour pouvoir sortir.": "Kein Rückkehrportal zwischen den Wellen: Deaktiviere den Modus vor Ende einer Welle, um die Gate verlassen zu können.",
-    "Récompenses inchangées. Indisponible pour Kronos, Eternal et Awakened.": "Belohnungen unverändert. Nicht verfügbar für Kronos, Eternal und Awakened.",
+    "Récompenses inchangées. Indisponible pour Kronos et Awakened.": "Belohnungen unverändert. Nicht verfügbar für Kronos und Awakened.",
     "Mode Frénésie : Activé": "Raserei-Modus: An",
     "Mode Frénésie : Désactivé": "Raserei-Modus: Aus",
     "Mode Frénésie": "Raserei-Modus",

@@ -44,7 +44,7 @@ import { normalizeBattlepassState } from "../QUEST/BATTLEPASS.js";
 import { getPassShopOffer, PASS_MODULE_FORCED } from "../SRC/DATA/PASS_SHOP.js";
 import { adventClaimableDays, adventParisDate, adventReward, adventToday } from "../SRC/DATA/ADVENT_CALENDAR.js";
 import { SKYLAB_INSTANT_TRANSPORT_COST, SKYLAB_MAX_ROBOTS, SKYLAB_RESOURCE_IDS, SKYLAB_ROBOT_CREDIT_COST, SKYLAB_ROBOT_LIFETIME_MS, SKYLAB_TRANSPORT_COOLDOWN_SEC, canStartSkylabUpgrade, getSkylabModuleDef, isCollectorModule, normalizeSkylabState, skylabRobotCount, skylabStorageCap, tickSkylabState } from "../SRC/DATA/SKYLAB.js";
-import { deployBuiltGalaxyGate, normalizeGalaxyGateState, palladiumExchangeForEnergy, setGalaxyGateMultiplierArmed, spinGalaxyGate } from "../SRC/CORE/GALAXY_GATES.js";
+import { deployBuiltGalaxyGate, ETERNAL_INFINITE_MODE, normalizeGalaxyGateState, palladiumExchangeForEnergy, setGalaxyGateMultiplierArmed, spinGalaxyGate } from "../SRC/CORE/GALAXY_GATES.js";
 import { authLink, emailServiceReady, emailTemplate, sendAccountEmail } from "./EMAIL_SERVICE.js";
 
 const DB_DIR = resolve(process.env.ORBIT_DATA_DIR || resolve(process.cwd(), "SERVER_DATA"));
@@ -938,7 +938,43 @@ export function initAccountDb() {
   setInterval(() => { try { payoutWinterRankings(); } catch {} }, 60_000).unref?.();
   try { payoutLeviathanRankings(); } catch {}
   setInterval(() => { try { payoutLeviathanRankings(); } catch {} }, 60_000).unref?.();
+  try { resetEternalInfiniteAccounts(); } catch (e) { console.error("[eternal] remise à zéro :", e?.message || e); }
   return db;
+}
+
+// Gate Eternal redevenue une GG classique (ETERNAL_INFINITE_MODE coupé) :
+// chaque compte qui garde une trace du mode infini (portail posé, run en
+// cours, boucles, record de vagues) est remis à zéro, et ceux restés dans
+// l'ancienne instance Eternal reviennent à leur base X-1. Sans effet une
+// fois fait (plus aucun compte ne correspond).
+function resetEternalInfiniteAccounts() {
+  if (ETERNAL_INFINITE_MODE) return;
+  const rows = db.prepare(`SELECT id, pseudo, faction, revision, data FROM users
+    WHERE json_extract(data, '$.eternalGate.deployed') = 1
+       OR json_extract(data, '$.eternalGate.inRun') = 1
+       OR json_extract(data, '$.eternalGate.loopsDone') > 0
+       OR json_extract(data, '$.eternalGate.wavesDone') > 0
+       OR json_extract(data, '$.eternalGate.bestWaves') > 0
+       OR json_extract(data, '$.eternalGate.wave') > 1
+       OR data LIKE '%"lastMap":"eternal"%'`).all();
+  let reset = 0, moved = 0;
+  for (const row of rows) {
+    const data = adminParseData(row);
+    if (!data || !Object.keys(data).length) continue;
+    let changed = false;
+    if (data.eternalGate !== undefined) { delete data.eternalGate; changed = true; }
+    const faction = data.faction || row.faction;
+    for (const hangar of Array.isArray(data.hangars) ? data.hangars : []) {
+      if (String(hangar?.lastMap || "").toLowerCase() !== "eternal") continue;
+      hangar.lastMap = `${getFaction(faction).sector}-1`;
+      hangar.lastPos = getFactionBaseSpawn(faction);
+      changed = true;
+      moved++;
+    }
+    if (!changed) continue;
+    try { adminWriteData(row, data); reset++; } catch {}
+  }
+  if (reset) console.log(`[eternal] mode infini retiré : ${reset} compte(s) remis à zéro, ${moved} sorti(s) de la gate.`);
 }
 
 function rowToPublic(row) {
@@ -1964,7 +2000,7 @@ export function adminDebugAccount(target) {
 // sa prochaine synchro (révision bumpée). Reset retire aussi les pièces
 // Kronos issues de cette gate. Give incrémente (+1 par clic) ET ajoute
 // +1 pièce Kronos (plafonnée au quota de la gate, comme une vraie complétion).
-const ADMIN_GG_IDS = Object.freeze(["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened"]);
+const ADMIN_GG_IDS = Object.freeze(["alpha", "beta", "gamma", "eternal", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened"]);
 // Quotas fidèles (miroir de KRONOS_PARTS_BY_GATE dans SRC/CORE/GALAXY_GATES.js) :
 // chaque complétion d'une gate source donne +1 pièce Kronos jusqu'au quota.
 const ADMIN_KRONOS_QUOTA = Object.freeze({ alpha: 4, beta: 3, gamma: 1, delta: 1, epsilon: 4, zeta: 1, kappa: 2, lambda: 5 });
@@ -5049,7 +5085,7 @@ export function handleAccountApi(req, res) {
       // complets gelait la boucle de jeu à chaque ouverture du classement.
       const rows = db.prepare(`SELECT u.pseudo AS pseudo, s.kills AS kills,
           json_extract(u.data, '$.stats.rankPoints', '$.stats.honor', '$.stats.exp', '$.faction',
-            '$.eternalGate.bestWaves', '$.winter.frostPoints', '$.winter.frostPeriod',
+            '$.winter.frostPoints', '$.winter.frostPeriod',
             '$.leviathan.points', '$.leviathan.period') AS fields
         FROM users u LEFT JOIN pvp_stats s ON s.user_id = u.id LIMIT 2000`).all();
       const list = [];
@@ -5059,11 +5095,10 @@ export function handleAccountApi(req, res) {
         let totalExp = 0;
         let totalHonneur = 0;
         let faction = "";
-        let eternalWaves = 0;
         let frostPoints = 0;
         let leviathanPoints = 0;
         try {
-          const [rawRankPoints, rawHonor, rawExp, rawFaction, rawWaves, rawFrost, rawFrostPeriod, rawLevPoints, rawLevPeriod] = JSON.parse(r.fields || "[]");
+          const [rawRankPoints, rawHonor, rawExp, rawFaction, rawFrost, rawFrostPeriod, rawLevPoints, rawLevPeriod] = JSON.parse(r.fields || "[]");
           rankPoints = Math.max(0, Math.floor(Number(rawRankPoints) || 0));
           honor = Math.max(0, Math.floor(Number(rawHonor) || 0));
           // XP / honneur TOTAUX du compte pour les points de classement.
@@ -5073,10 +5108,6 @@ export function handleAccountApi(req, res) {
           if (Number.isFinite(th) && th >= 0) totalHonneur = th;
           const fa = String(rawFaction || "").toLowerCase();
           if (fa === "mmo" || fa === "eic" || fa === "vru") faction = fa;
-          // ✅ record Eternal : meilleur total de vagues (jamais réinitialisé,
-          // remplacé uniquement si le joueur fait mieux).
-          const ew = Math.floor(Number(rawWaves));
-          if (Number.isFinite(ew) && ew > 0) eternalWaves = ew;
           // GG d'hiver : points givrés du classement Winter en cours (box de Noël).
           frostPoints = winterPeriodFrostPoints({ frostPoints: rawFrost, frostPeriod: rawFrostPeriod });
           // Leviathan Gate : points du classement Leviathan en cours.
@@ -5088,19 +5119,14 @@ export function handleAccountApi(req, res) {
           exp: totalExp,
           honor: totalHonneur,
           rankPoints, faction,
-          eternalWaves,
           frostPoints,
           leviathanPoints,
           _kills: kills,
         });
       }
       list.sort((a, b) => b.points - a.points || b._kills - a._kills);
-      const rowFields = ({ pseudo, points, exp, rankPoints, honor, faction, eternalWaves, frostPoints, leviathanPoints }) =>
-        ({ pseudo, points, exp: exp || 0, rankPoints, honor, faction, eternalWaves: eternalWaves || 0, frostPoints: frostPoints || 0, leviathanPoints: leviathanPoints || 0 });
-      // ✅ classement Eternal : top 100 par vagues terminées (indépendant du top points).
-      const eternalTop = list.filter((row) => row.eternalWaves > 0)
-        .sort((a, b) => b.eternalWaves - a.eternalWaves)
-        .slice(0, 100).map(rowFields);
+      const rowFields = ({ pseudo, points, exp, rankPoints, honor, faction, frostPoints, leviathanPoints }) =>
+        ({ pseudo, points, exp: exp || 0, rankPoints, honor, faction, frostPoints: frostPoints || 0, leviathanPoints: leviathanPoints || 0 });
       // ✅ classement Winter : top 100 par points givrés.
       const winterTop = list.filter((row) => row.frostPoints > 0)
         .sort(compareWinterStanding)
@@ -5110,7 +5136,7 @@ export function handleAccountApi(req, res) {
         .map((row) => ({ ...row, _lev: row.leviathanPoints }))
         .sort((a, b) => compareLeviathanStanding({ points: a._lev, pseudo: a.pseudo }, { points: b._lev, pseudo: b.pseudo }))
         .slice(0, 100).map(rowFields);
-      const body = { ok: true, list: list.slice(0, 100).map(rowFields), eternal: eternalTop, winter: winterTop, leviathan: leviathanTop };
+      const body = { ok: true, list: list.slice(0, 100).map(rowFields), winter: winterTop, leviathan: leviathanTop };
       generalRankingCache = { at: Date.now(), body };
       return json(res, 200, body);
     } catch {

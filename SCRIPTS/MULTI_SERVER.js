@@ -1,5 +1,6 @@
 // En premier : capture la console (journal serveur du panneau admin).
 import { readServerLog } from "./SERVER_LOG.js";
+import { ETERNAL_INFINITE_MODE } from "../SRC/CORE/GALAXY_GATES.js";
 import { FIREWORK_TYPES, FIREWORK_FUSE_MS, FIREWORK_EXPLOSION_SPEED } from "../SRC/DATA/FIREWORKS.js";
 import { MINE_TYPES, MINE_EFFECTS, MINE_ARM_MS, MINE_TRIGGER_RADIUS, MINE_BLAST_RADIUS, MINE_LIFETIME_MS, MINE_PLACE_COOLDOWN_MS, MINE_MAX_PER_PLAYER } from "../SRC/DATA/MINES.js";
 import { createServer } from "node:http";
@@ -2496,7 +2497,7 @@ function sendBoxSync(ws, mapId) {
 // suivant est alors un no-op (déjà sur place côté serveur).
 // Refusé : instances, gates, raid Low, même map, cooldowns.
 // Refusé : instances, gates, raid Low, Maudite, 5-2, Blacklight, même map, cooldowns.
-const STAR_JUMP_BLOCKED_MAPS = new Set(["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "qz", "low", "maudite", "winter", "leviathan", "5-2", "1-bl", "2-bl", "3-bl", "x-bl"]);
+const STAR_JUMP_BLOCKED_MAPS = new Set(["alpha", "beta", "gamma", "eternal", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "qz", "low", "maudite", "winter", "leviathan", "5-2", "1-bl", "2-bl", "3-bl", "x-bl"]);
 const STAR_JUMP_REUSE_MS = STARMAP_JUMP_REUSE_SEC * 1000;
 const STAR_JUMP_MAP_ALIASES = { low: "LOW_MAP", maudite: "MAUDITE", "1-bl": "1-BL", "2-bl": "2-BL", "3-bl": "3-BL", "x-bl": "X-BL" };
 
@@ -3402,12 +3403,12 @@ wss.on("connection", (ws) => {
       arrival = mapTransition(serverMaps, state, mapId, nextMap, state._account?.faction, now);
       // Reprise d'une instance sauvegardée : son économie reste locale.
       const savedMap = state._account?.hangars?.find(h => h?.active)?.lastMap;
-      const eternalRun = nextMap === "eternal"
+      const eternalRun = ETERNAL_INFINITE_MODE && nextMap === "eternal"
         && state._account?.eternalGate?.deployed === true
         && state._account?.eternalGate?.inRun === true;
       if (!arrival && !state._joined && instance
         && ((String(savedMap).toLowerCase() === nextMap
-          && ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "qz"].includes(nextMap))
+          && ["alpha", "beta", "gamma", "eternal", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "qz"].includes(nextMap))
           || eternalRun)) arrival = { instance: true };
     }
     if (!arrival || instance !== (arrival.instance === true)) return false;

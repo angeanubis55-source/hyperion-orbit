@@ -4,6 +4,7 @@
 import { getCurrentUserFull, getActiveHangarState } from "./CORE/ACCOUNT.js";
 import { DEFAULT_MAP_ID, getMapLoader, normalizeMapId } from "./CORE/MAP_REGISTRY.js";
 import { getFactionHomeMap } from "./CORE/FACTIONS.js";
+import { ETERNAL_INFINITE_MODE } from "./CORE/GALAXY_GATES.js";
 
 window.addEventListener("storage", (e) => {
   if (e.key !== "orbit_sync") return;
@@ -64,7 +65,7 @@ if (!mapName) {
 
   // Le run Eternal est une instance persistante. Ce marqueur couvre aussi
   // le cas ou lastMap n'a pas atteint le serveur avant son redemarrage.
-  if (getCurrentUserFull()?.eternalGate?.inRun === true) {
+  if (ETERNAL_INFINITE_MODE && getCurrentUserFull()?.eternalGate?.inRun === true) {
     mapName = "eternal";
     usedSavedMap = true;
   } else if (state.map) {
@@ -75,7 +76,7 @@ if (!mapName) {
   }
 } else if (!urlTokenOk) {
   const state = getActiveHangarState();
-  mapName = getCurrentUserFull()?.eternalGate?.inRun === true ? "eternal" : (state.map || DEFAULT_MAP);
+  mapName = ETERNAL_INFINITE_MODE && getCurrentUserFull()?.eternalGate?.inRun === true ? "eternal" : (state.map || DEFAULT_MAP);
   usedSavedMap = true;
   try {
     const cleanUrl = new URL(location.href);

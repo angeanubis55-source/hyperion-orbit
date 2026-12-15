@@ -630,7 +630,8 @@ export const NPC_TYPES = {
     r: 18, hp: 1600000, shield: 1200000, speed: 30, bulletDmg: 0, bulletSpeed: 1, shootRange: -100,
     shootRate: 0,
   },
-  // ✅ NPC old-school de la Gate Eternal (sprites OLD GAME).
+  // ✅ NPC old-school de la Gate Eternal (sprites OLD GAME), stats de la Beta.
+  // Lordakium : gardé mais plus utilisé dans les vagues (ancienne finale).
   npc_Streuner_eternal: {
     name: "-=[ Streuner ]=- ★ 1",
     sprite: { path: "NPC/NPC_SPRITES/OLD_STREUNER/", frames: 32, firstNumber: 1, ext: ".png", w: 109, h: 95 },
@@ -638,7 +639,7 @@ export const NPC_TYPES = {
     passiveNative: false,
     spriteSpeed: 0,
     bulletSprite: { src: "COMBAT/MUNITIONS/X1.png", w: 46, h: 16, glow: true, invert: true },
-    r: 18, hp: 800, shield: 400, speed: 300, bulletDmg: 20, bulletSpeed: 4500, shootRange: 500,
+    r: 18, hp: 1600, shield: 800, speed: 270, bulletDmg: 40, bulletSpeed: 4500, shootRange: 500,
   },
   npc_Lordakia_eternal: {
     name: "-=[ Lordakia ]=- ★ 2",
@@ -647,7 +648,7 @@ export const NPC_TYPES = {
     passiveNative: false,
     spriteSpeed: 20,
     bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
-    r: 18, hp: 2000, shield: 2000, speed: 320, bulletDmg: 80, bulletSpeed: 4500, shootRange: 500,
+    r: 18, hp: 4000, shield: 4000, speed: 320, bulletDmg: 160, bulletSpeed: 4500, shootRange: 500,
   },
   npc_Lordakium_eternal: {
     name: "-=[ Lordakium ]=- ★ 11",
@@ -665,7 +666,7 @@ export const NPC_TYPES = {
     passiveNative: false,
     spriteSpeed: 20,
     bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
-    r: 18, hp: 20000, shield: 10000, speed: 150, bulletDmg: 350, bulletSpeed: 4500, shootRange: 500,
+    r: 18, hp: 40000, shield: 20000, speed: 125, bulletDmg: 780, bulletSpeed: 4500, shootRange: 500,
   },
   npc_Saimon_eternal: {
     name: "-=[ Saimon ]=- ★ 4",
@@ -674,7 +675,7 @@ export const NPC_TYPES = {
     passiveNative: false,
     spriteSpeed: 0,
     bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
-    r: 18, hp: 6000, shield: 3000, speed: 280, bulletDmg: 200, bulletSpeed: 4500, shootRange: 500,
+    r: 18, hp: 12000, shield: 12000, speed: 320, bulletDmg: 400, bulletSpeed: 4500, shootRange: 500,
   },
   npc_Devolarium_eternal: {
     name: "-=[ Devolarium ]=- ★ 5",
@@ -683,7 +684,7 @@ export const NPC_TYPES = {
     passiveNative: false,
     spriteSpeed: 0,
     bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
-    r: 18, hp: 100000, shield: 100000, speed: 140, bulletDmg: 1000, bulletSpeed: 4500, shootRange: 500,
+    r: 18, hp: 200000, shield: 200000, speed: 200, bulletDmg: 2400, bulletSpeed: 4500, shootRange: 480,
   },
   npc_Kristallin_eternal: {
     name: "-=[ Kristallin ]=- ★ 6",
@@ -692,7 +693,7 @@ export const NPC_TYPES = {
     passiveNative: false,
     spriteSpeed: 20,
     bulletSprite: { src: "COMBAT/MUNITIONS/KRISTALLIN.png", w: 46, h: 16, glow: true , invert: true},
-    r: 18, hp: 50000, shield: 40000, speed: 320, bulletDmg: 1000, bulletSpeed: 4500, shootRange: 500,
+    r: 18, hp: 100000, shield: 80000, speed: 320, bulletDmg: 2400, bulletSpeed: 4500, shootRange: 500,
   },
   npc_Sibelon_eternal: {
     name: "-=[ Sibelon ]=- ★ 7",
@@ -701,7 +702,7 @@ export const NPC_TYPES = {
     passiveNative: false,
     spriteSpeed: 0,
     bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
-    r: 18, hp: 200000, shield: 200000, speed: 100, bulletDmg: 2500, bulletSpeed: 4500, shootRange: 500,
+    r: 18, hp: 400000, shield: 400000, speed: 100, bulletDmg: 5300, bulletSpeed: 4500, shootRange: 480,
   },
   npc_Sibelonit_eternal: {
     name: "-=[ Sibelonit ]=- ★ 8",
@@ -710,7 +711,7 @@ export const NPC_TYPES = {
     passiveNative: false,
     spriteSpeed: 20,
     bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
-    r: 18, hp: 40000, shield: 40000, speed: 320, bulletDmg: 800, bulletSpeed: 4500, shootRange: 500,
+    r: 18, hp: 80000, shield: 80000, speed: 320, bulletDmg: 6400, bulletSpeed: 4500, shootRange: 500,
   },
   npc_Kristallon_eternal: {
     name: "-=[ Kristallon ]=- ★ 9",
@@ -719,7 +720,7 @@ export const NPC_TYPES = {
     passiveNative: false,
     spriteSpeed: 20,
     bulletSprite: { src: "COMBAT/MUNITIONS/KRISTALLON.png", w: 46, h: 16, glow: true, invert: true },
-    r: 18, hp: 400000, shield: 300000, speed: 200, bulletDmg: 4500, bulletSpeed: 4500, shootRange: 700,
+    r: 18, hp: 800000, shield: 600000, speed: 250, bulletDmg: 8900, bulletSpeed: 4500, shootRange: 500,
   },
   npc_Protegit_eternal: {
     name: "-=[ Protegit ]=- ★ 10",
@@ -728,7 +729,19 @@ export const NPC_TYPES = {
     passiveNative: false,
     spriteSpeed: 0,
     bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL6.png", w: 46, h: 16, glow: true, invert: true },
-    r: 18, hp: 50000, shield: 40000, speed: 400, bulletDmg: 1000, bulletSpeed: 4500, shootRange: 620,
+    r: 18, hp: 100000, shield: 80000, speed: 420, bulletDmg: 4500, bulletSpeed: 4500, shootRange: 620,
+  },
+  // Cubikon de la Gate Eternal : copie du Cubikon Beta (sprite actuel en
+  // attendant un sprite old-school).
+  npc_Cubikon_eternal: {
+    name: "-=[ Cubikon ]=- ★ 11",
+    sprite: { path: "NPC/NPC_SPRITES/CUBIKON/", frames: 1, firstNumber: 1, ext: ".png", w: 383, h: 384 },
+    playSprite: false,
+    passiveNative: false,
+    spriteSpeed: 20,
+    bulletSprite: { src: "COMBAT/MUNITIONS/X0.png", w: 46, h: 16, glow: true, invert: true },
+    r: 18, hp: 3200000, shield: 2400000, speed: 30, bulletDmg: 0, bulletSpeed: 1, shootRange: -100,
+    shootRate: 0,
   },
   npc_Streuner_beta: {
     name: "-=[ Streuner ]=- β",

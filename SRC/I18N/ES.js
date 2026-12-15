@@ -1948,7 +1948,7 @@ export default {
     "Tous les NPC de la gate sont deux fois plus rapides.": "Todos los NPC de la gate son el doble de rápidos.",
     "Les vagues s'enchaînent toutes seules : plus besoin de repasser par les portails du milieu.": "Las oleadas se encadenan solas: ya no hace falta volver a pasar por los portales del centro.",
     "Pas de portail de retour entre deux vagues : désactive le mode avant la fin d'une vague pour pouvoir sortir.": "No hay portal de regreso entre oleadas: desactiva el modo antes de que termine una oleada para poder salir.",
-    "Récompenses inchangées. Indisponible pour Kronos, Eternal et Awakened.": "Recompensas sin cambios. No disponible para Kronos, Eternal y Awakened.",
+    "Récompenses inchangées. Indisponible pour Kronos et Awakened.": "Recompensas sin cambios. No disponible para Kronos y Awakened.",
     "Mode Frénésie : Activé": "Modo Frenesí: Activado",
     "Mode Frénésie : Désactivé": "Modo Frenesí: Desactivado",
     "Mode Frénésie": "Modo Frenesí",

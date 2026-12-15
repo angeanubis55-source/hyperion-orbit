@@ -1948,7 +1948,7 @@ export default {
     "Tous les NPC de la gate sont deux fois plus rapides.": "Alla NPC:er i gaten är dubbelt så snabba.",
     "Les vagues s'enchaînent toutes seules : plus besoin de repasser par les portails du milieu.": "Vågorna följer på varandra av sig själva: du behöver inte längre passera portalerna i mitten.",
     "Pas de portail de retour entre deux vagues : désactive le mode avant la fin d'une vague pour pouvoir sortir.": "Ingen returportal mellan vågorna: avaktivera läget innan en våg tar slut för att kunna lämna.",
-    "Récompenses inchangées. Indisponible pour Kronos, Eternal et Awakened.": "Belöningarna är oförändrade. Inte tillgängligt för Kronos, Eternal och Awakened.",
+    "Récompenses inchangées. Indisponible pour Kronos et Awakened.": "Belöningarna är oförändrade. Inte tillgängligt för Kronos och Awakened.",
     "Mode Frénésie : Activé": "Frenesiläge: På",
     "Mode Frénésie : Désactivé": "Frenesiläge: Av",
     "Mode Frénésie": "Frenesiläge",

@@ -1948,7 +1948,7 @@ export default {
     "Tous les NPC de la gate sont deux fois plus rapides.": "Все NPC во вратах в два раза быстрее.",
     "Les vagues s'enchaînent toutes seules : plus besoin de repasser par les portails du milieu.": "Волны идут одна за другой сами: больше не нужно проходить через центральные порталы.",
     "Pas de portail de retour entre deux vagues : désactive le mode avant la fin d'une vague pour pouvoir sortir.": "Между волнами нет портала возврата: выключи режим до конца волны, чтобы иметь возможность выйти.",
-    "Récompenses inchangées. Indisponible pour Kronos, Eternal et Awakened.": "Награды не меняются. Недоступно для Kronos, Eternal и Awakened.",
+    "Récompenses inchangées. Indisponible pour Kronos et Awakened.": "Награды не меняются. Недоступно для Kronos и Awakened.",
     "Mode Frénésie : Activé": "Режим «Безумие»: Вкл.",
     "Mode Frénésie : Désactivé": "Режим «Безумие»: Выкл.",
     "Mode Frénésie": "Режим «Безумие»",

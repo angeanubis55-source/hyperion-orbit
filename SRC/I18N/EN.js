@@ -1948,7 +1948,7 @@ export default {
     "Tous les NPC de la gate sont deux fois plus rapides.": "All NPCs in the gate are twice as fast.",
     "Les vagues s'enchaînent toutes seules : plus besoin de repasser par les portails du milieu.": "Waves chain on their own: no need to go back through the middle portals.",
     "Pas de portail de retour entre deux vagues : désactive le mode avant la fin d'une vague pour pouvoir sortir.": "No return portal between waves: disable the mode before a wave ends to be able to leave.",
-    "Récompenses inchangées. Indisponible pour Kronos, Eternal et Awakened.": "Rewards unchanged. Not available for Kronos, Eternal and Awakened.",
+    "Récompenses inchangées. Indisponible pour Kronos et Awakened.": "Rewards unchanged. Not available for Kronos and Awakened.",
     "Mode Frénésie : Activé": "Frenzy mode: On",
     "Mode Frénésie : Désactivé": "Frenzy mode: Off",
     "Mode Frénésie": "Frenzy mode",
