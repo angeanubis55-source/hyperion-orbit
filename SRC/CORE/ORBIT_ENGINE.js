@@ -36363,7 +36363,9 @@ function raygunOnLaserShot(t) {
 // cible touchée. « cannon_skill_electro » (éclair horizontal 512 px,
 // 30 images = 1 s) est étiré de la cible vers chacune. Visible par tous.
 // ============================================================
-const ELECTRO_SKILL = Object.freeze({ dir: "COMBAT/RAYGUN/cannon_skill_electro", frames: ELECTRO_SKILL_FRAMES, fps: ELECTRO_SKILL_FPS, x0: 10, x1: 503, cy: 256 });
+// band0 / bandH : bande utile de l'image 512x512 (éclair entre y 225 et 287
+// sur les 30 images) : seule cette bande est dessinée, pas le vide autour.
+const ELECTRO_SKILL = Object.freeze({ dir: "COMBAT/RAYGUN/cannon_skill_electro", frames: ELECTRO_SKILL_FRAMES, fps: ELECTRO_SKILL_FPS, x0: 10, x1: 503, cy: 256, band0: 220, bandH: 72 });
 const electroFx = [];
 var electroSkillPreloaded = false;
 function preloadElectroSkill() {
@@ -36448,10 +36450,9 @@ function drawElectroFx(ox, oy) {
         ctx.rotate(Math.atan2(dy, dx));
         ctx.imageSmoothingEnabled = true;
         ctx.globalAlpha = fade;
-        ctx.drawImage(img, -ELECTRO_SKILL.x0 * sx, -ELECTRO_SKILL.cy * sy, img.naturalWidth * sx, img.naturalHeight * sy);
-        ctx.globalCompositeOperation = "lighter";
-        ctx.globalAlpha = fade * 0.35;
-        ctx.drawImage(img, -ELECTRO_SKILL.x0 * sx, -ELECTRO_SKILL.cy * sy, img.naturalWidth * sx, img.naturalHeight * sy);
+        const iw = img.naturalWidth;
+        ctx.drawImage(img, 0, ELECTRO_SKILL.band0, iw, ELECTRO_SKILL.bandH,
+          -ELECTRO_SKILL.x0 * sx, (ELECTRO_SKILL.band0 - ELECTRO_SKILL.cy) * sy, iw * sx, ELECTRO_SKILL.bandH * sy);
         ctx.restore();
       } catch { try { ctx.restore(); } catch {} }
     }
