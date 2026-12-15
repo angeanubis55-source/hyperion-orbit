@@ -19548,11 +19548,10 @@ function renderBootyKeysTip() {
   const rows = Object.values(BOOTY_KEY_TYPES).map((k) => {
     const n = bootyKeyStock(u, k.key);
     return `<div class="bootyKeyItem${n > 0 ? "" : " none"}"><img src="${escapeHtml(k.icon)}" alt="">`
-      + `<span class="bootyKeyName"><b>${escapeHtml(k.name)}</b><small><span>${escapeHtml(k.code)}</span> · <span>${escapeHtml(k.desc)}</span></small></span>`
+      + `<span class="bootyKeyName"><b>${escapeHtml(k.name)}</b></span>`
       + `<strong class="bootyKeyCount">×${formatInteger(n)}</strong></div>`;
   }).join("");
-  const html = `<div class="bootyKeysTitle">Clés possédées</div>${rows}`
-    + (bootyKeysTotal(u) > 0 ? "" : `<div class="bootyKeysEmpty">Aucune clé — achète-les dans la boutique (onglet Extras).</div>`);
+  const html = `<div class="bootyKeysTitle">Clés possédées</div>${rows}`;
   if (tip.dataset.html !== html) { tip.dataset.html = html; tip.innerHTML = html; }
 }
 {
