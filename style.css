@@ -4935,6 +4935,7 @@ html body #profileOverlay .profileHeaderTop .profileTitle, html body #profileOve
   grid-template-columns:1fr;
   gap:6px;
 }
+.ggGateNav .ggTabsGroup[data-gg-group="eternal"],
 .ggGateNav .ggTabsGroup[data-gg-group="delta"],
 .ggGateNav .ggTabsGroup[data-gg-group="epsilon"],
 .ggGateNav .ggTabsGroup[data-gg-group="zeta"],

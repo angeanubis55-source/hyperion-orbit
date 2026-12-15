@@ -84,9 +84,9 @@ export const GALAXY_GATE_DEFINITIONS = Object.freeze({
   alpha: Object.freeze({ id: "alpha", name: "Alpha", group: "ensemble", requiredParts: 34, maxWaves: 11, maxLives: 5, image: "ASSETS/ALPHA_PORTAL/DESACTIVE.png", completion: defineCompletionReward({ exp: 6000000, honor: 150000, credits: 20000000, x4: 30000 }), rewardScale: 1 }),
   beta: Object.freeze({ id: "beta", name: "Beta", group: "ensemble", requiredParts: 48, maxWaves: 11, maxLives: 5, image: "ASSETS/BETA_PORTAL/DESACTIVE.png", completion: defineCompletionReward({ exp: 12000000, honor: 300000, credits: 35000000, x4: 60000 }), rewardScale: 2 }),
   gamma: Object.freeze({ id: "gamma", name: "Gamma", group: "ensemble", requiredParts: 82, maxWaves: 11, maxLives: 5, image: "ASSETS/GAMMA_PORTAL/DESACTIVE.png", completion: defineCompletionReward({ exp: 18000000, honor: 450000, credits: 50000000, x4: 100000 }), rewardScale: 3 }),
-  // ✅ Eternal : GG classique calquée sur la Beta (48 pièces, 11 vagues de NPC
+  // ✅ Eternal : GG classique calquée sur la Beta (55 pièces = moyenne Alpha/Beta/Gamma, 11 vagues de NPC
   // old-school, Cubikon en finale), roue de spin isolée (groupe "eternal").
-  eternal: Object.freeze({ id: "eternal", name: "Eternal", group: "eternal", requiredParts: 48, maxWaves: 11, maxLives: 5, image: "ASSETS/ETERNAL_PORTAL/DESACTIVE.png", completion: defineCompletionReward({ exp: 12000000, honor: 300000, credits: 35000000, x4: 60000 }), rewardScale: 2 }),
+  eternal: Object.freeze({ id: "eternal", name: "Eternal", group: "eternal", requiredParts: 55, maxWaves: 11, maxLives: 5, image: "ASSETS/ETERNAL_PORTAL/DESACTIVE.png", completion: defineCompletionReward({ exp: 12000000, honor: 300000, credits: 35000000, x4: 60000 }), rewardScale: 2 }),
   // ✅ Delta : roue de spin isolée (groupe "delta"), 128 pièces / 10 vagues (officiel).
   delta: Object.freeze({ id: "delta", name: "Delta", group: "delta", requiredParts: 128, maxWaves: 10, maxLives: 5, image: "ASSETS/DELTA_PORTAL/DESACTIVE.png", completion: defineCompletionReward({ exp: 13500000, honor: 337500, credits: 65000000, x4: 67500 }), rewardScale: 3 }),
   // ✅ Epsilon : roue de spin isolée (groupe "epsilon"), 99 pièces / 11 vagues pirates (officiel).

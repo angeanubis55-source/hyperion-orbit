@@ -731,11 +731,10 @@ export const NPC_TYPES = {
     bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL6.png", w: 46, h: 16, glow: true, invert: true },
     r: 18, hp: 100000, shield: 80000, speed: 420, bulletDmg: 4500, bulletSpeed: 4500, shootRange: 620,
   },
-  // Cubikon de la Gate Eternal : copie du Cubikon Beta (sprite actuel en
-  // attendant un sprite old-school).
+  // Cubikon de la Gate Eternal : stats du Cubikon Beta, sprite old-school.
   npc_Cubikon_eternal: {
     name: "-=[ Cubikon ]=- ★ 11",
-    sprite: { path: "NPC/NPC_SPRITES/CUBIKON/", frames: 1, firstNumber: 1, ext: ".png", w: 383, h: 384 },
+    sprite: { path: "NPC/NPC_SPRITES/OLD_CUBIKON/", frames: 1, firstNumber: 1, ext: ".png", w: 441, h: 587 },
     playSprite: false,
     passiveNative: false,
     spriteSpeed: 20,
