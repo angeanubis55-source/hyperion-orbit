@@ -168,6 +168,7 @@ import { getAbilityInfo, formatAbilityTiming, policeAbilityIds, abilityIconFile,
 import { abilityFxCodeFor, abilityIdForFxCode, healSpecFor } from "./ABILITY_FX.js";
 import { DRONE_FORMATIONS, DRONE_MAX_LEVEL, DRONE_TYPES, DRONE_XP_SHARE, formationDockIcon, getActiveDroneFormation, getDroneLevel, getDroneShopSpritePath, getDroneSpritePath, isClassicFormation } from "../../DRONE/DRONE_TYPES.js";
 import { DRONE_DESIGNS, getDroneDesign, getDroneFitForHangar, droneDesignCooldown, droneIndicatorColor } from "../../DRONE/DRONE_DESIGNS.js";
+import { getDroneCosmetic, droneCosmeticNetCode } from "../../DRONE/DRONE_COSMETICS.js";
 import { getOfficialDroneFormationPositions } from "../../DRONE/DRONE_FORMATIONS.js";
 import { getPetDesign } from "../../PET/PET_DESIGNS.js";
 import { PET_XP_SHARE, PET_FUEL_MAX, PET_FUEL_TICK_SEC, PET_FUEL_BASE_TICK, PET_FUEL_GEAR_TICK, PET_FUEL_ONESHOT, getPetDamageBonus, getPetLevel, getPetLevelXp, getPetNextLevelXp, getPetStage, getPetStageBase, normalizePetMode, PET_STAGE_DIRS, PET_SPRITE_FRAMES } from "../../PET/PET_TYPES.js";
@@ -28226,7 +28227,7 @@ function drawHoloClones(ox, oy) {
           ctx.save();
           ctx.translate(x + dx, y + dy);
           // Lissage du rendu graphique (suivi continu en mouvement).
-          drawCenteredImage(ctx, dimg, 64, 56, renderSmoothingOn());
+          drawDroneSprite(ctx, dimg, drone.cosmetic || drone.fit?.ability);
           ctx.restore();
         });
       }
@@ -41802,7 +41803,11 @@ function collectOwnedDroneSpriteJobs() {
       const type = DRONE_TYPES[d?.type] || null;
       if (!type?.path) continue;
       const lvl = Math.max(0, Math.min(DRONE_MAX_LEVEL - 1, Math.floor(Number(d?.level) || 1) - 1));
-      const path = getDroneDesign(d?.fit?.ability)?.sprite || type.path;
+      const cos = getDroneCosmetic(d?.cosmetic);
+      if (cos) { wanted.add(cos.path); continue; }
+      const des = getDroneDesign(d?.fit?.ability);
+      if (des?.flat) { wanted.add(des.flat); continue; }
+      const path = des?.sprite || type.path;
       wanted.add(`${path}${lvl}/`);
     }
     // Sans drone (nouveau joueur) : l'iris de base, visible en boutique/HUD.
@@ -43841,7 +43846,7 @@ function drawRemoteAbilityFx(r, shipFx) {
           ctx.save();
           ctx.translate(off.x * ca - off.y * sa, off.x * sa + off.y * ca);
           // Lissage du rendu graphique (suivi continu en mouvement).
-          drawCenteredImage(ctx, img, 64, 56, renderSmoothingOn());
+          drawDroneSprite(ctx, img, design);
           ctx.restore();
         }
       }
@@ -44734,7 +44739,7 @@ function drawNetplayRemotes(ox, oy) {
           ctx.translate(ddx, ddy);
           if (dimg) {
             // Lissage du rendu graphique (suivi continu en mouvement).
-            drawCenteredImage(ctx, dimg, 64, 56, renderSmoothingOn());
+            drawDroneSprite(ctx, dimg, design);
           } else {
             ctx.fillStyle = "rgba(124,240,255,0.9)";
             ctx.rotate(Math.PI / 4);
@@ -46230,11 +46235,35 @@ function drawPlayerDrones() {
     ctx.save();
     ctx.translate(x, y);
     // Lissage du rendu graphique (suivi continu en mouvement).
-    drawCenteredImage(ctx, renderImage, 64, 56, renderSmoothingOn());
+    drawDroneSprite(ctx, renderImage, drone.cosmetic || drone.fit?.ability);
     ctx.restore();
   });
   const activeIds = new Set(drones.map((drone, index) => String(drone.id || index)));
   for (const id of droneVisualStates.keys()) if (!activeIds.has(id)) droneVisualStates.delete(id);
+}
+
+// Drone : image à la taille de son apparence. Cosmétique : taille réelle du
+// design (ni agrandi ni réduit) + son effet animé en boucle (dessous ou
+// dessus selon le design). Sinon : drones classiques 64x56.
+function drawDroneSprite(ctx, img, design) {
+  const cos = getDroneCosmetic(design);
+  if (!cos) {
+    const des = getDroneDesign(design);
+    if (des?.flat) drawCenteredImage(ctx, img, des.w, des.h, renderSmoothingOn());
+    else drawCenteredImage(ctx, img, 64, 56, renderSmoothingOn());
+    return;
+  }
+  const fx = cos.effect;
+  if (fx && !fx.over) drawDroneCosmeticEffect(ctx, fx);
+  drawCenteredImage(ctx, img, cos.w, cos.h, renderSmoothingOn());
+  if (fx && fx.over) drawDroneCosmeticEffect(ctx, fx);
+}
+function drawDroneCosmeticEffect(ctx, fx) {
+  const f = Math.floor(performance.now() / 1000 * fx.fps) % fx.frames + 1;
+  const src = `${fx.path}${f}.png`;
+  const im = getCachedImage(src);
+  if (!isImgReady(im)) { try { loadImage(src); } catch {} return; }
+  drawCenteredImage(ctx, im, fx.w, fx.h, renderSmoothingOn());
 }
 
 // ✅ Drones d'un NPC façon joueur (ex. police Awakened : 10 drones Papillon
@@ -54530,7 +54559,7 @@ function frame(t) {
       try {
         const items = account?.user?.drones?.items || [];
         const hangar = getActiveHangarFromUser(account.user);
-        dslotsNow = items.slice(0, 12).map(d => `${String(d?.type || "iris").slice(0, 24)}:${Math.max(1, Number(d?.level) || 1)}:${getDroneDesign(getDroneFitForHangar(d, hangar?.id, hangar?.activeConfig)?.ability)?.id || ''}`).join(",");
+        dslotsNow = items.slice(0, 12).map(d => `${String(d?.type || "iris").slice(0, 24)}:${Math.max(1, Number(d?.level) || 1)}:${getDroneCosmetic(d?.cosmetic) ? droneCosmeticNetCode(d.cosmetic) : (getDroneDesign(getDroneFitForHangar(d, hangar?.id, hangar?.activeConfig)?.ability)?.id || '')}`).join(",");
       } catch {}
       // Zone sure : le serveur calme les NPC. Position seule, même en
       // combat : tirer depuis un portail / une base (ou y fuir en étant

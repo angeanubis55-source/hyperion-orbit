@@ -1316,7 +1316,7 @@ function applyCatalogPurchase(data, item, requestedQuantity, options = {}) {
     data.pilotSkills.disks = Math.max(0, Math.floor(Number(data.pilotSkills.disks) || 0))
       + Math.max(0, Math.floor(Number(item.give.logDisks) || 0)) * quantity;
   }
-  if (item.give?.ammo || item.give?.rockets || item.give?.mines || item.give?.extras || item.module || item.petGear || item.petProtocol || item.ticket?.kind || item.petFuel) {
+  if (item.give?.ammo || item.give?.rockets || item.give?.mines || item.give?.extras || item.module || item.petGear || item.petProtocol || item.ticket?.kind || item.petFuel || item.droneCosmetic) {
     addInventoryCount(data, item.id, quantity);
   }
   if (item.petFuel) data.pet.fuel = Math.min(PET_FUEL_MAX, Math.max(0, Math.floor(Number(data.pet.fuel) || 0)) + quantity);
@@ -1710,6 +1710,10 @@ function reservedCatalogCopies(data, itemId) {
     for (const drone of data.drones?.items || []) {
       const fit = drone?.fitsByHangar?.[String(hangar.id)]?.[config] || drone?.fits?.[config] || drone?.fit;
       used += count(fit?.equipment);
+      // Designs d'effet (case Effet) et cosmétiques (case Cosmétique) équipés.
+      const ability = String(fit?.ability || "");
+      if (ability && (ability === itemId || `drone_design_${ability}` === itemId)) used++;
+      if (String(drone?.cosmetic || "") === itemId) used++;
     }
     if (data.pet?.owned === true) {
       const fit = data.pet?.fitsByHangar?.[String(hangar.id)]?.[config] || data.pet?.fits?.[config] || data.pet?.fit;

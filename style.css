@@ -23357,7 +23357,11 @@ html body #profileOverlay #shopTabs .subtabBtn[data-shop="extras"] {
   margin-top:auto !important;
 }
 #fitOverlay #fitCard.droneMode .droneEquipmentCard {
-  grid-template-columns:72px minmax(100px,1fr) minmax(110px,1fr) auto auto !important;
+  grid-template-columns:72px minmax(100px,1fr) minmax(110px,1fr) auto auto auto !important;
+}
+/* Case Cosmétique (designs drones) : image entière, pixels nets. */
+#fitOverlay #fitCard .droneCosmeticSlot img {
+  image-rendering:pixelated;
 }
 #fitOverlay #fitCard .droneCardDesignBonus {
   color:#9adecc;

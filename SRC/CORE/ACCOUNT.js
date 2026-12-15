@@ -64,6 +64,7 @@ import { getPetVitalLimits } from "../../PET/PET_VITALS.js";
 import { normalizeTitlesState, getTitleById } from "../DATA/TITLES.js";
 import { computeHangarStats } from "../../SHIP/SHIP_HANGARS.js";
 import { getDroneDesign, getDroneFitForHangar } from "../../DRONE/DRONE_DESIGNS.js";
+import { getDroneCosmetic } from "../../DRONE/DRONE_COSMETICS.js";
 import { applyGalaxyGateRewardEvent, GALAXY_GATE_DRONE_DESIGN_DROPS, rollGalaxyGateDroneDesignReward } from "./GALAXY_GATES.js";
 
 // Clés historiques réservées aux tests Node et à la migration d'anciens comptes.
@@ -913,6 +914,8 @@ function ensureUserShape(u) {
       fits: { "1": normalizedFit(fits["1"] || fit), "2": normalizedFit(fits["2"] || {}) },
       fit: normalizedFit(fits[String(Number(u.hangars?.find(h => h?.active)?.activeConfig) === 2 ? 2 : 1)] || fit),
       ...(prevFitsByHangar ? { fitsByHangar: prevFitsByHangar } : {}),
+      // Case Cosmétique (apparence seule, commune à tous les hangars).
+      ...(getDroneCosmetic(drone.cosmetic) ? { cosmetic: getDroneCosmetic(drone.cosmetic).itemId } : {}),
     };
   });
   if (!Array.isArray(u.drones.formations)) u.drones.formations = [];
@@ -2050,6 +2053,11 @@ export function buyItem(itemId, requestedQuantity = 1, options = {}) {
     incCount(u, item.id, quantity);
   }
 
+  // designs cosmétiques de drones (un exemplaire par drone équipé)
+  if (item.droneCosmetic) {
+    incCount(u, item.id, quantity);
+  }
+
   // tickets (relance roulette, consommables)
   if (item.ticket?.kind) {
     incCount(u, item.id, quantity);
@@ -2219,6 +2227,25 @@ function validateDroneDesignFits(user, entries) {
     }
   }
   return null;
+}
+
+// Case Cosmétique d'un drone : apparence seule (les bonus restent ceux de
+// la case Effet). Un exemplaire possédé par drone équipé.
+export function saveCurrentUserDroneCosmetic(droneId, value) {
+  const u = getCurrentUserForMutation();
+  const drone = u?.drones?.items?.find(entry => entry.id === droneId);
+  if (!u || !drone) return { ok: false, error: "Drone introuvable." };
+  const cos = value ? getDroneCosmetic(value) : null;
+  if (value && !cos) return { ok: false, error: "Cet emplacement accepte uniquement un design cosmétique de drone." };
+  if (cos && getDroneCosmetic(drone.cosmetic)?.itemId !== cos.itemId) {
+    const used = (u.drones.items || []).filter(d => d.id !== droneId && getDroneCosmetic(d.cosmetic)?.itemId === cos.itemId).length;
+    if (used >= Number(u.inventory?.counts?.[cos.itemId] || 0)) return { ok: false, error: "Tous les exemplaires de ce design sont déjà équipés." };
+  }
+  if (cos) drone.cosmetic = cos.itemId;
+  else delete drone.cosmetic;
+  ensureUserShape(u);
+  saveUser(u);
+  return { ok: true, user: u, drone };
 }
 
 export function saveCurrentUserDroneFit(droneId, fit, configNo = null, hangarId = null) {
@@ -4187,7 +4214,12 @@ export function craftCurrentUserRecipe(recipeId, requestedQuantity = 1) {
       for (const cfg of ["1", "2"]) {
         const fit = h.fits?.[cfg] || {};
         const equipped = [...(fit.lasers || []), ...(fit.gens || []), ...(fit.extras || []), ...(fit.particle || [])];
-        for (const drone of u.drones.items) equipped.push(...getDroneFit(drone, h.id, cfg).equipment);
+        for (const drone of u.drones.items) {
+          const droneFit = getDroneFit(drone, h.id, cfg);
+          equipped.push(...droneFit.equipment);
+          // Designs d'effet (case Effet) et cosmétiques (case Cosmétique) équipés.
+          equipped.push(getDroneDesign(droneFit.ability)?.itemId || droneFit.ability, drone.cosmetic);
+        }
         if (u.pet?.owned === true) {
           const pet = getPetFit(u.pet, h.id, cfg);
           for (const group of ["lasers", "generators", "gears", "protocols"]) equipped.push(...pet[group]);

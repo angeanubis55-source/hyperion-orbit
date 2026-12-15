@@ -28,6 +28,7 @@ import {
   setCurrentUserDroneFormation,
   getDroneFit,
   getPetFit,
+  saveCurrentUserDroneCosmetic,
 } from "../SRC/CORE/ACCOUNT.js";
 
 import { measureGameTask } from "../SRC/CORE/PERFORMANCE_TIMINGS.js";
@@ -57,6 +58,7 @@ import { getResourceName, getResourceIcon } from "../SRC/DATA/RESOURCES.js";
 import { getItemRarity, ITEM_RARITIES } from "../SRC/DATA/ITEM_RARITIES.js";
 import { DRONE_FORMATIONS, DRONE_LEVEL_XP, DRONE_MAX_LEVEL, DRONE_TYPES, getDroneSpritePath, getDroneShopStillPath, getIrisPrice } from "../DRONE/DRONE_TYPES.js";
 import { getDroneDesign, getDroneDesignBonuses, droneDesignBonusLabel } from "../DRONE/DRONE_DESIGNS.js";
+import { getDroneCosmetic } from "../DRONE/DRONE_COSMETICS.js";
 import { emptyPetFit, getPetHullPrice, getPetLevel, getPetLevelBonus, getPetLevelXp, getPetNextLevelXp, getPetSlots, getPetSpritePath, PET_FUEL_MAX, PET_HULL_MAX_BUYS } from "../PET/PET_TYPES.js";
 import { MODULE_ALL_STATS, MODULE_DAILY_ROLL_LIMIT, MODULE_DMG_STATS, MODULE_PCT_BAN, MODULE_RARITY_BY_STAT_COUNT, MODULE_ROLL_COST, MODULE_SELL_PRICES, MODULE_SPC_STATS, MODULE_STAT_COUNT_WEIGHTS, MODULE_STAT_COUNT_WEIGHTS_BY_TIER, MODULE_STAT_MAX_ANY, MODULE_STAT_MAX_BY_COLOR, MODULE_STAT_MAX_OFF_COLOR, MODULE_TIER_MALUS, MODULE_TIER_WEIGHTS, MODULE_TYPE_WEIGHTS, getModuleRarity, getModuleStatCountWeights, getStatMaxPct } from "../SRC/DATA/MODULE_DROPS.js";
 import { generateShipModule } from "../SRC/DATA/MODULE_GEN.js";
@@ -1718,7 +1720,7 @@ function buildInventorySections(u) {
 function inventoryItemIcon(entry) {
   if (entry.kind === "ship") return shipPreviewSrc(entry.id);
   if (entry.kind === "shipDesign") return shipPreviewSrc(entry.id);
-  if (entry.kind === "drone") return getDroneShopStillPath(entry.drone?.type, entry.drone?.fit?.ability);
+  if (entry.kind === "drone") return getDroneShopStillPath(entry.drone?.type, entry.drone?.cosmetic || entry.drone?.fit?.ability);
   if (entry.kind === "pet") return getPetSpritePath(entry.pet, 21);
   if (entry.kind === "droneDesign") return entry.design?.icon || FALLBACK_ICON;
   if (entry.kind === "droneFormation") return entry.formation?.icon || FALLBACK_ICON;
@@ -2739,8 +2741,8 @@ function renderShopMeasured(user) {
     img.src = iconForItem(it, shopTab);
     img.alt = it.name || it.id;
     img.loading = "lazy";
-    img.style.imageRendering = (shopTab === "ships" || shopTab === "designs" || shopTab === "drones") ? "pixelated" : "auto";
-    if (shopTab === "drones") img.classList.add("droneShopRowImage");
+    img.style.imageRendering = (shopTab === "ships" || shopTab === "designs" || shopTab === "drones" || shopTab === "droneCosmetics") ? "pixelated" : "auto";
+    if (shopTab === "drones" || shopTab === "droneCosmetics") img.classList.add("droneShopRowImage");
     if (shopTab === "formations") img.classList.add("formationShopRowImage");
     if (it.pet || it.petDesign) img.classList.add("petShopRowImage");
     img.onerror = () => {
@@ -4143,6 +4145,8 @@ const isLaserCat = (cat === "lasers");
 const isParticleItem = it?.module?.type === "particle";
 // Extras CPU : même mise en page que les munitions.
 const isCpuExtraCat = (cat === "cpuExtras");
+// Designs drones : même fiche que les canons lasers (nom, description, quantité).
+const isDroneCosmeticCat = (cat === "droneCosmetics");
 // Boosters : même mise en page que les munitions (l'achat prolonge le timer).
 const isBoosterPreview = !groupRef && !!it?.booster?.id;
 // Essence P.E.T : même mise en page que les munitions.
@@ -4151,7 +4155,7 @@ const isFuelPreview = !groupRef && !!it?.petFuel;
 const isHullPreview = !groupRef && !!it?.petHull;
 // Base de Combat (give.resources) : même mise en page que les munitions lasers.
 const isStationPreview = !groupRef && !!it?.give?.resources;
-const useAmmoLayout = !isUnique && !groupRef && (isAmmo || isGeneratorCat || isLaserCat || isCpuExtraCat || isBoosterPreview || isFuelPreview || isHullPreview || isStationPreview);
+const useAmmoLayout = !isUnique && !groupRef && (isAmmo || isGeneratorCat || isLaserCat || isCpuExtraCat || isBoosterPreview || isFuelPreview || isHullPreview || isStationPreview || isDroneCosmeticCat);
 
 let stockLine = "";
 let statLine = "";
@@ -4234,6 +4238,8 @@ if (isShipLike) {
   } else if (it?.petOnly) {
     statLine += `<p class="shopItemStat ammoDesc">P.E.T uniquement</p>`;
   }
+} else if (it?.droneCosmetic) {
+  statLine = it?.desc ? `<p class="shopItemStat ammoDesc">${highlightShopDescNumbers(escapeHtml(it.desc)).replace(/\n/g, "<br>")}</p>` : "";
 } else if (it?.module?.type === "extra" || it?.module?.type === "particle" || it?.give?.logDisks || it?.give?.bootyKeys) {
   // Extras CPU : description de l'effet (chiffres en bleu), comme les munitions.
   statLine = it?.desc ? `<p class="shopItemStat ammoDesc">${highlightShopDescNumbers(escapeHtml(it.desc)).replace(/\n/g, "<br>")}</p>` : "";
@@ -4368,7 +4374,7 @@ if (isDrone) {
   } else {
     const previewFallback = it?.preview ? ` onerror="this.onerror=null;this.src='${iconForItem(it, cat)}'"` : "";
     previewHtml = `
-      <img src="${imgSrc}" alt="${it?.name || it?.id}"${previewFallback} class="${(isDrone || isPet) ? "stillPreviewImg" : `bigImg ${isFormation ? "formationShopImage" : ""}${["ammo", "rockets", "launchers", "mines", "speedGen", "shieldGen", "generators", "lasers", "extras", "cpuExtras", "station", "pets", "petGears", "petProtocols", "petEquipment", "boosters"].includes(cat) ? " equipShopImage" : ""}`}" />
+      <img src="${imgSrc}" alt="${it?.name || it?.id}"${previewFallback} class="${(isDrone || isPet) ? "stillPreviewImg" : `bigImg ${isFormation ? "formationShopImage" : ""}${["ammo", "rockets", "launchers", "mines", "speedGen", "shieldGen", "generators", "lasers", "extras", "cpuExtras", "station", "pets", "petGears", "petProtocols", "petEquipment", "boosters", "droneCosmetics"].includes(cat) ? " equipShopImage" : ""}`}" />
     `;
   }
   // Preview uniforme : card 105x105, item 100x100 centré (hors vaisseaux,
@@ -4393,6 +4399,7 @@ if (isDrone) {
     : isBoosterPreview ? "boosters"
     : isParticleItem ? "Canon(s) à particules"
     : isLaserCat ? "Canon(s) Laser"
+    : isDroneCosmeticCat ? "Design(s) de drone"
     : it?.give?.logDisks ? "Logfile(s)"
     : it?.give?.bootyKeys ? "Clé(s) booty"
     : isCpuExtraCat ? "Extra(s) CPU"
@@ -4463,7 +4470,7 @@ if (isDrone) {
     <div class="tile">
       ${previewCard}
 
-      <h3${(isAmmo || isGeneratorCat || isLaserCat || isCpuExtraCat || isBoosterPreview || isFuelPreview || isHullPreview || isStationPreview || isShipLike || isDrone || isFormation || isPet || cat === "petEquipment") ? ` class="ammoTitle"` : ""}>
+      <h3${(isAmmo || isGeneratorCat || isLaserCat || isDroneCosmeticCat || isCpuExtraCat || isBoosterPreview || isFuelPreview || isHullPreview || isStationPreview || isShipLike || isDrone || isFormation || isPet || cat === "petEquipment") ? ` class="ammoTitle"` : ""}>
         ${titlePrefix ? `${escapeHtml(titlePrefix)} ` : ""}${escapeHtml(titleName)}
         ${owned ? ` <span class="previewOwnedWord">Possédé</span> <span class="previewOwnedCheck">✓</span>` : ""}
       </h3>
@@ -5138,11 +5145,13 @@ let fitState = {
   selectedSlots: new Map(), // émet le changement
   selectedDroneSlots: new Map(),
   selectedDroneDesigns: new Map(),
+  selectedDroneCosmetics: new Map(), // droneId -> itemId (case Cosmétique)
   selectedPetSlots: new Map(),
   draggedItemIds: [],
   draft: null,
   // Brouillons locaux drones/REX (jamais persistés sans Appliquer).
   droneDrafts: null, // { [droneId]: { equipment: [...], ability } }
+  cosmeticDrafts: null, // { [droneId]: itemId|null } commun à tous les hangars/configs
   petDraft: null, // { lasers, generators, gears, protocols, ability }
   petDesign: null, // design P.E.T de la config éditée (id PET_DESIGNS ou null = base)
   // Brouillons mis de côté par config (1/2) quand on bascule sans appliquer.
@@ -5353,6 +5362,76 @@ function setDroneDesignDraft(droneId, value, sourceDroneId = null) {
   return true;
 }
 
+// Case Cosmétique : brouillon (commun à tous les hangars et configs),
+// enregistré uniquement par Sauvegarder ; Retour/fermer = rien ne change.
+function ensureCosmeticDrafts() {
+  if (!fitState.cosmeticDrafts) {
+    fitState.cosmeticDrafts = Object.fromEntries((user?.drones?.items || []).map(d => [d.id, getDroneCosmetic(d.cosmetic)?.itemId || null]));
+  }
+  return fitState.cosmeticDrafts;
+}
+
+function droneCosmeticForState(drone) {
+  if (fitState?.hangarId != null) {
+    const drafts = ensureCosmeticDrafts();
+    if (Object.prototype.hasOwnProperty.call(drafts, drone?.id)) return drafts[drone.id];
+  }
+  return getDroneCosmetic(drone?.cosmetic)?.itemId || null;
+}
+
+function setDroneCosmeticDraft(droneId, value, sourceDroneId = null) {
+  const drafts = ensureCosmeticDrafts();
+  if (!Object.prototype.hasOwnProperty.call(drafts, droneId)) return false;
+  const cos = value ? getDroneCosmetic(value) : null;
+  if (value && !cos) return showFitError("Cet emplacement accepte uniquement un design cosmétique de drone."), false;
+  if (sourceDroneId === droneId) return false;
+  const fromSource = !!sourceDroneId && Object.prototype.hasOwnProperty.call(drafts, sourceDroneId);
+  if (sourceDroneId && (!fromSource || drafts[sourceDroneId] !== cos?.itemId)) return false;
+  const itemId = cos?.itemId || null;
+  if (!fromSource && itemId && itemId !== drafts[droneId] && (computeUsage(fitState.draft)[itemId] || 0) >= ownedCount(user, itemId)) {
+    return showFitError("Tous les exemplaires de ce design sont déjà équipés."), false;
+  }
+  if (fromSource) drafts[sourceDroneId] = drafts[droneId] || null;
+  drafts[droneId] = itemId;
+  clearFitSelection(); showFitError("");
+  renderDroneEquipment(user); renderInventoryPalette();
+  return true;
+}
+
+function removeDroneCosmeticDrafts(droneIds) {
+  const drafts = ensureCosmeticDrafts();
+  let removed = 0;
+  for (const droneId of new Set(droneIds)) {
+    if (!drafts[droneId]) continue;
+    drafts[droneId] = null;
+    removed++;
+  }
+  clearFitSelection(); showFitError("");
+  renderDroneEquipment(user); renderInventoryPalette();
+  return removed;
+}
+
+// Sauvegarder : retire d'abord les cosmétiques changés, puis pose les
+// nouveaux (un échange entre deux drones ne bloque jamais sur les exemplaires).
+function commitDroneCosmeticDrafts() {
+  const drafts = fitState.cosmeticDrafts;
+  if (!drafts) return { ok: true };
+  const fresh = getCurrentUserFull();
+  const changed = (fresh?.drones?.items || []).filter(d => Object.prototype.hasOwnProperty.call(drafts, d.id)
+    && (getDroneCosmetic(d.cosmetic)?.itemId || null) !== (drafts[d.id] || null));
+  for (const drone of changed) {
+    if (!getDroneCosmetic(drone.cosmetic)) continue;
+    const res = saveCurrentUserDroneCosmetic(drone.id, null);
+    if (!res.ok) return res;
+  }
+  for (const drone of changed) {
+    if (!drafts[drone.id]) continue;
+    const res = saveCurrentUserDroneCosmetic(drone.id, drafts[drone.id]);
+    if (!res.ok) return res;
+  }
+  return { ok: true };
+}
+
 function removeDroneDesignDrafts(droneIds) {
   let removed = 0;
   for (const droneId of new Set(droneIds)) {
@@ -5375,10 +5454,11 @@ function renderDroneEquipment(userOverride) {
   const drones = user?.drones?.items || [];
   if (!drones.length) { delete root.dataset.droneSignature; root.innerHTML = `<div class="fitDroneEmpty">Aucun drone. Achète ton premier Iris dans la boutique.</div>`; return; }
   const signature = JSON.stringify([fitState.hangarId, fitState.configNo,
-    drones.map(drone => [drone.id, drone.type, drone.level, drone.exp, droneFitForState(drone)])]);
+    drones.map(drone => [drone.id, drone.type, drone.level, drone.exp, droneFitForState(drone), droneCosmeticForState(drone) || ""])]);
   if (root.dataset.droneSignature === signature && root.querySelector('.droneEquipmentCard')) {
     // Une selection ou un refresh identique conserve les boutons sous le curseur.
     root.querySelectorAll('[data-drone-design]').forEach(slot => slot.classList.toggle('selected', fitState.selectedDroneDesigns.has(slot.dataset.droneDesign)));
+    root.querySelectorAll('[data-drone-cosmetic]').forEach(slot => slot.classList.toggle('selected', fitState.selectedDroneCosmetics.has(slot.dataset.droneCosmetic)));
     root.querySelectorAll('[data-drone-slot]').forEach(slot => slot.classList.toggle('selected', fitState.selectedDroneSlots.has(`${slot.dataset.droneId}#${slot.dataset.droneSlot}`)));
     refreshFitApplyButton();
     return;
@@ -5390,14 +5470,80 @@ function renderDroneEquipment(userOverride) {
     const pct=drone.level>=DRONE_MAX_LEVEL?100:Math.min(100,Math.floor(drone.exp/next*100));
     const fitForHangar=droneFitForState(drone);
     const selectedDesign = getDroneDesign(fitForHangar?.ability);
+    const cosmetic = getDroneCosmetic(droneCosmeticForState(drone));
     const slots=(fitForHangar?.equipment || []).map((id,slotIndex)=>{
       const item=id?findCatalogItem(id):null;
       const selKey=`${drone.id}#${slotIndex}`;
       return `<button class="slotCell droneFitSlot${item ? ` filled rarity-${fitItemRarity(id, item).id}` : ""}${fitState.selectedDroneSlots.has(selKey)?" selected":""}" data-drone-id="${drone.id}" data-drone-slot="${slotIndex}" data-item-id="${item ? escapeHtml(String(id)) : ""}" title="${escapeHtml(item ? item.name + upgradeTitleSuffix(id, item) : "Dépose un laser ou un bouclier")}">${item?`<img src="${iconForItem(item)}" alt="">${upgradeBadgeHtml(id, item)}`:""}</button>`;
     }).join("");
     const xpText=drone.level>=DRONE_MAX_LEVEL?"Niveau maximal":`${formatNumber(Math.floor(drone.exp))} XP / ${formatNumber(next)} XP`;
-    return `<article class="droneEquipmentCard"><img class="droneCardSprite" src="${getDroneShopStillPath(drone.type, selectedDesign)}" alt="${escapeHtml(selectedDesign?.name || type.name)}"><div class="droneCardIdentity"><strong>${type.name} ${index+1}</strong><span>Niveau ${drone.level} · ${xpText}</span></div><div class="droneCardDesignBonus">${escapeHtml(droneDesignBonusLabel(selectedDesign, designBonuses))}</div><div class="droneCardAbility"><label>DESIGN</label><button class="droneDesignSlot${selectedDesign ? ` filled rarity-${fitItemRarity(selectedDesign.itemId, findCatalogItem(selectedDesign.itemId)).id}` : ''}${fitState.selectedDroneDesigns.has(drone.id) ? ' selected' : ''}" data-drone-design="${drone.id}" title="${selectedDesign ? escapeHtml(selectedDesign.name + ' · Maj : sélectionner tous · Ctrl : sélection multiple · Ctrl + double-clic : retirer la sélection') : 'Dépose un design de drone'}">${selectedDesign ? `<img src="${selectedDesign.icon}" alt="${escapeHtml(selectedDesign.name)}">` : ''}</button></div><div class="droneCardSlots"><label>ÉQUIPEMENT</label><div>${slots}</div></div>${drone.level>=DRONE_MAX_LEVEL?"":`<div class="droneXp"><i style="width:${pct}%"></i></div>`}</article>`;
+    return `<article class="droneEquipmentCard"><img class="droneCardSprite" src="${cosmetic ? `/${cosmetic.still}` : `/${getDroneSpritePath({ type: drone.type, level: drone.level }, 21, selectedDesign?.id || null)}`}" alt="${escapeHtml(cosmetic?.name || selectedDesign?.name || type.name)}"><div class="droneCardIdentity"><strong>${type.name} ${index+1}</strong><span>Niveau ${drone.level} · ${xpText}</span></div><div class="droneCardDesignBonus">${escapeHtml(droneDesignBonusLabel(selectedDesign, designBonuses))}</div><div class="droneCardAbility"><label>EFFET</label><button class="droneDesignSlot${selectedDesign ? ` filled rarity-${fitItemRarity(selectedDesign.itemId, findCatalogItem(selectedDesign.itemId)).id}` : ''}${fitState.selectedDroneDesigns.has(drone.id) ? ' selected' : ''}" data-drone-design="${drone.id}" title="${selectedDesign ? escapeHtml(selectedDesign.name + ' · Maj : sélectionner tous · Ctrl : sélection multiple · Ctrl + double-clic : retirer la sélection') : 'Dépose un design de drone'}">${selectedDesign ? `<img src="${selectedDesign.icon}" alt="${escapeHtml(selectedDesign.name)}">` : ''}</button></div><div class="droneCardAbility droneCardCosmetic"><label>COSMÉTIQUE</label><button class="droneDesignSlot droneCosmeticSlot${cosmetic ? ` filled` : ''}${fitState.selectedDroneCosmetics.has(drone.id) ? ' selected' : ''}" data-drone-cosmetic="${drone.id}" title="${cosmetic ? escapeHtml(cosmetic.name + ' · Maj : sélectionner tous · Ctrl : sélection multiple · Ctrl + double-clic : retirer la sélection') : 'Dépose un design cosmétique de drone'}">${cosmetic ? `<img src="/${cosmetic.still}" alt="${escapeHtml(cosmetic.name)}">` : ''}</button></div><div class="droneCardSlots"><label>ÉQUIPEMENT</label><div>${slots}</div></div>${drone.level>=DRONE_MAX_LEVEL?"":`<div class="droneXp"><i style="width:${pct}%"></i></div>`}</article>`;
   }).join("")}</div>`;
+  // Case Cosmétique : mêmes raccourcis que la case Effet, en brouillon.
+  root.querySelectorAll('[data-drone-cosmetic]').forEach(slot => {
+    const droneId = slot.dataset.droneCosmetic;
+    const equipped = getDroneCosmetic(droneCosmeticForState({ id: droneId }));
+    const itemId = equipped?.itemId;
+    slot.addEventListener('click', event => {
+      const mods = event.shiftKey ? 'shift' : event.ctrlKey || event.metaKey ? 'ctrl' : 'plain';
+      if (mods === 'plain') {
+        const selected = selectedInventoryItemIds().find(id => getDroneCosmetic(id));
+        if (selected) return void setDroneCosmeticDraft(droneId, selected);
+      }
+      if (!itemId) return;
+      if (mods !== 'shift' && fitConsumeDoubleClick(`drone-cosmetic:${droneId}:${mods}`)) {
+        const ids = mods === 'ctrl' ? [...fitState.selectedDroneCosmetics.keys(), droneId] : [droneId];
+        removeDroneCosmeticDrafts(ids);
+        return;
+      }
+      if (mods === 'shift') {
+        const matching = (user?.drones?.items || []).filter(d => droneCosmeticForState(d) === itemId);
+        const allSelected = matching.length === fitState.selectedDroneCosmetics.size && matching.every(d => fitState.selectedDroneCosmetics.has(d.id));
+        clearFitSelection();
+        if (!allSelected) for (const drone of matching) fitState.selectedDroneCosmetics.set(drone.id, itemId);
+      } else if (mods === 'ctrl') {
+        fitState.selectedCopies.clear(); fitState.selectedSlots.clear(); fitState.selectedDroneSlots.clear(); fitState.selectedPetSlots.clear(); fitState.selectedDroneDesigns.clear();
+        fitState.selectedItemId = null; fitState.selectedCopyKey = null;
+        if (fitState.selectedDroneCosmetics.has(droneId)) fitState.selectedDroneCosmetics.delete(droneId);
+        else fitState.selectedDroneCosmetics.set(droneId, itemId);
+      } else {
+        const deselect = fitState.selectedDroneCosmetics.size === 1 && fitState.selectedDroneCosmetics.has(droneId);
+        clearFitSelection();
+        if (!deselect) fitState.selectedDroneCosmetics.set(droneId, itemId);
+      }
+      showFitError(''); renderDroneEquipment(user); renderInventoryPalette(); refreshReturnSelectionButton();
+    });
+    slot.addEventListener('contextmenu', event => {
+      event.preventDefault();
+      removeDroneCosmeticDrafts(fitState.selectedDroneCosmetics.has(droneId) ? [...fitState.selectedDroneCosmetics.keys()] : [droneId]);
+    });
+    slot.addEventListener('dragover', event => {
+      event.preventDefault(); event.stopPropagation();
+      event.dataTransfer.dropEffect = event.dataTransfer.types.includes('application/x-orbit-drone-cosmetic') ? 'move' : 'copy';
+      slot.classList.add('dragTarget');
+    });
+    slot.addEventListener('dragleave', () => slot.classList.remove('dragTarget'));
+    slot.addEventListener('drop', event => {
+      event.preventDefault(); event.stopPropagation();
+      slot.classList.remove('dragTarget');
+      let source = null;
+      try { source = JSON.parse(event.dataTransfer.getData('application/x-orbit-drone-cosmetic') || 'null'); } catch {}
+      const dropped = source?.itemId || event.dataTransfer.getData('text/plain');
+      if (!getDroneCosmetic(dropped)) return showFitError("Cet emplacement accepte uniquement un design cosmétique de drone.");
+      setDroneCosmeticDraft(droneId, dropped, source?.droneId);
+    });
+    slot.draggable = !!equipped;
+    slot.addEventListener('dragstart', event => {
+      if (!equipped) return event.preventDefault();
+      if (!fitState.selectedDroneCosmetics.has(droneId)) {
+        clearFitSelection(); fitState.selectedDroneCosmetics.set(droneId, equipped.itemId);
+      }
+      root.querySelectorAll('[data-drone-cosmetic]').forEach(candidate => candidate.classList.toggle('selected', fitState.selectedDroneCosmetics.has(candidate.dataset.droneCosmetic)));
+      event.dataTransfer.setData('application/x-orbit-drone-cosmetic', JSON.stringify({ droneId, itemId: equipped.itemId }));
+      event.dataTransfer.setData('text/plain', equipped.itemId);
+      event.dataTransfer.effectAllowed = 'move';
+    });
+  });
   root.querySelectorAll('[data-drone-design]').forEach(slot => {
     const droneId = slot.dataset.droneDesign;
     const equipped = getDroneDesign(fitState.droneDrafts?.[droneId]?.ability);
@@ -5505,7 +5651,7 @@ function renderDroneEquipment(userOverride) {
         clearFitSelection();
         if(!alreadyFullySelected)root.querySelectorAll("[data-drone-slot]").forEach(candidate=>{if(candidate.dataset.itemId===itemId)fitState.selectedDroneSlots.set(`${candidate.dataset.droneId}#${candidate.dataset.droneSlot}`,itemId);});
       }else if(event.ctrlKey||event.metaKey){
-        fitState.selectedDroneDesigns.clear();
+        fitState.selectedDroneDesigns.clear(); fitState.selectedDroneCosmetics.clear();
         fitState.selectedCopies.clear();
         if(fitState.selectedDroneSlots.has(selKey))fitState.selectedDroneSlots.delete(selKey);
         else fitState.selectedDroneSlots.set(selKey,itemId);
@@ -5726,7 +5872,7 @@ function renderPetEquipment(userOverride) {
           }
         }
       } else if (event.ctrlKey || event.metaKey) {
-        fitState.selectedDroneDesigns.clear();
+        fitState.selectedDroneDesigns.clear(); fitState.selectedDroneCosmetics.clear();
         fitState.selectedCopies.clear();
         if (fitState.selectedPetSlots.has(selKey)) fitState.selectedPetSlots.delete(selKey);
         else fitState.selectedPetSlots.set(selKey, itemId);
@@ -5831,17 +5977,18 @@ function clearFitSelection() {
   fitState.selectedCopies.clear();
   fitState.selectedSlots.clear();
   fitState.selectedDroneSlots.clear();
-  fitState.selectedDroneDesigns.clear();
+  fitState.selectedDroneDesigns.clear(); fitState.selectedDroneCosmetics.clear();
   fitState.selectedPetSlots.clear();
 }
 
 function refreshReturnSelectionButton() {
   const button = document.getElementById("fitBtnReturnSelection");
-  if (button) button.disabled = fitState.selectedSlots.size === 0 && fitState.selectedDroneDesigns.size === 0;
+  if (button) button.disabled = fitState.selectedSlots.size === 0 && fitState.selectedDroneDesigns.size === 0 && fitState.selectedDroneCosmetics.size === 0;
 }
 
 function returnSelectedEquippedItems() {
   if (fitState.selectedDroneDesigns.size) return removeDroneDesignDrafts([...fitState.selectedDroneDesigns.keys()]);
+  if (fitState.selectedDroneCosmetics.size) return removeDroneCosmeticDrafts([...fitState.selectedDroneCosmetics.keys()]);
   if (!fitState.draft || !fitState.selectedSlots.size) return;
   // Vaisseau intouchable hors base (ni ajout ni retrait).
   if (shipEditLocked()) return showFitError("Hors base : le vaisseau ne peut pas être modifié.");
@@ -6037,6 +6184,17 @@ function equipSelectedInventoryItems(preferredSlotType = null) {
       fitState.droneDrafts[drone.id].ability = getDroneDesign(itemId).itemId;
       designsAdded++;
     }
+    let cosmeticsAdded = 0;
+    const cosDrafts = ensureCosmeticDrafts();
+    for (const itemId of selected.filter(id => getDroneCosmetic(id))) {
+      const cosId = getDroneCosmetic(itemId).itemId;
+      if ((computeUsage(fitState.draft)[cosId] || 0) >= ownedCount(fresh, cosId)) continue;
+      const target = (fresh.drones?.items || []).find(entry => Object.prototype.hasOwnProperty.call(cosDrafts, entry.id) && !cosDrafts[entry.id]);
+      if (!target) break;
+      cosDrafts[target.id] = cosId;
+      cosmeticsAdded++;
+    }
+    designsAdded += cosmeticsAdded;
     // Comme le vaisseau : on tasse d'abord pour que le 1er libre soit bien en haut à gauche.
     compactAllDroneDrafts();
     const fits = [];
@@ -6218,7 +6376,7 @@ function computeUsage(draft) {
   // ✅ Comptage exclusif au hangar en cours d'édition (chaque vaisseau a ses propres drones + P.E.T).
   for (const drone of user?.drones?.items || []) {
     const fit = droneFitForState(drone);
-    all.push(...(fit?.equipment || []), getDroneDesign(fit?.ability)?.itemId);
+    all.push(...(fit?.equipment || []), getDroneDesign(fit?.ability)?.itemId, droneCosmeticForState(drone));
   }
   if (user?.pet?.owned === true) {
     const petFit = petFitForState(user.pet);
@@ -6420,13 +6578,13 @@ function renderInventoryPalette() {
   const isDroneSection = fitState.section === "drones";
   const entries = Object.entries(counts)
     .map(([itemId, cnt]) => ({ itemId, cnt: Number(cnt || 0), it: findCatalogItem(itemId) }))
-    .filter((x) => x.cnt > 0 && (x.it?.module || x.it?.petGear || x.it?.petProtocol || x.it?.droneDesign))
+    .filter((x) => x.cnt > 0 && (x.it?.module || x.it?.petGear || x.it?.petProtocol || x.it?.droneDesign || x.it?.droneCosmetic))
     .filter((x) => x.it?.module?.type !== "ammo")
     .filter((x) => {
       // P.E.T uniquement : affiché seulement quand on équipe le P.E.T.
       if (isPetOnlyItem(x.it)) return isPetSection;
-      if (isDroneSection) return ["laser", "shield"].includes(x.it?.module?.type) || !!x.it?.droneDesign;
-      if (x.it?.droneDesign) return false;
+      if (isDroneSection) return ["laser", "shield"].includes(x.it?.module?.type) || !!x.it?.droneDesign || !!x.it?.droneCosmetic;
+      if (x.it?.droneDesign || x.it?.droneCosmetic) return false;
       if (isPetSection) {
         return ["laser", "shield"].includes(x.it?.module?.type) || x.it?.petGear || x.it?.petProtocol;
       }
@@ -6534,7 +6692,7 @@ function renderInventoryPalette() {
           }
         } else if (event.ctrlKey || event.metaKey) {
           // Exclusif : le module est toujours désélectionné, les copies se togglent.
-          fitState.selectedDroneDesigns.clear();
+          fitState.selectedDroneDesigns.clear(); fitState.selectedDroneCosmetics.clear();
           if (isRouletteModuleId(fitState.selectedItemId)) fitState.selectedItemId = null;
           fitState.selectedSlots.clear();
           if (fitState.selectedCopies.has(copyKey)) fitState.selectedCopies.delete(copyKey);
@@ -6663,7 +6821,7 @@ function renderSlots() {
         }
       } else if (event.ctrlKey || event.metaKey) {
         fitState.selectedCopies.clear();
-        fitState.selectedDroneDesigns.clear();
+        fitState.selectedDroneDesigns.clear(); fitState.selectedDroneCosmetics.clear();
         if (fitState.selectedSlots.has(slotKey)) fitState.selectedSlots.delete(slotKey);
         else fitState.selectedSlots.set(slotKey, itemId);
       } else {
@@ -7297,6 +7455,13 @@ function saveFitModal() {
     return;
   }
 
+  // Case Cosmétique (commune à tous les hangars) : enregistrée avec le reste.
+  const cosOut = commitDroneCosmeticDrafts();
+  if (!cosOut.ok) {
+    showFitError(cosOut.error || "Sauvegarde impossible");
+    return;
+  }
+
   // Brouillons de l'autre configuration : appliqués aussi, sinon ils sont perdus.
   let otherApplied = 0;
   if (fitState.stash) {
@@ -7390,6 +7555,7 @@ function openFitModal(hangarId) {
 
   fitState.configNo = Number(h.activeConfig) === 2 ? 2 : 1;
   fitState.stash = {};
+  fitState.cosmeticDrafts = null;
   if (!initFitDrafts(hangarId, fitState.configNo)) return setMsg("Hangar introuvable", false);
   reconcileFitInventory(user);
   refreshFitApplyButton();
@@ -7593,6 +7759,7 @@ function closeFitModal() {
   fitState.draft = null;
   // Fermer = tout annuler : les brouillons sont jetés, rien n'est persisté.
   fitState.droneDrafts = null;
+  fitState.cosmeticDrafts = null;
   fitState.petDraft = null;
   fitState.petDesign = null;
   fitState.stash = null;

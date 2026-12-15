@@ -4,6 +4,7 @@
 import { SHIP_PACKS, getShipDesignBaseId, getShipPackById, isRemovedShipPack } from "../../SHIP/SHIP_PACKS.js";
 import { DRONE_FORMATIONS, SPECIAL_DRONE_PRICE, getDroneShopStillPath } from "../../DRONE/DRONE_TYPES.js";
 import { DRONE_DESIGNS, droneDesignBonusLabel } from "../../DRONE/DRONE_DESIGNS.js";
+import { DRONE_COSMETICS } from "../../DRONE/DRONE_COSMETICS.js";
 import { PET_DESIGNS, PET_DESIGN_PRICE } from "../../PET/PET_DESIGNS.js";
 import { ammoDescription } from "../../COMBAT/AMMO_TYPES.js";
 import { ROCKET_TYPES, rocketDescription, rocketShopIcon } from "../../COMBAT/ROCKET_TYPES.js";
@@ -69,6 +70,15 @@ export const CATALOG = {
   droneDesigns: Object.values(DRONE_DESIGNS).map(design => ({
     id: design.itemId, name: design.name, icon: design.icon, shopHidden: true,
     droneDesign: { id: design.id }, desc: droneDesignBonusLabel(design, { effects: design.effects }),
+  })),
+  // Designs cosmétiques de drones (boutique DESIGNS DRONES) : apparence seule,
+  // un exemplaire par drone équipé (case Cosmétique du hangar).
+  droneCosmetics: DRONE_COSMETICS.map(design => ({
+    id: design.itemId, name: design.name, price: design.price, icon: `/${design.still}`,
+    droneCosmetic: { id: design.id },
+    desc: design.effect
+      ? "Design cosmétique de drone avec effet animé.\nRemplace l'apparence du drone, sans changer ses bonus.\nUn exemplaire par drone."
+      : "Design cosmétique de drone.\nRemplace l'apparence du drone, sans changer ses bonus.\nUn exemplaire par drone.",
   })),
   // Munitions lasers officielles (icônes : itemsControlMenu_texture officielle).
   // Dégâts : LCB-10 x1 (base, stock infini, non vendue), MCB-25 x2, MCB-50 x3,

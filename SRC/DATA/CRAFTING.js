@@ -767,6 +767,18 @@ export const CRAFTING_RECIPES = Object.freeze([
     },
     output: { items: { particle_cannon_aurum: 1 } },
   }),
+  Object.freeze({
+    id: "craft_drone_design_spartan",
+    name: "Design Spartan",
+    description: "Design d'effet de drone : combine Havoc et Hercules.\n1 % dégâts, 2 % bouclier et 2 % PV bonus par drone.",
+    rarity: "legendary",
+    costs: {
+      credits: 0,
+      resources: { schism: 225 },
+      items: { drone_design_havoc: 1, drone_design_hercules: 1 },
+    },
+    output: { items: { drone_design_spartan: 1 } },
+  }),
   // ---- Halloween (event uniquement : masquées hors event, items conservés) ----
   // Protocoles P.E.T niveau 5 (+25 % du N4).
   Object.freeze({

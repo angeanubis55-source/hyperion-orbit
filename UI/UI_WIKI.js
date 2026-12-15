@@ -247,7 +247,9 @@ function pageDrones() {
       `<b>Apis et Zeus :</b> drones spéciaux, ${gold(money(SPECIAL_DRONE_PRICE))} chacun.`,
       `Les drones portent lasers et générateurs dans chacune des 2 configurations.`,
       `Ils gagnent une part de ton expérience et montent jusqu'au niveau ${gold(DRONE_MAX_LEVEL)} (bonus et apparence évoluent).`,
-      "Les designs de drones (drops de Galaxy Gates) ajoutent un bonus.",
+      "Les designs de drones (drops de Galaxy Gates) se placent dans la case <b>Effet</b> et ajoutent un bonus.",
+      "Designs cosmétiques (boutique, onglet DESIGNS DRONES) : dans la case <b>Cosmétique</b>, ils remplacent l'apparence du drone (taille réelle, effet animé pour certains) sans changer ses bonus. Un exemplaire par drone.",
+      "Design d'effet <b>Spartan</b> : combine Havoc et Hercules (1 % dégâts, 2 % bouclier et 2 % PV bonus par drone). Uniquement à l'assemblage : 1 design Havoc + 1 design Hercules + 225 Schism des Galaxy Gates.",
     ])),
     card("Choisir sa formation", list([
       `<b>Farm NPC :</b> Barrière, X ou Chauve-Souris (dégâts et XP contre NPC).`,
