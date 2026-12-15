@@ -23583,7 +23583,9 @@ function drawShipEffectOverlay(under = false) {
     const wA = Math.sin(Math.PI * p) ** 2;
     const layers = [[p, wA], [(p + 0.5) % 1, 1 - wA]];
     ctx.save();
-    ctx.imageSmoothingEnabled = false;
+    // Lissage actif : l'aura est réduite (≤ taille d'origine), pas agrandie.
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
     const baseAlpha = ctx.globalAlpha;
     for (const [lp, w] of layers) {
       if (w < 0.01) continue;
