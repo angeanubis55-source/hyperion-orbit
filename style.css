@@ -29625,3 +29625,93 @@ html body #botWindow.botCompact .botCompactTime {
 #ammoBar .dockUnavailable::before,
 #ammoBar .dockUnavailable > strong,
 #ammoBar .dockUnavailable > span { opacity:.4 !important; filter:grayscale(1) !important; }
+
+/* Stats joueur : ligne « Clés » + bulle des clés booty (comme les GG). */
+#boxMeta .bootyKeysValue {
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+}
+#bootyKeysTxt {
+  color:#ffd76a;
+}
+.bootyKeysHelp {
+  width:17px;
+  height:17px;
+  padding:0;
+  display:grid;
+  place-items:center;
+  border:1px solid rgba(124,240,255,.4);
+  border-radius:50%;
+  background:rgba(3,20,33,.85);
+  color:#8fcddd;
+  font-size:11px;
+  font-weight:900;
+  line-height:1;
+  cursor:help;
+}
+.bootyKeysHelp:hover, .bootyKeysHelp[aria-expanded="true"] {
+  border-color:rgba(124,240,255,.85);
+  color:#dff9ff;
+}
+#bootyKeysTip.bootyKeysTip {
+  display:none;
+  position:fixed;
+  inset:auto;
+  z-index:100050;
+  margin:0;
+  padding:10px 12px;
+  width:max-content;
+  max-width:min(320px,calc(100vw - 16px));
+  box-sizing:border-box;
+  border:1px solid rgba(70,211,255,.45);
+  border-radius:6px;
+  background:#031421;
+  color:#fff;
+  box-shadow:0 8px 28px rgba(0,0,0,.65);
+  font-size:12px;
+}
+#bootyKeysTip.bootyKeysTip.is-open {
+  display:grid;
+  gap:6px;
+}
+.bootyKeysTitle {
+  font-weight:900;
+  color:#7cf0ff;
+  text-align:center;
+  letter-spacing:.3px;
+}
+.bootyKeyItem {
+  display:grid;
+  grid-template-columns:28px 1fr auto;
+  align-items:center;
+  gap:8px;
+}
+.bootyKeyItem img {
+  width:28px;
+  height:28px;
+  object-fit:contain;
+}
+.bootyKeyName {
+  display:grid;
+  line-height:1.25;
+}
+.bootyKeyName small {
+  color:rgba(180,210,255,.64);
+  font-size:10.5px;
+}
+.bootyKeyCount {
+  color:#ffd76a;
+  font-variant-numeric:tabular-nums;
+}
+.bootyKeyItem.none {
+  opacity:.4;
+}
+.bootyKeyItem.none .bootyKeyCount {
+  color:#fff;
+}
+.bootyKeysEmpty {
+  color:rgba(180,210,255,.7);
+  font-size:11px;
+  text-align:center;
+}

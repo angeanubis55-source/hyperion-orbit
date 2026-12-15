@@ -1320,6 +1320,8 @@ const ui = {
   playerIdTxt: document.getElementById("playerIdTxt"),
   playtimeTxt: document.getElementById("playtimeTxt"),
   regDateTxt: document.getElementById("regDateTxt"),
+  bootyKeysTxt: document.getElementById("bootyKeysTxt"),
+  bootyKeysTip: document.getElementById("bootyKeysTip"),
   cfg1Btn: document.getElementById("cfg1Btn"),
   cfg2Btn: document.getElementById("cfg2Btn"),
   cfgToggleBtn: document.getElementById("cfgToggleBtn"),
@@ -19531,6 +19533,86 @@ document.getElementById("ggEternalUseBtn")?.addEventListener("click", async () =
 });
 
 ui.ggSpinCount?.addEventListener("change", () => renderGalaxyGateWindow());
+
+// Stats joueur : ligne « Clés » (total des clés booty) + « ? » qui montre,
+// au survol ou au clic, chaque clé possédée (comme les récompenses des GG).
+function bootyKeysTotal(user) {
+  let n = 0;
+  for (const k of Object.values(BOOTY_KEY_TYPES)) n += bootyKeyStock(user, k.key);
+  return n;
+}
+function renderBootyKeysTip() {
+  const tip = ui.bootyKeysTip;
+  if (!tip) return;
+  const u = account?.user || null;
+  const rows = Object.values(BOOTY_KEY_TYPES).map((k) => {
+    const n = bootyKeyStock(u, k.key);
+    return `<div class="bootyKeyItem${n > 0 ? "" : " none"}"><img src="${escapeHtml(k.icon)}" alt="">`
+      + `<span class="bootyKeyName"><b>${escapeHtml(k.name)}</b><small><span>${escapeHtml(k.code)}</span> · <span>${escapeHtml(k.desc)}</span></small></span>`
+      + `<strong class="bootyKeyCount">×${formatInteger(n)}</strong></div>`;
+  }).join("");
+  const html = `<div class="bootyKeysTitle">Clés possédées</div>${rows}`
+    + (bootyKeysTotal(u) > 0 ? "" : `<div class="bootyKeysEmpty">Aucune clé — achète-les dans la boutique (onglet Extras).</div>`);
+  if (tip.dataset.html !== html) { tip.dataset.html = html; tip.innerHTML = html; }
+}
+{
+  const trigger = document.getElementById("bootyKeysHelp");
+  const row = trigger?.closest(".row");
+  const tip = ui.bootyKeysTip;
+  const topLayer = typeof tip?.showPopover === "function";
+  if (!topLayer) tip?.removeAttribute("popover");
+  let pinned = false;
+  const position = () => {
+    if (!tip || !trigger) return;
+    const r = trigger.getBoundingClientRect();
+    const w = tip.offsetWidth || 260;
+    const h = tip.offsetHeight || 200;
+    let left = r.right + 10;
+    if (left + w > window.innerWidth - 8) left = Math.max(8, r.left - 10 - w);
+    const top = Math.max(8, Math.min(window.innerHeight - h - 8, r.top + r.height / 2 - h / 2));
+    tip.style.left = `${left}px`;
+    tip.style.top = `${top}px`;
+  };
+  const show = () => {
+    if (!tip) return;
+    renderBootyKeysTip();
+    tip.classList.add("is-open");
+    if (topLayer && !tip.matches(":popover-open")) tip.showPopover();
+    position();
+    trigger?.setAttribute("aria-expanded", "true");
+  };
+  const hide = () => {
+    if (!tip) return;
+    pinned = false;
+    if (topLayer && tip.matches(":popover-open")) tip.hidePopover();
+    tip.classList.remove("is-open");
+    trigger?.setAttribute("aria-expanded", "false");
+  };
+  const leave = (event) => {
+    if (pinned) return;
+    if (row?.contains(event.relatedTarget) || tip?.contains(event.relatedTarget)) return;
+    hide();
+  };
+  row?.addEventListener("pointerenter", show);
+  row?.addEventListener("pointerleave", leave);
+  tip?.addEventListener("pointerleave", leave);
+  trigger?.addEventListener("focus", show);
+  trigger?.addEventListener("blur", (event) => { if (!pinned) leave(event); });
+  // Clic : épingle la bulle (utile sur mobile) ; second clic : la ferme.
+  trigger?.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (pinned) { hide(); return; }
+    show();
+    pinned = true;
+  });
+  document.addEventListener("pointerdown", (event) => {
+    if (!tip?.classList.contains("is-open")) return;
+    if (trigger?.contains(event.target) || tip.contains(event.target)) return;
+    hide();
+  }, true);
+  window.addEventListener("resize", () => { if (tip?.classList.contains("is-open")) position(); });
+  window.addEventListener("orbit:window-minimized", (event) => { if (event.detail?.id === "boxMeta") hide(); });
+}
 
 // Center the reward preview on the portal image, above the game's window stack.
 {
@@ -53264,6 +53346,8 @@ if (shouldRefreshWindow("boxMeta")) {
   setHudText(ui.playerIdTxt, publicPlayerId(u?.id));
   setHudText(ui.playtimeTxt, formatPlaytime(st.playtimeSec));
   setHudText(ui.regDateTxt, formatRegDate(u?.createdAt));
+  setHudText(ui.bootyKeysTxt, formatInteger(bootyKeysTotal(u)));
+  if (ui.bootyKeysTip?.classList.contains("is-open")) renderBootyKeysTip();
 }
 
 if (ui.spdTxt && shouldRefreshWindow("boxVitals")) {
