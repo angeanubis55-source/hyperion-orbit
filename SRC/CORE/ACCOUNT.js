@@ -745,20 +745,62 @@ export function purgeRemovedItemIds(u) {
 export const FIT_PRESET_MAX_PER_HANGAR = 24;
 export const FIT_PRESET_MAX_NAME = 40;
 
-function normalizeFitPresetDraft(draft) {
-  const cleanArr = (v) => (Array.isArray(v) ? v : []).map((id) => {
+function cleanPresetIdArr(v) {
+  return (Array.isArray(v) ? v : []).slice(0, 64).map((id) => {
     if (id == null) return null;
     const key = String(id);
     return key ? key : null;
   });
-  const d = draft && typeof draft === "object" ? draft : {};
+}
+
+function normalizePresetShipFit(d) {
+  const s = d && typeof d === "object" ? d : {};
   return {
-    lasers: cleanArr(d.lasers),
-    gens: cleanArr(d.gens),
-    extras: cleanArr(d.extras),
-    particle: cleanArr(d.particle),
-    shipMods: cleanArr(d.shipMods),
+    lasers: cleanPresetIdArr(s.lasers),
+    gens: cleanPresetIdArr(s.gens),
+    extras: cleanPresetIdArr(s.extras),
+    particle: cleanPresetIdArr(s.particle),
+    shipMods: cleanPresetIdArr(s.shipMods),
   };
+}
+
+// Preset v2 : { v: 2, configs: { "1"|"2": { ship, drones, pet } }, cosmetics }.
+// Ancien format (vaisseau seul, à plat) conservé tel quel.
+function normalizeFitPresetDraft(draft) {
+  const d = draft && typeof draft === "object" ? draft : {};
+  if (Number(d.v) !== 2 || !d.configs || typeof d.configs !== "object") return normalizePresetShipFit(d);
+  const out = { v: 2, configs: {}, cosmetics: {} };
+  for (const cfg of ["1", "2"]) {
+    const c = d.configs[cfg];
+    if (!c || typeof c !== "object") continue;
+    const drones = {};
+    const rawDrones = c.drones && typeof c.drones === "object" && !Array.isArray(c.drones) ? c.drones : {};
+    for (const [droneId, f] of Object.entries(rawDrones).slice(0, 32)) {
+      if (!droneId) continue;
+      drones[String(droneId)] = {
+        equipment: cleanPresetIdArr(f?.equipment),
+        ability: f?.ability ? String(f.ability) : null,
+      };
+    }
+    let pet = null;
+    if (c.pet && typeof c.pet === "object") {
+      pet = {
+        lasers: cleanPresetIdArr(c.pet.lasers),
+        generators: cleanPresetIdArr(c.pet.generators),
+        gears: cleanPresetIdArr(c.pet.gears),
+        protocols: cleanPresetIdArr(c.pet.protocols),
+        ability: c.pet.ability ? String(c.pet.ability) : null,
+        design: typeof c.pet.design === "string" && c.pet.design ? c.pet.design : null,
+      };
+    }
+    out.configs[cfg] = { ship: normalizePresetShipFit(c.ship), drones, pet };
+  }
+  const rawCos = d.cosmetics && typeof d.cosmetics === "object" && !Array.isArray(d.cosmetics) ? d.cosmetics : {};
+  for (const [droneId, value] of Object.entries(rawCos).slice(0, 32)) {
+    if (!droneId) continue;
+    out.cosmetics[String(droneId)] = value ? String(value) : null;
+  }
+  return out;
 }
 
 function normalizeFitPresets(raw) {
@@ -2343,7 +2385,11 @@ export function saveCurrentUserPetFits(fits) {
     const hangarForCfg = (u.hangars || []).find((h) => String(h?.id) === targetHangarId) || activeHangar;
     const cfg = String(Number(entry.configNo ?? hangarForCfg?.activeConfig) === 2 ? 2 : 1);
     const groups = ["lasers", "generators", "gears", "protocols"];
-    const value = { ability: fit?.ability || null };
+    // Le design P.E.T de la config est conservé (sinon effacé à chaque sauvegarde).
+    const prevDesign = u.pet.fitsByHangar?.[targetHangarId]?.[cfg]?.design || null;
+    const wantedDesign = fit && Object.prototype.hasOwnProperty.call(fit, "design") ? (fit.design || null) : prevDesign;
+    if (wantedDesign && !(u.inventory?.petDesigns || []).includes(wantedDesign)) return { ok: false, error: "Design P.E.T non possédé." };
+    const value = { ability: fit?.ability || null, design: wantedDesign };
     for (const group of groups) {
       const size = slots[group];
       value[group] = [];

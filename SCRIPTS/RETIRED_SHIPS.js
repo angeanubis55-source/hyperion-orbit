@@ -218,7 +218,15 @@ export function retireShipsInAccount(data, { random = Math.random, addHangar } =
       // Presets d'équipement du hangar : même nombre de slots.
       const presets = data.fitPresets?.[String(keep.id)];
       if (presets && typeof presets === "object") {
-        for (const name of Object.keys(presets)) presets[name] = fitForShip(presets[name], skin).fit;
+        for (const name of Object.keys(presets)) {
+          const preset = presets[name];
+          // Preset complet (v2) : vaisseau des configs 1 et 2 ; ancien : à plat.
+          if (Number(preset?.v) === 2 && preset.configs) {
+            for (const cfg of ["1", "2"]) {
+              if (preset.configs[cfg]?.ship) preset.configs[cfg].ship = fitForShip(preset.configs[cfg].ship, skin).fit;
+            }
+          } else presets[name] = fitForShip(preset, skin).fit;
+        }
       }
       // Id de hangar lisible : plus aucune trace du vaisseau retiré.
       const oldId = String(keep.id || "");

@@ -4962,11 +4962,11 @@ function buildFitWindow() {
     <div id="presetOverlay" class="fitPresetOverlay">
       <div class="fitPresetWindow">
         <header>
-          <div><strong>Presets d'équipement</strong><span>Sauvegarde et recharge rapidement une configuration.</span></div>
+          <div><strong>Presets d'équipement</strong><span>Sauvegarde les configs 1 et 2 complètes : vaisseau, drones, P.E.T, effets et cosmétiques.</span></div>
           <button id="presetClose" class="secondary" type="button">Fermer</button>
         </header>
         <label class="fitPresetField"><span>Nouveau preset</span><input id="fitPresetName" class="fitInput" placeholder="Nom de la configuration" /></label>
-        <button id="fitBtnSavePreset" class="primary" type="button">Sauvegarder la configuration actuelle</button>
+        <button id="fitBtnSavePreset" class="primary" type="button">Sauvegarder les configs 1 et 2</button>
         <div class="fitPresetDivider"></div>
         <label class="fitPresetField"><span>Presets enregistrés</span><select id="fitPresetSelect" class="fitSelect"><option value="">— Choisir —</option></select></label>
         <div class="fitPresetActions">
@@ -5206,48 +5206,86 @@ function refreshFitApplyButton() {
 }
 
 // Snapshot stockage -> brouillons locaux (vaisseau + drones + REX).
-function initFitDrafts(hangarId, configNo) {
+// Construit les brouillons complets (vaisseau + drones + P.E.T) d'une config.
+// src = config d'un preset ({ ship, drones, pet }) ; null = équipement enregistré.
+function buildFitDraftsFor(hangarId, configNo, src = null) {
   const h = (user?.hangars || []).find((x) => x?.id === hangarId);
-  if (!h) return false;
-  fitState.slots = getShipSlots(h.shipId);
-  const baseFit = getFitForConfig(h, configNo);
-  applyExtraSlotBonus(baseFit?.extras);
-  fitState.draft = {
-    lasers: normalizeFitArray(baseFit.lasers, fitState.slots.lasers),
-    gens: normalizeFitArray(baseFit.gens, fitState.slots.gens),
-    extras: normalizeFitArray(baseFit.extras, fitState.slots.extras),
-    particle: normalizeFitArray(baseFit.particle, fitState.slots.particle),
-    shipMods: normalizeFitArray(baseFit.shipMods, fitState.slots.shipMods),
-  };
-  fitState.droneDrafts = {};
+  if (!h) return null;
+  const cfgKey = String(Number(configNo) === 2 ? 2 : 1);
+  const baseSlots = getShipSlots(h.shipId);
+  const baseFit = src ? sanitizePresetDraft(src.ship, user) : getFitForConfig(h, configNo);
+  const slots = fitSlotsWithExtras(baseSlots, baseFit?.extras);
+  const draft = compactFitDraft({
+    lasers: normalizeFitArray(baseFit?.lasers, slots.lasers),
+    gens: normalizeFitArray(baseFit?.gens, slots.gens),
+    extras: normalizeFitArray(baseFit?.extras, slots.extras),
+    particle: normalizeFitArray(baseFit?.particle, slots.particle),
+    shipMods: normalizeFitArray(baseFit?.shipMods, slots.shipMods),
+  }, slots);
+  const validId = (id) => (id && findCatalogItem(String(id)) ? String(id) : null);
+  const droneDrafts = {};
   for (const drone of user?.drones?.items || []) {
     let f = null;
-    try { f = getDroneFit(drone, hangarId, configNo); } catch {}
-    f = f || drone?.fits?.[String(Number(configNo) === 2 ? 2 : 1)] || drone?.fit || null;
+    if (src) {
+      // Drone absent du preset (acheté depuis) : laissé vide.
+      const pf = src.drones?.[drone.id] || null;
+      f = {
+        equipment: (Array.isArray(pf?.equipment) ? pf.equipment : []).map(validId),
+        ability: getDroneDesign(pf?.ability)?.itemId || null,
+      };
+    } else {
+      try { f = getDroneFit(drone, hangarId, configNo); } catch {}
+      f = f || drone?.fits?.[cfgKey] || drone?.fit || null;
+    }
     // Normalisé à la taille des slots : jamais de tableau riquiqui qui
     // décale/masque des emplacements (sinon "slots vides" impossibles à remplir).
     const size = Math.max(0, Number(DRONE_TYPES[drone.type]?.slots) || (f?.equipment || []).length);
     const equipment = Array.from({ length: size }, (_, i) => f?.equipment?.[i] || null);
-    fitState.droneDrafts[drone.id] = {
-      equipment,
+    droneDrafts[drone.id] = {
+      equipment: compactDroneEquipment(equipment, size),
       ability: f?.ability || null,
     };
   }
   let pf = null;
-  try { pf = getPetFit(user?.pet, hangarId, configNo); } catch {}
-  pf = pf || user?.pet?.fits?.[String(Number(configNo) === 2 ? 2 : 1)] || user?.pet?.fit || null;
+  if (src) {
+    const sp = src.pet || null;
+    pf = sp ? {
+      lasers: (sp.lasers || []).map(validId),
+      generators: (sp.generators || []).map(validId),
+      gears: (sp.gears || []).map(validId),
+      protocols: (sp.protocols || []).map(validId),
+      ability: sp.ability || null,
+      design: alreadyOwnsPetDesign(user, sp.design) ? String(sp.design) : null,
+    } : null;
+  } else {
+    try { pf = getPetFit(user?.pet, hangarId, configNo); } catch {}
+    pf = pf || user?.pet?.fits?.[cfgKey] || user?.pet?.fit || null;
+  }
   // Normalisé à la taille des slots du niveau : pareil, aucun slot fantôme.
   const petLevelInit = Math.max(0, Number(user?.pet?.level) || getPetLevel(user?.pet?.exp));
   const petSizes = getPetSlots(petLevelInit);
   const padGroup = (arr, size) => Array.from({ length: Math.max(0, size) }, (_, i) => arr?.[i] || null);
-  fitState.petDraft = {
+  const petDraft = compactPetFit({
     lasers: padGroup(pf?.lasers, petSizes.lasers),
     generators: padGroup(pf?.generators, petSizes.generators),
     gears: padGroup(pf?.gears, petSizes.gears),
     protocols: padGroup(pf?.protocols, petSizes.protocols),
     ability: pf?.ability || null,
-  };
-  fitState.petDesign = pf?.design || null;
+  }, petSizes);
+  return { draft, droneDrafts, petDraft, petDesign: pf?.design || null };
+}
+
+function initFitDrafts(hangarId, configNo, src = null) {
+  const h = (user?.hangars || []).find((x) => x?.id === hangarId);
+  if (!h) return false;
+  const built = buildFitDraftsFor(hangarId, configNo, src);
+  if (!built) return false;
+  fitState.slots = getShipSlots(h.shipId);
+  applyExtraSlotBonus(built.draft?.extras);
+  fitState.draft = built.draft;
+  fitState.droneDrafts = built.droneDrafts;
+  fitState.petDraft = built.petDraft;
+  fitState.petDesign = built.petDesign;
   // Anciennes sauvegardes avec trous : on tasse tout en haut à gauche dès l'ouverture.
   fitState.draft = compactFitDraft(fitState.draft, fitState.slots);
   compactAllDroneDrafts();
@@ -6456,6 +6494,42 @@ function sanitizePresetDraft(p, currentUser) {
   };
 }
 
+// Preset complet (format v2) : configs 1 ET 2, chacune avec vaisseau
+// (lasers, générateurs, extras, canons à particules, modules), drones
+// (équipement + effet) et P.E.T (lasers, générateurs, gears, protocoles,
+// aptitude, design) + cosmétiques des drones (communs aux deux configs).
+function presetConfigSnapshot(configNo) {
+  const cfg = Number(configNo) === 2 ? 2 : 1;
+  let d = null;
+  if (cfg === fitState.configNo) {
+    d = { draft: fitState.draft, droneDrafts: fitState.droneDrafts, petDraft: fitState.petDraft, petDesign: fitState.petDesign };
+  } else if (fitState.stash?.[cfg]) {
+    d = fitState.stash[cfg];
+  } else {
+    d = buildFitDraftsFor(fitState.hangarId, cfg);
+  }
+  if (!d) return null;
+  const pet = user?.pet?.owned === true && d.petDraft ? { ...d.petDraft, design: d.petDesign ?? null } : null;
+  return structuredClone({ ship: d.draft || {}, drones: d.droneDrafts || {}, pet });
+}
+
+function captureFullPreset() {
+  const configs = {};
+  for (const cfg of [1, 2]) {
+    const snap = presetConfigSnapshot(cfg);
+    if (snap) configs[String(cfg)] = snap;
+  }
+  return { v: 2, configs, cosmetics: structuredClone(ensureCosmeticDrafts()) };
+}
+
+// Ancien preset (vaisseau seul) : appliqué à la config affichée uniquement.
+function presetConfigsOf(raw) {
+  if (raw && Number(raw.v) === 2 && raw.configs && typeof raw.configs === "object") {
+    return { configs: raw.configs, cosmetics: raw.cosmetics || null };
+  }
+  return { configs: { [String(fitState.configNo)]: { ship: raw, legacy: true } }, cosmetics: null };
+}
+
 function refreshPresetSelect() {
   const sel = document.getElementById("fitPresetSelect");
   if (!sel) return;
@@ -7662,13 +7736,13 @@ cfgBar.querySelectorAll(".fitCfgBtn").forEach((b) => {
     btnSavePreset.onclick = () => {
       const name = String(inpPresetName.value || "").trim();
       if (!name) return showFitError("Donne un nom au preset");
-      const res = saveFitPreset(fitState.hangarId, name, structuredClone(fitState.draft));
+      const res = saveFitPreset(fitState.hangarId, name, captureFullPreset());
       if (!res?.ok) return showFitError(res?.error || "Sauvegarde impossible");
       user = getCurrentUserFull() || res.user || user;
       inpPresetName.value = "";
       showFitError("");
       refreshPresetSelect();
-      setMsg("Preset sauvegardé", true);
+      setMsg("Preset sauvegardé (configs 1 et 2 complètes)", true);
     };
   }
 
@@ -7683,23 +7757,54 @@ cfgBar.querySelectorAll(".fitCfgBtn").forEach((b) => {
       const raw = presets[key];
       if (!raw) return showFitError("Preset introuvable");
 
-      const p = sanitizePresetDraft(raw, user);
-      applyExtraSlotBonus(p.extras);
-      fitState.draft = {
-        lasers: normalizeFitArray(p.lasers, fitState.slots.lasers),
-        gens: normalizeFitArray(p.gens, fitState.slots.gens),
-        extras: normalizeFitArray(p.extras, fitState.slots.extras),
-        particle: normalizeFitArray(p.particle, fitState.slots.particle),
-        shipMods: normalizeFitArray(p.shipMods, fitState.slots.shipMods),
-      };
+      const { configs, cosmetics } = presetConfigsOf(raw);
+      fitState.stash ??= {};
+      for (const cfg of [1, 2]) {
+        const src = configs?.[String(cfg)];
+        if (!src) continue;
+        if (cfg === fitState.configNo) {
+          // Ancien preset : vaisseau seul, drones et P.E.T restent tels quels.
+          if (src.legacy) {
+            const p = sanitizePresetDraft(src.ship, user);
+            applyExtraSlotBonus(p.extras);
+            fitState.draft = {
+              lasers: normalizeFitArray(p.lasers, fitState.slots.lasers),
+              gens: normalizeFitArray(p.gens, fitState.slots.gens),
+              extras: normalizeFitArray(p.extras, fitState.slots.extras),
+              particle: normalizeFitArray(p.particle, fitState.slots.particle),
+              shipMods: normalizeFitArray(p.shipMods, fitState.slots.shipMods),
+            };
+          } else if (!initFitDrafts(fitState.hangarId, cfg, src)) {
+            return showFitError("Preset illisible");
+          }
+          delete fitState.stash[cfg];
+        } else if (!src.legacy) {
+          // Autre config : mise de côté, enregistrée elle aussi par Sauvegarder.
+          const other = buildFitDraftsFor(fitState.hangarId, cfg, src);
+          if (other) fitState.stash[cfg] = other;
+        }
+      }
+      // Cosmétiques des drones (communs aux deux configs).
+      if (cosmetics && typeof cosmetics === "object") {
+        const drafts = ensureCosmeticDrafts();
+        for (const drone of user?.drones?.items || []) {
+          if (!Object.prototype.hasOwnProperty.call(cosmetics, drone.id)) continue;
+          drafts[drone.id] = getDroneCosmetic(cosmetics[drone.id])?.itemId || null;
+        }
+      }
       compactCurrentFit();
+      compactAllDroneDrafts();
+      compactCurrentPetDraft();
+      fitState.used = computeUsage(fitState.draft);
       clearFitSelection();
       showFitError("");
       renderSlots();
       renderInventoryPalette();
       renderShipModulesList();
+      try { renderDroneEquipment(user); } catch {}
+      try { renderPetEquipment(user); } catch {}
       if (presetOverlay) presetOverlay.style.display = "none";
-      setMsg("Preset chargé", true);
+      setMsg("Preset chargé : vérifie puis Sauvegarde pour l'appliquer (configs 1 et 2).", true);
     };
   }
 
