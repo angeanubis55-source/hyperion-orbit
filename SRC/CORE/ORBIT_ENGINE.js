@@ -51553,12 +51553,81 @@ const MAP_BACKGROUND_HALLOWEEN_VARIANTS = [
   { w: 5120, h: 1440, src: "ASSETS/BACKGROUNDS/Hyperion_Halloween_5120x1440.webp" },
 ];
 
+// Fonds officiels par map (nébuleuse de maps-config.xml retravaillée) : mêmes
+// 5 formats que Halloween, choisis selon l'écran du joueur. Les maps
+// absentes de la liste gardent le fond global.
+const MAP_BACKGROUND_SIZES = [[1920, 1080], [2560, 1440], [3440, 1440], [3840, 2160], [5120, 1440]];
+const MAP_BACKGROUND_VARIANTS = Object.fromEntries(["1-1"].map((mapId) => [mapId,
+  MAP_BACKGROUND_SIZES.map(([w, h]) => ({ w, h, src: `ASSETS/BACKGROUNDS/MAPS/${mapId}/${mapId}_${w}x${h}.webp` }))]));
+const MAP_VARIANT_SRC_TO_MAP = new Map(Object.entries(MAP_BACKGROUND_VARIANTS)
+  .flatMap(([mapId, list]) => list.map((v) => [v.src, mapId])));
+
+// Calques du fond (planètes, stations, astéroïdes) dessinés séparément de la
+// nébuleuse pour avoir leur propre parallaxe, comme les pFactor de
+// maps-config.xml : plus l'objet est proche, plus il se déplace.
+// x / y = centre et size = côté, en pixels de la région officielle 2048x1276.
+// depth = multiplicateur du déplacement du fond (1 = suit la nébuleuse).
+// files = côtés disponibles (le moteur prend le plus petit assez net).
+// Test console : __bgLayers({depthScale:2}) / __bgLayers({enabled:false})
+const MAP_BG_REGION = { w: 2048, h: 1276 };
+const MAP_BACKGROUND_LAYERS = {
+  "1-1": [
+    { name: "planet", x: 1110, y: 1100, size: 2048, depth: 1.15, files: [2048, 3072] },
+    { name: "station", x: 680, y: 740, size: 256, depth: 2, files: [256, 512] },
+    { name: "asteroid", x: 1760, y: 330, size: 512, depth: 1.7, files: [512, 1024] },
+  ],
+};
+const mapBgLayerCfg = { enabled: true, depthScale: 1 };
+const mapBgLayerReadyAt = new Map();
+try {
+  window.__bgLayers = (opts = {}) => { Object.assign(mapBgLayerCfg, opts); return { ...mapBgLayerCfg }; };
+} catch {}
+
+function drawMapBackgroundLayers(mapId, off, alpha) {
+  const layers = mapId ? MAP_BACKGROUND_LAYERS[mapId] : null;
+  if (!layers || !mapBgLayerCfg.enabled || !(alpha > 0)) return;
+  // Échelle région -> écran : couvre un 16:10 comme l'original (sans la marge
+  // de parallaxe du fond), plafonnée en hauteur pour que les écrans
+  // ultra-larges ne grossissent pas les planètes.
+  const k = Math.min(innerWidth / 1.6, innerHeight * 1.12) / MAP_BG_REGION.h;
+  const dpr = Math.max(1, Number(canvasDpr) || 1);
+  const now = performance.now();
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  for (const layer of layers) {
+    const size = layer.size * k;
+    const need = size * dpr;
+    const file = layer.files.find((f) => f >= need * 0.9) ?? layer.files[layer.files.length - 1];
+    const src = `ASSETS/BACKGROUNDS/MAPS/${mapId}/${layer.name}_${file}.webp`;
+    const img = getCachedImage(src);
+    if (!isImgReady(img)) continue;
+    // Apparition en fondu la première fois que l'image est prête.
+    if (!mapBgLayerReadyAt.has(src)) mapBgLayerReadyAt.set(src, now);
+    const fade = Math.min(1, (now - mapBgLayerReadyAt.get(src)) / 600);
+    const d = 1 + (Number(layer.depth) - 1) * (Number(mapBgLayerCfg.depthScale) || 0);
+    const cx = innerWidth / 2 + (layer.x - MAP_BG_REGION.w / 2) * k + (off?.x || 0) * d;
+    const cy = innerHeight / 2 + (layer.y - MAP_BG_REGION.h / 2) * k + (off?.y || 0) * d;
+    if (cx + size / 2 < 0 || cy + size / 2 < 0 || cx - size / 2 > innerWidth || cy - size / 2 > innerHeight) continue;
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha * fade));
+    ctx.drawImage(img, cx - size / 2, cy - size / 2, size, size);
+  }
+  ctx.restore();
+}
+
+function currentMapVariantBackgroundSrc() {
+  const mapId = String(window.__CURRENT_MAP_ID__ || "").toLowerCase();
+  const list = MAP_BACKGROUND_VARIANTS[mapId];
+  if (!list) return null;
+  return pickHalloweenBackgroundSrc(window.innerWidth, window.innerHeight, window.devicePixelRatio || 1, list);
+}
+
 // Détecte l'écran du joueur et retourne le fond Halloween le plus adapté :
 // - pixels cibles = innerWidth/Height × DPR (plafonné à 2, comme le canvas)
 // - on préfère le ratio le plus proche qui couvre la cible (ex. 32:9 → 5120x1440,
 //   21:9 → 3440x1440, 16:9 → 1920/2560/3840 selon la déf)
 // - sinon le plus petit qui couvre, sinon le plus grand (jamais de trou noir).
-function pickHalloweenBackgroundSrc(vw, vh, dpr) {
+function pickHalloweenBackgroundSrc(vw, vh, dpr, variants = MAP_BACKGROUND_HALLOWEEN_VARIANTS) {
   try {
     const W = Math.max(320, Math.floor(Number(vw) || window.innerWidth || 1920));
     const H = Math.max(200, Math.floor(Number(vh) || window.innerHeight || 1080));
@@ -51566,7 +51635,7 @@ function pickHalloweenBackgroundSrc(vw, vh, dpr) {
     const targetW = Math.ceil(W * D);
     const targetH = Math.ceil(H * D);
     const screenAspect = W / Math.max(1, H);
-    const scored = MAP_BACKGROUND_HALLOWEEN_VARIANTS.map((v) => {
+    const scored = variants.map((v) => {
         const aspect = v.w / Math.max(1, v.h);
         const aspectDiff = Math.abs(aspect - screenAspect) / Math.max(0.5, screenAspect);
         const covers = v.w >= targetW && v.h >= targetH;
@@ -51590,7 +51659,7 @@ function pickHalloweenBackgroundSrc(vw, vh, dpr) {
       .sort((a, b) => a.aspectDiff - b.aspectDiff || a.waste - b.waste);
     if (nearCover.length) return nearCover[0].v.src;
     // 4) repli : le plus grand (jamais de trou noir)
-    const pool = scored.length ? scored : MAP_BACKGROUND_HALLOWEEN_VARIANTS.map((v) => ({ v }));
+    const pool = scored.length ? scored : variants.map((v) => ({ v }));
     const biggest = [...pool].sort((a, b) => b.v.w * b.v.h - a.v.w * a.v.h)[0];
     return biggest?.v.src || MAP_BACKGROUND_HALLOWEEN;
   } catch { return MAP_BACKGROUND_HALLOWEEN; }
@@ -51614,6 +51683,10 @@ function currentMapBackgroundSrc() {
   } catch {}
   try {
     if (isHalloweenEventActive()) return currentHalloweenBackgroundSrc();
+  } catch {}
+  try {
+    const mapSrc = currentMapVariantBackgroundSrc();
+    if (mapSrc) return mapSrc;
   } catch {}
   return MAP_BACKGROUND.src;
 }
@@ -51736,13 +51809,17 @@ function drawMapBackground() {
   const off = currentBgParallaxOffset(probeW * probeScale, probeH * probeScale);
   const fromImg = bgCrossfade.from ? getCachedImage(bgCrossfade.from) : null;
   const t = bgCrossfade.from ? (now - bgCrossfade.start) / BG_FADE_MS : 1;
+  const toMap = MAP_VARIANT_SRC_TO_MAP.get(bgCrossfade.to || target);
   if (!fromImg || !isImgReady(fromImg) || t >= 1) {
     if (t >= 1) bgCrossfade.from = null;
     drawBgCover(toImg, 1, off.x, off.y);
+    drawMapBackgroundLayers(toMap, off, 1);
     return;
   }
   drawBgCover(fromImg, 1, off.x, off.y);
+  drawMapBackgroundLayers(MAP_VARIANT_SRC_TO_MAP.get(bgCrossfade.from), off, 1);
   drawBgCover(toImg, t, off.x, off.y);
+  drawMapBackgroundLayers(toMap, off, t);
 }
 
 // Champ d'étoiles permanent : petites étoiles autour du joueur qui
