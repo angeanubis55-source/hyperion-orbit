@@ -29733,20 +29733,13 @@ html body #botWindow.botCompact .botCompactTime {
   min-width:0 !important;
 }
 #settingsWindow .settingsBgCard .settingsBgBrightnessRow .settingsVolumeSlider {
+  /* annule le style des cases (16x16) hérité de .settingsCheck input :
+     curseur identique à celui de l'onglet Audio */
   flex:1 1 auto !important;
+  width:auto !important;
   min-width:0 !important;
+  height:4px !important;
   margin:0 !important;
-}
-#settingsWindow .settingsBgCard .settingsBgBrightnessRow .settingsVolumeValue {
-  flex:0 0 auto !important;
-  min-width:40px !important;
-  text-align:center !important;
-  color:#7cf0ff !important;
-  font-size:10px !important;
-  font-weight:900 !important;
-  font-variant-numeric:tabular-nums !important;
-  background:rgba(0,217,255,.10) !important;
-  border:1px solid rgba(0,217,255,.25) !important;
-  border-radius:6px !important;
-  padding:3px 6px !important;
+  padding:0 !important;
+  accent-color:#7cf0ff !important;
 }
