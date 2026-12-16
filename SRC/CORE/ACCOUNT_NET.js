@@ -1067,10 +1067,6 @@ export async function apiAdventStatus() {
 export function apiAdventClaim() {
   return rankingClaim("/api/advent/claim", "adventClaim", "adventCalendar");
 }
-// Gains de fin de classement Leviathan Gate : même circuit.
-export function apiLeviathanRankingClaim() {
-  return rankingClaim("/api/leviathan/claim", "leviathanRankingClaim", "leviathanRanking");
-}
 async function rankingClaim(path, operationKey, reason) {
   if (!netActive()) return { ok: false, error: "Session serveur inactive." };
   const busy = accountWriteNotice();

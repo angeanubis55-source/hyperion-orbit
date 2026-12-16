@@ -1,5 +1,5 @@
 // X-BL : carrefour des Blacklight, accessible par le portail central de
-// 1-BL, 2-BL et 3-BL (skin Leviathan à l'aller). Dedans : 3 portails BL
+// 1-BL, 2-BL et 3-BL (skin X-BL à l'aller). Dedans : 3 portails BL
 // classiques pour repartir vers 1-BL / 2-BL / 3-BL.
 // Labyrinthe de murs à passages étroits :
 //   - zone gauche  : arrivée 1-BL, chicane en Z ;

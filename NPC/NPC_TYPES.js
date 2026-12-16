@@ -2048,36 +2048,6 @@ export const NPC_TYPES = {
     bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
     r: 32, hp: 2100000, shield: 0, speed: 0, bulletDmg: 6000, bulletSpeed: 4500, shootRange: 550,
   },
-  npc_Dreadfyre_Fortress: {
-    name: "-=[ Dreadfyre Fortress ]=-",
-    sprite: { path: "NPC/NPC_SPRITES/DREADFYRE_FORTRESS/", frames: 96, firstNumber: 1, ext: ".png", w: 1000, h: 800 },
-    playSprite: true,
-    passiveNative: false,
-    spriteSpeed: 36,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
-    // Leviathan Gate : boss fixe de 2e phase (SCRIPTS/LEVIATHAN_GATE.js),
-    // immobile, ne tire pas (impulsions pilotées par le serveur).
-    r: 320, hp: 300000000, shield: 0, speed: 0, bulletDmg: 0, bulletSpeed: 4500, shootRange: 0,
-  },
-  npc_Dreadfyre_Guardian: {
-    name: "-=[ Dreadfyre Guardian ]=-",
-    sprite: { path: "NPC/NPC_SPRITES/DREADFYRE_GUARDIAN/", frames: 96, firstNumber: 1, ext: ".png", w: 502, h: 400 },
-    playSprite: true,
-    passiveNative: false,
-    spriteSpeed: 36,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
-    // Leviathan Gate : boss fixe de 1re phase (explose sous 10 %).
-    r: 170, hp: 100000000, shield: 0, speed: 0, bulletDmg: 0, bulletSpeed: 4500, shootRange: 0,
-  },
-  npc_Dreadfyre_Harbinger: {
-    name: "-=[ Dreadfyre Harbinger ]=-",
-    sprite: { path: "NPC/NPC_SPRITES/DREADFYRE_HARBINGER/", frames: 32, firstNumber: 1, ext: ".png", w: 170, h: 136 },
-    playSprite: false,
-    passiveNative: false,
-    spriteSpeed: 0,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
-    r: 31, hp: 250000, shield: 150000, speed: 250, bulletDmg: 3000, bulletSpeed: 4500, shootRange: 550,
-  },
   npc_Nightmare_Reaper: {
     name: "-=[ Nightmare Reaper ]=-",
     sprite: { path: "NPC/NPC_SPRITES/NIGHTMARE_REAPER/", frames: 32, firstNumber: 1, ext: ".png", w: 350, h: 300 },

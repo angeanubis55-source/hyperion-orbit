@@ -157,14 +157,14 @@ const WINTER_GATE_SKIN = Object.freeze({
   jumpFxPath: null,
 });
 
-// ✅ Leviathan Gate (centre de 1-3 / 2-3 / 3-3, du 30/11 au 13/12) : 3 états
-// fournis (560x560, 36 images chacun). DESACTIVE fixe dessous, ACTIVE en
-// boucle animée, JUMP joué au saut.
-const LEVIATHAN_GATE_SKIN = Object.freeze({
-  idle: { src: "ASSETS/PORTAL/LEVIATHAN/DESACTIVE.png", w: 560, h: 560, yOff: 0 },
-  open: { src: "ASSETS/PORTAL/LEVIATHAN/ACTIVE/1.png", path: "ASSETS/PORTAL/LEVIATHAN/ACTIVE/", firstNumber: 1, ext: ".png", frames: 36, fps: 24, w: 560, h: 560, yOff: 0 },
-  jump: { src: "ASSETS/PORTAL/LEVIATHAN/JUMP.png", w: 560, h: 560, yOff: 0, scale: 1, spinSpeed: 0, alpha: 1 },
-  jumpFxPath: "ASSETS/PORTAL/LEVIATHAN/JUMP_FX/",
+// ✅ Portail central de 1-BL / 2-BL / 3-BL vers X-BL : 3 états (560x560,
+// 36 images chacun). DESACTIVE fixe dessous, ACTIVE en boucle animée, JUMP
+// joué au saut.
+const XBL_PORTAL_SKIN = Object.freeze({
+  idle: { src: "ASSETS/PORTAL/X-BL/DESACTIVE.png", w: 560, h: 560, yOff: 0 },
+  open: { src: "ASSETS/PORTAL/X-BL/ACTIVE/1.png", path: "ASSETS/PORTAL/X-BL/ACTIVE/", firstNumber: 1, ext: ".png", frames: 36, fps: 24, w: 560, h: 560, yOff: 0 },
+  jump: { src: "ASSETS/PORTAL/X-BL/JUMP.png", w: 560, h: 560, yOff: 0, scale: 1, spinSpeed: 0, alpha: 1 },
+  jumpFxPath: "ASSETS/PORTAL/X-BL/JUMP_FX/",
   jumpFxFrames: 36,
   jumpFxFps: 36,
   jumpFxW: 560,
@@ -236,9 +236,8 @@ function winterOverlayFor(category) {
 export function getPortalSkinForMap(toMap) {
   // GG d'hiver : pas (encore) de map enregistrée, normalizeMapId la ramènerait en 1-1.
   if (String(toMap || "").trim().toLowerCase() === "winter") return WINTER_GATE_SKIN;
-  if (String(toMap || "").trim().toLowerCase() === "leviathan") return LEVIATHAN_GATE_SKIN;
-  // X-BL : le portail central de 1-BL / 2-BL / 3-BL reprend le skin Leviathan.
-  if (String(toMap || "").trim().toLowerCase() === "x-bl") return LEVIATHAN_GATE_SKIN;
+  // X-BL : portail central de 1-BL / 2-BL / 3-BL.
+  if (String(toMap || "").trim().toLowerCase() === "x-bl") return XBL_PORTAL_SKIN;
   const id = normalizeMapId(toMap);
   const lower = String(id || "").toLowerCase();
   // Portails spéciaux d'abord (galaxy gates + pirates).

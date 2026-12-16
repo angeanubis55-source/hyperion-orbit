@@ -46,10 +46,6 @@ import {
   createWinterConvoyRoute, winterFrostPoints, winterGateArrival, winterGateSession, winterGateWindowLabel,
   isWinterGateActive, winterPeriodFrostPoints, winterRankingPeriod, WINTER_CONVOY_BOSS_FROM_WAVE,
 } from "./WINTER_CONVOY.js";
-import {
-  LEVIATHAN_BOSS, LEVIATHAN_BOSS_DAMAGE_PER_POINT, LEVIATHAN_FORTRESS_TYPE, LEVIATHAN_GATE_NAME, LEVIATHAN_TYPES, isLeviathanBossType, isLeviathanGateActive,
-  leviathanGateArrival, leviathanGateSession, leviathanGateWindowLabel, leviathanPeriodPoints, leviathanPoints, leviathanRankingPeriod,
-} from "./LEVIATHAN_GATE.js";
 import { blacklightSearchTarget } from "./BOT_SEARCH.js";
 import { botCatalogGroups, botMapGroupKey, botMapGroupLabel, botMapsLabel, buildBotNpcCatalog } from "./BOT_NPC_CATALOG.js";
 import { watchSelects } from "../../UI/UI_SELECT_COMBO.js";
@@ -121,7 +117,7 @@ import {
 } from "./ACCOUNT.js";
 import { extrasCapacity, fitSlotsWithExtras, shipExtraKeys, EXTRA_RADAR_BONUS, EXTRA_PET_FUEL_THRESHOLD, EXTRA_PET_FUEL_BUY, EXTRA_REPAIR_SEC, EXTRA_AIM_MISS_CUT, EXTRA_SHIELD_REGEN_PCT, RAYGUN_DAMAGE, RAYGUN_VARIANCE, RAYGUN_PROC_CHANCE, RAYGUN_ABILITY, PARTICLE_CANNON_DEFS, PCANNON_SHOT_ORDER, AURUM_BURN_ABILITY, AURUM_BURN_SEC, AURUM_BURN_TICK_DMG, AURUM_BURN_TICKS_PER_SEC, AURUM_BURN_CHUNK_SEC, AURUM_BURN_CHUNK_DMG, AURUM_BURN_CHUNKS, AURUM_SKILL_FRAMES, AURUM_SKILL_FPS, CORROSIVE_SKILL_FRAMES, CORROSIVE_SKILL_FPS, CORROSIVE_PEN_SEC, CORROSIVE_PEN_BONUS, THERMAL_BURST_ABILITY, THERMAL_SKILL_FRAMES, THERMAL_SKILL_FPS, THERMAL_BURST_SEC, THERMAL_BURST_DMG, ELECTRO_ARC_ABILITY, ELECTRO_SKILL_FRAMES, ELECTRO_SKILL_FPS, ELECTRO_ARC_SEC, ELECTRO_ARC_TARGETS, ELECTRO_ARC_RADIUS, ELECTRO_ARC_DMG } from "../DATA/SHIP_EXTRAS.js";
 import { pumpSharedAuction } from "./AUCTION_NET.js";
-import { apiLeviathanRankingClaim, apiWinterRankingClaim, flushNetUser, netActive, netList, noteNetConsumption, noteNetCreditGain, noteNetPetFuelConsumed, noteNetPurchase, noteNetResourceGain, noteNetServerReward, noteNetUpgradeConsumed } from "./ACCOUNT_NET.js";
+import { apiWinterRankingClaim, flushNetUser, netActive, netList, noteNetConsumption, noteNetCreditGain, noteNetPetFuelConsumed, noteNetPurchase, noteNetResourceGain, noteNetServerReward, noteNetUpgradeConsumed } from "./ACCOUNT_NET.js";
 import {
   GALAXY_GATE_BUILD_LIMIT,
   normalizeGalaxyGateWave, GALAXY_GATE_DEFINITIONS,
@@ -201,7 +197,7 @@ import { renderSpeedGuard } from "./SPEED_GUARD_UI.js";
 import { sendPetLink, takePetLinkDenied, netPortalCooldownLeftMs, netServerMessageAge, netSimulationStep, netGameTimeMs, netSpeedGuardActive, queueGameLogForServer } from "./NETPLAY.js";
   import { pushNetplayLocal, sendNetplayBackgroundState, netplayLocalUpdateDue, getNetplayRemotes, tickNetplayRemotes, getNetNpcs, getNetDeaths, drainNetGone, getNetBoxes, drainNetBoxInbox, drainNetDmgInbox, drainNetHealInbox, drainNetShotEvents, drainNetSkillInbox, drainNetSkillDenied, clearNetShots, clearNetplayGameplay, sendShotEvent, sendSkillUse, sendHealAlly, sendPvpHit, sendPvpPetHit, getNetSelf, setNetInstanceMode, clearNetBoxes, claimNetBox, requestBoxSync, netBoxSyncAgeMs, netBoxSnapshotReady, netInInstance, sendNetHit, netMyId, netplayStatus, sendPing, netLatencyMs, netPongAge, netHelloAckAge, netServerVersion, netConnected, forceNetReconnect, ensureNetplayConnection, drainNetPvpKillInbox, drainNetPvpPetKillInbox, takeNetNpcReward, sendPvpLoot, sendPvpLootTake, drainNetPvpLootInbox,
   drainNetPvpLootTakeInbox, drainNetAdminKickInbox, drainNetAdminBoomInbox, drainNetBannedInbox, drainNetCheatInbox, netDisconnect, drainNetSunInbox, drainNetSundayInbox, drainNetStrikeInbox, sendStrikeClaim, requestStrikeSync, drainNetPcannonInbox, sendPcannonFx, drainNetDecloakInbox, sendExtraUse, drainNetExtraInbox, drainNetIemHitInbox, drainNetBossFxInbox, drainNetStationDmgInbox, getNetClanBases, getNetStationOwners,
-  getNetGroup, getNetLowRaid, takeNetLowRaidReward, getNetWinterGate, takeNetWinterGateReward, getNetLeviathanGate, drainNetLeviathanEvents, setNetNpcRewardHandler, getNetServerRestartAt, consumeNetServerRestart, getMyClanTag, getClanRelation, setMyClanTag, setNetDiplo, netIsAuthed, sendStationInstall, sendStationUninstall, sendStationBuild, sendStationReplace, sendStationCancelReplace, sendStationRepair, sendStationDeflectToggle, requestStationSync, sendStationHit, requestStarJumpArrival, requestHangarArrival, finishHangarArrival } from "./NETPLAY.js";
+  getNetGroup, getNetLowRaid, takeNetLowRaidReward, getNetWinterGate, takeNetWinterGateReward, setNetNpcRewardHandler, getNetServerRestartAt, consumeNetServerRestart, getMyClanTag, getClanRelation, setMyClanTag, setNetDiplo, netIsAuthed, sendStationInstall, sendStationUninstall, sendStationBuild, sendStationReplace, sendStationCancelReplace, sendStationRepair, sendStationDeflectToggle, requestStationSync, sendStationHit, requestStarJumpArrival, requestHangarArrival, finishHangarArrival } from "./NETPLAY.js";
 import {
   createGatePortalState,
   getGateReturnMap as resolveGateReturnMap,
@@ -7955,7 +7951,7 @@ function breakCpuCloak(reason) {
 // Camouflage interdit par carte : GG + QZ + Low + Maudite. Boutons grisés
 // et activations refusées sur place (le serveur tranche en autorité).
 const NO_CLOAK_MAPS = new Set(["alpha", "beta", "gamma", "delta", "epsilon",
-  "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "winter", "leviathan", "qz", "low", "maudite"]);
+  "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "winter", "qz", "low", "maudite"]);
 function cloakBlockedOnMap(mapId = null) {
   try {
     const id = String(mapId ?? window.__CURRENT_MAP_ID__ ?? currentMapId() ?? "").toLowerCase();
@@ -20532,21 +20528,6 @@ function startZonePortalJump(ptl, entryConfirmed = false) {
       return false;
     }
   }
-  // ✅ Leviathan Gate : du 30/11 au 13/12, entrée de :00 à :05 (départ commun à :05).
-  if (targetMapId === "leviathan") {
-    if (!isLeviathanGateActive()) {
-      SFX.play("swDeny");
-      showToast(`${LEVIATHAN_GATE_NAME} — fermée`, 1.8);
-      return false;
-    }
-    const session = leviathanGateSession();
-    if (!session.open) {
-      SFX.play("swDeny");
-      const slot = leviathanGateWindowLabel();
-      showToast(`${LEVIATHAN_GATE_NAME} — entrée de ${slot.open} à ${slot.start}, prochaine ouverture dans ${winterConvoyClock(session.nextOpenAt - Date.now())}`, 2.2);
-      return false;
-    }
-  }
   if (targetMapId) {
     const user = account.user || getCurrentUserFull();
     const playerLevel = getLevelInfo(Number(user?.stats?.exp || 0)).level;
@@ -22349,8 +22330,6 @@ function isZonePortalAvailable(ptl) {
   const gateId = String(ptl?.toMap || "").toLowerCase();
   // ✅ GG d'hiver : portail central des X-3, visible pendant les classements Winter seulement.
   if (gateId === "winter") return isWinterGateActive();
-  // ✅ Leviathan Gate : même portail central, du 30/11 au 13/12 seulement.
-  if (gateId === "leviathan") return isLeviathanGateActive();
   // ✅ Gate Eternal : visible sur la map mère uniquement si posée via CPU (pas de stock).
   if (ETERNAL_INFINITE_MODE && gateId === "eternal") {
     // Appelé par portail et par frame : pas de relecture complète du compte.
@@ -35282,8 +35261,6 @@ e._pendingSpawn = Math.max(1, Math.floor(Number(e.cubikonMinions?.refill) || 20)
 
   try { recordDps(result, opts); } catch {}
   try { noteBattlepassDamage(e, result, opts); } catch {}
-  // Leviathan Gate : points de classement selon les dégâts infligés au boss.
-  try { noteLeviathanBossDamage(e, result); } catch {}
   const sundayMult = sundayDamageMult(e?.type);
   if (sundayMult !== 1 && result.total > 0) {
     result.sh = Math.round(result.sh * sundayMult);
@@ -36398,7 +36375,7 @@ function pickElectroArcTargets(center) {
     }
   } catch {}
   try {
-    const noPvp = rules?.convoy === true || rules?.leviathan === true;
+    const noPvp = rules?.convoy === true;
     const remotes = getNetplayRemotes?.();
     const myFirm = String(account?.user?.faction || "").toLowerCase();
     if (!noPvp && remotes) {
@@ -37140,17 +37117,6 @@ if (rules?.convoy === true) {
   dropType = "Christmas_Box";
 }
 
-// Leviathan Gate : points de classement reçus directement (pas de box).
-if (rules?.leviathan === true && ownsNpcLoot && !e.noRewards) {
-  try {
-    const line = grantLeviathanPoints(e);
-    if (line) {
-      if (Array.isArray(e._directDropLines)) e._directDropLines.push(line);
-      else e._directDropLines = [line];
-    }
-  } catch {}
-}
-
 // Event Halloween : les Curcubitors droppent des box à bonbons
 // (boss 100 %, normaux 45 %). Seul le propriétaire du loot la voit,
 // comme les cargos (ownsNpcLoot ci-dessous).
@@ -37166,8 +37132,6 @@ if (
   !e.noRewards &&
   e.type !== "npc_Protegit" &&
   e.type !== "npc_Barrage_Seeker_Rocket" &&
-  // Leviathan Gate : aucune box (points de classement directs).
-  rules?.leviathan !== true &&
   // Hitac / Minion Givré : aucun cargo, seulement la chance de Box Strike.
   e.type !== HITAC_SNOW_TYPE &&
   e.type !== HITAC_SNOW_MINION_DRAW_TYPE &&
@@ -37208,8 +37172,7 @@ if (ownsNpcLoot && !e.noRewards && isResourceGateNpc(e.type)) {
   try { e._directDropLines = grantResourceGateDrops(e); } catch {}
 }
 if (ownsNpcLoot && !e.noRewards && rules?.convoy !== true && !isResourceGateNpc(e.type)) {
-  // Leviathan Gate : pas de box d'assemblage (les drops directs restent).
-  const asmBox = rules?.leviathan === true ? null : rollNpcAssemblyBox(e.type);
+  const asmBox = rollNpcAssemblyBox(e.type);
   if (asmBox && COLLECTABLE_DEFS[asmBox.box]) {
     // Box d'assemblage : reste au sol indéfiniment (comme les bonus box),
     // jamais de despawn comme les cargos.
@@ -39776,7 +39739,7 @@ function portalProvidesSafety(portal, forJpc = false) {
   const playerSector = getFaction((account.user || getCurrentUserFull())?.faction).sector;
   if (!forJpc && sectorMatch && sectorMatch[1] !== playerSector) return false;
   const destination = String(portal?.toMap || "").trim().toLowerCase();
-  return !["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "winter", "leviathan"].includes(destination);
+  return !["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "winter"].includes(destination);
 }
 
 function baseProvidesSafety(forJpc = false) {
@@ -40145,13 +40108,13 @@ function netPvpBlocked(t) {
     } catch {}
     return true;
   }
-  // GG d'hiver / Leviathan Gate : aucun PvP, ni sur les joueurs ni sur leurs P.E.T.
-  if ((t._netPlayer || t._netPet) && (rules?.convoy === true || rules?.leviathan === true)) {
+  // GG d'hiver : aucun PvP, ni sur les joueurs ni sur leurs P.E.T.
+  if ((t._netPlayer || t._netPet) && rules?.convoy === true) {
     try {
       const nowMs = performance.now();
       if (nowMs - lastPvpSafeToastAt > 3000) {
         lastPvpSafeToastAt = nowMs;
-        showToast(rules?.leviathan === true ? `Pas de PvP dans la ${LEVIATHAN_GATE_NAME}` : "Pas de PvP dans la GG d'hiver", 1.4);
+        showToast("Pas de PvP dans la GG d'hiver", 1.4);
       }
     } catch {}
     return true;
@@ -41323,7 +41286,6 @@ jumpBaseFade: 1,
   }
 
   winterConvoy = null;
-  leviathanGate = null;
   if (isZoneMap && typeof rules.getZoneWalls === "function") {
     zoneWalls = rules.getZoneWalls(WORLD) || [];
   } else {
@@ -41475,7 +41437,6 @@ jumpBaseFade: 1,
     player.y = clamp(Number(spawn.y ?? WORLD.h * Number(spawn.yRatio ?? 0.5)), 80, WORLD.h - 80);
   }
   if (rules?.convoy) startWinterConvoy();
-  if (rules?.leviathan) startLeviathanGate();
 
   // ✅ Arrivée via un portail : le saut nettoie le combat (façon DO officiel).
   // Sans ça, combatT (> 0 jusqu'à 5 s) bloquait safeZoneActive et le joueur
@@ -41718,7 +41679,7 @@ function die() {
 // ✅ Portails annexes (par destination) : jamais utilisés pour une
 // réapparition au portail — low, QZ, Galaxy Gates (aussi celles des X-1),
 // map maudite et 5-2 (portail central de 4-5).
-const ANNEX_PORTAL_MAPS = new Set(["low", "qz", "alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "winter", "leviathan", "maudite", "5-2"]);
+const ANNEX_PORTAL_MAPS = new Set(["low", "qz", "alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "winter", "maudite", "5-2"]);
 
 function isAnnexPortal(portal) {
   // Retour Low : exclu aussi (sinon réapparition sur le portail masqué).
@@ -42454,10 +42415,9 @@ function drawMinimap() {
     },
     // Spearhead Recon : radar minimap x2 pendant l'effet.
     // GG d'hiver : les attaquants du convoi restent visibles hors portée radar.
-    // Leviathan Gate : mini-carte entièrement révélée (NPC et joueurs).
-    shouldShowNpc: (source, enemy, locked) => rules?.convoy === true || rules?.leviathan === true || shouldDetectNpc(source, enemy, ((player.reconT || 0) > 0 ? NPC_SENSOR_RANGES.radar * 2 : NPC_SENSOR_RANGES.radar), locked),
+    shouldShowNpc: (source, enemy, locked) => rules?.convoy === true || shouldDetectNpc(source, enemy, ((player.reconT || 0) > 0 ? NPC_SENSOR_RANGES.radar * 2 : NPC_SENSOR_RANGES.radar), locked),
     npcOpacity: (source, enemy, locked) => {
-      if (rules?.convoy === true || rules?.leviathan === true) return 1;
+      if (rules?.convoy === true) return 1;
       const recon = (player.reconT || 0) > 0 ? 2 : 1;
       return npcSensorOpacity(source, enemy, DEFAULT_NPC_RADAR_FADE_START * recon, NPC_SENSOR_RANGES.radar * recon, locked);
     },
@@ -49928,7 +49888,6 @@ if (movementLocked) {
   } catch {}
   tickZonePortalVisualTransitions(dt);
   tickWinterConvoy(dt);
-  tickLeviathanGate();
   if (tickGatePortalJumps(dt)) return;
   if (tickZonePortalJumps(dt)) return;
 
@@ -51535,9 +51494,59 @@ if ((e.type === "npc_Cubikon" || e.cubikonMinions) && e._animPhase) {
 // ============================================================
 // Render
 // ============================================================
+// Fond par défaut (maps sans image propre, ex. Galaxy Gates) : même
+// affichage 1:1 que les fonds par map.
 const MAP_BACKGROUND = {
-  src: "ASSETS/BACKGROUNDS/Hyperion_fond.webp",
+  src: "ASSETS/BACKGROUNDS/MAPS/general.webp",
 };
+
+// Fond propre à une map : UNE seule grande image affichée à l'échelle 1:1
+// (1 pixel image = 1 pixel écran, jamais agrandie ni réduite), centrée.
+// Parallaxe à vitesse fixe (bgParallaxCfg.rate / rateY px de fond par unité
+// de map, identique sur tous les écrans) qui ne s'arrête qu'au bord de l'image.
+// Les maps absentes gardent le fond global.
+const MAP_BACKGROUND_BY_MAP = {
+  "1-1": "ASSETS/BACKGROUNDS/MAPS/1-1.webp",
+  "1-2": "ASSETS/BACKGROUNDS/MAPS/1-2.webp",
+  "1-3": "ASSETS/BACKGROUNDS/MAPS/1-3.webp",
+  "1-4": "ASSETS/BACKGROUNDS/MAPS/1-4.webp",
+  "1-5": "ASSETS/BACKGROUNDS/MAPS/1-5.webp",
+  "1-6": "ASSETS/BACKGROUNDS/MAPS/1-6.webp",
+  "1-7": "ASSETS/BACKGROUNDS/MAPS/1-7.webp",
+  "1-8": "ASSETS/BACKGROUNDS/MAPS/1-8.webp",
+  "2-1": "ASSETS/BACKGROUNDS/MAPS/2-1.webp",
+  "2-2": "ASSETS/BACKGROUNDS/MAPS/2-2.webp",
+  "2-3": "ASSETS/BACKGROUNDS/MAPS/2-3.webp",
+  "2-4": "ASSETS/BACKGROUNDS/MAPS/2-4.webp",
+  "2-5": "ASSETS/BACKGROUNDS/MAPS/2-5.webp",
+  "2-6": "ASSETS/BACKGROUNDS/MAPS/2-6.webp",
+  "2-7": "ASSETS/BACKGROUNDS/MAPS/2-7.webp",
+  "2-8": "ASSETS/BACKGROUNDS/MAPS/2-8.webp",
+  "3-1": "ASSETS/BACKGROUNDS/MAPS/3-1.webp",
+  "3-2": "ASSETS/BACKGROUNDS/MAPS/3-2.webp",
+  "3-3": "ASSETS/BACKGROUNDS/MAPS/3-3.webp",
+  "3-4": "ASSETS/BACKGROUNDS/MAPS/3-4.webp",
+  "3-5": "ASSETS/BACKGROUNDS/MAPS/3-5.webp",
+  "3-6": "ASSETS/BACKGROUNDS/MAPS/3-6.webp",
+  "3-7": "ASSETS/BACKGROUNDS/MAPS/3-7.webp",
+  "3-8": "ASSETS/BACKGROUNDS/MAPS/3-8.webp",
+  "4-1": "ASSETS/BACKGROUNDS/MAPS/4-1.webp",
+  "4-2": "ASSETS/BACKGROUNDS/MAPS/4-2.webp",
+  "4-3": "ASSETS/BACKGROUNDS/MAPS/4-3.webp",
+  "4-4": "ASSETS/BACKGROUNDS/MAPS/4-4.webp",
+  "4-5": "ASSETS/BACKGROUNDS/MAPS/4-5.webp",
+  "1-bl": "ASSETS/BACKGROUNDS/MAPS/1-bl.webp",
+  "2-bl": "ASSETS/BACKGROUNDS/MAPS/2-bl.webp",
+  "3-bl": "ASSETS/BACKGROUNDS/MAPS/3-bl.webp",
+  "x-bl": "ASSETS/BACKGROUNDS/MAPS/x-bl.webp",
+  "5-2": "ASSETS/BACKGROUNDS/MAPS/5-2.webp",
+  "maudite": "ASSETS/BACKGROUNDS/MAPS/maudite.webp",
+  "winter": "ASSETS/BACKGROUNDS/MAPS/winter.webp",
+  "qz": "ASSETS/BACKGROUNDS/MAPS/qz.webp",
+  "eternal": "ASSETS/BACKGROUNDS/MAPS/eternal.webp",
+  "awakened": "ASSETS/BACKGROUNDS/MAPS/awakened.webp",
+};
+const MAP_BACKGROUND_NATIVE_SRCS = new Set([...Object.values(MAP_BACKGROUND_BY_MAP), MAP_BACKGROUND.src]);
 
 // ✅ Fond par tranche de vagues (ex. GG Awakened via rules.waveBackgrounds) :
 // sinon fond global. Résolu à chaque frame pour changer dès la vague suivante.
@@ -51615,7 +51624,8 @@ function currentMapBackgroundSrc() {
   try {
     if (isHalloweenEventActive()) return currentHalloweenBackgroundSrc();
   } catch {}
-  return MAP_BACKGROUND.src;
+  const mapId = String(window.__CURRENT_MAP_ID__ || "").toLowerCase();
+  return MAP_BACKGROUND_BY_MAP[mapId] || MAP_BACKGROUND.src;
 }
 
 loadImage(MAP_BACKGROUND.src, { priority: true });
@@ -51679,7 +51689,7 @@ function drawBgCover(img, alpha, ox = 0, oy = 0) {
 // - en radiation (hors WORLD) on reste bloqué sur le bord de l'image
 // - aucun retour élastique : le fond reste où la position le met.
 // Test console : __bgParallax({strength:1}) / __bgParallax({enabled:false})
-const bgParallaxCfg = { enabled: true, strength: 1, overscan: 1.18 };
+const bgParallaxCfg = { enabled: true, strength: 1, overscan: 1.18, rate: 0.08, rateY: 0.025 };
 const bgPar = { x: 0, y: 0 };
 try {
   window.__bgParallax = (opts = {}) => {
@@ -51705,6 +51715,99 @@ function currentBgParallaxOffset(drawW, drawH) {
     bgPar.y = ty;
     return { x: tx, y: ty };
   } catch { return { x: bgPar.x, y: bgPar.y }; }
+}
+
+// Fond de map à l'échelle 1:1 : centré, décalé de rate × (position caméra -
+// centre de la map), borné pour que le bord de l'image ne dépasse jamais le
+// bord de l'écran (si l'image est plus petite que l'écran : reste centrée).
+function nativeBgOffset(img) {
+  const dpr = Math.max(1, Number(canvasDpr) || 1);
+  const w = Math.max(1, Number(img.naturalWidth || img.width) || 1) / dpr;
+  const h = Math.max(1, Number(img.naturalHeight || img.height) || 1) / dpr;
+  let x = 0, y = 0;
+  if (bgParallaxCfg.enabled) {
+    const st = Number(bgParallaxCfg.strength ?? 1);
+    const k = Number(bgParallaxCfg.rate ?? 0.08) * st;
+    // vertical plus doux : sur écran très large, seul l'axe vertical a de la
+    // marge et un mouvement fort y est désagréable
+    const ky = Number(bgParallaxCfg.rateY ?? 0.025) * st;
+    const cx = WORLD?.w > 0 ? Number(camera.x) - WORLD.w / 2 : 0;
+    const cy = WORLD?.h > 0 ? Number(camera.y) - WORLD.h / 2 : 0;
+    const mx = Math.max(0, (w - innerWidth) / 2);
+    const my = Math.max(0, (h - innerHeight) / 2);
+    x = Math.max(-mx, Math.min(mx, -(cx || 0) * k));
+    y = Math.max(-my, Math.min(my, -(cy || 0) * ky));
+    bgPar.x = x;
+    bgPar.y = y;
+  }
+  return { w, h, x, y };
+}
+
+// Très grande image découpée en tuiles (ImageBitmap 1024×1024), créées une
+// fois : une image entière de plusieurs dizaines de Mo dépasse le cache GPU du
+// navigateur et serait renvoyée à la carte graphique à chaque frame (FPS ÷ 6).
+// Les tuiles restent en mémoire GPU et seules les visibles sont dessinées.
+const BG_TILE = 1024;
+const bgTileCache = new WeakMap();
+function bgTiles(img) {
+  let entry = bgTileCache.get(img);
+  if (entry) return entry.ready ? entry : null;
+  entry = { ready: false, cols: 0, rows: 0, tiles: [] };
+  bgTileCache.set(img, entry);
+  try {
+    const W = Number(img.naturalWidth || img.width) || 0;
+    const H = Number(img.naturalHeight || img.height) || 0;
+    if (!W || !H || typeof createImageBitmap !== "function") return null;
+    entry.cols = Math.ceil(W / BG_TILE);
+    entry.rows = Math.ceil(H / BG_TILE);
+    const jobs = [];
+    for (let r = 0; r < entry.rows; r++) {
+      for (let c = 0; c < entry.cols; c++) {
+        const sx = c * BG_TILE, sy = r * BG_TILE;
+        const sw = Math.min(BG_TILE, W - sx), sh = Math.min(BG_TILE, H - sy);
+        jobs.push(createImageBitmap(img, sx, sy, sw, sh).then((bm) => {
+          entry.tiles[r * entry.cols + c] = { bm, sx, sy, sw, sh };
+        }));
+      }
+    }
+    Promise.all(jobs).then(() => { entry.ready = true; }).catch(() => {});
+  } catch {}
+  return null;
+}
+
+function drawBgNative(img, alpha) {
+  const o = nativeBgOffset(img);
+  const dpr = Math.max(1, Number(canvasDpr) || 1);
+  // calé sur la grille des pixels écran : copie 1:1 parfaitement nette
+  const x = Math.round(((innerWidth - o.w) / 2 + o.x) * dpr) / dpr;
+  const y = Math.round(((innerHeight - o.h) / 2 + o.y) * dpr) / dpr;
+  const t = bgTiles(img);
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  if (alpha < 1) ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+  if (t) {
+    // tuiles visibles uniquement
+    const c0 = Math.max(0, Math.floor((-x * dpr) / BG_TILE));
+    const c1 = Math.min(t.cols - 1, Math.floor(((innerWidth - x) * dpr) / BG_TILE));
+    const r0 = Math.max(0, Math.floor((-y * dpr) / BG_TILE));
+    const r1 = Math.min(t.rows - 1, Math.floor(((innerHeight - y) * dpr) / BG_TILE));
+    for (let r = r0; r <= r1; r++) {
+      for (let c = c0; c <= c1; c++) {
+        const tile = t.tiles[r * t.cols + c];
+        if (tile) ctx.drawImage(tile.bm, x + tile.sx / dpr, y + tile.sy / dpr, tile.sw / dpr, tile.sh / dpr);
+      }
+    }
+  } else {
+    // en attendant les tuiles (quelques frames) : partie visible de l'image
+    const vx0 = Math.max(0, x), vy0 = Math.max(0, y);
+    const vx1 = Math.min(innerWidth, x + o.w), vy1 = Math.min(innerHeight, y + o.h);
+    if (vx1 > vx0 && vy1 > vy0) {
+      const sx = Math.round((vx0 - x) * dpr), sy = Math.round((vy0 - y) * dpr);
+      const sw = Math.round((vx1 - vx0) * dpr), sh = Math.round((vy1 - vy0) * dpr);
+      ctx.drawImage(img, sx, sy, sw, sh, vx0, vy0, sw / dpr, sh / dpr);
+    }
+  }
+  ctx.restore();
 }
 
 function drawMapBackground() {
@@ -51736,13 +51839,18 @@ function drawMapBackground() {
   const off = currentBgParallaxOffset(probeW * probeScale, probeH * probeScale);
   const fromImg = bgCrossfade.from ? getCachedImage(bgCrossfade.from) : null;
   const t = bgCrossfade.from ? (now - bgCrossfade.start) / BG_FADE_MS : 1;
+  const toSrc = bgCrossfade.to || target;
+  const draw = (src, img, a) => {
+    if (MAP_BACKGROUND_NATIVE_SRCS.has(src)) drawBgNative(img, a);
+    else drawBgCover(img, a, off.x, off.y);
+  };
   if (!fromImg || !isImgReady(fromImg) || t >= 1) {
     if (t >= 1) bgCrossfade.from = null;
-    drawBgCover(toImg, 1, off.x, off.y);
+    draw(toSrc, toImg, 1);
     return;
   }
-  drawBgCover(fromImg, 1, off.x, off.y);
-  drawBgCover(toImg, t, off.x, off.y);
+  draw(bgCrossfade.from, fromImg, 1);
+  draw(toSrc, toImg, t);
 }
 
 // Champ d'étoiles permanent : petites étoiles autour du joueur qui
@@ -52093,373 +52201,6 @@ function drawWinterConvoyHud(ox, oy) {
   ctx.restore();
 }
 
-// ============================================================================
-// Leviathan Gate partagée (réglages : SRC/CORE/LEVIATHAN_GATE.js, session et
-// vagues : SCRIPTS/LEVIATHAN_GATE.js). Le serveur fait apparaître les vagues
-// (NPC partagés) ; ici on suit la session (attente jusqu'à :05, vagues
-// infinies jusqu'à l'heure pleine, puis retour à la base) et on affiche le
-// bandeau (vague, chrono). Points de classement : grantLeviathanPoints au kill.
-// ============================================================================
-let leviathanGate = null;
-// Ondes d'impulsion en cours : { t0, x, y, speed, slowPct, slowSec, hit }.
-const leviathanPulses = [];
-const LEVIATHAN_BOSS_LABEL = Object.freeze({ guardian: "Dreadfyre Guardian", fortress: "Dreadfyre Fortress" });
-
-function leviathanGateTimeLeft() {
-  const st = getNetLeviathanGate();
-  if (!st) return "…";
-  const now = Date.now() - (st.skew || 0);
-  if (st.phase === "lobby") return `départ dans ${winterConvoyClock(st.startAt - now)}`;
-  if (st.phase === "run") return winterConvoyClock(st.endAt - now);
-  return "0:00";
-}
-
-function startLeviathanGate() {
-  // Sprites chargés d'avance (boss joué en continu, Harbinger d'un coup).
-  for (const type of LEVIATHAN_TYPES) if (NPC_TYPES[type]) ensureNpcLoaded(type);
-  leviathanGate = { phase: "", stage: "", fight: "", cycle: 0, leaving: false, bossDmg: 0, windowPoints: 0 };
-  leviathanPulses.length = 0;
-  try { drainNetLeviathanEvents(); } catch {}
-  // Arrivée : un peu partout sur la map, loin du boss.
-  const arrival = leviathanGateArrival();
-  player.x = clamp(arrival.x, 80, WORLD.w - 80);
-  player.y = clamp(arrival.y, 80, WORLD.h - 80);
-  player.vx = 0;
-  player.vy = 0;
-  moveTarget.active = false;
-}
-
-// Sortie (fin de session, gate fermée) : retour à la base mère.
-function leaveLeviathanGate(reason) {
-  const g = leviathanGate;
-  if (!g || g.leaving) return;
-  g.leaving = true;
-  flushLeviathanWindowPoints();
-  if (reason) showNotification(reason, 5, "info");
-  const user = account.user || getCurrentUserFull();
-  const home = getFactionRespawnMap(user?.faction, "leviathan", { gate: true });
-  setRespawnOverride({ map: home, baseCenter: true, fallback: getFactionBaseSpawn(user?.faction) });
-  if (typeof window.__SWITCH_MAP__ === "function") {
-    window.__SWITCH_MAP__(home).catch(() => window.__GO_TO_MAP__?.(home));
-  } else {
-    window.__GO_TO_MAP__?.(home);
-  }
-}
-
-function tickLeviathanGate() {
-  const g = leviathanGate;
-  if (!g || g.leaving || !started || mapSwitchInProgress) return;
-  tickLeviathanEvents();
-  const st = getNetLeviathanGate();
-  if (!st) return;
-  if (st.phase !== g.phase) {
-    const prev = g.phase;
-    g.phase = st.phase;
-    if (st.phase === "lobby") {
-      showNotification(`${LEVIATHAN_GATE_NAME} — départ à ${leviathanGateWindowLabel().start} pour tout le monde, chacun pour soi !`, 4, "info");
-    } else if (st.phase === "run") {
-      showNotification(LEVIATHAN_BOSS.harbingers
-        ? "Détruisez les Harbinger pour exposer le Dreadfyre Guardian !"
-        : "Détruisez le Dreadfyre Guardian !", 4, "info");
-    } else if (st.phase === "done") {
-      leaveLeviathanGate(st.reason === "victory"
-        ? "Victoire ! La Dreadfyre Fortress est détruite"
-        : `${LEVIATHAN_GATE_NAME} terminée`);
-      return;
-    } else if (st.phase === "closed" && !(prev === "" && leviathanGateSession().open)) {
-      const slot = leviathanGateWindowLabel();
-      leaveLeviathanGate(prev === "run" ? `${LEVIATHAN_GATE_NAME} interrompue` : `${LEVIATHAN_GATE_NAME} fermée — entrée de ${slot.open} à ${slot.start}`);
-      return;
-    }
-  }
-  if (st.phase !== "run" || !st.stage) return;
-  if (st.stage !== g.stage) {
-    const prev = g.stage;
-    g.stage = st.stage;
-    if (prev === "guardian" && st.stage === "fortress") {
-      showNotification("Le Dreadfyre Guardian explose — la Dreadfyre Fortress apparaît !", 4, "reward");
-    }
-  }
-  if (st.fight !== g.fight || st.cycle !== g.cycle) {
-    const prevFight = g.fight;
-    g.fight = st.fight;
-    g.cycle = st.cycle;
-    if (st.fight === "window") {
-      showNotification(`Le ${LEVIATHAN_BOSS_LABEL[st.stage]} est vulnérable : ${Math.round(LEVIATHAN_BOSS.windowMs / 1000)} s pour frapper !`, 3, "reward");
-    } else if (st.fight === "adds") {
-      if (prevFight === "window") flushLeviathanWindowPoints();
-      showNotification(`${formatInteger(st.adds)} Harbinger arrivent — le boss est invincible !`, 3, "info");
-    }
-  }
-}
-
-// Événements du boss (impulsions, explosion du Guardian).
-function tickLeviathanEvents() {
-  let events = [];
-  try { events = drainNetLeviathanEvents(); } catch {}
-  for (const ev of events) {
-    if (ev.t === "leviathanPulse") {
-      leviathanPulses.push({
-        t0: performance.now(), x: Number(ev.x) || 0, y: Number(ev.y) || 0,
-        speed: Math.max(500, Number(ev.speed) || LEVIATHAN_BOSS.pulseSpeed),
-        slowPct: Math.max(0, Number(ev.slowPct) || LEVIATHAN_BOSS.pulseSlowPct),
-        slowSec: Math.max(0, Number(ev.slowSec) || LEVIATHAN_BOSS.pulseSlowSec),
-        hit: false,
-      });
-      if (leviathanPulses.length > 6) leviathanPulses.shift();
-    } else if (ev.t === "leviathanBoss" && ev.ev === "explode") {
-      try { spawnExplosion(Number(ev.x) || 0, Number(ev.y) || 0, 4); } catch {}
-      try { SFX.play("npcDeath", { cooldown: 0 }); } catch {}
-    }
-  }
-  // L'onde touche le joueur : ralenti (la poussée vient du serveur).
-  const now = performance.now();
-  const maxR = Math.hypot(WORLD.w, WORLD.h);
-  for (let i = leviathanPulses.length - 1; i >= 0; i--) {
-    const p = leviathanPulses[i];
-    const r = (now - p.t0) / 1000 * p.speed;
-    if (!p.hit && !player.dead && r >= Math.hypot(player.x - p.x, player.y - p.y)) {
-      p.hit = true;
-      player.rocketSlowT = Math.max(Number(player.rocketSlowT) || 0, p.slowSec);
-      player.rocketSlowPct = Math.max(Number(player.rocketSlowPct) || 0, p.slowPct);
-    }
-    if (r > maxR) leviathanPulses.splice(i, 1);
-  }
-}
-
-// Poussée de l'impulsion : le vaisseau est déjà à sa nouvelle position
-// (serveur), on le dessine en train de glisser depuis l'ancienne (amorti sur
-// LEVIATHAN_PUSH_FX_SEC), avec un flash d'impact. Purement visuel.
-const LEVIATHAN_PUSH_FX_SEC = 0.4;
-let leviathanPushFx = null; // { dx, dy, t0, hitX, hitY }
-function startLeviathanPushFx(fromX, fromY, toX, toY) {
-  const dx = Number(fromX) - Number(toX), dy = Number(fromY) - Number(toY);
-  if (!Number.isFinite(dx) || !Number.isFinite(dy) || Math.hypot(dx, dy) > 1500) return;
-  leviathanPushFx = { dx, dy, t0: performance.now(), hitX: Number(fromX), hitY: Number(fromY) };
-  // Petite secousse de caméra à l'impact.
-  if (!camShake || camShake.max < 8) camShake = { t: 0, dur: 0.3, max: 8 };
-}
-function leviathanPushOffset() {
-  const fx = leviathanPushFx;
-  if (!fx) return null;
-  const p = (performance.now() - fx.t0) / 1000 / LEVIATHAN_PUSH_FX_SEC;
-  if (p >= 1) { leviathanPushFx = null; return null; }
-  const k = Math.pow(1 - p, 3); // easeOutCubic inversé : reste en arrière puis rattrape
-  return { x: fx.dx * k, y: fx.dy * k, p };
-}
-// Dessin de la frame avec le vaisseau décalé pendant la poussée.
-function drawWithLeviathanPush() {
-  const off = leviathanPushOffset();
-  if (!off) return draw();
-  const x = player.x, y = player.y;
-  player.x = x + off.x;
-  player.y = y + off.y;
-  try {
-    draw();
-  } finally {
-    player.x = x;
-    player.y = y;
-  }
-}
-// Flash d'impact à l'endroit où l'onde a frappé + traînée vers le vaisseau.
-function drawLeviathanPushFx(ox, oy) {
-  const fx = leviathanPushFx;
-  if (!fx) return;
-  const p = clamp((performance.now() - fx.t0) / 1000 / LEVIATHAN_PUSH_FX_SEC, 0, 1);
-  ctx.save();
-  ctx.globalCompositeOperation = "lighter";
-  ctx.globalAlpha = (1 - p) * 0.9;
-  ctx.strokeStyle = "rgba(255,170,80,1)";
-  ctx.lineWidth = 6 * (1 - p) + 1;
-  ctx.beginPath();
-  ctx.arc(fx.hitX + ox, fx.hitY + oy, 40 + 160 * p, 0, TAU);
-  ctx.stroke();
-  ctx.lineWidth = 14 * (1 - p);
-  ctx.lineCap = "round";
-  ctx.strokeStyle = "rgba(255,120,50,0.6)";
-  ctx.beginPath();
-  ctx.moveTo(fx.hitX + ox, fx.hitY + oy);
-  ctx.lineTo(player.x + ox, player.y + oy);
-  ctx.stroke();
-  ctx.restore();
-}
-
-// Onde d'impulsion : anneau qui s'étend du boss jusqu'aux bords de la map.
-function drawLeviathanPulses(ox, oy) {
-  if (!leviathanPulses.length) return;
-  const now = performance.now();
-  ctx.save();
-  for (const p of leviathanPulses) {
-    const r = (now - p.t0) / 1000 * p.speed;
-    if (r <= 0) continue;
-    const fade = clamp(1 - r / Math.hypot(WORLD.w, WORLD.h), 0.15, 1);
-    ctx.globalAlpha = 0.85 * fade;
-    ctx.lineWidth = 26;
-    ctx.strokeStyle = "rgba(255,90,40,0.35)";
-    ctx.beginPath();
-    ctx.arc(p.x + ox, p.y + oy, r, 0, TAU);
-    ctx.stroke();
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = "rgba(255,200,120,0.95)";
-    ctx.beginPath();
-    ctx.arc(p.x + ox, p.y + oy, r, 0, TAU);
-    ctx.stroke();
-  }
-  ctx.restore();
-}
-
-// Barre de vie du boss (comme le convoi du Père Noël) : nom au-dessus,
-// barre, puis « PV / PV max » en dessous, ancrée au sommet du sprite et en
-// taille écran quel que soit le zoom.
-function drawLeviathanBossHud(ox, oy) {
-  if (!leviathanGate || rules?.leviathan !== true) return;
-  let boss = null;
-  for (const e of enemies) if (e && e.hp > 0 && isLeviathanBossType(e.type)) { boss = e; break; }
-  if (!boss) return;
-  const sp = NPC_TYPES[boss.type]?.sprite;
-  const trim = Number(sp?.h) || 400;
-  const hpMax = Math.max(1, Number(boss.hpMax) || Number(NPC_TYPES[boss.type]?.hp) || 1);
-  const hp = Math.max(0, Number(boss.hp) || 0);
-  ctx.save();
-  const k = worldUiScale();
-  const prevTextScale = worldTextScale;
-  ctx.translate(boss.x + ox, boss.y + oy - trim * 0.42);
-  if (k !== 1) { ctx.scale(k, k); worldTextScale = 1; }
-  const bw = 320, bh = 9, bx = -bw / 2, by = -12;
-  const hpPct = clamp(hp / hpMax, 0, 1);
-  ctx.globalAlpha = 0.95;
-  ctx.lineWidth = 1.5;
-  ctx.strokeStyle = "rgba(255,255,255,0.22)";
-  ctx.fillStyle = "rgba(0,0,0,0.45)";
-  ctx.fillRect(bx, by, bw, bh);
-  ctx.fillStyle = hpHueColor(hpPct, 0.98);
-  ctx.fillRect(bx, by, bw * hpPct, bh);
-  ctx.strokeRect(bx - 0.5, by - 0.5, bw + 1, bh + 1);
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = "#ffe2c6";
-  ctx.font = "800 17px system-ui";
-  ctx.textAlign = "center";
-  ctx.fillText(LEVIATHAN_BOSS_LABEL[boss.type === LEVIATHAN_FORTRESS_TYPE ? "fortress" : "guardian"], 0, by - 12);
-  ctx.font = "700 14px system-ui";
-  ctx.textBaseline = "top";
-  ctx.fillText(`${formatInteger(Math.ceil(hp))} / ${formatInteger(hpMax)}`, 0, by + bh + 5);
-  worldTextScale = prevTextScale;
-  ctx.restore();
-}
-
-// Bandeau en haut de l'écran : boss, état du combat et chrono.
-function drawLeviathanGateHud() {
-  if (!leviathanGate || leviathanGate.leaving) return;
-  const st = getNetLeviathanGate();
-  let text;
-  if (st?.phase === "run" && st.stage) {
-    const boss = LEVIATHAN_BOSS_LABEL[st.stage];
-    const pct = st.hpMax > 0 ? Math.max(0, Math.ceil(st.hp / st.hpMax * 100)) : 0;
-    if (st.fight === "open") {
-      text = i18nText(`${boss} ${pct} % — ${leviathanGateTimeLeft()}`);
-    } else {
-      const state = st.fight === "window"
-        ? `VULNÉRABLE ${Math.max(0, Math.ceil((st.windowUntil - (Date.now() - (st.skew || 0))) / 1000))} s`
-        : `INVINCIBLE — Harbinger : ${formatInteger(st.harbingers)}`;
-      text = i18nText(`${boss} ${pct} % — ${state} — ${leviathanGateTimeLeft()}`);
-    }
-  } else {
-    text = i18nText(`${LEVIATHAN_GATE_NAME} — ${leviathanGateTimeLeft()}`);
-  }
-  ctx.save();
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.font = "800 18px system-ui";
-  const y = 92;
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = "rgba(5,8,20,0.85)";
-  ctx.strokeText(text, innerWidth / 2, y);
-  ctx.fillStyle = st?.fight === "window" ? "#ffd36b" : "#d9c2ff";
-  ctx.fillText(text, innerWidth / 2, y);
-  ctx.restore();
-}
-
-// Points de classement ajoutés au compte (ceux d'un classement passé
-// repartent de 0). false si aucun classement en cours.
-function addLeviathanPoints(points) {
-  const period = leviathanRankingPeriod();
-  if (!period || !(points > 0)) return false;
-  if (!account.user) loadAccountUser();
-  if (!account.user) return false;
-  account.user.leviathan = {
-    points: leviathanPeriodPoints(account.user.leviathan) + points,
-    period: period.key,
-  };
-  markProgressDirty();
-  return true;
-}
-
-// Kill d'un Harbinger : points selon sa vie max. Renvoie la ligne du toast.
-// (Le boss rapporte des points sur les dégâts, pas sur le kill.)
-function grantLeviathanPoints(e) {
-  if (isLeviathanBossType(e?.type)) return null;
-  const points = leviathanPoints(NPC_TYPES[e?.type]?.hp ?? e?.hpMax);
-  if (!addLeviathanPoints(points)) return null;
-  return `Vous avez reçu ${formatInteger(points)} points Olympus`;
-}
-
-// Dégâts infligés au boss : 1 point par LEVIATHAN_BOSS_DAMAGE_PER_POINT,
-// annoncés en une fois à la fin de chaque fenêtre de dégâts.
-function noteLeviathanBossDamage(e, result) {
-  const g = leviathanGate;
-  if (!g || rules?.leviathan !== true || !isLeviathanBossType(e?.type)) return;
-  const dealt = Math.max(0, Number(result?.total) || 0);
-  if (!dealt) return;
-  g.bossDmg += dealt;
-  const points = Math.floor(g.bossDmg / LEVIATHAN_BOSS_DAMAGE_PER_POINT);
-  if (points <= 0) return;
-  g.bossDmg -= points * LEVIATHAN_BOSS_DAMAGE_PER_POINT;
-  if (addLeviathanPoints(points)) g.windowPoints += points;
-}
-function flushLeviathanWindowPoints() {
-  const g = leviathanGate;
-  if (!g || !(g.windowPoints > 0)) return;
-  const points = g.windowPoints;
-  g.windowPoints = 0;
-  showNotification(`Vous avez reçu ${formatInteger(points)} points Olympus`, 3, "reward");
-  try { addGameLog(`${LEVIATHAN_GATE_NAME} : +${formatInteger(points)} points Olympus (dégâts au boss)`, "reward"); } catch {}
-}
-
-// Classement Leviathan : gains de fin de classement (même circuit que le
-// classement Winter).
-let leviathanClaimBusy = false;
-let leviathanClaimTimer = null;
-async function claimLeviathanRankingRewards() {
-  if (leviathanClaimBusy || !netActive()) return;
-  leviathanClaimBusy = true;
-  try {
-    const out = await apiLeviathanRankingClaim();
-    if (!out?.ok || !Array.isArray(out.rewards)) return;
-    for (const r of out.rewards) {
-      const place = Number(r.rank) === 1 ? "1er" : `${formatInteger(r.rank)}e`;
-      const terms = [`${formatInteger(r.credits)} crédits`, `${formatInteger(r.exp)} XP`, `${formatInteger(r.honor)} honneur`];
-      showNotificationGroup([
-        `Classement ${LEVIATHAN_GATE_NAME} terminé : tu as fini ${place} !`,
-        ...terms.map((t) => `Vous avez reçu ${t}`),
-      ], "info", { goldTerms: [place, ...terms] });
-    }
-    if (out.rewards.length) {
-      try { drawUI(); } catch {}
-    }
-  } catch {} finally {
-    leviathanClaimBusy = false;
-  }
-}
-function scheduleLeviathanRankingClaim() {
-  clearTimeout(leviathanClaimTimer);
-  const period = leviathanRankingPeriod();
-  const untilEnd = period ? period.endAt + WINTER_CLAIM_AFTER_END_MS - Date.now() : Infinity;
-  leviathanClaimTimer = setTimeout(() => {
-    claimLeviathanRankingRewards().finally(scheduleLeviathanRankingClaim);
-  }, Math.max(1000, Math.min(WINTER_CLAIM_EVERY_MS, untilEnd)));
-}
-setTimeout(() => { claimLeviathanRankingRewards().finally(scheduleLeviathanRankingClaim); }, 9000);
-
 function botMinimalRenderActive() {
   return false;
 }
@@ -52719,8 +52460,6 @@ function draw() {
   setWorldTransform();
   drawZoneWalls(ox, oy);
   drawWinterConvoy(ox, oy);
-  drawLeviathanPulses(ox, oy);
-  drawLeviathanPushFx(ox, oy);
 
   drawZonePortals(ox, oy);
   drawSafeModules(ox, oy);
@@ -53130,8 +52869,7 @@ function draw() {
     try {
       // Bots JPC : plaque joueur (pseudo, grade/firme BOT, titre violet).
       if (e.isJpcBot === true) drawJpcBotPlate(e, shouldShowNpcBars(e, selectedEnemyForBars));
-      // Leviathan Gate : le boss a sa grande barre (drawLeviathanBossHud).
-      else if (!(rules?.leviathan === true && isLeviathanBossType(e.type))) drawNpcStatus(
+      else drawNpcStatus(
         ctx,
         e,
         npcLabelFor(e),
@@ -53870,14 +53608,11 @@ function draw() {
   ctx.restore();
   // GG d'hiver : nom, chrono et vie du convoi toujours au premier plan.
   drawWinterConvoyHud(ox, oy);
-  // Leviathan Gate : nom et vie du boss, au premier plan.
-  drawLeviathanBossHud(ox, oy);
   // Effet de saut (sur le vaisseau) : suit le zoom monde.
   drawStarJumpHud(px, py);
   // Fin du monde zoomé : minimap, toasts, radiation en taille écran.
   setScreenTransform();
   drawMinimap();
-  drawLeviathanGateHud();
   drawToast();
   drawRadiationWarning();
 }
@@ -54706,7 +54441,7 @@ function frame(t) {
 
     if (document.visibilityState !== "hidden") {
       lastDrawDt = Math.min(0.1, realDt);
-      measureGameTask("frame.draw", drawWithLeviathanPush);
+      measureGameTask("frame.draw", draw);
       if (botMinimalRenderActive()) {
         minimalUiRefreshAcc += realDt;
         // Les textes, jauges et boutons du HUD n'ont pas besoin d'etre
@@ -54746,9 +54481,6 @@ window.addEventListener("orbit:server-position", async (event) => {
       const result = await goToMapFast(correction.map);
       if (result !== "switched" && result !== "same") return;
     }
-    // Poussée de l'impulsion (Leviathan Gate) : glissement visuel depuis
-    // l'ancienne position (la position réelle, elle, suit le serveur).
-    if (correction.push === true) startLeviathanPushFx(player.x, player.y, x, y);
     player.x = x; player.y = y;
     player.vx = 0; player.vy = 0;
     moveTarget.active = false;
@@ -55291,7 +55023,6 @@ function paintStarMapNode(n) {
       if (p.hidden || p.arrival || starMapById.has(String(p.toMap).toLowerCase())) continue;
       if (/^[123]-1$/.test(key) && GALAXY_GATE_DEFINITIONS[String(p.toMap).toLowerCase()]) continue;
       if (String(p.toMap).toLowerCase() === "winter" && !isWinterGateActive()) continue;
-      if (String(p.toMap).toLowerCase() === "leviathan" && !isLeviathanGateActive()) continue;
       // ✅ Gate Eternal : point masqué tant qu'elle n'est pas posée via CPU.
       if (ETERNAL_INFINITE_MODE && /^[123]-1$/.test(key) && String(p.toMap).toLowerCase() === "eternal"
         && !isEternalGateDeployed(getCurrentUserFull())) continue;
@@ -55764,7 +55495,7 @@ function refreshStarMap() {
       const reuseLeft = starMapJumpReuseLeftSec();
       const canJump = !!sel && sel.jumpable === true
         && normalizeMapId(sel.id) !== normalizeMapId(cur)
-        && !ch && reuseLeft <= 0 && started && !player.dead && rules?.mode !== "gate" && rules?.convoy !== true && rules?.leviathan !== true;
+        && !ch && reuseLeft <= 0 && started && !player.dead && rules?.mode !== "gate" && rules?.convoy !== true;
       btn.disabled = !canJump;
       btn.classList.toggle("channel", !!ch);
       if (ch && sel && String(ch.target).toLowerCase() === String(sel.id).toLowerCase()) {
@@ -55813,7 +55544,6 @@ function startStarJump() {
     if (rules?.mode === "gate") { showToast("Impossible en Galaxy Gate.", 1.6); return false; }
     // GG d'hiver : on n'en sort que par la fin de session.
     if (rules?.convoy === true) { showToast("Impossible dans la GG d'hiver.", 1.6); return false; }
-    if (rules?.leviathan === true) { showToast(`Impossible dans la ${LEVIATHAN_GATE_NAME}.`, 1.6); return false; }
     const sel = StarJump.selected ? starMapById.get(String(StarJump.selected).toLowerCase()) : null;
     if (!sel) { showToast("Choisis une carte.", 1.4); return false; }
     if (sel.jumpable !== true) { showToast(sel.reason || "Destination indisponible.", 1.6); return false; }
@@ -56092,9 +55822,9 @@ async function activateHangarAtSavedLocation(hangarId) {
   // mère », jamais « activation impossible ».
   // Hangar laissé dans la GG d'hiver ou le raid Low (entrée par session) :
   // il ressort en X-3, devant le portail de la gate (position fixée par le serveur).
-  if (destinationMap === "winter" || destinationMap === "leviathan" || destinationMap === "low") {
+  if (destinationMap === "winter" || destinationMap === "low") {
     const sector = getFaction(u?.faction).sector;
-    const gate = destinationMap === "winter" || destinationMap === "leviathan" ? { x: 5500, y: 3500 } : { x: String(sector) === "3" ? 10000 : 1000, y: 1000 };
+    const gate = destinationMap === "winter" ? { x: 5500, y: 3500 } : { x: String(sector) === "3" ? 10000 : 1000, y: 1000 };
     destinationMap = `${sector}-3`;
     destination = { ...destination, map: destinationMap, pos: gate };
   } else if (!destinationMap || !Number.isFinite(savedX) || !Number.isFinite(savedY)) {

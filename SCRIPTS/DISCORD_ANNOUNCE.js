@@ -8,7 +8,6 @@
 import { HALLOWEEN_END, HALLOWEEN_START } from "../NPC/NPC_HALLOWEEN.js";
 import { HITAC_SNOW_END_AT, HITAC_SNOW_START_AT } from "../NPC/NPC_HITAC_SNOW.js";
 import { THANKSGIVING_END_AT } from "../SRC/DATA/THANKSGIVING.js";
-import { LEVIATHAN_GATE_ENABLED, LEVIATHAN_GATE_END_AT, LEVIATHAN_GATE_START_AT, leviathanGateWindowLabel } from "../SRC/CORE/LEVIATHAN_GATE.js";
 import { SUNDAY_END_MINUTES, SUNDAY_START_MINUTES, SUNDAY_WEEKDAY } from "../NPC/NPC_SUNDAY.js";
 import { winterRankingPeriods } from "../SRC/CORE/WINTER_CONVOY.js";
 import { winterDateParts } from "../NPC/NPC_WINTER.js";
@@ -127,35 +126,6 @@ Bonne chasse à tous ! :rocket:`;
 export const THANKSGIVING_END_MESSAGE = `@everyone
 # :turkey: FIN DE L'ÉVÉNEMENT THANKSGIVING :turkey:
 Les Thanksgiving Box ont disparu. Merci à tous d'avoir participé !`;
-
-export const LEVIATHAN_GATE_MESSAGE = `@everyone
-# :zap: ÉVÉNEMENT GATE OF OLYMPUS :zap:
-:clock3: **Du ${dayAt(LEVIATHAN_GATE_START_AT)} au ${dayAt(LEVIATHAN_GATE_END_AT)} (heure de Paris)**
-Une nouvelle gate s'ouvre au centre des maps **1-3, 2-3 et 3-3** !
-
-:hourglass: **Les sessions**
-> Une session **toutes les heures** : entrée ouverte de **${leviathanGateWindowLabel().open} à ${leviathanGateWindowLabel().start}**, départ commun à ${leviathanGateWindowLabel().start}
-> Fin **une heure après l'ouverture** (ou à la chute de la Fortress), tout le monde est renvoyé à sa base
-> Mort dans la gate : retour à la base, pas de retour avant la session suivante
-
-:fire: **Le Dreadfyre Guardian**
-> Fixe au centre de la carte, **100 millions** de points de vie
-> Son **impulsion** balaie la carte : **30 000 dégâts**, elle ralentit et repousse. Toutes les **15 s** au début, puis de plus en plus souvent à mesure qu'il perd de la vie (jusqu'à **3 s**)
-> Sous **10 %** de vie, il explose… et la **Dreadfyre Fortress** prend sa place : **300 millions** de points de vie, impulsions toutes les **10 s** puis jusqu'à **2 s**, parfois deux d'affilée
-> **Chacun pour soi** : pas de groupe et pas de PvP dans la gate
-
-:trophy: **Le classement**
-> Les dégâts infligés au boss rapportent des **points Olympus** (onglet Olympus du classement)
-> Le coup final sur la Fortress rapporte une grosse récompense
-> **2 classements d'une semaine** : du 30/11 au 06/12, puis du 07/12 au 13/12
-> Le **top 30** de chaque classement gagne crédits, XP et honneur
-
-Bonne chasse à tous ! :rocket:`;
-
-export const LEVIATHAN_GATE_END_MESSAGE = `@everyone
-# :zap: FIN DE L'ÉVÉNEMENT GATE OF OLYMPUS :zap:
-La Gate Of Olympus se referme. Merci à tous d'avoir participé !
-> Les gains du dernier classement sont versés au top 30 dans quelques minutes`;
 
 // Semaine bonus du classement Winter 2026 (4e classement, WINTER_CONVOY.js) :
 // dates lues dans le classement, au format { year, month 0-11, day, hour, minute }.
@@ -314,12 +284,6 @@ const SCHEDULES = [
   // Semaine bonus du classement Winter (une seule fois, année fixée) : fin à
   // la fermeture. Début : annonce postée à la main le 12/12/2026.
   { key: "winter_bonus_end", ...yearly(WINTER_BONUS_END_AT), message: () => WINTER_BONUS_END_MESSAGE, label: "fin semaine bonus Winter" },
-  // Gate Of Olympus (une seule fois, année fixée) : 1 h avant l'ouverture +
-  // à la fermeture. Seulement si l'événement est activé (LEVIATHAN_GATE_ENABLED).
-  ...(LEVIATHAN_GATE_ENABLED ? [
-    { key: "leviathan_gate_start", ...yearly(LEVIATHAN_GATE_START_AT, -ANNOUNCE_LEAD_MINUTES), message: () => LEVIATHAN_GATE_MESSAGE, label: "Gate Of Olympus" },
-    { key: "leviathan_gate_end", ...yearly(LEVIATHAN_GATE_END_AT), message: () => LEVIATHAN_GATE_END_MESSAGE, label: "fin Gate Of Olympus" },
-  ] : []),
 ];
 
 // Horaires d'envoi lisibles (journal de démarrage, tests).

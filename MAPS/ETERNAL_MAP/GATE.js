@@ -34,8 +34,6 @@ export function init() {
       // ✅ mode infini seulement : vagues enchaînées automatiquement (pas de
       // portails continuer/retour). En GG classique : portails comme la Beta.
       autoChainWaves: ETERNAL_INFINITE_MODE,
-      // ✅ pas de fond de map (espace noir), même pendant les events.
-      noBackground: true,
     },
   });
 }

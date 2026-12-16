@@ -7,7 +7,6 @@ import { getFaction } from "../SRC/CORE/FACTIONS.js";
 import { formatInteger } from "../SRC/CORE/NUMBER_FORMAT.js";
 import { escapeHtml } from "./UI_DOM.js";
 import { WINTER_RANKING_REWARDS, winterRankingPeriod } from "../SRC/CORE/WINTER_CONVOY.js";
-import { LEVIATHAN_RANKING_REWARDS, leviathanRankingPeriod } from "../SRC/CORE/LEVIATHAN_GATE.js";
 
 let started = false;
 
@@ -19,12 +18,10 @@ export function initRankingsUI() {
     exp: { body: document.getElementById("rankingRowsExp"), status: document.getElementById("rankingStatusExp") },
     honor: { body: document.getElementById("rankingRowsHonor"), status: document.getElementById("rankingStatusHonor") },
     winter: { body: document.getElementById("rankingRowsWinter"), status: document.getElementById("rankingStatusWinter") },
-    leviathan: { body: document.getElementById("rankingRowsLeviathan"), status: document.getElementById("rankingStatusLeviathan") },
   };
   if (!boards.board.body) return;
 
-  // Classements d'événement (Winter : WINTER_CONVOY.js, Leviathan :
-  // LEVIATHAN_GATE.js) : onglet masqué hors de leurs classements, sinon
+  // Classements d'événement (Winter : WINTER_CONVOY.js) : onglet masqué hors de leurs classements, sinon
   // compte à rebours jusqu'à la fin du classement en cours, et « ? » des
   // gains par place (panneau centré sur la fenêtre, survol ou clic).
   const eventTickers = [];
@@ -102,11 +99,6 @@ export function initRankingsUI() {
     periodOf: () => winterRankingPeriod(), rewards: WINTER_RANKING_REWARDS, title: "Gains du classement Winter",
     columns: [["credits", "Crédits"], ["exp", "XP"], ["honor", "Honneur"], ["ice", "ICE-100"]],
   });
-  setupEventRanking({
-    tabKey: "leviathan", timerId: "rankingLeviathanTimer", helpId: "rankingLeviathanHelp", tipId: "rankingLeviathanRewards",
-    periodOf: () => leviathanRankingPeriod(), rewards: LEVIATHAN_RANKING_REWARDS, title: "Gains du classement Olympus",
-    columns: [["credits", "Crédits"], ["exp", "XP"], ["honor", "Honneur"]],
-  });
   const tickEventTimers = () => { for (const tick of eventTickers) { try { tick(); } catch {} } };
   setInterval(tickEventTimers, 1000);
 
@@ -121,11 +113,6 @@ export function initRankingsUI() {
       sorted.sort((a, b) => valueOf(b) - valueOf(a));
     } else if (kind === "honor") {
       valueOf = (row) => Number(row.honor) || 0;
-      sorted.sort((a, b) => valueOf(b) - valueOf(a));
-    } else if (kind === "leviathan") {
-      // ✅ points Leviathan (triés côté serveur, seuls les >0 sont envoyés).
-      valueOf = (row) => Number(row.leviathanPoints) || 0;
-      sorted = sorted.filter((row) => valueOf(row) > 0);
       sorted.sort((a, b) => valueOf(b) - valueOf(a));
     } else if (kind === "winter") {
       // ✅ points givrés de la GG d'hiver (triés côté serveur, seuls les >0 sont envoyés).
@@ -177,7 +164,6 @@ export function initRankingsUI() {
       renderBoard("exp", out.list);
       renderBoard("honor", out.list);
       renderBoard("winter", Array.isArray(out.winter) ? out.winter : []);
-      renderBoard("leviathan", Array.isArray(out.leviathan) ? out.leviathan : []);
     } catch {
       if (!shouldRefreshWindow("rankingWindow")) return;
       Object.values(boards).forEach((t) => { if (t.status) t.status.textContent = "Hors ligne (serveur injoignable)"; });
@@ -218,7 +204,7 @@ export function initRankingsUI() {
         document.querySelectorAll("#rankingWindow [data-ranking-pane]").forEach((pane) => {
           pane.classList.toggle("active", pane.dataset.rankingPane === next);
         });
-        if (next === "board" || next === "exp" || next === "honor" || next === "winter" || next === "leviathan") load();
+        if (next === "board" || next === "exp" || next === "honor" || next === "winter") load();
         else try { window.dispatchEvent(new CustomEvent("orbit:ranking-npcs-shown")); } catch {}
       });
     });

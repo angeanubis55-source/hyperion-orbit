@@ -35,7 +35,6 @@ export function init() {
       mode: "zone",
       mapLabel: "Winter",
       convoy: true,
-      noBackground: true,
       getZoneSpawns,
       getZonePortals,
       getZoneSafeModules,
