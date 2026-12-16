@@ -10576,6 +10576,8 @@ const DEFAULT_GAME_SETTINGS = {
   music: true,
   musicVolume: 1,
   textures: true,
+  // Luminosité du fond de map (0-100). 0 = fond désactivé, 100 = normal.
+  bgBrightness: 100,
   // Lissage du rendu graphique (vaisseaux, drones, PET, NPC, plaque).
   // ON par défaut = rendu suivi continu ; OFF = tout en pixel-net.
   smoothRender: true,
@@ -10585,10 +10587,17 @@ const DEFAULT_GAME_SETTINGS = {
   // Une valeur deja enregistree (true ou false) reste prioritaire.
   autoStart: true,
   shipEffect: true,
+  // Effets de vaisseau (Ship_effet + particules de design) des joueurs distants.
+  remoteShipEffect: true,
+  // Moteurs/fumées : shipSmoke = les nôtres (vaisseau, PET, clones) ;
+  // remoteShipSmoke = joueurs distants, leurs PET et bots JPC.
   shipSmoke: true,
+  remoteShipSmoke: true,
   npcEngineEffects: true,
   npcExplosions: true,
+  // Traînées de roquettes : les nôtres / celles des autres (joueurs, JPC).
   rocketSmoke: true,
+  remoteRocketSmoke: true,
   boxAnims: true,
   speedStars: true,
   // Animations des portails : toujours actives (option retirée des paramètres).
@@ -10688,7 +10697,7 @@ function normalizeFpsLimit(raw) {
 const GFX_QUALITY_ALL_FLAGS = Object.freeze([
   "shipSmoke", "npcEngineEffects", "npcExplosions", "rocketSmoke",
   "showHalos", "showNpcShots", "boxAnims", "speedStars",
-  "shipEffect", "customDesignEffects",
+  "shipEffect", "customDesignEffects", "remoteShipEffect", "remoteShipSmoke", "remoteRocketSmoke",
   "textures", "smoothRender", "moveMarker", "drones", "remoteDrones",
   "showBonusBoxes", "showResourceBoxes", "showCargoBoxes", "showNpcs",
 ]);
@@ -10696,10 +10705,10 @@ const GFX_QUALITY_LIGHT_FLAGS = Object.freeze([
   "showNpcs", "smoothRender",
 ]);
 const GFX_QUALITY_MID_FLAGS = Object.freeze([
-  "boxAnims", "shipEffect", "customDesignEffects",
+  "boxAnims", "shipEffect", "customDesignEffects", "remoteShipEffect",
   "textures", "smoothRender", "moveMarker", "drones", "remoteDrones",
   "showBonusBoxes", "showResourceBoxes", "showCargoBoxes", "showNpcShots",
-  "npcExplosions", "rocketSmoke", "showHalos", "showNpcs",
+  "npcExplosions", "rocketSmoke", "remoteRocketSmoke", "showHalos", "showNpcs",
 ]);
 const GFX_QUALITY_BUNDLES = Object.freeze({
   off: { fxDensity: "off", on: Object.freeze([]) },
@@ -10782,6 +10791,11 @@ function loadGameSettings() {
       sfxMuted: normalizeSfxMuted(parsed?.sfxMuted),
     };
     settings.soundVolume = clamp(Math.round(Number(settings.soundVolume) || 0), 0, 100);
+    // Nouvelles options « des autres » : héritent de l'ancien réglage commun.
+    if (parsed?.remoteShipSmoke == null) settings.remoteShipSmoke = settings.shipSmoke !== false && settings.npcEngineEffects !== false;
+    if (parsed?.remoteRocketSmoke == null) settings.remoteRocketSmoke = settings.rocketSmoke !== false;
+    settings.bgBrightness = clamp(Math.round(Number(settings.bgBrightness ?? 100) || 0), 0, 100);
+    if (settings.bgBrightness === 0) settings.textures = false;
     settings.phoneMode = settings.phoneMode === true;
     settings.gameZoom = normalizeGameZoom(settings.gameZoom);
     // Animations des portails : toujours actives (plus d'option en paramètres).
@@ -10897,6 +10911,10 @@ function setGameSetting(key, value) {
   if (!(key in GAME_SETTINGS)) return;
 
   GAME_SETTINGS[key] = !!value;
+  // Réactiver le fond alors que la luminosité est à 0 : on remet 100 %.
+  if (key === "textures" && GAME_SETTINGS.textures && !(Number(GAME_SETTINGS.bgBrightness) > 0)) {
+    GAME_SETTINGS.bgBrightness = 100;
+  }
   if (key === "sound") {
     GAME_SETTINGS.soundVolume = GAME_SETTINGS.sound
       ? Math.max(1, Number(GAME_SETTINGS.soundVolume) || DEFAULT_GAME_SETTINGS.soundVolume)
@@ -11012,6 +11030,15 @@ function setGfxQuality(value) {
 // (bundle reconnu ou Personnalisé).
 function syncGfxQualityFromFlags() {
   GAME_SETTINGS.gfxQuality = matchGfxQuality();
+}
+
+// Curseur « Luminosité du fond » : 0 désactive le fond, au-dessus le réactive.
+function setBgBrightness(value) {
+  GAME_SETTINGS.bgBrightness = clamp(Math.round(Number(value) || 0), 0, 100);
+  GAME_SETTINGS.textures = GAME_SETTINGS.bgBrightness > 0;
+  syncGfxQualityFromFlags();
+  saveGameSettings();
+  renderSettingsWindow();
 }
 
 function setSoundVolume(value) {
@@ -11390,22 +11417,33 @@ function renderSettingsWindow() {
   const textures = document.getElementById("optTextures");
   if (autoStart) autoStart.checked = !!GAME_SETTINGS.autoStart;
   if (textures) textures.checked = !!GAME_SETTINGS.textures;
+  const bgBright = document.getElementById("optBgBrightness");
+  const bgBrightValue = document.getElementById("optBgBrightnessValue");
+  const bgBrightShown = GAME_SETTINGS.textures ? clamp(Math.round(Number(GAME_SETTINGS.bgBrightness ?? 100) || 0), 0, 100) : 0;
+  if (bgBright && document.activeElement !== bgBright) bgBright.value = String(bgBrightShown);
+  if (bgBrightValue) bgBrightValue.textContent = `${bgBrightShown} %`;
   const smoothRender = document.getElementById("optSmoothRender");
   if (smoothRender) smoothRender.checked = GAME_SETTINGS.smoothRender !== false;
   const drones = document.getElementById("optDrones");
   if (drones) drones.checked = !!GAME_SETTINGS.drones;
   const remoteDrones = document.getElementById("optRemoteDrones");
   if (remoteDrones) remoteDrones.checked = !!GAME_SETTINGS.remoteDrones;
+  const remoteShipEffect = document.getElementById("optRemoteShipEffect");
+  if (remoteShipEffect) remoteShipEffect.checked = GAME_SETTINGS.remoteShipEffect !== false;
   const shipEffect = document.getElementById("optShipEffect");
   // Regroupé "vaisseaux + designs" : la case reflète l'état commun.
   if (shipEffect) shipEffect.checked = !!GAME_SETTINGS.shipEffect && !!GAME_SETTINGS.customDesignEffects;
   const shipSmoke = document.getElementById("optShipSmoke");
   // Regroupé "moteurs vaisseaux + NPC" : la case reflète l'état commun.
-  if (shipSmoke) shipSmoke.checked = !!GAME_SETTINGS.shipSmoke && !!GAME_SETTINGS.npcEngineEffects;
+  if (shipSmoke) shipSmoke.checked = !!GAME_SETTINGS.shipSmoke;
+  const remoteShipSmoke = document.getElementById("optRemoteShipSmoke");
+  if (remoteShipSmoke) remoteShipSmoke.checked = GAME_SETTINGS.remoteShipSmoke !== false && !!GAME_SETTINGS.npcEngineEffects;
   const npcExplosions = document.getElementById("optNpcExplosions");
   if (npcExplosions) npcExplosions.checked = !!GAME_SETTINGS.npcExplosions;
   const rocketSmoke = document.getElementById("optRocketSmoke");
   if (rocketSmoke) rocketSmoke.checked = !!GAME_SETTINGS.rocketSmoke;
+  const remoteRocketSmoke = document.getElementById("optRemoteRocketSmoke");
+  if (remoteRocketSmoke) remoteRocketSmoke.checked = GAME_SETTINGS.remoteRocketSmoke !== false;
   const boxAnims = document.getElementById("optBoxAnims");
   if (boxAnims) boxAnims.checked = !!GAME_SETTINGS.boxAnims;
   const speedStarsOpt = document.getElementById("optSpeedStars");
@@ -11492,6 +11530,11 @@ function wireSettingsWindow() {
     setGameSetting("textures", texBtn.checked);
   });
 
+  const bgBright = document.getElementById("optBgBrightness");
+  bgBright?.addEventListener("input", () => {
+    setBgBrightness(bgBright.value);
+  });
+
   document.getElementById("optSmoothRender")?.addEventListener("change", (ev) => {
     setGameSetting("smoothRender", ev.currentTarget.checked);
   });
@@ -11513,9 +11556,17 @@ function wireSettingsWindow() {
     setPairedSetting(["shipEffect", "customDesignEffects"], shipEffect.checked);
   });
 
+  document.getElementById("optRemoteShipEffect")?.addEventListener("change", (ev) => {
+    setGameSetting("remoteShipEffect", ev.currentTarget.checked);
+  });
+
   // Regroupé : une case pilote les deux clés (moteurs vaisseaux + NPC).
   shipSmoke?.addEventListener("change", () => {
-    setPairedSetting(["shipSmoke", "npcEngineEffects"], shipSmoke.checked);
+    setGameSetting("shipSmoke", shipSmoke.checked);
+  });
+
+  document.getElementById("optRemoteShipSmoke")?.addEventListener("change", (ev) => {
+    setPairedSetting(["remoteShipSmoke", "npcEngineEffects"], ev.currentTarget.checked);
   });
 
   document.getElementById("optNpcExplosions")?.addEventListener("change", (ev) => {
@@ -11524,6 +11575,10 @@ function wireSettingsWindow() {
 
   document.getElementById("optRocketSmoke")?.addEventListener("change", (ev) => {
     setGameSetting("rocketSmoke", ev.currentTarget.checked);
+  });
+
+  document.getElementById("optRemoteRocketSmoke")?.addEventListener("change", (ev) => {
+    setGameSetting("remoteRocketSmoke", ev.currentTarget.checked);
   });
 
   document.getElementById("optBoxAnims")?.addEventListener("change", (ev) => {
@@ -23490,7 +23545,7 @@ function drawTravelEngineFx(elapsed, remaining, backOffset = 0) {
   drawTravelEngineFxFor(player, ACTIVE_SHIP, getPlayerSpriteFrame(), elapsed, remaining, backOffset);
 }
 function drawTravelEngineFxFor(entity, pack, frame, elapsed, remaining, backOffset = 0, moving = Math.hypot(Number(entity.vx || 0), Number(entity.vy || 0)) > 8) {
-  if (!GAME_SETTINGS.shipSmoke) return;
+  if (entity === player ? !GAME_SETTINGS.shipSmoke : GAME_SETTINGS.remoteShipSmoke === false) return;
   const frameIdx = elapsed == null
     ? (moving ? 3 : ((Math.floor(performance.now() / 100) % 2) + 2))
     : travelBuffFrame(elapsed, remaining, moving);
@@ -23517,34 +23572,34 @@ function drawTravelEngineFxFor(entity, pack, frame, elapsed, remaining, backOffs
 }
 
 // --- Effet de vaisseau (Ship_effet) superposé par-dessus le vaisseau ---
-let shipEffectFor = "";        // id du vaisseau dont l'effet est chargé
-let shipEffectPromise = Promise.resolve();
-let shipEffectImgs = [];       // images chargées de l'effet
-let shipEffectReady = false;   // images prêtes à être dessinées
-let shipEffectLoading = false; // chargement en cours / déjà tenté pour cet id
+// Cache par id de vaisseau : notre vaisseau ET ceux des joueurs distants
+// partagent les mêmes frames (chargées une seule fois par design).
+let shipEffectFor = "";        // id du vaisseau local dont l'effet est chargé
+const shipEffectCache = new Map(); // id -> { imgs, ready }
 const SHIP_EFFECT_FPS = 60;
 
 // Charge (une seule fois par vaisseau) les frames de l'effet correspondant.
 // Retourne l'objet { frames, w, h } de l'effet, ou null s'il n'y en a pas.
-function loadShipEffect(shipId) {
-  const id = shipId || "";
-  if (shipEffectFor === id && (shipEffectReady || shipEffectLoading)) return shipEffectInfo();
-  shipEffectFor = id;
-  shipEffectImgs = [];
-  shipEffectReady = false;
-
+function ensureShipEffect(shipId) {
+  const id = String(shipId || "");
   const info = SHIP_EFFECTS[id];
-  if (!info) { shipEffectLoading = true; return null; }
-
-  shipEffectLoading = true;
-  const promises = [];
-  shipEffectImgs = new Array(info.frames);
-  for (let i = 0; i < info.frames; i++) {
-    const src = `${info.path}${1 + i}.png`;
-    promises.push(loadImage(src, { priority: false }).then((img) => (shipEffectImgs[i] = img)));
+  if (!info) return null;
+  if (!shipEffectCache.has(id)) {
+    const entry = { imgs: new Array(info.frames), ready: false };
+    shipEffectCache.set(id, entry);
+    const promises = [];
+    for (let i = 0; i < info.frames; i++) {
+      const src = `${info.path}${1 + i}.png`;
+      promises.push(loadImage(src, { priority: false }).then((img) => (entry.imgs[i] = img)));
+    }
+    Promise.all(promises).then(() => { entry.ready = true; }).catch(() => {});
   }
-  shipEffectPromise = Promise.all(promises).then(() => { shipEffectReady = true; shipEffectLoading = false; });
   return info;
+}
+
+function loadShipEffect(shipId) {
+  shipEffectFor = String(shipId || "");
+  return ensureShipEffect(shipEffectFor);
 }
 
 function shipEffectInfo() {
@@ -23553,10 +23608,14 @@ function shipEffectInfo() {
 
 // Dessine l'effet superposé par-dessus le vaisseau (boucle à l'infini, 60 fps).
 // under=true : effets dessinés sous la coque (aura Neonbody).
-function drawShipEffectOverlay(under = false) {
-  const info = SHIP_EFFECTS[shipEffectFor];
+// shipId : vaisseau à dessiner (par défaut notre vaisseau).
+function drawShipEffectOverlay(under = false, shipId = shipEffectFor) {
+  const id = String(shipId || "");
+  const info = ensureShipEffect(id);
   if (!info || !!info.under !== !!under) return;
-  if (!shipEffectReady || !shipEffectImgs || !shipEffectImgs.length) return;
+  const entry = shipEffectCache.get(id);
+  if (!entry || !entry.ready) return;
+  const shipEffectImgs = entry.imgs;
   const t = performance.now() / 1000;
   const fps = Number(info.fps) || SHIP_EFFECT_FPS;
   // Boucle sans coupure (loopBlend) : deux lectures décalées d'une
@@ -30439,7 +30498,7 @@ function drawTbrClones(ox, oy, remote = null) {
     if (basePath && !isImgReady(baseImage)) { try { loadImage(basePath, { priority: true }); } catch {} }
     if (remote) {
       const now = performance.now();
-      try { petEngine.update(c, Math.min(0.1, Math.max(0, (now - (c._engineAt ?? now - 16)) / 1000)), GAME_SETTINGS.shipSmoke); } catch {}
+      try { petEngine.update(c, Math.min(0.1, Math.max(0, (now - (c._engineAt ?? now - 16)) / 1000)), GAME_SETTINGS.remoteShipSmoke !== false); } catch {}
       c._engineAt = now;
     }
     ctx.save();
@@ -30470,7 +30529,7 @@ function drawTbrClones(ox, oy, remote = null) {
       const [cloneW, cloneH] = petDrawSize(designId, sprite);
       drawCenteredImage(ctx, sprite, cloneW, cloneH, renderSmoothingOn());
       // Clé = le clone lui-même (objet stable) pour l'anim des réacteurs.
-      if (GAME_SETTINGS.shipSmoke) {
+      if (remote ? GAME_SETTINGS.remoteShipSmoke !== false : GAME_SETTINGS.shipSmoke) {
         try { petEngine.draw(ctx, c, sprite, frame, isImgReady); } catch {}
       }
     }
@@ -30616,7 +30675,7 @@ function tickEngineTrails(dt) {
       // Bots JPC : réacteur + fumée façon joueur (coque SHIP_PACKS).
       if (enemy.isJpcBot === true) {
         const pack = enemy._jpcPack || (enemy._jpcPack = getShipPackByIdData(enemy.jpcShip) || null);
-        const smokeOn = !!(pack && GAME_SETTINGS.shipSmoke !== false);
+        const smokeOn = !!(pack && GAME_SETTINGS.remoteShipSmoke !== false);
         try { if (pack) shipEngine.update(enemy, pack, dt, smokeOn); } catch {}
         if (!pack || !smokeOn || !shouldDetectNpc(player, enemy, NPC_SENSOR_RANGES.visibility, lockedNpc)) {
           enemy._trailAcc = 0;
@@ -42656,8 +42715,8 @@ function designParticleSeed(value) {
   return (hash >>> 0) / 4294967296;
 }
 
-function drawCustomDesignParticles(shipId, ownerId = "self") {
-  if (!GAME_SETTINGS.customDesignEffects) return;
+function drawCustomDesignParticles(shipId, ownerId = "self", remote = false) {
+  if (remote ? GAME_SETTINGS.remoteShipEffect === false : !GAME_SETTINGS.customDesignEffects) return;
   const designId = String(shipId || "").toLowerCase();
   const notes = designId === "pusat_plus_zbli";
   const hearts = designId === "goliath_plus_stifler";
@@ -43792,13 +43851,13 @@ function drawRemoteAbilityFx(r, shipFx) {
       ctx.translate(Number(clone.rx ?? clone.x) - rx, Number(clone.ry ?? clone.y) - ry);
       // Lissage du rendu graphique (suivi continu en mouvement).
       drawCenteredImage(ctx, view.img, view.w, view.h, renderSmoothingOn());
-      if (GAME_SETTINGS.shipSmoke) {
+      if (GAME_SETTINGS.remoteShipSmoke !== false) {
         shipEngine.update(clone, view.pack, 0.016, true);
         shipEngine.draw(ctx, { ...clone, angle: clone.rangle ?? clone.angle }, view.pack, isImgReady, view.frame);
       }
       const slots = r.droneSlots || [];
       const offsets = getDroneFormationOffsets(slots.length, r.dform || "standard") || [];
-      if (GAME_SETTINGS.drones && offsets.length) {
+      if (GAME_SETTINGS.remoteDrones && offsets.length) {
         const angle = Number(clone.rangle ?? clone.angle) || 0;
         const ca = Math.cos(angle + Math.PI), sa = Math.sin(angle + Math.PI);
         const frame = Math.floor(view.frame * 32 / Math.max(1, view.pack.frames)) % 32 + 1;
@@ -44482,6 +44541,9 @@ function drawNetplayRemotes(ox, oy) {
             const sil = outlineSilhouette(`net-ship:${r.id}:${pack?.id || r.shipId}:${idx}`, img, w, h, "#259abb");
             strokeOutlineCentered(sil, w, h, "#259abb", petLocatorPulse());
           }
+          // Effets de vaisseau du joueur distant (aura sous la coque).
+          const remoteFx = GAME_SETTINGS.remoteShipEffect !== false;
+          if (remoteFx) drawShipEffectOverlay(true, pack?.id || r.shipId);
           // Lissage du rendu graphique (suivi continu en mouvement).
           drawCenteredImage(ctx, img, pack.w ?? 170, pack.h ?? 170, renderSmoothingOn());
           // Lock à la forme : image affichée mémorisée sur le proxy du joueur.
@@ -44490,7 +44552,13 @@ function drawNetplayRemotes(ox, oy) {
             if (lockProxy) lockProxy._lockShape = { img, w: pack.w ?? 170, h: pack.h ?? 170 };
           } catch {}
           drawPoliceGyro(r.shipId, idx, pack.w ?? 170, pack.h ?? 170);
-          drawCustomDesignParticles(r.shipId, r.id);
+          // Effet de vaisseau (Ship_effet) par-dessus la coque distante.
+          if (remoteFx) {
+            ctx.save();
+            drawShipEffectOverlay(false, pack?.id || r.shipId);
+            ctx.restore();
+          }
+          drawCustomDesignParticles(r.shipId, r.id, true);
           drawn = true;
         }
       }
@@ -44559,13 +44627,13 @@ function drawNetplayRemotes(ox, oy) {
         const moving = r.moving === true || Math.hypot(Number(r.vx) || 0, Number(r.vy) || 0) > 8;
         drawTravelEngineFxFor(eng, pack, remoteFrame, elapsed, rBoost.sec, 24, moving);
       } else {
-        shipEngine.update(eng, pack, 0.016, GAME_SETTINGS.shipSmoke);
-        shipEngine.draw(ctx, eng, pack, isImgReady, remoteFrame);
+        shipEngine.update(eng, pack, 0.016, GAME_SETTINGS.remoteShipSmoke !== false);
+        if (GAME_SETTINGS.remoteShipSmoke !== false) shipEngine.draw(ctx, eng, pack, isImgReady, remoteFrame);
       }
       // Les flammes seules etaient dessinees auparavant. Le meme emetteur de
       // particules que le vaisseau local produit maintenant la trainee monde,
       // avec un accumulateur persistant dans `eng`.
-      if (GAME_SETTINGS.shipSmoke) {
+      if (GAME_SETTINGS.remoteShipSmoke !== false) {
         emitEngineTrail(eng, pack, 0.016, null, "ship", remoteFrame);
       }
     } catch {}
@@ -44792,7 +44860,7 @@ function drawNetplayRemotes(ox, oy) {
             peng.holder.x = wx;
             peng.holder.y = wy;
             peng.px = wx; peng.py = wy;
-            try { petEngine.update(peng.holder, 0.016, GAME_SETTINGS.shipSmoke); } catch {}
+            try { petEngine.update(peng.holder, 0.016, GAME_SETTINGS.remoteShipSmoke !== false); } catch {}
             ctx.save();
             // Le PET suit le balancement du vaisseau (+ son flottement propre).
             ctx.translate(prx - x, pry - y + swayBob);
@@ -44802,7 +44870,7 @@ function drawNetplayRemotes(ox, oy) {
             const [remotePetW, remotePetH] = petDrawSize(pdesign, psprite);
             drawCenteredImage(ctx, psprite, remotePetW, remotePetH, renderSmoothingOn());
             try { if (remotePetProxy) remotePetProxy._lockShape = { img: psprite, w: remotePetW, h: remotePetH }; } catch {}
-            try { if (GAME_SETTINGS.shipSmoke) petEngine.draw(ctx, peng.holder, psprite, pframe, isImgReady); } catch {}
+            try { if (GAME_SETTINGS.remoteShipSmoke !== false) petEngine.draw(ctx, peng.holder, psprite, pframe, isImgReady); } catch {}
             // Etiquette du REX distant : pseudo + firme, comme sur son ecran.
             try {
               const petPseudo = String(r.petn || "P.E.T");
@@ -44832,7 +44900,7 @@ function drawNetplayRemotes(ox, oy) {
             ctx.restore();
             // Trails reacteur du PET distant (memes particules que le notre).
             try {
-              if (GAME_SETTINGS.shipSmoke) {
+              if (GAME_SETTINGS.remoteShipSmoke !== false) {
                 emitEngineTrail(peng.holder, { sprite: { w: PET_DRAW_W, h: PET_DRAW_H }, speed: 320 }, 0.016, null, "pet", pframe, pimg, r.id);
               }
             } catch {}
@@ -46239,7 +46307,8 @@ function drawDroneCosmeticEffect(ctx, fx) {
 // sprites du design. Visuels seuls (aucun dégât direct).
 function drawNpcDrones(e) {
   try {
-    if (!GAME_SETTINGS.drones) return;
+    // Drones des NPC et bots JPC : ce sont des drones « des autres ».
+    if (!GAME_SETTINGS.remoteDrones) return;
     if (!e || !(e.hp > 0)) return;
     const cfg = e.droneCfg || NPC_TYPES[e.type]?.drones;
     const count = Math.max(0, Math.min(12, Math.floor(Number(cfg?.count) || 0)));
@@ -50216,7 +50285,7 @@ for (let i = bullets.length - 1; i >= 0; i--) {
       // constante à toute vitesse — couvre tout le vol même à 3 s.
       // Option "Roquettes : traînées et fumée" : coupée = aucun spawn, vol sec.
       let rocketFxOn = true;
-      try { rocketFxOn = GAME_SETTINGS.rocketSmoke !== false; } catch {}
+      try { rocketFxOn = b._netVisual ? GAME_SETTINGS.remoteRocketSmoke !== false : GAME_SETTINGS.rocketSmoke !== false; } catch {}
       const lastPt = b.trail?.length ? b.trail[b.trail.length - 1] : null;
       const stepMoved = lastPt ? Math.hypot(b.x - lastPt.x, b.y - lastPt.y) : 99;
       b.smokeDist = (b.smokeDist || 0) + stepMoved;
@@ -50558,7 +50627,7 @@ for (let i = enemyBullets.length - 1; i >= 0; i--) {
     // Fumée arc-en-ciel + filet (gris pour le lance-roquettes), comme les
     // roquettes joueur. Coupé par la même option roquettes.
     let jpcRocketFxOn = true;
-    try { jpcRocketFxOn = GAME_SETTINGS.rocketSmoke !== false; } catch {}
+    try { jpcRocketFxOn = GAME_SETTINGS.remoteRocketSmoke !== false; } catch {}
     const lastPt = b.trail?.length ? b.trail[b.trail.length - 1] : null;
     const stepMoved = lastPt ? Math.hypot(b.x - lastPt.x, b.y - lastPt.y) : 99;
     b.smokeDist = (b.smokeDist || 0) + stepMoved;
@@ -51633,7 +51702,7 @@ try {
   if (isHalloweenEventActive()) loadImage(currentHalloweenBackgroundSrc(), { priority: true });
 } catch {}
 // Précharge la variante adaptée si l'écran change (redim / drag inter-écrans).
-// Enregistré une seule fois : le fondu existant (bgCrossfade) bascule tout seul
+// Enregistré une seule fois : drawMapBackground() bascule tout seul
 // vers la nouvelle src retournée par currentMapBackgroundSrc().
 if (!window.__hwBgResizeHook) {
   window.__hwBgResizeHook = true;
@@ -51657,9 +51726,6 @@ try {
   });
 } catch {}
 
-// Fondu enchaîné entre deux fonds (ex : bascule Halloween en direct).
-const BG_FADE_MS = 1500;
-const bgCrossfade = { from: null, to: null, start: 0 };
 
 function drawBgCover(img, alpha, ox = 0, oy = 0) {
   const sourceW = Math.max(1, Number(img.naturalWidth || img.width) || 1920);
@@ -51811,46 +51877,25 @@ function drawBgNative(img, alpha) {
 }
 
 function drawMapBackground() {
-  // ✅ maps sans fond (ex. Gate Eternal) : espace noir pur, ni fond global
-  // ni fond Halloween/event. Reset du fondu pour une réapparition propre.
-  if (rules?.noBackground === true) {
-    bgCrossfade.from = null;
-    bgCrossfade.to = null;
+  // ✅ maps sans fond : espace noir pur, ni fond global ni fond d'event.
+  if (rules?.noBackground === true) return;
+  // Changement de fond instantané à chaque changement de map (pas de fondu) :
+  // l'ancien fond n'est jamais redessiné ; tant que le nouveau charge, le
+  // canvas reste sur sa couleur de fond puis l'image apparaît d'un coup.
+  const src = currentMapBackgroundSrc();
+  const img = getCachedImage(src);
+  if (!isImgReady(img)) return;
+  // Luminosité réglable : fond dessiné en transparence sur l'espace sombre.
+  const bgAlpha = clamp(Number(GAME_SETTINGS.bgBrightness ?? 100) || 0, 0, 100) / 100;
+  if (MAP_BACKGROUND_NATIVE_SRCS.has(src)) {
+    drawBgNative(img, bgAlpha);
     return;
   }
-  const target = currentMapBackgroundSrc();
-  const now = performance.now();
-  // Nouveau fond prêt : fondu enchaîné (ex : Halloween qui tombe en direct).
-  // Tant que la nouvelle image n'est pas prête, on garde l'ancien fond.
-  if (target !== bgCrossfade.to) {
-    const img = getCachedImage(target);
-    if (isImgReady(img)) {
-      bgCrossfade.from = bgCrossfade.to;
-      bgCrossfade.to = target;
-      bgCrossfade.start = now;
-    }
-  }
-  const toImg = getCachedImage(bgCrossfade.to || target);
-  if (!isImgReady(toImg)) return;
-  // Parallaxe calculée une fois par frame (même offset pour les 2 couches du fondu).
-  const probeW = Math.max(1, Number(toImg.naturalWidth || toImg.width) || 1920);
-  const probeH = Math.max(1, Number(toImg.naturalHeight || toImg.height) || 1080);
+  const probeW = Math.max(1, Number(img.naturalWidth || img.width) || 1920);
+  const probeH = Math.max(1, Number(img.naturalHeight || img.height) || 1080);
   const probeScale = Math.max(innerWidth / probeW, innerHeight / probeH) * (bgParallaxCfg.enabled ? bgParallaxCfg.overscan : 1);
   const off = currentBgParallaxOffset(probeW * probeScale, probeH * probeScale);
-  const fromImg = bgCrossfade.from ? getCachedImage(bgCrossfade.from) : null;
-  const t = bgCrossfade.from ? (now - bgCrossfade.start) / BG_FADE_MS : 1;
-  const toSrc = bgCrossfade.to || target;
-  const draw = (src, img, a) => {
-    if (MAP_BACKGROUND_NATIVE_SRCS.has(src)) drawBgNative(img, a);
-    else drawBgCover(img, a, off.x, off.y);
-  };
-  if (!fromImg || !isImgReady(fromImg) || t >= 1) {
-    if (t >= 1) bgCrossfade.from = null;
-    draw(toSrc, toImg, 1);
-    return;
-  }
-  draw(bgCrossfade.from, fromImg, 1);
-  draw(toSrc, toImg, t);
+  drawBgCover(img, bgAlpha, off.x, off.y);
 }
 
 // Champ d'étoiles permanent : petites étoiles autour du joueur qui
@@ -52430,7 +52475,7 @@ function draw() {
   ctx.fillRect(0, 0, innerWidth, innerHeight);
   // Option textures : OFF = vide spatial uni, murs + fond masqués.
   // Fond en repère écran : il couvre toujours l'écran, zoom ou pas.
-  if (GAME_SETTINGS.textures) drawMapBackground();
+  if (GAME_SETTINGS.textures && Number(GAME_SETTINGS.bgBrightness ?? 100) > 0) drawMapBackground();
 
   // Zoom monde : tout ce qui suit (jusqu'à setScreenTransform) est dessiné
   // dans un repère viewW x viewH mis à l'échelle ; le HUD reste intact.
@@ -52637,7 +52682,7 @@ function draw() {
     // Bots JPC : flammes réacteur façon joueur (coque SHIP_PACKS).
     if (e.isJpcBot === true) {
       const pack = e._jpcPack || (e._jpcPack = getShipPackByIdData(e.jpcShip) || null);
-      if (pack && GAME_SETTINGS.shipSmoke !== false) {
+      if (pack && GAME_SETTINGS.remoteShipSmoke !== false) {
         try {
           const frames = Math.max(1, Number(pack.frames) || 32);
           const idx = angleToFrameIndex(Number(e.angle || 0) + (pack.angleOffset || 0), frames);
@@ -52952,7 +52997,7 @@ function draw() {
     // Filet fin derrière les roquettes : gris pour le lanceur, arc-en-ciel
     // pour les roquettes normales. Coupé par l'option roquettes.
     let rocketTrailOn = true;
-    try { rocketTrailOn = GAME_SETTINGS.rocketSmoke !== false; } catch {}
+    try { rocketTrailOn = b._netVisual ? GAME_SETTINGS.remoteRocketSmoke !== false : GAME_SETTINGS.rocketSmoke !== false; } catch {}
     if (rocketTrailOn && b.isRocket && b.trail?.length > 1) drawRocketExhaust(b, ox, oy);
     const ang = Math.atan2(b.vy, b.vx);
     if (PLAYER_BULLET_SPRITES[b.key]?.trail === "gold") drawGoldShotTrail(b, x, y, ang);
@@ -52969,7 +53014,7 @@ function draw() {
     // Filet des roquettes JPC : gris pour le lanceur, arc-en-ciel sinon
     // (comme les roquettes joueur, même option roquettes).
     let jpcTrailOn = true;
-    try { jpcTrailOn = GAME_SETTINGS.rocketSmoke !== false; } catch {}
+    try { jpcTrailOn = GAME_SETTINGS.remoteRocketSmoke !== false; } catch {}
     if (jpcTrailOn && b.isRocket === true && b.trail?.length > 1) drawRocketExhaust(b, ox, oy);
     const ang = Math.atan2(b.vy, b.vx);
     const scale = b.scale ?? 1.5;

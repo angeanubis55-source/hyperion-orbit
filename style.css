@@ -29717,3 +29717,30 @@ html body #botWindow.botCompact .botCompactTime {
   font-size:11px;
   text-align:center;
 }
+
+/* Paramètres : curseur « Luminosité du fond » (même style que l'audio). */
+#settingsWindow .settingsBgBrightnessRow > .settingsVolumeRow {
+  display:flex !important;
+  align-items:center !important;
+  gap:8px !important;
+  overflow:visible !important;
+  padding:0 4px !important;
+}
+#settingsWindow .settingsBgBrightnessRow .settingsVolumeSlider {
+  flex:1 1 auto !important;
+  min-width:0 !important;
+  margin:0 !important;
+}
+#settingsWindow .settingsBgBrightnessRow .settingsVolumeValue {
+  flex:0 0 auto !important;
+  min-width:40px !important;
+  text-align:center !important;
+  color:#7cf0ff !important;
+  font-size:10px !important;
+  font-weight:900 !important;
+  font-variant-numeric:tabular-nums !important;
+  background:rgba(0,217,255,.10) !important;
+  border:1px solid rgba(0,217,255,.25) !important;
+  border-radius:6px !important;
+  padding:3px 6px !important;
+}

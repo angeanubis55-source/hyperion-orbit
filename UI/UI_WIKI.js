@@ -217,8 +217,8 @@ function pageVaisseaux() {
       "Un design est une apparence rattachée à une coque : il faut posséder le vaisseau parent.",
       "Il garde les stats du vaisseau de base. Certains designs ajoutent un bonus ou une compétence propre, affichés en boutique.",
       "Le prix d'un design dépend de sa coque et de ses bonus propres uniquement.",
-      "Certains designs ont un effet animé (Elysium, Empyrian, Neon...) : option « Afficher les effets de vaisseau » des paramètres.",
-      "Flamme de réacteur : bleue par défaut, propre à certains vaisseaux (Spearhead, Retiarus Plus, Solace Plus Striker, Hyperion Cerevisia, designs Neon). Option « Afficher les moteurs et fumées ».",
+      "Certains designs ont un effet animé (Elysium, Empyrian, Neon...) : option « Afficher les effets de mon vaisseau » des paramètres.",
+      "Flamme de réacteur : bleue par défaut, propre à certains vaisseaux (Spearhead, Retiarus Plus, Solace Plus Striker, Hyperion Cerevisia, designs Neon). Option « Afficher mes moteurs et fumées ».",
     ])),
     card(`Designs Neon (${neon.length})`, list([
       "Uniquement à l'assemblage (atelier), jamais en boutique.",
