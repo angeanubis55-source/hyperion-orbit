@@ -29718,20 +29718,26 @@ html body #botWindow.botCompact .botCompactTime {
   text-align:center;
 }
 
-/* Paramètres : curseur « Luminosité du fond » (même style que l'audio). */
-#settingsWindow .settingsBgBrightnessRow > .settingsVolumeRow {
+/* Paramètres : curseur « Luminosité du fond » dans la card « Afficher le fond ». */
+#settingsWindow .settingsBgCard .settingsBgCardBody {
+  display:flex !important;
+  flex-direction:column !important;
+  gap:6px !important;
+  flex:1 1 auto !important;
+  min-width:0 !important;
+}
+#settingsWindow .settingsBgCard .settingsBgBrightnessRow {
   display:flex !important;
   align-items:center !important;
   gap:8px !important;
-  overflow:visible !important;
-  padding:0 4px !important;
+  min-width:0 !important;
 }
-#settingsWindow .settingsBgBrightnessRow .settingsVolumeSlider {
+#settingsWindow .settingsBgCard .settingsBgBrightnessRow .settingsVolumeSlider {
   flex:1 1 auto !important;
   min-width:0 !important;
   margin:0 !important;
 }
-#settingsWindow .settingsBgBrightnessRow .settingsVolumeValue {
+#settingsWindow .settingsBgCard .settingsBgBrightnessRow .settingsVolumeValue {
   flex:0 0 auto !important;
   min-width:40px !important;
   text-align:center !important;

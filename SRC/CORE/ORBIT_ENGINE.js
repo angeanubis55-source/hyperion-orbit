@@ -11534,6 +11534,12 @@ function wireSettingsWindow() {
   bgBright?.addEventListener("input", () => {
     setBgBrightness(bgBright.value);
   });
+  // Curseur dans la card « Afficher le fond » : un clic sur sa ligne ne doit
+  // pas cocher/décocher la case du label.
+  bgBright?.closest(".settingsBgBrightnessRow")?.addEventListener("click", (ev) => {
+    if (ev.target !== bgBright) ev.preventDefault();
+    ev.stopPropagation();
+  });
 
   document.getElementById("optSmoothRender")?.addEventListener("change", (ev) => {
     setGameSetting("smoothRender", ev.currentTarget.checked);
