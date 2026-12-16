@@ -5,8 +5,8 @@ export const ABILITY_DAMAGE_RULES = Object.freeze({
   ability_venom: { start: 1500, step: 200, cap: 8500, duration: 35, directHp: true, execute: 100000, range: Infinity },
   "ability_hecate_particle-beam": { start: 8050, step: 6000, duration: 5, directHp: true, range: 1000 },
   "ability_hecate-plus_particle-beam-plus": { start: 10000, step: 6000, duration: 6, directHp: true, range: 1000 },
-  ability_solaris_inc: { start: 25000, duration: 3, radius: 600, final: 75000 },
-  "ability_solaris-plus_incinerate-plus": { start: 50000, duration: 3, radius: 800, final: 75000 },
+  ability_solaris_inc: { start: 26500, duration: 3, radius: 600, final: 75000 },
+  "ability_solaris-plus_incinerate-plus": { start: 53000, duration: 3, radius: 800, final: 75000 },
   ability_paladin_ripper: { start: 10000, laserMult: 3, duration: 3, radius: 600 },
   "ability_basilisk_noxious-nebula": { start: 14000, stack: 0.05, duration: 10, radius: 500, zone: true },
 });

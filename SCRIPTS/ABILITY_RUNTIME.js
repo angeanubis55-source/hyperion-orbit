@@ -265,13 +265,7 @@ export function tickAbilityStates(room, sim, now, emit, groupOf) {
           npc._drawFireUntil = fx.until;
         }
       }
-      if (active && (key === "ability_solaris_inc" || key === "ability_solaris-plus_incinerate-plus") && !state.safe) {
-        const radius = key === "ability_solaris_inc" ? 600 : 800;
-        for (const npc of sim?.entries?.values() || []) {
-          if (!alive(npc) || sim.inSafe(npc.x, npc.y) || Math.hypot(npc.x - state.x, npc.y - state.y) > radius) continue;
-          if (!npc._incHold) npc._incHold = { by: state.id, key, until: fx.until, radius: radius * 0.35, angle: Math.atan2(npc.y - state.y, npc.x - state.x) };
-        }
-      }
+      // Incinération (Solaris) : simple halo de dégâts, plus d'aspiration des NPC.
       if (!active) {
         if (key === "ability_diminisher" && !(now < state._jamUntil)) state.sh *= 0.7;
         if (key === "ability_hammerclaw-plus_reallocate" && !(now < state._jamUntil) && fx.pool > 0) {

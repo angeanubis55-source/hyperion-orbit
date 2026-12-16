@@ -2262,13 +2262,6 @@ drainPlayerHits() {
     // Cumul des dégâts par joueur et par incarnation (top dégâts Invoke /
     // Mindfire). Reset automatique si l'entrée est recyclée (seq change).
     if (applied > 0) {
-      if (hit?.abilityFinal && (hit.ability === "ability_solaris_inc" || hit.ability === "ability_solaris-plus_incinerate-plus") && entry.hp > 0) {
-        const distance = Math.hypot(entry.x - shooter.x, entry.y - shooter.y) || 1;
-        const push = hit.ability === "ability_solaris_inc" ? 1200 : 1600;
-        entry.x = clamp(entry.x + (entry.x - shooter.x) / distance * push, 80, this.world.w - 80);
-        entry.y = clamp(entry.y + (entry.y - shooter.y) / distance * push, 80, this.world.h - 80);
-        entry._incHold = null;
-      }
       try {
         if (!entry.dmgBy || entry.dmgSeq !== entry.seq) {
           entry.dmgBy = new Map();

@@ -423,18 +423,18 @@ export const ABILITIES = Object.freeze({
   ),
 
   // ---- Solaris ----
-  // Halo blanc nacre 600 : attaques coupees, aspires + orbite 3s, 1 halo/s. Fin : 75k + ejection 1200.
+  // Halo pulsant 600 pendant 3 s : 26 500 / s, fin 75k. Ni aspiration ni éjection.
   "ability_solaris_inc": A(
     "ability_solaris_inc", "solaris", "Solaris", "Incinération", "zone",
-    "Halo 600 pendant 3 s, fin : 75k + éjection 1200.",
+    "Halo pulsant 600 pendant 3 s : 26 500/s, fin : 75k.",
     "", "", 90, 3, "done" // ✅
   ),
 
   // ---- Solaris Plus ----
-  // Pareil : halo 800, 75k + ejection 1600. Passif Locked+Loaded.
+  // Pareil : halo 800, 53 000 / s, fin 75k. Passif Locked+Loaded.
   "ability_solaris-plus_incinerate-plus": A(
     "ability_solaris-plus_incinerate-plus", "solaris_plus", "Solaris Plus", "Incinération Plus", "zone",
-    "Halo 800 3 s, fin 75k + éjection 1600, passif +3 %/module.",
+    "Halo pulsant 800 pendant 3 s : 53 000/s, fin 75k, passif +3 %/module.",
     "", "", 80, 3, "done" // ✅
   ),
 

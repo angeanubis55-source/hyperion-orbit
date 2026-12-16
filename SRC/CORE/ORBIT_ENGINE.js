@@ -2466,41 +2466,59 @@ function activateSolPlus() {
   startSolPlusCooldown();
   showNotification("Nano-réparateur Plus : +100 % HP, +100 % vitesse 1 s", 2, "info");
 }
+// Halo d'Incinération (Solaris / Solaris Plus) : halo pulsant léger.
+// Sprite radial pré-rendu une seule fois (256 px) puis simplement étiré :
+// 1 drawImage + 1 cercle par frame, aucun dégradé recalculé.
+let fireHaloSprite = null;
+function getFireHaloSprite() {
+  if (fireHaloSprite) return fireHaloSprite;
+  const size = 256;
+  const c = document.createElement("canvas");
+  c.width = size;
+  c.height = size;
+  const g = c.getContext("2d");
+  const half = size / 2;
+  const grad = g.createRadialGradient(half, half, 0, half, half, half);
+  grad.addColorStop(0, "rgba(255,120,30,0)");
+  grad.addColorStop(0.55, "rgba(255,110,25,0.10)");
+  grad.addColorStop(0.85, "rgba(255,140,40,0.32)");
+  grad.addColorStop(0.96, "rgba(255,190,80,0.55)");
+  grad.addColorStop(1, "rgba(255,190,80,0)");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, size, size);
+  fireHaloSprite = c;
+  return c;
+}
 function drawFireRing(radius) {
-  // Cercle rond + un peu de glow, clignotant. Rien de plus.
-  const blink = 0.65 + 0.35 * Math.sin(performance.now() / 1000 * 6);
+  // Pulsation calée sur la brûlure (1 coup/s) : gonfle puis retombe.
+  const phase = (performance.now() / 1000) % 1;
+  const pulse = Math.pow(1 - phase, 2);
+  const r = radius * (0.94 + 0.06 * pulse);
   ctx.save();
-  ctx.lineCap = "round";
-  ctx.globalAlpha = 0.3 * blink;
-  ctx.strokeStyle = "rgba(255,110,25,1)";
-  ctx.lineWidth = 12;
-  ctx.beginPath();
-  ctx.arc(0, 0, radius, 0, TAU);
-  ctx.stroke();
-  ctx.globalAlpha = 0.9 * blink;
+  ctx.globalAlpha *= 0.55 + 0.45 * pulse;
+  ctx.drawImage(getFireHaloSprite(), -r, -r, r * 2, r * 2);
+  ctx.globalAlpha = 0.5 + 0.4 * pulse;
   ctx.strokeStyle = "rgba(255,170,60,1)";
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.arc(0, 0, radius, 0, TAU);
   ctx.stroke();
   ctx.restore();
 }
-// --- Solaris Incineration (spec SHIP_ABILITIES) : halo 3 s puis burst
-// final 75k + éjection (1200 base / 1600 Plus). Toggle (re-clic = arrêt
-// SANS burst + recharge). Brûlure 1 hit/s pendant le halo conservée.
+// --- Solaris Incineration (spec SHIP_ABILITIES) : halo pulsant 3 s
+// (26 500 / s, Plus 53 000 / s) puis burst final 75k, sans aspiration ni
+// éjection. Toggle (re-clic = arrêt SANS burst + recharge).
 // Solaris Plus : même modèle, halo 800, CD 80 s. Passif Locked+Loaded
 // (voir shipPassiveDamageMult).
 const INC_DURATION = 3;
 const INC_COOLDOWN = 90;
 const INC_RADIUS = 600;
-const INC_DPS = 25000;
+const INC_DPS = 26500;
 const INC_FINAL_DMG = 75000;
-const INC_EJECT = 1200;
 const INC_PLUS_DURATION = 3;
 const INC_PLUS_COOLDOWN = 80;
 const INC_PLUS_RADIUS = 800;
-const INC_PLUS_DPS = 50000;
-const INC_PLUS_EJECT = 1600;
+const INC_PLUS_DPS = 53000;
 function startIncCooldown(plus) {
   // Variante explicite (true = Plus, false = base) ; sans param = le vaisseau.
   // Chaque bouton gère SA compétence : finir/couper l'une ne touche pas l'autre.
@@ -2547,7 +2565,6 @@ function activateInc(forcePlus) {
   persistCdUntil(plus ? "incPlusFx" : "incFx", plus ? INC_PLUS_DURATION : INC_DURATION);
   showNotification(plus ? "Halo 800" : "Halo 600", 2.5, "info");
 }
-// Tient un NPC : attaques coupees + aspire en orbite autour de nous.
 function incBurn(plus) {
   // Brûlure 1 hit/s à TOUS les ennemis autour (NPC + joueurs hostiles,
   // pas de tir ami ; chaque variante son halo).
@@ -2573,13 +2590,9 @@ function incBurn(plus) {
   } catch {}
 }
 // Burst final d'Incinération (fin NATURELLE du halo uniquement, jamais sur
-// toggle-cut) : 75k à tous les ennemis dans le halo + éjection radiale des
-// NPC (1200 base / 1600 Plus). Les joueurs adverses subissent le burst via
-// damageEnemy->sendPvpHit ; leur mouvement reste autoritaire serveur (pas
-// de téléport forcée distante).
+// toggle-cut) : 75k à tous les ennemis dans le halo, sans éjection.
 function incFinalBurst(plus) {
   const radius = plus ? INC_PLUS_RADIUS : INC_RADIUS;
-  const eject = plus ? INC_PLUS_EJECT : INC_EJECT;
   const ability = plus ? "ability_solaris-plus_incinerate-plus" : "ability_solaris_inc";
   const r2 = radius * radius;
   const cx = Number(player.x) || 0, cy = Number(player.y) || 0;
@@ -2596,17 +2609,8 @@ function incFinalBurst(plus) {
       if (dist2(cx, cy, e.x, e.y) > r2) continue;
     } catch { continue; }
     burstHit(e);
-    // Éjection NPC uniquement (ni joueur local ni proxy réseau : les
-    // joueurs sont éjectés côté serveur, voir pvpHit).
-    try {
-      if (e._netPlayer != null || e._netPet != null || e.isPetTarget) continue;
-      const dx = Number(e.x) - cx, dy = Number(e.y) - cy;
-      const d = Math.hypot(dx, dy) || 1;
-      e.x = Number(e.x) + (dx / d) * eject;
-      e.y = Number(e.y) + (dy / d) * eject;
-    } catch {}
   }
-  // Joueurs hostiles : burst 75k tagué (serveur : bypass + éjection).
+  // Joueurs hostiles : burst 75k tagué.
   try {
     for (const e of pvpFoesInRadius(cx, cy, radius)) burstHit(e);
   } catch {}
@@ -29803,8 +29807,14 @@ function updatePet(dt) {
   const preFetch = validatePetFetch(petGears) || scanPetFetch(petGears);
   // Distancé sur la même map (vitesse, saut...) : il réapparaît à côté de nous
   // à la frame suivante au lieu de traverser la carte. Une box encore à
-  // ramasser (portée G-AL + radar, jusqu'à ~4 500) passe avant.
-  if (ownerDistance > PET_MAX_CHASE_DIST && preFetch == null) {
+  // ramasser passe avant. Le seuil couvre toute la portée de collecte
+  // (G-AL / G-AR + protocoles radar) : après sa dernière box au loin, le
+  // REX revient en volant au lieu d'être téléporté sur nous.
+  const petFetchReach = Math.max(
+    getPetGearRangeWithRadar("al", petGears.al, pet, account.user),
+    getPetGearRangeWithRadar("ar", petGears.ar, pet, account.user),
+  );
+  if (ownerDistance > Math.max(PET_MAX_CHASE_DIST, petFetchReach + 1500) && preFetch == null) {
     petState.ready = false;
     return;
   }
@@ -49195,7 +49205,7 @@ function update(dt) {
   } else {
     player.orcusCd = Math.max(0, (player.orcusCd || 0) - dt);
   }
-  // Solaris (spec) : halo 3 s, 1 hit/s, puis burst final 75k + éjection
+  // Solaris (spec) : halo 3 s, 1 hit/s, puis burst final 75k
   // sur fin NATURELLE uniquement. Normale et Plus indépendantes.
   if ((player.incT || 0) > 0) {
     player.incT = Math.max(0, player.incT - dt);

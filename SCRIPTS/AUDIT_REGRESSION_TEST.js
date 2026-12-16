@@ -205,7 +205,9 @@ test("le serveur accepte le P.E.T aussi loin que porte l'auto-loot", async () =>
   const { PET_GEAR_RANGES } = await import("../PET/PET_GEARS.js");
   const radar = Math.max(...[...read("../SRC/CORE/CATALOG.js").matchAll(/petProtocol: \{ key: "radar", level: \d+, pct: ([\d.]+)/g)].map(m => Number(m[1])));
   assert.ok(radar > 0, "protocole radar introuvable");
-  const reach = Math.max(...PET_GEAR_RANGES.al, ...PET_GEAR_RANGES.ar) * (1 + radar / 100);
+  const { PET_SLOT_TABLE } = await import("../PET/PET_TYPES.js");
+  const slots = Math.max(...PET_SLOT_TABLE.protocols);
+  const reach = Math.max(...PET_GEAR_RANGES.al, ...PET_GEAR_RANGES.ar) * (1 + slots * radar / 100);
   assert.ok(ANTICHEAT.PET_LEASH >= reach, `${ANTICHEAT.PET_LEASH} < ${Math.ceil(reach)}`);
 });
 

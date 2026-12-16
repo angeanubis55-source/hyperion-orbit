@@ -4364,33 +4364,6 @@ if (!payTechUse(ws, accountId, skill)) return;
           foe.state.moveBuck = 0;
           foe.state.freezeUntil = Math.max(Number(foe.state.freezeUntil) || 0, now + freezeSec * 1000);
         }
-        // Incinération (burst final vérifié) : éjection radiale de la victime
-        // (1200 base / 1600 Plus), comme les NPC en local. Mouvement forcé
-        // serveur : teleportSeq + stateCorrection comme usePhaseOut, sinon
-        // l'anticheat de déplacement de la victime la renverrait en arrière.
-        try {
-          if (msg.abilityFinal === true && (execAbility === "ability_solaris_inc"
-            || execAbility === "ability_solaris-plus_incinerate-plus")
-            && Number(foe.state.hp) > 0) {
-            const push = execAbility === "ability_solaris-plus_incinerate-plus" ? 1600 : 1200;
-            const fdx = Number(foe.state.x) - Number(me.state.x);
-            const fdy = Number(foe.state.y) - Number(me.state.y);
-            const flen = Math.hypot(fdx, fdy) || 1;
-            const world = serverMaps.get(mapId)?.world;
-            if (world && Number(world.w) > 160 && Number(world.h) > 160) {
-              const nx = Math.max(80, Math.min(Number(world.w) - 80, Number(foe.state.x) + (fdx / flen) * push));
-              const ny = Math.max(80, Math.min(Number(world.h) - 80, Number(foe.state.y) + (fdy / flen) * push));
-              Object.assign(foe.state, { x: nx, y: ny, vx: 0, vy: 0, moving: false,
-                motionBlocked: false, teleportSeq: (Number(foe.state.teleportSeq) || 0) + 1,
-                moveBuck: 0, moveBuckT: now });
-              try {
-                if (foe.ws && foe.ws.readyState === 1) {
-                  foe.ws.send(JSON.stringify({ t: "stateCorrection", map: mapId, x: nx, y: ny }));
-                }
-              } catch {}
-            }
-          }
-        } catch {}
         // Feed degats : la victime voit les chiffres (comme les NPC).
         if (applied > 0) {
           recordAbilityDamageDealt(me.state, applied, now);

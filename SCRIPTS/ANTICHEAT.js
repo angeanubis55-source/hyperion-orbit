@@ -17,8 +17,9 @@ const AC_PVP_DMG_CAP = 1e9, AC_PVP_DMG_REFILL = 150e6;
 const HEAL_BUDGET_RATE = 0.5, HEAL_BUDGET_CAP = 0.5;
 const REVIVE_REBASE_MAX = 0.25;
 // Distance PET-vaisseau acceptée : couvre l'auto-loot le plus long
-// (G-AL5 3938 + radar), sinon ses collectes lointaines sont refusées.
-const PET_LEASH = 5000;
+// (G-AL5 3938 × (1 + 12 protocoles radar × 15,75 %) ≈ 11 400), sinon ses
+// collectes lointaines sont refusées (position P.E.T ignorée par le serveur).
+const PET_LEASH = 12000;
 
 // (Export groupé ANTICHEAT en fin de fichier.)
 
