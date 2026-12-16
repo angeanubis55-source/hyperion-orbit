@@ -2544,7 +2544,7 @@ function sendNow(local, force = false) {
       shipId: String(local.shipId || ""),
       config: Number(local.config) === 2 ? 2 : 1,
       // B02 actifs (bonus de groupe) : ids synchronisés pour la fenêtre Boosters.
-      b2: Array.isArray(local.b2) ? local.b2.map(String).slice(0, 8) : [],
+      b2: Array.isArray(local.b2) ? local.b2.map(String).slice(0, 16) : [],
       hswap: Math.max(0, Math.min(3, Number(local.hswap) || 0)),
       hswapDur: Math.max(0.1, Math.min(3, Number(local.hswapDur) || 3)),
       hswapPaused: local.hswapPaused === true,

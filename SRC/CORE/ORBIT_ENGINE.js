@@ -19939,11 +19939,16 @@ const HANGAR_SWAP_FX = {
   ...DEFAULT_PORTAL_JUMP_FX,
   path: "ASSETS/PORTAL/NORMAUX/JUMP/",
 };
+// Échange de vaisseau au hangar : vortex warpAnimation (vidéo officielle
+// décodée, 30 images 400×400 à 12 i/s), dessiné par-dessus le vaisseau.
+const HANGAR_WARP_FX = { path: "ASSETS/HANGAR_WARP/", frames: 30, fps: 12, w: 400, h: 400 };
+let hangarWarpLastImage = null;
 let hangarSwapFramesRequested = false;
 let hangarSwapLastImage = null;
 function preloadHangarSwapImages() {
   if (hangarSwapFramesRequested) return;
   hangarSwapFramesRequested = true;
+  for (let i = 1; i <= HANGAR_WARP_FX.frames; i++) loadImage(`${HANGAR_WARP_FX.path}${i}.png`, { priority: true });
   for (let i = 0; i < Math.max(1, Number(HANGAR_SWAP_FX.frames) || 1); i++) {
     loadImage(getPortalFrameSrc(HANGAR_SWAP_FX, i), { priority: true });
   }
@@ -44548,7 +44553,10 @@ function drawNetplayRemotes(ox, oy) {
     try {
       const remaining = Number(r.hswap);
       const duration = Number(r.hswapDur) || HANGAR_SWAP_DURATION;
-      if (remaining > 0 && remaining <= duration) {
+      // Échange de hangar : vortex warp ; saut de carte : animation portail.
+      if (remaining > 0 && remaining <= duration && Math.abs(duration - HANGAR_SWAP_DURATION) < 0.01) {
+        drawHangarWarpImage(Number(r.hswapElapsed) || 0, duration);
+      } else if (remaining > 0 && remaining <= duration) {
         drawHangarSwapImage(Number(r.hswapElapsed) || 0, duration);
       }
     } catch {}
@@ -53359,7 +53367,7 @@ function draw() {
 
     // Comme dans le client officiel, la flamme recouvre sa sortie de réacteur.
     drawShipEngineFx();
-    // Échange de hangar : animation du portail.
+    // Échange de hangar : vortex warp par-dessus le vaisseau.
     try { drawHangarSwapFx(); } catch {}
 
 // Pod de réparation : complétion visuelle des coques Aegis, par-dessus.
@@ -56276,9 +56284,26 @@ function drawHangarSwapImage(elapsed, duration = HANGAR_SWAP_DURATION) {
   ctx.restore();
 }
 
+function drawHangarWarpImage(elapsed, duration = HANGAR_SWAP_DURATION) {
+  const fx = HANGAR_WARP_FX;
+  const idx = Math.floor(Math.max(0, elapsed) * fx.fps) % fx.frames;
+  const img = getCachedImage(`${fx.path}${idx + 1}.png`);
+  if (isImgReady(img)) hangarWarpLastImage = img;
+  else { try { preloadHangarSwapImages(); } catch {} }
+  const draw = isImgReady(img) ? img : hangarWarpLastImage;
+  if (!isImgReady(draw)) return;
+  const p = Math.min(1, elapsed / Math.max(0.001, duration));
+  const fade = p < 0.12 ? p / 0.12 : (p > 0.88 ? Math.max(0, (1 - p) / 0.12) : 1);
+  ctx.save();
+  ctx.globalAlpha *= fade;
+  drawCenteredImage(ctx, draw, fx.w, fx.h, true);
+  ctx.restore();
+}
+
+// Par-dessus le vaisseau (après la coque et les flammes).
 function drawHangarSwapFx() {
   if (!hangarSwapFx) return;
-  drawHangarSwapImage(hangarSwapFx.t, hangarSwapFx.dur);
+  drawHangarWarpImage(hangarSwapFx.t, hangarSwapFx.dur);
 }
 
 // Console (F12) : ajoute dix CPU de chaque design sans changer les fits.
