@@ -2405,6 +2405,7 @@ export function ensureNetplayConnection() {
             jpDes: Array.isArray(n.jpDes) ? n.jpDes.slice(0, 12).map(d => String(d).slice(0, 32)) : [],
             jpIsh: n.jpIsh === 1 ? 1 : 0,
             npcIsh: n.npcIsh === 1 ? 1 : 0,
+            lowDisc: n.lowDisc === 1 ? 1 : 0,
             jpSpeed: Math.max(40, Math.min(2000, Number(n.jpSpeed) || 300)),
             jpMode: String(n.jpMode || "farm").slice(0, 16),
             angle: Number(n.angle) || 0,

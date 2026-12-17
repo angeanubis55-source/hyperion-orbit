@@ -284,6 +284,8 @@ export class ZoneNpcSim {
         noRespawn: c?.noRespawn === true,
         // Raid Low : relais fixe (ne bouge jamais, même poussé/attiré).
         anchored: c?.anchored === true,
+        // Raid Low : portée de vue qui réveille un NPC endormi (0 = aucun).
+        wakeRange: Math.max(0, Number(c?.wakeRange) || 0),
         // Event Halloween : rôle de phase (normal/boss), voir tick.
         event: c?.event === "halloween" ? "halloween" : null,
         role: c?.event === "halloween" ? String(c?.role || "normal") : null,
@@ -923,8 +925,13 @@ export class ZoneNpcSim {
       aggroRange: camp.aggroRange, aggroHoldMs: Math.max(1000, (camp.aggroHold ?? 3.5) * 1000),
       hunter: camp.hunter === true,
       anchored: camp.anchored === true, ax: clamp(pos.x, 80, this.world.w - 80), ay: clamp(pos.y, 80, this.world.h - 80),
-      // Low : zone pas encore découverte → immobile, n'attaque pas.
-      dormant: camp.raidWave > 0 && this.raidDormant instanceof Set && this.raidDormant.has(camp.raidWave),
+      // Low : NPC de zone endormi (immobile, n'attaque pas) jusqu'à ce
+      // qu'un joueur le voie ou qu'il voie un joueur (wakeRange).
+      dormant: camp.wakeRange > 0 && camp.raidWave > 0 && this.raidDormant instanceof Set && this.raidDormant.has(camp.raidWave),
+      wakeRange: camp.wakeRange || 0,
+      // Low : NPC découvert (visible partout sur la minimap).
+      lowDisc: camp.raidWave > 0 && this.raidPhases instanceof Set && this.raidPhases.size > 0
+        && !(camp.wakeRange > 0 && this.raidDormant instanceof Set && this.raidDormant.has(camp.raidWave)),
       // Camp immobile (Hitac enneigée) : tire mais ne se déplace jamais.
       stationary: camp.stationary === true,
       // Errance seule (Hitac Givré) : se déplace sur la map sans jamais
@@ -2791,6 +2798,19 @@ drainPlayerHits() {
       this.tickNpcLock(e, nowMs);
       // Raid Low : relais ancré / zone pas encore découverte → sur place,
       // sans IA ni tir.
+      // Réveil individuel : un joueur à portée de vue, ou un coup reçu.
+      if (e.dormant === true) {
+        let wake = e.lastHitBy != null || e.firstBy != null;
+        const wr = Number(e.wakeRange) || 0;
+        if (!wake && wr > 0) {
+          for (const p of this.players.values()) {
+            if (!p || p.dead) continue;
+            const dx = Number(p.x) - e.x, dy = Number(p.y) - e.y;
+            if (dx * dx + dy * dy <= wr * wr) { wake = true; break; }
+          }
+        }
+        if (wake) { e.dormant = false; e.lowDisc = true; }
+      }
       if (e.anchored === true || e.dormant === true) {
         e.x = Number(e.ax) || e.x;
         e.y = Number(e.ay) || e.y;
@@ -3470,6 +3490,7 @@ drainPlayerHits() {
           } : null),
           // Bulle ISH permanente (Hitac Givré protégé par ses minions).
           npcIsh: e.escortShieldOn === true ? 1 : 0,
+          ...(e.lowDisc === true ? { lowDisc: 1 } : null),
           // Animation d'ouverture du Cubikon : phase + temps restant pour
           // que tous les ecrans jouent l'ouverture en meme temps.
           cube: (e.type === "npc_Cubikon" && e.cube && e.cube.phase) ? String(e.cube.phase) : null,

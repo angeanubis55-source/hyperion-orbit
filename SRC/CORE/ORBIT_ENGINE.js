@@ -37686,16 +37686,34 @@ function lowCampPhase(uid) {
   return lowRaidClient.campPhases[Number(m[1]) - 1] || 0;
 }
 
-// NPC découverts : visibles partout (écran + minimap), comme en GG.
+// Barrière de l'entrée : présente tant que le raid n'a pas démarré (attente
+// / compte à rebours), retirée dès le départ. Le portail d'arrivée, dans la
+// zone fermée, sert de sortie si le groupe renonce.
+function tickLowGateWalls(st) {
+  const gate = Array.isArray(rules?.lowGateWalls) ? rules.lowGateWalls : [];
+  if (!gate.length || !Array.isArray(zoneWalls)) return;
+  const want = !st || st.phase === "idle" || st.phase === "countdown";
+  const has = zoneWalls.some((w) => w?.lowGate === true);
+  if (want && !has) {
+    // Seulement si le joueur est dans la zone fermée (jamais enfermé dehors).
+    const right = Math.min(...gate.filter((w) => w.h > w.w).map((w) => w.x - w.w / 2));
+    const top = Math.max(...gate.filter((w) => w.w >= w.h).map((w) => w.y + w.h / 2));
+    if (!(Number(player?.x) < right && Number(player?.y) > top)) return;
+    for (const w of gate) zoneWalls.push(w);
+  } else if (!want && has) {
+    for (let i = zoneWalls.length - 1; i >= 0; i--) if (zoneWalls[i]?.lowGate === true) zoneWalls.splice(i, 1);
+  }
+}
+
+// NPC découverts (réveillés un par un côté serveur : vus par un joueur ou
+// voyant un joueur) : visibles partout (écran + minimap), comme en GG.
 // Les relais et le Century Falcon sont toujours découverts.
 function markLowDiscoveredNpcs(st) {
   const running = st?.phase === "run";
-  const disc = new Set(running ? st.discovered || [] : []);
   for (const e of enemies) {
     if (!e || e._netUid == null) continue;
     if (!running) { e._lowDiscovered = false; continue; }
-    if (NPC_TYPES[e.type]?.lowRelay === true || e.type === "npc_Century_Falcon") { e._lowDiscovered = true; continue; }
-    e._lowDiscovered = disc.has(lowCampPhase(e._netUid));
+    e._lowDiscovered = e._lowDiscNet === true || NPC_TYPES[e.type]?.lowRelay === true || e.type === "npc_Century_Falcon";
   }
 }
 
@@ -37887,6 +37905,7 @@ function tickLowRaidClient() {
     try { applyLowRaidReward(pending); } catch {}
   }
   const st = getNetLowRaid();
+  try { tickLowGateWalls(st); } catch {}
   try { tickLowHqHeal(st); } catch {}
   try { markLowDiscoveredNpcs(st); } catch {}
   if (!st) return;
@@ -37901,9 +37920,7 @@ function tickLowRaidClient() {
     // Groupe entier détruit : annonce unique du délai de 5 min.
     if (st.phase === "run" && st.wipeEndsAt > 0 && !lowRaidClient.wipeAnnounced) {
       lowRaidClient.wipeAnnounced = true;
-      const min = Math.max(1, Math.ceil((st.wipeEndsAt - Date.now()) / 60000));
       showNotification("Groupe détruit !", 3, "info");
-      addGameLog(`Raid Low — groupe détruit : ${min} min pour revenir, sinon le raid est perdu.`, "info");
     } else if (st.wipeEndsAt <= 0) {
       lowRaidClient.wipeAnnounced = false;
     }
@@ -37942,9 +37959,6 @@ function tickLowRaidClient() {
       showNotification(`ZONE ${st.step} / ${st.totalSteps} NETTOYÉE`, 2.5, "reward");
       addGameLog(`Raid Low — zone ${st.step}/${st.totalSteps} nettoyée.`, "info");
     }
-    if (discN > prevDisc && st.sub !== "boss") {
-      showNotification("Zone découverte !", 2, "info");
-    }
     const subKey = `${st.sub}:${st.relay}`;
     if (subKey !== prevSubKey) {
       if (st.sub === "relay") {
@@ -37962,7 +37976,7 @@ function tickLowRaidClient() {
     scheduleLowRaidEnd();
   } else if (st.phase === "failed") {
     showNotification("Raid Low perdu", 3, "info");
-    addGameLog("Raid Low — groupe absent plus de 5 min : raid perdu.", "info");
+    addGameLog("Raid Low — plus aucun membre du groupe en vie : la Low est fermée.", "info");
   } else if (st.phase === "idle" && prevPhase === "countdown") {
     addGameLog("Raid Low — départ annulé (groupe incomplet).", "info");
   }
@@ -38024,37 +38038,6 @@ function drawLowRaidZone(ox, oy) {
     if (!(step.relay > 0) || step.relay > relaysDone) continue;
     const rx = step.x + ox, ry = step.y + oy;
     if (lowOnScreen(rx, ry, 200)) drawLowActiveRelay(rx, ry);
-  }
-  // Zones pas encore découvertes : cercle bleu (rayon de découverte).
-  const lowDisc = new Set(running ? st.discovered || [] : []);
-  const lowClr = new Set(running ? st.cleared || [] : []);
-  for (const zone of running ? L.steps || [] : []) {
-    if (zone.boss) continue;
-    const ph = Number(zone.id) * 2;
-    if (lowDisc.has(ph) || lowClr.has(ph)) continue;
-    const px = zone.x + ox, py = zone.y + oy;
-    const r = Number(L.triggerR) || 1100;
-    if (lowOnScreen(px, py, r)) {
-      ctx.save();
-      ctx.strokeStyle = "rgba(90,150,255,0.75)";
-      ctx.lineWidth = 3;
-      ctx.setLineDash([24, 18]);
-      ctx.lineDashOffset = -t * 30;
-      ctx.beginPath();
-      ctx.arc(px, py, r, 0, TAU);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.fillStyle = "rgba(60,110,255,0.85)";
-      ctx.beginPath();
-      ctx.arc(px, py, 34, 0, TAU);
-      ctx.fill();
-      ctx.fillStyle = "#ffffff";
-      ctx.font = "900 30px system-ui";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(String(zone.point), px, py + 1);
-      ctx.restore();
-    }
   }
   // Attente du départ : texte à l'entrée.
   if (!running && st && (st.phase === "idle" || st.phase === "countdown")) {
@@ -41010,6 +40993,7 @@ function syncNetNpcs(dt) {
     }
     // Hitac Givré : bulle ISH tant que ses minions le protègent.
     e.npcIsh = Number(s.npcIsh) === 1;
+    e._lowDiscNet = Number(s.lowDisc) === 1;
     e.rocketSlowPct = Number(s.rocketSlowPct) || 0;
     e.rocketSlowT = Number(s.rocketSlowT) || 0;
     e.keresSprT = Number(s.keresSprT) || 0;

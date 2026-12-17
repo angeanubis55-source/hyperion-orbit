@@ -2047,6 +2047,7 @@ export default {
     "Raid Low — Century Falcon abattu ! Récompense partagée entre les participants présents.": "Raid Low — Century Falcon shot down! Reward shared between the players present.",
     "Raid Low perdu": "Raid Low lost",
     "Raid Low — groupe absent plus de 5 min : raid perdu.": "Raid Low — group away for more than 5 min: raid lost.",
+    "Raid Low — plus aucun membre du groupe en vie : la Low est fermée.": "Raid Low — no group member left alive: the Low is closed.",
     "Groupe détruit !": "Group destroyed!",
     "Raid Low — les zones sont posées : approchez-vous pour les découvrir. Les relais apparaissent un par un.": "Raid Low — the zones are set: get close to discover them. Relays appear one by one.",
     "Zone découverte !": "Zone discovered!",

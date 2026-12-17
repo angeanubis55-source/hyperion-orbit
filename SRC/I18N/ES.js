@@ -2047,6 +2047,7 @@ export default {
     "Raid Low — Century Falcon abattu ! Récompense partagée entre les participants présents.": "Raid Low — ¡Century Falcon derribado! Recompensa repartida entre los participantes presentes.",
     "Raid Low perdu": "Raid Low perdida",
     "Raid Low — groupe absent plus de 5 min : raid perdu.": "Raid Low — grupo ausente más de 5 min: raid perdida.",
+    "Raid Low — plus aucun membre du groupe en vie : la Low est fermée.": "Raid Low — ningún miembro del grupo sigue con vida: la Low se ha cerrado.",
     "Groupe détruit !": "¡Grupo destruido!",
     "Raid Low — les zones sont posées : approchez-vous pour les découvrir. Les relais apparaissent un par un.": "Raid Low — las zonas están colocadas: acercaos para descubrirlas. Los relés aparecen uno a uno.",
     "Zone découverte !": "¡Zona descubierta!",

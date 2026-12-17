@@ -2,8 +2,9 @@
 // Déroulement (disposition : MAPS/LOW_MAP/SPAWNS.js) :
 //  - départ quand un groupe de 3+ est entièrement sur la map (5 s) ;
 //  - toutes les zones (points bleus + autour des relais) sont posées dès le
-//    départ, immobiles ; une zone est « découverte » (elle bouge, attaque et
-//    reste visible sur la minimap) dès qu'un participant approche ou tire ;
+//    départ, en paquets immobiles ; chaque NPC se réveille seul (il bouge,
+//    attaque et reste visible sur la minimap) dès qu'un joueur le voit ou
+//    qu'il voit un joueur, ou qu'il est touché ;
 //  - les relais apparaissent un par un : le relais N quand le relais N-1
 //    est chargé ET que toutes les zones avant lui sont nettoyées ;
 //  - 4 relais chargés + toutes les zones nettoyées → Century Falcon
@@ -22,7 +23,9 @@ import {
 
 export { LOW_RAID_MIN, LOW_RAID_MAX };
 export const LOW_RAID_COUNTDOWN_MS = 5000;
-export const LOW_RAID_WIPE_MS = 5 * 60_000;
+// Plus aucun participant vivant sur la map : raid fermé (petite marge pour
+// les transitions réseau).
+export const LOW_RAID_WIPE_MS = 4000;
 export const LOW_RAID_REWARD_TYPE = "npc_Low_Raid_Cache";
 export const LOW_RAID_DONE_MS = 20000;
 // Fin façon GG : 3-2-1 puis récompense (le client rentre à la base à 8,5 s).
@@ -50,7 +53,7 @@ const raid = {
   phaseAt: 0, // début de la sous-phase (ms)
   sawAlive: false, // la phase a bien vu ses NPC apparaître
   lastAliveAt: 0, // dernier instant avec un participant vivant sur la map
-  wiped: false, // aucun participant vivant (délai de 5 min en cours)
+  wiped: false, // aucun participant vivant (fermeture imminente)
   sawBoss: false, // Century Falcon vu vivant (sa mort termine le raid)
   doneAt: 0, // mort du boss (début de la séquence de fin)
   rewarded: false,
@@ -301,7 +304,7 @@ function tickLowRaidInner(room, sim, ctx) {
     const alive = parts.filter((p) => p.alive);
     raid.readyNeed = parts.length;
     raid.readyCount = alive.length;
-    // Règle des 5 min : groupe entier mort ou parti.
+    // Groupe entier mort ou parti : la Low du groupe se ferme.
     if (alive.length > 0) {
       raid.lastAliveAt = now;
       raid.wiped = false;
@@ -309,21 +312,13 @@ function tickLowRaidInner(room, sim, ctx) {
       raid.wiped = true;
       if (now - raid.lastAliveAt >= LOW_RAID_WIPE_MS) { failRaid(sim, now); return; }
     }
-    const r2 = LOW_TRIGGER_R * LOW_TRIGGER_R;
-    // Zones : découverte (approche ou tir) puis nettoyage.
+    // Zones : chaque NPC se réveille seul côté sim (vu par un joueur ou
+    // voyant un joueur, ou touché). Ici : nettoyage de chaque zone.
     for (const step of LOW_STEPS) {
       if (step.boss) continue;
       const ph = lowWavePhase(step);
       if (raid.cleared.has(ph)) continue;
-      const st = phaseStatus(sim, ph);
-      if (!raid.discovered.has(ph)) {
-        const near = alive.some((p) => (p.x - step.x) ** 2 + (p.y - step.y) ** 2 <= r2);
-        if (near || st.hit) {
-          raid.discovered.add(ph);
-          try { sim.wakeRaidPhase(ph); } catch {}
-        }
-      }
-      if (phaseDone(ph, st, now)) {
+      if (phaseDone(ph, phaseStatus(sim, ph), now)) {
         raid.cleared.add(ph);
         raid.discovered.add(ph);
       }

@@ -14,6 +14,14 @@ export const LOW_RAID_MAX = 10;
 // Point 1 : arrivée + zone sûre (portail de retour au même endroit).
 export const LOW_ENTRY = Object.freeze({ x: 650, y: 6350, r: 700 });
 
+// Barrière de l'entrée (en L, collée aux bords gauche et bas) : tient le
+// groupe dans la zone d'arrivée (portail de sortie inclus) jusqu'au départ
+// du raid, puis disparaît. Côté client uniquement (murs joueurs).
+export const LOW_GATE_WALLS = Object.freeze([
+  Object.freeze({ x: 1510, y: 6145, w: 120, h: 1310, lowGate: true }), // côté droit
+  Object.freeze({ x: 855, y: 5550, w: 1310, h: 120, lowGate: true }),  // côté haut
+]);
+
 // Point 7 : base QG avec station de soin.
 export const LOW_HQ = Object.freeze({ x: 5235, y: 2703, r: 650 });
 
@@ -24,20 +32,21 @@ export const LOW_HQ_HEAL_PCT = Object.freeze([0, 0.02, 0.03, 0.04, 0.05]);
 // Rayon d'approche qui déclenche une vague (point bleu).
 export const LOW_TRIGGER_R = 1100;
 
-// Étapes dans l'ordre (vagues de l'ancienne FAQ, dans l'ordre) :
+// Étapes dans l'ordre (types de l'ancienne FAQ ; effectifs d'après le
+// DarkOrbitWiki LoW — 110 NPC — augmentés d'environ x1,5) :
 // trigger "zone" = vague au point bleu dès qu'un membre approche,
 // trigger "relay" = relais à charger, puis sa vague autour (ou au boss).
 export const LOW_STEPS = Object.freeze([
-  { id: 1, point: 2, x: 828, y: 4453, trigger: "zone", spawns: [["npc_Vagrant", 55]] },
-  { id: 2, point: 3, x: 961, y: 2205, trigger: "zone", spawns: [["npc_Marauder", 40]] },
-  { id: 3, point: 4, x: 1391, y: 1010, trigger: "relay", relay: 1, spawns: [["npc_Marauder", 28], ["npc_Outcast", 17]] },
-  { id: 4, point: 5, x: 3379, y: 1793, trigger: "zone", spawns: [["npc_Outcast", 50]] },
-  { id: 5, point: 6, x: 5019, y: 2504, trigger: "zone", spawns: [["npc_Corsair", 30]] },
-  { id: 6, point: 8, x: 6461, y: 5449, trigger: "zone", spawns: [["npc_Hooligan", 38]] },
-  { id: 7, point: 9, x: 3959, y: 6346, trigger: "relay", relay: 2, spawns: [["npc_Ravager", 25]] },
-  { id: 8, point: 10, x: 8565, y: 4411, trigger: "zone", spawns: [["npc_Convict", 20]] },
-  { id: 9, point: 11, x: 10022, y: 5677, trigger: "relay", relay: 3, spawns: [["npc_Hooligan", 24], ["npc_Convict", 12]] },
-  { id: 10, point: 12, x: 8399, y: 600, trigger: "zone", spawns: [["npc_Ravager", 17], ["npc_Convict", 12]] },
+  { id: 1, point: 2, x: 828, y: 4453, trigger: "zone", spawns: [["npc_Vagrant", 20]] },
+  { id: 2, point: 3, x: 961, y: 2205, trigger: "zone", spawns: [["npc_Marauder", 15]] },
+  { id: 3, point: 4, x: 1391, y: 1010, trigger: "relay", relay: 1, spawns: [["npc_Marauder", 10], ["npc_Outcast", 8]] },
+  { id: 4, point: 5, x: 3379, y: 1793, trigger: "zone", spawns: [["npc_Outcast", 18]] },
+  { id: 5, point: 6, x: 5019, y: 2504, trigger: "zone", spawns: [["npc_Corsair", 15]] },
+  { id: 6, point: 8, x: 6461, y: 5449, trigger: "zone", spawns: [["npc_Hooligan", 15]] },
+  { id: 7, point: 9, x: 3959, y: 6346, trigger: "relay", relay: 2, spawns: [["npc_Ravager", 14]] },
+  { id: 8, point: 10, x: 8565, y: 4411, trigger: "zone", spawns: [["npc_Convict", 12]] },
+  { id: 9, point: 11, x: 10022, y: 5677, trigger: "relay", relay: 3, spawns: [["npc_Hooligan", 10], ["npc_Convict", 6]] },
+  { id: 10, point: 12, x: 8399, y: 600, trigger: "zone", spawns: [["npc_Ravager", 12], ["npc_Convict", 6]] },
   { id: 11, point: 13, x: 9890, y: 1764, trigger: "relay", relay: 4, boss: true,
     spawnAt: { x: 6063, y: 2035, point: 14 }, spawns: [["npc_Century_Falcon", 1], ["npc_Vagrant", 20]] },
 ]);
@@ -67,8 +76,48 @@ export function getZoneWalls(WORLD) {
   ];
 }
 
+// Portée de vue (joueur ↔ NPC) qui réveille un NPC endormi d'une zone.
+export const LOW_WAKE_R = 1800;
+
+function lowInWall(x, y, walls, pad = 90) {
+  return walls.some((w) => Math.abs(x - w.x) <= w.w / 2 + pad && Math.abs(y - w.y) <= w.h / 2 + pad);
+}
+
+// Centres de paquets (4 à 6 NPC) autour du point de la zone, hors murs.
+function lowZonePacks(at, count, W, H, walls) {
+  const nPacks = Math.max(1, Math.round(count / 5));
+  const packs = [];
+  for (let k = 0; k < nPacks; k++) {
+    let best = null;
+    for (let tries = 0; tries < 12 && !best; tries++) {
+      const ang = k * 2.399963 + tries * 0.7 + (at.x % 7);
+      const rad = nPacks === 1 ? 0 : 200 + 520 * Math.sqrt((k + 0.5) / nPacks) + tries * 40;
+      const x = Math.max(450, Math.min(W - 450, Math.round(at.x + Math.cos(ang) * rad)));
+      const y = Math.max(450, Math.min(H - 450, Math.round(at.y + Math.sin(ang) * rad)));
+      if (!lowInWall(x, y, walls, 250)) best = { x, y };
+    }
+    packs.push(best || { x: at.x, y: at.y });
+  }
+  return packs;
+}
+
+// Place du i-ème NPC : paquets remplis à tour de rôle (types mélangés).
+function lowPackSpot(packs, i, W, H, walls) {
+  const pack = packs[i % packs.length];
+  const slot = Math.floor(i / packs.length);
+  for (let tries = 0; tries < 6; tries++) {
+    const ang = slot * 2.1 + tries * 1.3;
+    const rad = slot === 0 && tries === 0 ? 0 : 90 + 25 * slot + tries * 20;
+    const x = Math.max(350, Math.min(W - 350, Math.round(pack.x + Math.cos(ang) * rad)));
+    const y = Math.max(350, Math.min(H - 350, Math.round(pack.y + Math.sin(ang) * rad)));
+    if (!lowInWall(x, y, walls)) return { x, y };
+  }
+  return { x: pack.x, y: pack.y };
+}
+
 export function getZoneSpawns(WORLD) {
   const W = Number(WORLD?.w) || 11000, H = Number(WORLD?.h) || 7000;
+  const walls = getZoneWalls(WORLD);
   const camps = [];
   let n = 0;
   for (const step of LOW_STEPS) {
@@ -95,30 +144,35 @@ export function getZoneSpawns(WORLD) {
       x1: Math.max(300, at.x - spread), y1: Math.max(300, at.y - spread),
       x2: Math.min(W - 300, at.x + spread), y2: Math.min(H - 300, at.y + spread),
     };
-    for (const [type, count] of step.spawns) {
-      for (let i = 0; i < count; i++) {
-        const isBoss = type === "npc_Century_Falcon";
-        camps.push({
-          type,
-          x: Math.round(at.x + Math.cos(n * 2.399963) * spread * 0.5),
-          y: Math.round(at.y + Math.sin(n * 2.399963) * spread * 0.5),
-          // Boss : pile au point 14. Les autres : répartis autour du point.
-          fixed: isBoss,
-          spawnArea: isBoss ? null : area,
-          respawn: 2,
-          maxAlive: 1,
-          aggroRange: 1400,
-          leashRange: 2400,
-          aggroHold: 8,
-          raidWave: lowWavePhase(step),
-          // Vague : chaque camp spawne une seule fois.
-          noRespawn: true,
-          // IA chasseur type gate : traque, pas de fuite.
-          hunter: true,
-        });
-        n++;
-      }
-    }
+    // Zones : NPC posés en paquets fixes (types mélangés), chacun endormi
+    // jusqu'à ce qu'un joueur le voie ou qu'il voie un joueur (wakeRange).
+    // Boss : vague normale autour du point 14 (pas de sommeil).
+    const list = [];
+    for (const [type, count] of step.spawns) for (let i = 0; i < count; i++) list.push(type);
+    const packs = step.boss ? [] : lowZonePacks(at, list.length, W, H, walls);
+    list.forEach((type, i) => {
+      const isBoss = type === "npc_Century_Falcon";
+      const pos = step.boss ? null : lowPackSpot(packs, i, W, H, walls);
+      camps.push({
+        type,
+        x: pos ? pos.x : Math.round(at.x + Math.cos(n * 2.399963) * spread * 0.5),
+        y: pos ? pos.y : Math.round(at.y + Math.sin(n * 2.399963) * spread * 0.5),
+        fixed: step.boss ? isBoss : true,
+        spawnArea: step.boss && !isBoss ? area : null,
+        respawn: 2,
+        maxAlive: 1,
+        aggroRange: step.boss ? 1400 : LOW_WAKE_R,
+        leashRange: 2400,
+        aggroHold: 8,
+        raidWave: lowWavePhase(step),
+        ...(step.boss ? null : { wakeRange: LOW_WAKE_R }),
+        // Vague : chaque camp spawne une seule fois.
+        noRespawn: true,
+        // IA chasseur type gate : traque, pas de fuite.
+        hunter: true,
+      });
+      n++;
+    });
   }
   return camps;
 }

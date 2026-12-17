@@ -1,7 +1,7 @@
 import { startOrbitGame } from "../../SRC/CORE/ORBIT_ENGINE.js";
 import { createImageLoader } from "../../SRC/CORE/IMAGE_LOADER.js";
 import { createSFX } from "../../SRC/CORE/SFX.js";
-import { getZoneSpawns, getZonePortals, getZoneSafeModules, getZoneWalls, LOW_LAYOUT } from "./SPAWNS.js";
+import { getZoneSpawns, getZonePortals, getZoneSafeModules, getZoneWalls, LOW_LAYOUT, LOW_GATE_WALLS } from "./SPAWNS.js";
 
 import { WORLD } from "./WORLD.js";
 
@@ -41,9 +41,10 @@ export function init() {
       getZoneSafeModules,
       // Zones rouges : murs infranchissables pour les joueurs (NPC libres).
       getZoneWalls,
-      wallColors: { fill: "rgba(200,20,20,0.30)", edge: "rgba(255,70,70,0.75)", edgeWidth: 2 },
       // Points, relais, base QG : affichage et soin côté client.
       lowLayout: LOW_LAYOUT,
+      // Barrière autour de l'entrée, retirée au départ du raid.
+      lowGateWalls: LOW_GATE_WALLS,
     },
   });
 }

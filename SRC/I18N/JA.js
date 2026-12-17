@@ -2047,6 +2047,7 @@ export default {
     "Raid Low — Century Falcon abattu ! Récompense partagée entre les participants présents.": "Raid Low — Century Falcon撃墜！報酬は参加中のプレイヤーで分配されました。",
     "Raid Low perdu": "Raid Low失敗",
     "Raid Low — groupe absent plus de 5 min : raid perdu.": "Raid Low — グループが5分以上不在：レイド失敗。",
+    "Raid Low — plus aucun membre du groupe en vie : la Low est fermée.": "Raid Low — グループに生存者がいません：Lowは閉鎖されました。",
     "Groupe détruit !": "グループ全滅！",
     "Raid Low — les zones sont posées : approchez-vous pour les découvrir. Les relais apparaissent un par un.": "Raid Low — ゾーンが配置されました：近づいて発見しよう。リレーは1つずつ出現します。",
     "Zone découverte !": "ゾーン発見！",
