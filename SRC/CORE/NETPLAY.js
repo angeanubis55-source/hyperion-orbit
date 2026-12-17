@@ -1873,12 +1873,27 @@ export function ensureNetplayConnection() {
     }
     if (msg.t === "lowRaid" && msg && typeof msg === "object") {
       // Raid Low : dernier état connu (phase, vague, compte à rebours).
+      const int = (v, d = 0) => Math.max(0, Math.floor(Number(v) || d));
       netLowRaid = {
         phase: String(msg.phase || "idle"),
-        wave: Math.max(0, Math.floor(Number(msg.wave) || 0)),
-        totalWaves: Math.max(1, Math.floor(Number(msg.totalWaves) || 6)),
-        nextWave: Math.max(1, Math.floor(Number(msg.nextWave) || 1)),
+        step: int(msg.step),
+        sub: String(msg.sub || ""),
+        totalSteps: Math.max(1, int(msg.totalSteps, 11)),
+        boss: msg.boss === true,
+        relay: int(msg.relay),
+        discovered: Array.isArray(msg.discovered) ? msg.discovered.slice(0, 64).map((v) => int(v)) : [],
+        cleared: Array.isArray(msg.cleared) ? msg.cleared.slice(0, 64).map((v) => int(v)) : [],
+        relaysDone: int(msg.relaysDone),
+        relayCount: Math.max(1, int(msg.relayCount, 4)),
+        point: int(msg.point),
+        px: Number(msg.px) || 0,
+        py: Number(msg.py) || 0,
         endsAt: Math.max(0, Number(msg.endsAt) || 0),
+        wipeEndsAt: Math.max(0, Number(msg.wipeEndsAt) || 0),
+        ready: int(msg.ready),
+        need: int(msg.need),
+        participants: int(msg.participants),
+        min: Math.max(1, int(msg.min, 3)),
         at: Date.now(),
       };
       return;

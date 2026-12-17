@@ -1,55 +1,123 @@
-// MAPS/LOW_MAP/SPAWNS.js — Low partagée (raid de groupe 2 à 10).
-// Les camps portent raidWave (1..6) : ils ne spawnent que si leur vague
-// est active (contrôleur SCRIPTS/LOW_RAID.js). raidWave 0 = absent ici.
-// Zone de ralliement : centre de la map (gardée synchro avec LOW_RAID.js).
-export const LOW_RAID_ZONE = Object.freeze({ x: 5500, y: 3500, r: 800 });
+// MAPS/LOW_MAP/SPAWNS.js — Low (raid de groupe, 3 à 10 joueurs).
+// Disposition (11000 × 7000), d'après le plan de l'ancienne LoW :
+//  1 entrée (bas gauche) · zones rouges = murs (joueurs bloqués, NPC libres)
+//  · points bleus = vagues déclenchées quand un membre du groupe approche
+//  · 4 relais à charger en tirant dessus (chaque relais lance sa vague)
+//  · 7 = base QG (station de soin, plus forte à chaque relais activé)
+//  · 14 = Century Falcon + 20 Vagrant après le 4e relais.
+// Contrôleur serveur : SCRIPTS/LOW_RAID.js. Chaque camp porte raidWave :
+// il ne spawne que quand cette phase est active.
 
-// Portail d'arrivée (spawn) + zone sûre d'entrée.
-export const LOW_ENTRY = Object.freeze({ x: 1000, y: 3500, r: 1200 });
+export const LOW_RAID_MIN = 3;
+export const LOW_RAID_MAX = 10;
 
-// Composition des vagues (1 NPC par camp, 1 type par vague + boss final).
-const RAID_WAVES = [
-  null,
-  Array.from({ length: 14 }, () => "npc_Vagrant"),
-  Array.from({ length: 17 }, () => "npc_Marauder"),
-  Array.from({ length: 18 }, () => "npc_Outcast"),
-  Array.from({ length: 10 }, () => "npc_Corsair"),
-  Array.from({ length: 17 }, () => "npc_Hooligan"),
-  Array.from({ length: 17 }, () => "npc_Ravager"),
-  Array.from({ length: 16 }, () => "npc_Convict"),
-  ["npc_Century_Falcon"],
-];
+// Point 1 : arrivée + zone sûre (portail de retour au même endroit).
+export const LOW_ENTRY = Object.freeze({ x: 650, y: 6350, r: 700 });
+
+// Point 7 : base QG avec station de soin.
+export const LOW_HQ = Object.freeze({ x: 5235, y: 2703, r: 650 });
+
+// Soin de la station (% des PV / bouclier max par seconde) selon le nombre
+// de relais activés (0 relais = station éteinte).
+export const LOW_HQ_HEAL_PCT = Object.freeze([0, 0.02, 0.03, 0.04, 0.05]);
+
+// Rayon d'approche qui déclenche une vague (point bleu).
+export const LOW_TRIGGER_R = 1100;
+
+// Étapes dans l'ordre (vagues de l'ancienne FAQ, dans l'ordre) :
+// trigger "zone" = vague au point bleu dès qu'un membre approche,
+// trigger "relay" = relais à charger, puis sa vague autour (ou au boss).
+export const LOW_STEPS = Object.freeze([
+  { id: 1, point: 2, x: 828, y: 4453, trigger: "zone", spawns: [["npc_Vagrant", 55]] },
+  { id: 2, point: 3, x: 961, y: 2205, trigger: "zone", spawns: [["npc_Marauder", 40]] },
+  { id: 3, point: 4, x: 1391, y: 1010, trigger: "relay", relay: 1, spawns: [["npc_Marauder", 28], ["npc_Outcast", 17]] },
+  { id: 4, point: 5, x: 3379, y: 1793, trigger: "zone", spawns: [["npc_Outcast", 50]] },
+  { id: 5, point: 6, x: 5019, y: 2504, trigger: "zone", spawns: [["npc_Corsair", 30]] },
+  { id: 6, point: 8, x: 6461, y: 5449, trigger: "zone", spawns: [["npc_Hooligan", 38]] },
+  { id: 7, point: 9, x: 3959, y: 6346, trigger: "relay", relay: 2, spawns: [["npc_Ravager", 25]] },
+  { id: 8, point: 10, x: 8565, y: 4411, trigger: "zone", spawns: [["npc_Convict", 20]] },
+  { id: 9, point: 11, x: 10022, y: 5677, trigger: "relay", relay: 3, spawns: [["npc_Hooligan", 24], ["npc_Convict", 12]] },
+  { id: 10, point: 12, x: 8399, y: 600, trigger: "zone", spawns: [["npc_Ravager", 17], ["npc_Convict", 12]] },
+  { id: 11, point: 13, x: 9890, y: 1764, trigger: "relay", relay: 4, boss: true,
+    spawnAt: { x: 6063, y: 2035, point: 14 }, spawns: [["npc_Century_Falcon", 1], ["npc_Vagrant", 20]] },
+]);
+export const LOW_RELAY_COUNT = 4;
+export const LOW_RELAY_TYPE = "npc_Low_Relay";
+
+// Numéros de phase (raidWave des camps) : relais = 2n-1, vague = 2n.
+export function lowRelayPhase(step) { return Number(step?.id || 0) * 2 - 1; }
+export function lowWavePhase(step) { return Number(step?.id || 0) * 2; }
+
+// Murs (zones rouges) : centre + taille.
+export function getZoneWalls(WORLD) {
+  const W = Number(WORLD?.w) || 11000, H = Number(WORLD?.h) || 7000;
+  const B = 200; // épaisseur du cadre (les spawns restent à 300 du bord)
+  return [
+    // Cadre tout autour de la map : impossible d'en sortir.
+    { x: W / 2, y: B / 2, w: W, h: B },           // bord haut
+    { x: W / 2, y: H - B / 2, w: W, h: B },       // bord bas
+    { x: B / 2, y: H / 2, w: B, h: H - 2 * B },   // bord gauche
+    { x: W - B / 2, y: H / 2, w: B, h: H - 2 * B }, // bord droit
+    { x: 4663, y: 441, w: 2767, h: 882 },     // haut centre
+    { x: 2236, y: 4851, w: 829, h: 4297 },    // vertical gauche
+    { x: 4141, y: 5115, w: 2981, h: 640 },    // bras horizontal gauche
+    { x: 8233, y: 2447, w: 828, h: 2561 },    // vertical droit
+    { x: 9823, y: 3393, w: 2353, h: 669 },    // bras horizontal droit
+    { x: 7686, y: 6260, w: 629, h: 1480 },    // vertical bas centre
+  ];
+}
 
 export function getZoneSpawns(WORLD) {
+  const W = Number(WORLD?.w) || 11000, H = Number(WORLD?.h) || 7000;
   const camps = [];
-  const cx = LOW_RAID_ZONE.x;
-  const cy = LOW_RAID_ZONE.y;
   let n = 0;
-  for (let wave = 1; wave < RAID_WAVES.length; wave++) {
-    for (const type of RAID_WAVES[wave]) {
-      // Anneaux autour du centre : arène lisible, pas de stack au spawn.
-      const angle = n * 2.399963 + wave;
-      const ring = 1300 + (n % 5) * 450;
-      const x = Math.max(300, Math.min(WORLD.w - 300, cx + Math.cos(angle) * ring));
-      const y = Math.max(300, Math.min(WORLD.h - 300, cy + Math.sin(angle) * ring * 0.7));
-      n++;
+  for (const step of LOW_STEPS) {
+    if (step.trigger === "relay") {
       camps.push({
-        type,
-        x: Math.round(x),
-        y: Math.round(y),
-        radius: 400,
+        type: LOW_RELAY_TYPE,
+        x: step.x,
+        y: step.y,
+        fixed: true,
+        anchored: true,
+        speed: 0,
         respawn: 2,
         maxAlive: 1,
-        aggroRange: 950,
-        leashRange: 2400,
-        aggroHold: 8,
-        raidWave: wave,
-        // Vague : chaque camp spawn une seule fois (pas de respawn
-        // tant que la vague est active, sinon la vague ne se finit jamais).
+        aggroRange: 0,
+        raidWave: lowRelayPhase(step),
         noRespawn: true,
-        // IA chasseur type gate : traque map-wide, pas de fuite.
-        hunter: true,
+        hunter: false,
+        lowRelay: step.relay,
       });
+    }
+    const at = step.spawnAt || step;
+    const spread = step.boss ? 500 : 750;
+    const area = {
+      x1: Math.max(300, at.x - spread), y1: Math.max(300, at.y - spread),
+      x2: Math.min(W - 300, at.x + spread), y2: Math.min(H - 300, at.y + spread),
+    };
+    for (const [type, count] of step.spawns) {
+      for (let i = 0; i < count; i++) {
+        const isBoss = type === "npc_Century_Falcon";
+        camps.push({
+          type,
+          x: Math.round(at.x + Math.cos(n * 2.399963) * spread * 0.5),
+          y: Math.round(at.y + Math.sin(n * 2.399963) * spread * 0.5),
+          // Boss : pile au point 14. Les autres : répartis autour du point.
+          fixed: isBoss,
+          spawnArea: isBoss ? null : area,
+          respawn: 2,
+          maxAlive: 1,
+          aggroRange: 1400,
+          leashRange: 2400,
+          aggroHold: 8,
+          raidWave: lowWavePhase(step),
+          // Vague : chaque camp spawne une seule fois.
+          noRespawn: true,
+          // IA chasseur type gate : traque, pas de fuite.
+          hunter: true,
+        });
+        n++;
+      }
     }
   }
   return camps;
@@ -57,14 +125,13 @@ export function getZoneSpawns(WORLD) {
 
 export function getZonePortals(WORLD) {
   // Atterrissage d'entrée : les portails x-3 visent "p_low_return"
-  // (au centre de la zone sûre d'entrée).
-  // Retour : portail unique, la destination (map d'origine selon la firme)
-  // est résolue au moment du saut (factionReturn).
+  // (point 1, au centre de la zone sûre d'entrée).
+  // Retour : destination (map d'origine selon la firme) résolue au saut.
   return [
     {
       id: "p_low_return",
-      x: 1500,
-      y: 3500,
+      x: LOW_ENTRY.x,
+      y: LOW_ENTRY.y,
       r: 260,
       factionReturn: true,
       toMap: "2-3",
@@ -81,3 +148,14 @@ export function getZoneSafeModules(WORLD) {
   };
 }
 
+// Disposition transmise au client (rules.lowLayout) pour l'affichage.
+export const LOW_LAYOUT = Object.freeze({
+  entry: LOW_ENTRY,
+  hq: LOW_HQ,
+  healPct: LOW_HQ_HEAL_PCT,
+  triggerR: LOW_TRIGGER_R,
+  steps: LOW_STEPS,
+  relayCount: LOW_RELAY_COUNT,
+  min: LOW_RAID_MIN,
+  max: LOW_RAID_MAX,
+});

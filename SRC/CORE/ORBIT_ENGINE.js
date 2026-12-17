@@ -20605,13 +20605,13 @@ function startZonePortalJump(ptl, entryConfirmed = false) {
     }
   }
 
-  // Raid Low : entrée gratuite mais groupe de 2 à 10 exigé.
+  // Raid Low : entrée gratuite mais groupe de 3 à 10 exigé.
   if (targetMapId === "low") {
     let groupSize = 0;
     try { groupSize = Number(getNetGroup()?.members?.length) || 0; } catch { groupSize = 0; }
-    if (groupSize < 2) {
+    if (groupSize < 3) {
       SFX.play("swDeny");
-      showToast("Raid Low — groupe de 2 joueurs minimum requis", 2.4);
+      showToast("Raid Low — groupe de 3 joueurs minimum requis", 2.4);
       return false;
     }
     if (groupSize > 10) {
@@ -20774,6 +20774,14 @@ function startZonePortalJump(ptl, entryConfirmed = false) {
   }).finally(() => {
     ptl.jumpTargetReady = true;
   });
+  // ✅ fond de l'autre côté du portail : tuiles du portail d'arrivée
+  // préparées pendant l'animation (souvent déjà faites à l'arrivée sur la map).
+  try {
+    const bgMap = ptl.jumpMap, bgPortal = ptl.jumpPortal || null;
+    loadMapArrivalGeometry(bgMap, bgPortal)
+      .then((geo) => prepareMapBackground(bgMap, geo, { priority: true }))
+      .catch(() => {});
+  } catch {}
 
   // ✅ transition open -> jump
   ptl.jumpSwitching = true;
@@ -37093,6 +37101,8 @@ setNetNpcRewardHandler(applyNetNpcReward);
 
 function playNpcDeathFxOnce(enemy) {
   if (!enemy || enemy._deathFxPlayed === true || enemy.suppressDeathExplosion) return;
+  // Relais de la Low : chargé, pas détruit (il reste affiché activé).
+  if (NPC_TYPES[enemy.type]?.noDeathExplosion === true) { enemy._deathFxPlayed = true; return; }
   enemy._deathFxPlayed = true;
   spawnExplosion(enemy.x, enemy.y, enemy.isBoss ? 1.6 : 1.0);
   const audibleDeath = !enemy._netUid || netAudioVolume(enemy.x, enemy.y) > 0;
@@ -37138,7 +37148,7 @@ function processDeathsMeasured() {
       try { if (Target.get() === e) Target.clear(); } catch {}
     }
 
-    if (!e.suppressDeathExplosion && e._deathFxPlayed !== true) {
+    if (!e.suppressDeathExplosion && e._deathFxPlayed !== true && NPC_TYPES[e.type]?.noDeathExplosion !== true) {
       spawnExplosion(e.x, e.y, e.isBoss ? 1.6 : 1.0);
       const audibleDeath = !e._netUid || netAudioVolume(e.x, e.y) > 0;
       if (audibleDeath) {
@@ -37643,36 +37653,75 @@ function scheduleGalaxyGateCompletion(gateId, completion) {
 }
 
 // ============================================================
-// Raid Low (groupe 2 à 10) : zone de ralliement, compte à rebours
-// 5 s, vagues enchaînées jusqu'au Century Falcon, récompense fixe
-// pour chaque membre présent. État piloté par le serveur
-// (SCRIPTS/LOW_RAID.js, message "lowRaid").
+// Raid Low (groupe 3 à 10, façon LoW) : 11 étapes pilotées par le
+// serveur (SCRIPTS/LOW_RAID.js, message "lowRaid") — vagues aux points
+// bleus, 4 relais à charger, base QG avec station de soin, Century
+// Falcon final, récompense partagée entre les participants présents.
+// Disposition : rules.lowLayout (MAPS/LOW_MAP/SPAWNS.js).
 // ============================================================
-const LOW_RAID_ZONE_CLIENT = Object.freeze({ x: 5500, y: 3500, r: 800 });
-const lowRaidClient = { lastKey: "", lastPhase: "", lastWave: 0, countdownToken: 0 };
+const LOW_ASSETS = Object.freeze({
+  station: "ASSETS/LOW/HEALTH_STATION.webp",
+  crossFrames: 30,
+  cross: (i) => `ASSETS/LOW/HEALTH_CROSS/${i}.png`,
+  relay: "ASSETS/LOW/RELAY/1.png",
+  ball: "ASSETS/LOW/RELAY_BALL.png",
+});
+// Position de la croix sur la base (image 1000×1000) et de la boule sur
+// le relais (image 107×161), mesurées sur les sprites.
+const LOW_CROSS_OFFSET = Object.freeze({ x: -70, y: -215 });
+const LOW_BALL_OFFSET = Object.freeze({ x: -11, y: -38 });
+const lowRaidClient = {
+  lastKey: "", lastPhase: "", lastSub: "", lastStep: 0, lastRelays: 0,
+  countdownToken: 0, wipeAnnounced: false, healAt: 0, healFloat: 0, assetsLoaded: false,
+  lastSubKey: "", lastDiscovered: 0, campPhases: null,
+};
+
+// Phase (raidWave) du camp d'un NPC réseau « low#<campId> ».
+function lowCampPhase(uid) {
+  if (!lowRaidClient.campPhases) {
+    try { lowRaidClient.campPhases = (rules.getZoneSpawns(WORLD) || []).map((c) => Number(c?.raidWave) || 0); } catch { lowRaidClient.campPhases = []; }
+  }
+  const m = /#(\d+)$/.exec(String(uid || ""));
+  if (!m) return 0;
+  return lowRaidClient.campPhases[Number(m[1]) - 1] || 0;
+}
+
+// NPC découverts : visibles partout (écran + minimap), comme en GG.
+// Les relais et le Century Falcon sont toujours découverts.
+function markLowDiscoveredNpcs(st) {
+  const running = st?.phase === "run";
+  const disc = new Set(running ? st.discovered || [] : []);
+  for (const e of enemies) {
+    if (!e || e._netUid == null) continue;
+    if (!running) { e._lowDiscovered = false; continue; }
+    if (NPC_TYPES[e.type]?.lowRelay === true || e.type === "npc_Century_Falcon") { e._lowDiscovered = true; continue; }
+    e._lowDiscovered = disc.has(lowCampPhase(e._netUid));
+  }
+}
 
 function isLowRaidMap() {
   return String(window.__CURRENT_MAP_ID__ || "").toLowerCase() === "low" && rules?.raidLow === true;
 }
 
-// Run en cours (vague active, décompte ou terminé) : portail masqué.
-// Le cercle, lui, n'est visible qu'au départ (avant la vague 1).
-function isLowRaidRunning() {
-  if (!isLowRaidMap()) return false;
-  try {
-    const st = getNetLowRaid();
-    return !!st && (st.phase === "wave" || st.phase === "countdown" || st.phase === "done");
-  } catch { return false; }
+function lowLayout() {
+  return rules?.lowLayout || null;
 }
 
-function isLowRaidCircleVisible() {
+// Run en cours : portail de sortie masqué (on ne sort qu'en finissant,
+// en mourant ou en le perdant).
+function isLowRaidRunning() {
   if (!isLowRaidMap()) return false;
+  try { return getNetLowRaid()?.phase === "run"; } catch { return false; }
+}
+
+// Objectif courant sur la minimap (point bleu, relais, zone du boss).
+function lowRaidMinimapZone() {
+  if (!isLowRaidMap()) return null;
   try {
     const st = getNetLowRaid();
-    if (!st) return true;
-    if (st.phase === "idle" || st.phase === "waiting") return true;
-    return st.phase === "countdown" && Number(st.nextWave || 1) <= 1;
-  } catch { return false; }
+    if (!st || st.phase !== "run" || !(st.px > 0 || st.py > 0)) return null;
+    return { x: st.px, y: st.py, r: 500 };
+  } catch { return null; }
 }
 
 // Sortie Low vers la map d'origine (firme) : portail extérieur.
@@ -37695,10 +37744,9 @@ function leaveLowToOrigin(reason) {
 
 function applyLowRaidReward(reward) {
   const credits = Math.max(0, Math.floor(Number(reward.credits) || 0));
-  const experience = Math.max(0, Math.floor(Number(reward.baseExp) || 0));
-  const honor = Math.max(0, Math.floor(Number(reward.baseHonor) || 0));
   const gainedXp = Math.max(0, Math.floor(Number(reward.exp) || 0));
   const gainedHonor = Math.max(0, Math.floor(Number(reward.honor) || 0));
+  const share = Math.max(0, Math.floor(Number(reward.share) || 0));
   const applyReward = noteNetServerReward(reward);
   if (applyReward) player.credits += credits;
   const currentAccountUser = getCurrentUserFull();
@@ -37732,7 +37780,7 @@ function applyLowRaidReward(reward) {
   markProgressDirty();
   saveProgressNow();
   showNotificationGroup([
-    "Raid Low terminée",
+    share > 1 ? `Raid Low terminée — récompense partagée entre ${share} joueurs` : "Raid Low terminée",
     `Vous avez reçu ${formatInteger(credits)} crédits`,
     `Vous avez gagné ${formatInteger(gainedXp)} XP`,
     `Vous avez gagné ${formatInteger(gainedHonor)} honneur`,
@@ -37740,8 +37788,91 @@ function applyLowRaidReward(reward) {
   addGameLog(`Raid Low terminée · +${formatInteger(credits)} crédits · +${formatInteger(gainedXp)} XP · +${formatInteger(gainedHonor)} honneur`, "reward");
 }
 
+// Fin du raid façon GG classique (mort du Century Falcon) : 3-2-1 →
+// récompense (versée par le serveur à 3 s) → 3-2-1 → « terminée » →
+// retour sur la map mère de sa firme pour tout le monde à 8,5 s.
+function scheduleLowRaidEnd() {
+  if (lowRaidClient.endScheduled) return;
+  lowRaidClient.endScheduled = true;
+  attackActive = false;
+  laserCombatInRange = null;
+  player.vx = 0;
+  player.vy = 0;
+  moveTarget.active = false;
+  const user = account.user || getCurrentUserFull();
+  const destinationMap = getFactionHomeMap(user?.faction);
+  const destinationReady = Promise.resolve(window.__PRELOAD_MAP__?.(destinationMap)).catch(() => {});
+  const stillInLow = () => isLowRaidMap();
+  const countdown = (startDelay) => {
+    [3, 2, 1].forEach((second, index) => {
+      setTimeout(() => {
+        if (stillInLow()) showNotification(String(second), 4, "info", { log: false });
+      }, startDelay + index * 1000);
+    });
+  };
+  countdown(0);
+  countdown(3700);
+  setTimeout(() => {
+    if (!stillInLow()) return;
+    showNotification("Raid Low terminée", 4, "reward", { log: false });
+  }, 6700);
+  setTimeout(async () => {
+    lowRaidClient.endScheduled = false;
+    if (!stillInLow()) return;
+    await destinationReady;
+    if (!stillInLow()) return;
+    setRespawnOverride({ map: destinationMap, baseCenter: true, fallback: getFactionBaseSpawn(user?.faction) });
+    addGameLog(`Retour vers la base mère ${destinationMap}`, "info");
+    if (typeof window.__SWITCH_MAP__ === "function") {
+      try {
+        await window.__SWITCH_MAP__(destinationMap);
+        return;
+      } catch (error) {
+        console.error("Retour après la Low impossible :", error);
+      }
+    }
+    if (typeof window.__GO_TO_MAP__ === "function") window.__GO_TO_MAP__(destinationMap);
+    else goToMapFast(destinationMap).catch(() => {});
+  }, 8500);
+}
+
+function loadLowRaidAssets() {
+  if (lowRaidClient.assetsLoaded) return;
+  lowRaidClient.assetsLoaded = true;
+  try {
+    loadImage(LOW_ASSETS.station, { priority: true });
+    loadImage(LOW_ASSETS.relay, { priority: true });
+    loadImage(LOW_ASSETS.ball, { priority: true });
+    for (let i = 1; i <= LOW_ASSETS.crossFrames; i++) loadImage(LOW_ASSETS.cross(i));
+  } catch {}
+}
+
+// Station de soin de la base QG : % PV + bouclier max / s selon les
+// relais activés (0 = éteinte). Seulement pendant le run.
+function tickLowHqHeal(st) {
+  const now = performance.now();
+  const dt = lowRaidClient.healAt ? Math.min(0.5, (now - lowRaidClient.healAt) / 1000) : 0;
+  lowRaidClient.healAt = now;
+  const L = lowLayout();
+  if (!L || !st || st.phase !== "run" || player.dead || dt <= 0) return;
+  const pct = Number(L.healPct?.[Math.min(L.healPct.length - 1, st.relaysDone)]) || 0;
+  if (pct <= 0) return;
+  const hq = L.hq;
+  if ((player.x - hq.x) ** 2 + (player.y - hq.y) ** 2 > hq.r * hq.r) return;
+  const before = player.hp;
+  player.hp = Math.min(player.hpMax, player.hp + player.hpMax * pct * dt);
+  if (Number(player.shMax) > 0) player.sh = Math.min(player.shMax, Number(player.sh || 0) + player.shMax * pct * dt);
+  lowRaidClient.healFloat += player.hp - before;
+  if (lowRaidClient.healFloat >= 1 && now - (lowRaidClient.healFloatAt || 0) > 1000) {
+    lowRaidClient.healFloatAt = now;
+    try { addPlayerCombatFloat(Math.round(lowRaidClient.healFloat), "rgba(80,255,125,0.98)", "+"); } catch {}
+    lowRaidClient.healFloat = 0;
+  }
+}
+
 function tickLowRaidClient() {
   if (!isLowRaidMap()) return;
+  loadLowRaidAssets();
   // Redémarrage serveur : exclusion vers le portail extérieur (map d'origine).
   try {
     const restartAt = Number(getNetServerRestartAt()) || 0;
@@ -37756,83 +37887,208 @@ function tickLowRaidClient() {
     try { applyLowRaidReward(pending); } catch {}
   }
   const st = getNetLowRaid();
+  try { tickLowHqHeal(st); } catch {}
+  try { markLowDiscoveredNpcs(st); } catch {}
   if (!st) return;
-  const key = `${st.phase}:${st.wave}:${st.endsAt}`;
+  const discN = Array.isArray(st.discovered) ? st.discovered.length : 0;
+  const key = `${st.phase}:${st.step}:${st.sub}:${st.relay}:${st.relaysDone}:${st.endsAt}:${discN}`;
+  const prevStep = lowRaidClient.lastStep;
+  const prevSubKey = lowRaidClient.lastSubKey;
+  const prevDisc = lowRaidClient.lastDiscovered;
   const prevPhase = lowRaidClient.lastPhase;
-  if (key !== lowRaidClient.lastKey) {
-    lowRaidClient.lastKey = key;
-    lowRaidClient.lastPhase = st.phase;
-    if (st.phase === "countdown") {
-      const token = ++lowRaidClient.countdownToken;
-      const remaining = Math.max(1, Math.min(5, Math.ceil((Number(st.endsAt) - Date.now()) / 1000)));
-      addGameLog(`Raid Low — vague ${st.nextWave} dans ${remaining} seconde${remaining > 1 ? "s" : ""} ! Restez dans la zone.`, "info");
-      for (let s = remaining; s >= 1; s--) {
-        const delay = Math.max(0, (remaining - s) * 1000 + 60);
-        setTimeout(() => {
-          if (token !== lowRaidClient.countdownToken) return;
-          if (!isLowRaidMap()) return;
-          showNotification(String(s), 1.1, "info", { log: false });
-          addGameLog(`Raid Low — ${s}…`, "info");
-        }, delay);
+  const prevRelays = lowRaidClient.lastRelays;
+  if (key === lowRaidClient.lastKey) {
+    // Groupe entier détruit : annonce unique du délai de 5 min.
+    if (st.phase === "run" && st.wipeEndsAt > 0 && !lowRaidClient.wipeAnnounced) {
+      lowRaidClient.wipeAnnounced = true;
+      const min = Math.max(1, Math.ceil((st.wipeEndsAt - Date.now()) / 60000));
+      showNotification("Groupe détruit !", 3, "info");
+      addGameLog(`Raid Low — groupe détruit : ${min} min pour revenir, sinon le raid est perdu.`, "info");
+    } else if (st.wipeEndsAt <= 0) {
+      lowRaidClient.wipeAnnounced = false;
+    }
+    return;
+  }
+  lowRaidClient.lastKey = key;
+  lowRaidClient.lastPhase = st.phase;
+  lowRaidClient.lastRelays = st.relaysDone;
+  lowRaidClient.lastStep = st.step;
+  lowRaidClient.lastSubKey = `${st.sub}:${st.relay}`;
+  lowRaidClient.lastDiscovered = discN;
+  if (st.phase === "countdown") {
+    const token = ++lowRaidClient.countdownToken;
+    const remaining = Math.max(1, Math.min(5, Math.ceil((Number(st.endsAt) - Date.now()) / 1000)));
+    addGameLog(`Raid Low — départ dans ${remaining} seconde${remaining > 1 ? "s" : ""} !`, "info");
+    for (let s = remaining; s >= 1; s--) {
+      const delay = Math.max(0, (remaining - s) * 1000 + 60);
+      setTimeout(() => {
+        if (token !== lowRaidClient.countdownToken || !isLowRaidMap()) return;
+        showNotification(String(s), 1.1, "info", { log: false });
+      }, delay);
+    }
+    return;
+  }
+  lowRaidClient.countdownToken++;
+  if (st.phase === "run") {
+    if (st.relaysDone > prevRelays && prevPhase === "run") {
+      showNotification(`RELAIS ${st.relaysDone} / ${st.relayCount} ACTIVÉ`, 3, "reward");
+      addGameLog(`Raid Low — relais ${st.relaysDone}/${st.relayCount} activé : la station de soin de la base se renforce.`, "reward");
+    }
+    if (prevPhase !== "run") {
+      addGameLog("Raid Low — les zones sont posées : approchez-vous pour les découvrir. Les relais apparaissent un par un.", "info");
+      return;
+    }
+    if (st.step > prevStep) {
+      showNotification(`ZONE ${st.step} / ${st.totalSteps} NETTOYÉE`, 2.5, "reward");
+      addGameLog(`Raid Low — zone ${st.step}/${st.totalSteps} nettoyée.`, "info");
+    }
+    if (discN > prevDisc && st.sub !== "boss") {
+      showNotification("Zone découverte !", 2, "info");
+    }
+    const subKey = `${st.sub}:${st.relay}`;
+    if (subKey !== prevSubKey) {
+      if (st.sub === "relay") {
+        showNotification(`RELAIS ${st.relay} / ${st.relayCount}`, 3, "info");
+        addGameLog(`Raid Low — relais ${st.relay}/${st.relayCount} apparu (point ${st.point}) : tirez dessus pour le charger.`, "info");
+      } else if (st.sub === "boss") {
+        showNotification("CENTURY FALCON", 3, "reward");
+        addGameLog("Raid Low — CENTURY FALCON !", "reward");
       }
-    } else {
-      lowRaidClient.countdownToken++;
     }
-    if (st.phase === "wave" && st.wave !== lowRaidClient.lastWave) {
-      lowRaidClient.lastWave = st.wave;
-      const boss = st.wave >= st.totalWaves;
-      const label = boss ? "CENTURY FALCON" : `VAGUE ${st.wave} / ${st.totalWaves - 1}`;
-      showNotification(label, 3, boss ? "reward" : "info");
-      addGameLog(`Raid Low — ${label} !`, boss ? "reward" : "info");
-    }
-    if (st.phase === "waiting" && prevPhase === "wave") {
-      addGameLog("Raid Low — vague nettoyée ! Retournez dans la zone pour enchaîner.", "info");
-      showNotification("Retour en zone !", 2.5, "info");
-    }
-    if (st.phase === "done") {
-      addGameLog("Raid Low — Century Falcon abattu ! Récompenses distribuées.", "reward");
-    }
-    if (st.phase === "idle" && (prevPhase === "wave" || prevPhase === "countdown")) {
-      addGameLog("Raid Low — run annulé (groupe incomplet ou zone quittée).", "info");
-    }
+    return;
+  }
+  if (st.phase === "done") {
+    addGameLog("Raid Low — Century Falcon abattu ! Récompense partagée entre les participants présents.", "reward");
+    scheduleLowRaidEnd();
+  } else if (st.phase === "failed") {
+    showNotification("Raid Low perdu", 3, "info");
+    addGameLog("Raid Low — groupe absent plus de 5 min : raid perdu.", "info");
+  } else if (st.phase === "idle" && prevPhase === "countdown") {
+    addGameLog("Raid Low — départ annulé (groupe incomplet).", "info");
+  }
+}
+
+function lowOnScreen(x, y, m) {
+  return x > -m && y > -m && x < viewW + m && y < viewH + m;
+}
+
+// Relais activé : structure + boule verte pulsante.
+function drawLowActiveRelay(sx, sy) {
+  const relay = getCachedImage(LOW_ASSETS.relay);
+  const ball = getCachedImage(LOW_ASSETS.ball);
+  if (isImgReady(relay)) ctx.drawImage(relay, Math.round(sx - 53.5), Math.round(sy - 80.5), 107, 161);
+  if (isImgReady(ball)) {
+    const pulse = 0.75 + 0.25 * Math.sin(performance.now() / 1000 * 4);
+    const s = 70 * (0.9 + 0.2 * pulse);
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = pulse;
+    ctx.drawImage(ball, sx + LOW_BALL_OFFSET.x - s / 2, sy + LOW_BALL_OFFSET.y - s / 2, s, s);
+    ctx.restore();
   }
 }
 
 function drawLowRaidZone(ox, oy) {
   if (!isLowRaidMap()) return;
-  const z = LOW_RAID_ZONE_CLIENT;
-  const sx = z.x + ox;
-  const sy = z.y + oy;
+  const L = lowLayout();
+  if (!L) return;
   const st = getNetLowRaid();
-  const showCircle = isLowRaidCircleVisible();
+  const running = st?.phase === "run";
+  const relaysDone = running ? Math.max(0, Number(st.relaysDone) || 0) : 0;
+  const t = performance.now() / 1000;
   ctx.save();
+  // Base QG + station de soin (croix verte qui tourne une fois active).
+  const hx = L.hq.x + ox, hy = L.hq.y + oy;
+  if (lowOnScreen(hx, hy, 700)) {
+    if (relaysDone > 0) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(80,255,125,0.55)";
+      ctx.lineWidth = 2;
+      ctx.globalAlpha = 0.5 + 0.2 * Math.sin(t * 2);
+      ctx.beginPath();
+      ctx.arc(hx, hy, L.hq.r, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
+    const base = getCachedImage(LOW_ASSETS.station);
+    if (isImgReady(base)) ctx.drawImage(base, Math.round(hx - 500), Math.round(hy - 500), 1000, 1000);
+    if (relaysDone > 0) {
+      const fps = 12 + relaysDone * 6;
+      const frame = (Math.floor(t * fps) % LOW_ASSETS.crossFrames) + 1;
+      const cross = getCachedImage(LOW_ASSETS.cross(frame));
+      if (isImgReady(cross)) ctx.drawImage(cross, Math.round(hx + LOW_CROSS_OFFSET.x - 115), Math.round(hy + LOW_CROSS_OFFSET.y - 104.5), 230, 209);
+    }
+  }
+  // Relais déjà chargés : restent affichés activés.
+  for (const step of L.steps || []) {
+    if (!(step.relay > 0) || step.relay > relaysDone) continue;
+    const rx = step.x + ox, ry = step.y + oy;
+    if (lowOnScreen(rx, ry, 200)) drawLowActiveRelay(rx, ry);
+  }
+  // Zones pas encore découvertes : cercle bleu (rayon de découverte).
+  const lowDisc = new Set(running ? st.discovered || [] : []);
+  const lowClr = new Set(running ? st.cleared || [] : []);
+  for (const zone of running ? L.steps || [] : []) {
+    if (zone.boss) continue;
+    const ph = Number(zone.id) * 2;
+    if (lowDisc.has(ph) || lowClr.has(ph)) continue;
+    const px = zone.x + ox, py = zone.y + oy;
+    const r = Number(L.triggerR) || 1100;
+    if (lowOnScreen(px, py, r)) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(90,150,255,0.75)";
+      ctx.lineWidth = 3;
+      ctx.setLineDash([24, 18]);
+      ctx.lineDashOffset = -t * 30;
+      ctx.beginPath();
+      ctx.arc(px, py, r, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "rgba(60,110,255,0.85)";
+      ctx.beginPath();
+      ctx.arc(px, py, 34, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "900 30px system-ui";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String(zone.point), px, py + 1);
+      ctx.restore();
+    }
+  }
+  // Attente du départ : texte à l'entrée.
+  if (!running && st && (st.phase === "idle" || st.phase === "countdown")) {
+    const ex = L.entry.x + ox, ey = L.entry.y + oy - 300;
+    if (lowOnScreen(ex, ey, 300)) {
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#eaffff";
+      ctx.font = "900 22px system-ui";
+      ctx.fillText(st.phase === "countdown" ? "RAID LOW — DÉPART IMMINENT" : "RAID LOW — EN ATTENTE DU GROUPE", ex, ey);
+      ctx.font = "800 18px system-ui";
+      ctx.fillStyle = "#9fe8ff";
+      ctx.fillText(`Membres du groupe présents : ${st.ready}/${Math.max(st.need, st.min)} (min. ${st.min})`, ex, ey + 28 * worldTextScale);
+    }
+  }
+  ctx.restore();
+}
+
+// Relais en cours de charge : barre verte (= PV retirés) au lieu des PV.
+function drawLowRelayCharge(e) {
+  const hpMax = Math.max(1, Number(e.hpMax) || 1);
+  const charge = clamp(1 - (Number(e.hp) || 0) / hpMax, 0, 1);
+  const w = 150, h = 10, y = -112;
+  ctx.save();
+  ctx.fillStyle = "rgba(5,10,20,0.85)";
+  ctx.fillRect(-w / 2 - 2, y - 2, w + 4, h + 4);
+  ctx.fillStyle = "rgba(70,255,120,0.95)";
+  ctx.fillRect(-w / 2, y, w * charge, h);
+  ctx.strokeStyle = "rgba(160,255,190,0.8)";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(-w / 2 - 2, y - 2, w + 4, h + 4);
+  ctx.font = "800 13px system-ui";
   ctx.textAlign = "center";
-  // Cercle + textes : uniquement au départ (avant la vague 1).
-  // Une fois le run lancé, le milieu reste vide : vagues et décompte
-  // passent uniquement par l'affichage rapide du haut + les logs.
-  if (!showCircle) {
-    ctx.restore();
-    return;
-  }
-  if (sx > -z.r && sy > -z.r && sx < viewW + z.r && sy < viewH + z.r) {
-    ctx.strokeStyle = st && st.phase === "countdown" ? "rgba(255,210,110,.9)" : "rgba(124,240,255,.55)";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(sx, sy, z.r, 0, TAU);
-    ctx.stroke();
-  }
-  if (sx < -100 || sy < -60 || sx > viewW + 100 || sy > viewH + 60) {
-    ctx.restore();
-    return;
-  }
-  ctx.fillStyle = "#eaffff";
-  ctx.font = "900 22px system-ui";
-  ctx.fillText("ZONE DE RASSEMBLEMENT", sx, sy - 8 * worldTextScale);
-  if (st && Number.isFinite(Number(st.ready)) && Number(st.need) > 0) {
-    ctx.font = "800 20px system-ui";
-    ctx.fillStyle = "#9fe8ff";
-    ctx.fillText(`PRÊTS : ${st.ready}/${st.need}`, sx, sy + 24 * worldTextScale);
-  }
+  ctx.fillStyle = "#c8ffd8";
+  ctx.fillText(`Relay Station — ${Math.floor(charge * 100)} %`, 0, y - 8);
   ctx.restore();
 }
 
@@ -42449,7 +42705,7 @@ function drawMinimap() {
     isZoneMap,
     safeZone: zoneSafe,
     walls: zoneWalls,
-    rallyZone: rules?.raidLow === true && isLowRaidCircleVisible() ? LOW_RAID_ZONE_CLIENT : null,
+    rallyZone: rules?.raidLow === true ? lowRaidMinimapZone() : null,
     moveTarget,
     grid: minimapGridOn,
     ping: miniPing,
@@ -51813,10 +52069,12 @@ function currentBgParallaxOffset(drawW, drawH) {
 // Fond de map à l'échelle 1:1 : centré, décalé de rate × (position caméra -
 // centre de la map), borné pour que le bord de l'image ne dépasse jamais le
 // bord de l'écran (si l'image est plus petite que l'écran : reste centrée).
-function nativeBgOffset(img) {
+// Version pure (map / caméra donnés) : sert aussi à prévoir le fond d'une
+// map d'arrivée avant d'y être (préchargement des tuiles).
+function bgNativeLayout(imgW, imgH, worldW, worldH, camX, camY) {
   const dpr = Math.max(1, Number(canvasDpr) || 1);
-  const w = Math.max(1, Number(img.naturalWidth || img.width) || 1) / dpr;
-  const h = Math.max(1, Number(img.naturalHeight || img.height) || 1) / dpr;
+  const w = Math.max(1, Number(imgW) || 1) / dpr;
+  const h = Math.max(1, Number(imgH) || 1) / dpr;
   let x = 0, y = 0;
   if (bgParallaxCfg.enabled) {
     const st = Number(bgParallaxCfg.strength ?? 1);
@@ -51824,86 +52082,298 @@ function nativeBgOffset(img) {
     // vertical plus doux : sur écran très large, seul l'axe vertical a de la
     // marge et un mouvement fort y est désagréable
     const ky = Number(bgParallaxCfg.rateY ?? 0.025) * st;
-    const cx = WORLD?.w > 0 ? Number(camera.x) - WORLD.w / 2 : 0;
-    const cy = WORLD?.h > 0 ? Number(camera.y) - WORLD.h / 2 : 0;
+    const cx = worldW > 0 ? Number(camX) - worldW / 2 : 0;
+    const cy = worldH > 0 ? Number(camY) - worldH / 2 : 0;
     const mx = Math.max(0, (w - innerWidth) / 2);
     const my = Math.max(0, (h - innerHeight) / 2);
     x = Math.max(-mx, Math.min(mx, -(cx || 0) * k));
     y = Math.max(-my, Math.min(my, -(cy || 0) * ky));
-    bgPar.x = x;
-    bgPar.y = y;
   }
   return { w, h, x, y };
 }
 
-// Très grande image découpée en tuiles (ImageBitmap 1024×1024), créées une
-// fois : une image entière de plusieurs dizaines de Mo dépasse le cache GPU du
-// navigateur et serait renvoyée à la carte graphique à chaque frame (FPS ÷ 6).
-// Les tuiles restent en mémoire GPU et seules les visibles sont dessinées.
-const BG_TILE = 1024;
-const bgTileCache = new WeakMap();
-function bgTiles(img) {
-  let entry = bgTileCache.get(img);
-  if (entry) return entry.ready ? entry : null;
-  entry = { ready: false, cols: 0, rows: 0, tiles: [] };
-  bgTileCache.set(img, entry);
-  try {
-    const W = Number(img.naturalWidth || img.width) || 0;
-    const H = Number(img.naturalHeight || img.height) || 0;
-    if (!W || !H || typeof createImageBitmap !== "function") return null;
-    entry.cols = Math.ceil(W / BG_TILE);
-    entry.rows = Math.ceil(H / BG_TILE);
-    const jobs = [];
-    for (let r = 0; r < entry.rows; r++) {
-      for (let c = 0; c < entry.cols; c++) {
-        const sx = c * BG_TILE, sy = r * BG_TILE;
-        const sw = Math.min(BG_TILE, W - sx), sh = Math.min(BG_TILE, H - sy);
-        jobs.push(createImageBitmap(img, sx, sy, sw, sh).then((bm) => {
-          entry.tiles[r * entry.cols + c] = { bm, sx, sy, sw, sh };
-        }));
-      }
-    }
-    Promise.all(jobs).then(() => { entry.ready = true; }).catch(() => {});
-  } catch {}
-  return null;
+function nativeBgOffset(img) {
+  const o = bgNativeLayout(img.naturalWidth || img.width, img.naturalHeight || img.height,
+    Number(WORLD?.w) || 0, Number(WORLD?.h) || 0, camera.x, camera.y);
+  if (bgParallaxCfg.enabled) {
+    bgPar.x = o.x;
+    bgPar.y = o.y;
+  }
+  return o;
 }
 
-function drawBgNative(img, alpha) {
-  const o = nativeBgOffset(img);
+// Position écran (px CSS, calée sur la grille des pixels) du coin haut-gauche
+// de l'image, et plage de tuiles visibles (+ marge en px écran).
+function bgNativeTileRange(o, cols, rows, marginPx = 0) {
   const dpr = Math.max(1, Number(canvasDpr) || 1);
-  // calé sur la grille des pixels écran : copie 1:1 parfaitement nette
   const x = Math.round(((innerWidth - o.w) / 2 + o.x) * dpr) / dpr;
   const y = Math.round(((innerHeight - o.h) / 2 + o.y) * dpr) / dpr;
-  const t = bgTiles(img);
+  const m = Math.max(0, Number(marginPx) || 0);
+  return {
+    x, y,
+    c0: Math.max(0, Math.floor(((-x - m) * dpr) / BG_TILE)),
+    c1: Math.min(cols - 1, Math.floor(((innerWidth - x + m) * dpr) / BG_TILE)),
+    r0: Math.max(0, Math.floor(((-y - m) * dpr) / BG_TILE)),
+    r1: Math.min(rows - 1, Math.floor(((innerHeight - y + m) * dpr) / BG_TILE)),
+  };
+}
+
+// Très grande image découpée en tuiles (ImageBitmap 1024×1024) : une image
+// entière de plusieurs dizaines de Mo dépasse le cache GPU du navigateur et
+// serait renvoyée à la carte graphique à chaque frame (FPS ÷ 6). Les tuiles
+// restent en mémoire et seules les visibles sont dessinées.
+// Les tuiles sont créées à la demande : d'abord celles de l'écran, puis le
+// reste en fond. Le préchargement (portails voisins, Star Jump) crée à
+// l'avance celles du point d'arrivée → plus de coupure noire en arrivant.
+// Cache borné (BG_TILE_KEEP fonds) : les plus anciens sont libérés.
+const BG_TILE = 1024;
+const BG_TILE_KEEP = 8;
+const bgTileCache = new Map(); // src -> entrée
+function bgTileEntry(img, src) {
+  let e = bgTileCache.get(src);
+  if (e && e.img !== img) {
+    bgTileEntryClose(e);
+    bgTileCache.delete(src);
+    e = null;
+  }
+  if (!e) {
+    const W = Number(img?.naturalWidth || img?.width) || 0;
+    const H = Number(img?.naturalHeight || img?.height) || 0;
+    if (!W || !H || typeof createImageBitmap !== "function") return null;
+    const cols = Math.ceil(W / BG_TILE);
+    const rows = Math.ceil(H / BG_TILE);
+    e = { img, src, W, H, cols, rows, tiles: new Array(cols * rows), pending: new Map(),
+      done: 0, ready: false, fullQueued: false, failed: false, closed: false, usedAt: 0 };
+    bgTileCache.set(src, e);
+    bgTilesTrim(src);
+  }
+  e.usedAt = performance.now();
+  return e;
+}
+
+function bgTileEntryClose(e) {
+  e.closed = true;
+  for (const t of e.tiles) {
+    try { t?.bm?.close?.(); } catch {}
+  }
+  e.tiles.length = 0;
+}
+
+function bgTilesTrim(keepSrc) {
+  if (bgTileCache.size <= BG_TILE_KEEP) return;
+  let curSrc = "";
+  try { curSrc = currentMapBackgroundSrc(); } catch {}
+  const old = [...bgTileCache.values()]
+    .filter((e) => e.src !== keepSrc && e.src !== curSrc)
+    .sort((a, b) => a.usedAt - b.usedAt);
+  while (bgTileCache.size > BG_TILE_KEEP && old.length) {
+    const e = old.shift();
+    bgTileCache.delete(e.src);
+    bgTileEntryClose(e);
+  }
+}
+
+// Crée les tuiles demandées (index r*cols+c) qui n'existent pas encore.
+function bgMakeTiles(e, indices) {
+  if (!e || e.failed || e.closed) return Promise.resolve();
+  const jobs = [];
+  for (const i of indices) {
+    if (e.tiles[i]) continue;
+    const wait = e.pending.get(i);
+    if (wait) { jobs.push(wait); continue; }
+    const c = i % e.cols, r = Math.floor(i / e.cols);
+    const sx = c * BG_TILE, sy = r * BG_TILE;
+    const sw = Math.min(BG_TILE, e.W - sx), sh = Math.min(BG_TILE, e.H - sy);
+    if (sw <= 0 || sh <= 0) continue;
+    let p;
+    try {
+      p = createImageBitmap(e.img, sx, sy, sw, sh).then((bm) => {
+        e.pending.delete(i);
+        if (e.closed) { try { bm.close(); } catch {} return; }
+        e.tiles[i] = { bm, sx, sy, sw, sh };
+        e.done++;
+        if (e.done >= e.cols * e.rows) e.ready = true;
+      }).catch(() => {
+        e.pending.delete(i);
+        e.failed = true; // repli : dessin direct depuis l'image
+      });
+    } catch {
+      e.failed = true;
+      break;
+    }
+    e.pending.set(i, p);
+    jobs.push(p);
+  }
+  return jobs.length ? Promise.all(jobs).then(() => {}) : Promise.resolve();
+}
+
+function bgAllTileIndices(e, first = null) {
+  const out = [];
+  const seen = new Set(first || []);
+  if (first) out.push(...first);
+  for (let i = 0; i < e.cols * e.rows; i++) if (!seen.has(i)) out.push(i);
+  return out;
+}
+
+function drawBgNative(img, alpha, src) {
+  const o = nativeBgOffset(img);
+  const dpr = Math.max(1, Number(canvasDpr) || 1);
+  const e = bgTileEntry(img, src || img.src);
+  const cols = e ? e.cols : Math.ceil((Number(img.naturalWidth) || 1) / BG_TILE);
+  const rows = e ? e.rows : Math.ceil((Number(img.naturalHeight) || 1) / BG_TILE);
+  const R = bgNativeTileRange(o, cols, rows);
+  // Tuiles de l'écran en priorité, puis toutes les autres une seule fois.
+  if (e && !e.failed && !e.ready) {
+    const vis = [];
+    for (let r = R.r0; r <= R.r1; r++) for (let c = R.c0; c <= R.c1; c++) vis.push(r * cols + c);
+    if (!e.fullQueued) {
+      e.fullQueued = true;
+      bgMakeTiles(e, bgAllTileIndices(e, vis));
+    } else {
+      bgMakeTiles(e, vis);
+    }
+  }
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   if (alpha < 1) ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
-  if (t) {
-    // tuiles visibles uniquement
-    const c0 = Math.max(0, Math.floor((-x * dpr) / BG_TILE));
-    const c1 = Math.min(t.cols - 1, Math.floor(((innerWidth - x) * dpr) / BG_TILE));
-    const r0 = Math.max(0, Math.floor((-y * dpr) / BG_TILE));
-    const r1 = Math.min(t.rows - 1, Math.floor(((innerHeight - y) * dpr) / BG_TILE));
-    for (let r = r0; r <= r1; r++) {
-      for (let c = c0; c <= c1; c++) {
-        const tile = t.tiles[r * t.cols + c];
-        if (tile) ctx.drawImage(tile.bm, x + tile.sx / dpr, y + tile.sy / dpr, tile.sw / dpr, tile.sh / dpr);
+  for (let r = R.r0; r <= R.r1; r++) {
+    for (let c = R.c0; c <= R.c1; c++) {
+      const tile = e?.tiles[r * cols + c];
+      if (tile) {
+        ctx.drawImage(tile.bm, R.x + tile.sx / dpr, R.y + tile.sy / dpr, tile.sw / dpr, tile.sh / dpr);
+      } else {
+        // tuile pas encore prête (quelques frames) : morceau pris dans l'image
+        const sx = c * BG_TILE, sy = r * BG_TILE;
+        const sw = Math.min(BG_TILE, (Number(img.naturalWidth) || 0) - sx);
+        const sh = Math.min(BG_TILE, (Number(img.naturalHeight) || 0) - sy);
+        if (sw > 0 && sh > 0) ctx.drawImage(img, sx, sy, sw, sh, R.x + sx / dpr, R.y + sy / dpr, sw / dpr, sh / dpr);
       }
-    }
-  } else {
-    // en attendant les tuiles (quelques frames) : partie visible de l'image
-    const vx0 = Math.max(0, x), vy0 = Math.max(0, y);
-    const vx1 = Math.min(innerWidth, x + o.w), vy1 = Math.min(innerHeight, y + o.h);
-    if (vx1 > vx0 && vy1 > vy0) {
-      const sx = Math.round((vx0 - x) * dpr), sy = Math.round((vy0 - y) * dpr);
-      const sw = Math.round((vx1 - vx0) * dpr), sh = Math.round((vy1 - vy0) * dpr);
-      ctx.drawImage(img, sx, sy, sw, sh, vx0, vy0, sw / dpr, sh / dpr);
     }
   }
   ctx.restore();
 }
 
+// ── Préchargement du fond d'une map avant d'y arriver ──────────────────
+function mapBackgroundSrcFor(mapId) {
+  return MAP_BACKGROUND_BY_MAP[String(mapId || "").toLowerCase()] || MAP_BACKGROUND.src;
+}
+
+// Dossier MAPS/<...> d'une map (zones : même nom ; GG : <ID>_MAP).
+function mapFolderFor(mapId) {
+  const id = normalizeMapId(mapId);
+  if (id === "qz") return "BLIGHTED_MAP";
+  if (id === "MAUDITE" || /^[0-9X]-/.test(id)) return id;
+  return `${id.toUpperCase()}_MAP`;
+}
+
+// Taille de la map + position du portail d'arrivée (null si inconnu).
+const mapArrivalGeoCache = new Map();
+function loadMapArrivalGeometry(mapId, portalId = null) {
+  const key = `${normalizeMapId(mapId)}|${portalId || ""}`;
+  if (!mapArrivalGeoCache.has(key)) {
+    const folder = mapFolderFor(mapId);
+    mapArrivalGeoCache.set(key, (async () => {
+      const mod = await import(`../../MAPS/${folder}/WORLD.js`);
+      const world = mod?.WORLD;
+      if (!(Number(world?.w) > 0 && Number(world?.h) > 0)) return null;
+      if (portalId) {
+        try {
+          const sp = await import(`../../MAPS/${folder}/SPAWNS.js`);
+          const list = typeof sp?.getZonePortals === "function" ? sp.getZonePortals(world) || [] : [];
+          const p = list.find((q) => String(q?.id) === String(portalId));
+          if (p) return { world, x: clamp(Number(p.x) || 0, 80, world.w - 80), y: clamp(Number(p.y) || 0, 80, world.h - 80) };
+        } catch {}
+      }
+      return { world, x: null, y: null };
+    })().catch(() => null));
+  }
+  return mapArrivalGeoCache.get(key);
+}
+
+// Charge l'image de fond d'une map et crée à l'avance ses tuiles :
+// - arrival {world, x, y} connu : seulement celles visibles à l'arrivée (+ marge)
+// - all : toute la map (arrivée inconnue, ex. Star Jump pendant le compte à rebours)
+// - sinon : juste le téléchargement + décodage de l'image.
+async function prepareMapBackground(mapId, arrival = null, { all = false, priority = false } = {}) {
+  try {
+    if (isHalloweenEventActive()) return false;
+  } catch {}
+  const src = mapBackgroundSrcFor(mapId);
+  const img = await loadImage(src, { priority });
+  if (!isImgReady(img)) return false;
+  const e = bgTileEntry(img, src);
+  if (!e || e.failed) return false;
+  if (all) {
+    e.fullQueued = true;
+    await bgMakeTiles(e, bgAllTileIndices(e));
+    return true;
+  }
+  const world = arrival?.world;
+  if (!world || !Number.isFinite(Number(arrival?.x)) || !Number.isFinite(Number(arrival?.y))) return true;
+  const o = bgNativeLayout(e.W, e.H, Number(world.w) || 0, Number(world.h) || 0, Number(arrival.x), Number(arrival.y));
+  const R = bgNativeTileRange(o, e.cols, e.rows, 384);
+  const idx = [];
+  for (let r = R.r0; r <= R.r1; r++) for (let c = R.c0; c <= R.c1; c++) idx.push(r * e.cols + c);
+  await bgMakeTiles(e, idx);
+  return true;
+}
+
+// À l'arrivée sur une map de zone : précharge, en tâche de fond et une
+// destination à la fois, les tuiles de fond autour du portail d'arrivée
+// de chaque portail de la map (ex. en 1-2 : côté 1-1, 1-3 et 1-4).
+let bgNeighborPrefetchMap = "";
+function scheduleNeighborBackgroundPrefetch() {
+  const mapId = String(window.__CURRENT_MAP_ID__ || "");
+  if (!mapId || mapId === bgNeighborPrefetchMap) return;
+  bgNeighborPrefetchMap = mapId;
+  if (!isZoneMap) return;
+  const portals = (zonePortals || []).filter((p) => p && p.hidden !== true && p.toMap && p.factionReturn !== true);
+  if (!portals.length) return;
+  window.setTimeout(async () => {
+    for (const p of portals) {
+      if (String(window.__CURRENT_MAP_ID__ || "") !== mapId) return; // déjà reparti
+      try { if (!isZonePortalAvailable(p)) continue; } catch {}
+      try {
+        const geo = await loadMapArrivalGeometry(p.toMap, p.toPortal || null);
+        await prepareMapBackground(p.toMap, geo);
+      } catch {}
+      // étalé : pas de pic de décodage pendant le jeu
+      await new Promise((resolve) => window.setTimeout(resolve, 400));
+    }
+  }, 2000);
+}
+
+// Pendant un changement de map : fond de la destination prêt au point
+// d'arrivée (portail, centre de GG, position de jump / respawn), plafonné
+// à 2 s pour ne jamais trop rallonger un saut sur réseau lent.
+function prepareArrivalBackground(mapId, spawnId, nextRules, nextWorld, portals) {
+  try {
+    if (nextRules?.noBackground === true) return Promise.resolve();
+    const W = Number(nextWorld?.w) || 0, H = Number(nextWorld?.h) || 0;
+    let pos = null;
+    if (spawnId && Array.isArray(portals)) {
+      const p = portals.find((q) => String(q?.id) === String(spawnId));
+      if (p) pos = { x: clamp(Number(p.x) || 0, 80, W - 80), y: clamp(Number(p.y) || 0, 80, H - 80) };
+    }
+    if (!pos) {
+      try {
+        const ov = JSON.parse(sessionStorage.getItem("respawnOverride") || "null");
+        if (ov && !ov.baseCenter && normalizeMapId(ov.map) === normalizeMapId(mapId)
+          && Number.isFinite(Number(ov.x)) && Number.isFinite(Number(ov.y))) {
+          pos = { x: Number(ov.x), y: Number(ov.y) };
+        }
+      } catch {}
+    }
+    if (!pos && nextRules?.mode === "gate") pos = { x: W / 2, y: H / 2 };
+    const job = prepareMapBackground(mapId, pos ? { world: nextWorld, ...pos } : null, { priority: true }).catch(() => {});
+    return Promise.race([job, new Promise((resolve) => window.setTimeout(resolve, 2000))]);
+  } catch {
+    return Promise.resolve();
+  }
+}
+
 function drawMapBackground() {
+  try { scheduleNeighborBackgroundPrefetch(); } catch {}
   // ✅ maps sans fond : espace noir pur, ni fond global ni fond d'event.
   if (rules?.noBackground === true) return;
   // Changement de fond instantané à chaque changement de map (pas de fondu) :
@@ -51916,7 +52386,7 @@ function drawMapBackground() {
   const bgAlpha = clamp(Number(GAME_SETTINGS.bgBrightness ?? 100) || 0, 0, 100) / 100;
   // Fonds de maps (y compris les variantes par vague, ex. zeta2/zeta3) : 1:1 natif.
   if (MAP_BACKGROUND_NATIVE_SRCS.has(src) || src.startsWith("ASSETS/BACKGROUNDS/MAPS/")) {
-    drawBgNative(img, bgAlpha);
+    drawBgNative(img, bgAlpha, src);
     return;
   }
   const probeW = Math.max(1, Number(img.naturalWidth || img.width) || 1920);
@@ -52007,6 +52477,8 @@ function drawZoneWalls(ox, oy) {
     offsetY: oy,
     viewportWidth: viewW,
     viewportHeight: viewH,
+    // Couleur propre à la map (ex. zones rouges de la Low).
+    ...(rules?.wallColors ? { colors: rules.wallColors } : {}),
   });
 }
 
@@ -52942,6 +53414,8 @@ function draw() {
     try {
       // Bots JPC : plaque joueur (pseudo, grade/firme BOT, titre violet).
       if (e.isJpcBot === true) drawJpcBotPlate(e, shouldShowNpcBars(e, selectedEnemyForBars));
+      // Relais de la Low : barre de charge verte au lieu des PV.
+      else if (NPC_TYPES[e.type]?.lowRelay === true) drawLowRelayCharge(e);
       else drawNpcStatus(
         ctx,
         e,
@@ -54665,6 +55139,9 @@ async function switchMapConfig(nextConfig, { mapId, spawnId = null } = {}) {
       if (entry?.src) jobs.push(loadImage(entry.src, { priority: true }));
     }
   }
+  // ✅ fond de la destination : image + tuiles du point d'arrivée prêtes
+  // pendant l'animation de saut (sinon coupure noire à l'arrivée).
+  jobs.push(prepareArrivalBackground(mapId, spawnId, nextRules, nextWorld, preparedZonePortals));
   await Promise.allSettled(jobs);
 
   saveStateImmediate();
@@ -55633,6 +56110,10 @@ function startStarJump() {
     }
     // Précharge la map cible pendant la charge (comme les portails).
     try { Promise.resolve(window.__PRELOAD_MAP__?.(sel.id)).catch(() => {}); } catch {}
+    // Fond de la map cible : le point d'arrivée n'est connu qu'à la fin
+    // (tirage serveur) → toutes ses tuiles sont préparées pendant le
+    // compte à rebours.
+    try { prepareMapBackground(sel.id, null, { all: true }).catch(() => {}); } catch {}
     // Précharge les frames de l'anim de jump (comme le hangar swap).
     try { preloadHangarSwapImages(); } catch {}
     try { SFX.play("swReady"); } catch {}

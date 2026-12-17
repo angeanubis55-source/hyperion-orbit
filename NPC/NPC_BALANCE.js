@@ -69,17 +69,23 @@ export const NPC_REWARDS = Object.freeze({
   npc_Snowman: { credits: 1200000000, exp: 245760000, honor: 1966080 },
   // Petit Bonhome (npc_Convoy_Snowman_Mini) : comme le Kristallin.
   npc_Snowman_Mini: { credits: 19200, exp: 9600, honor: 32 },
-  npc_Vagrant: { credits: 45000, exp: 9000, honor: 12 },
-  npc_Marauder: { credits: 90000, exp: 18000, honor: 24 },
-  npc_Outcast: { credits: 150000, exp: 27000, honor: 36 },
-  npc_Corsair: { credits: 240000, exp: 39000, honor: 48 },
-  npc_Convict: { credits: 660000, exp: 60000, honor: 300 },
-  npc_Hooligan: { credits: 375000, exp: 48000, honor: 96 },
-  npc_Ravager: { credits: 480000, exp: 54000, honor: 192 },
-  npc_Century_Falcon: { credits: 3000000, exp: 3000000, honor: 15000 },
-  // Cache de raid Low : récompense fixe versée à chaque membre du groupe
-  // présent sur la map à la mort du Century Falcon (100 % chacun).
-  npc_Low_Raid_Cache: { credits: 10000000, exp: 10000000, honor: 50000 },
+  // Pirates LoW : valeurs de la Group Gate FAQ (board-en). Uridium (absent du
+  // jeu) converti en crédits ×30 ; petExp = « PET EP » de la FAQ.
+  npc_Vagrant: { credits: 15000 + 8 * 30, exp: 3000, honor: 4, petExp: 200 },
+  npc_Marauder: { credits: 30000 + 16 * 30, exp: 6000, honor: 8, petExp: 400 },
+  npc_Outcast: { credits: 50000 + 24 * 30, exp: 9000, honor: 12, petExp: 550 },
+  npc_Corsair: { credits: 80000 + 32 * 30, exp: 13000, honor: 16, petExp: 750 },
+  npc_Convict: { credits: 220000 + 150 * 30, exp: 20000, honor: 100, petExp: 1500 },
+  npc_Hooligan: { credits: 125000 + 64 * 30, exp: 16000, honor: 32, petExp: 1000 },
+  npc_Ravager: { credits: 160000 + 128 * 30, exp: 18000, honor: 64, petExp: 1250 },
+  npc_Century_Falcon: { credits: 1000000 + 5000 * 30, exp: 1000000, honor: 5000 },
+  // Cache de raid Low : récompense finale TOTALE (tableau LoW, 1 membre),
+  // partagée à parts égales entre les participants présents sur la map à
+  // la fin (2 → ½ chacun, 3 → ⅓…). L'uridium n'existe pas en jeu : ses
+  // 35 400 sont convertis en crédits ×30 (+1 062 000).
+  // Relais du Raid Low : on le charge en tirant dessus, aucune récompense.
+  npc_Low_Relay: { credits: 0, exp: 0, honor: 0, petExp: 0 },
+  npc_Low_Raid_Cache: { credits: 35355000 + 35400 * 30, exp: 7002000, honor: 26400 },
   // GG Omicron : rien au kill (les NPC lâchent des box de ressources).
   npc_Lordakia_omicron: { credits: 0, exp: 0, honor: 0 },
   npc_Saimon_omicron: { credits: 0, exp: 0, honor: 0 },

@@ -1141,7 +1141,10 @@ export function awardNpcKill(accountId, npcType, mapId, rewardPercent, ownsKill,
     }
     let petExp = 0;
     if (data.pet?.owned === true && data.pet.active === true) {
-      petExp = exp * PET_XP_SHARE * Math.max(0, Number(boosters.petXp) || 1);
+      // « PET EP » propre au type (pirates LoW, Group Gate FAQ), sinon part de l'XP.
+      petExp = reward.petExp != null
+        ? Math.max(0, Number(reward.petExp) || 0) * pct / 100 * Math.max(0, Number(boosters.petXp) || 1)
+        : exp * PET_XP_SHARE * Math.max(0, Number(boosters.petXp) || 1);
       data.pet.exp = Math.max(0, Number(data.pet.exp) || 0) + petExp;
       data.pet.level = getPetLevel(data.pet.exp);
     }

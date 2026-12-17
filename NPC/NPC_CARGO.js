@@ -47,14 +47,14 @@ const BASE_CARGO = Object.freeze({
   npc_Emperor_Streuner: Object.freeze({ prometium: 160, endurium: 160 }),
   npc_Century_Falcon: Object.freeze({ prometium: 1, endurium: 1, terbium: 1, prometid: 1, duranium: 1, promerium: 1, xenomit: 1 }),
   npc_StreuneR8: Object.freeze({ ...tri(160, 160, 160), prometid: 15, duranium: 15, promerium: 1, xenomit: 4 }),
-  // Pirates LoW (versions map pirate 5-2).
+  // Pirates LoW : soutes de la Group Gate FAQ (board-en).
   npc_Vagrant: Object.freeze({ ...tri(50, 50, 50), prometid: 4, duranium: 4, xenomit: 1 }),
   npc_Marauder: Object.freeze({ ...tri(75, 75, 75), prometid: 8, duranium: 8, xenomit: 2 }),
-  npc_Outcast: Object.freeze({ ...tri(50, 50, 50), prometid: 4, duranium: 4, xenomit: 1 }),
-  npc_Corsair: Object.freeze({ ...tri(50, 50, 50), prometid: 4, duranium: 4, xenomit: 1 }),
-  npc_Hooligan: Object.freeze({ ...tri(50, 50, 50), prometid: 4, duranium: 4, xenomit: 1 }),
-  npc_Ravager: Object.freeze({ ...tri(50, 50, 50), prometid: 4, duranium: 4, promerium: 2, xenomit: 1 }),
-  npc_Convict: Object.freeze({ ...tri(50, 50, 50), prometid: 4, duranium: 4, promerium: 2, xenomit: 1 }),
+  npc_Outcast: Object.freeze({ ...tri(100, 100, 100), prometid: 16, duranium: 16, promerium: 1, seprom: 1, xenomit: 4 }),
+  npc_Corsair: Object.freeze({ ...tri(150, 150, 150), prometid: 25, duranium: 25, promerium: 2, seprom: 2, xenomit: 8 }),
+  npc_Hooligan: Object.freeze({ ...tri(200, 200, 200), prometid: 32, duranium: 32, promerium: 4, seprom: 4, xenomit: 12 }),
+  npc_Ravager: Object.freeze({ ...tri(300, 300, 300), prometid: 50, duranium: 50, promerium: 8, seprom: 8, xenomit: 16 }),
+  npc_Convict: Object.freeze({ ...tri(400, 400, 400), prometid: 64, duranium: 64, promerium: 16, seprom: 16, xenomit: 24 }),
   // Zeta.
   npc_Infernal: Object.freeze({ ...tri(100, 100, 100), prometid: 16, duranium: 16, promerium: 2, seprom: 1 }),
   npc_Scorcher: Object.freeze({ ...tri(200, 200, 200), prometid: 32, duranium: 32, promerium: 4, seprom: 2 }),
@@ -300,7 +300,7 @@ export function getNpcCargoOres(type, mapId = null) {
   if (key === "npc_Agatus") return scaleCargo(AGATUS_CARGO[agatusTier(mapId)], gateMult);
   if (key === "npc_Spinel") return scaleCargo(SPINEL_CARGO[agatusTier(mapId)], gateMult);
   // Indestructible / soute officielle 0.
-  if (key === "npc_Spinelus" || key === "npc_Plutus_Turret" || key === "npc_Barrage_Seeker_Rocket") return Object.freeze({});
+  if (key === "npc_Spinelus" || key === "npc_Plutus_Turret" || key === "npc_Barrage_Seeker_Rocket" || key === "npc_Low_Relay") return Object.freeze({});
   key = stripReskin(key);
   if (BASE_CARGO[key]) return scaleCargo(BASE_CARGO[key], gateMult);
   if (BOSS_CARGO[key]) return scaleCargo(BOSS_CARGO[key], gateMult);

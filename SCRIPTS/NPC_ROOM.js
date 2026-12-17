@@ -139,7 +139,21 @@ function statsFor(type) {
     shootRate: Math.max(0, Number(cfg.shootRate ?? 1)),
     bulletDmg: Math.max(0, Number(cfg.bulletDmg ?? 10)),
     burst: Math.max(1, Math.floor(Number(cfg.burst ?? 1))),
+    // Fourchette de dégâts (Group Gate FAQ) : [min, max] par tir.
+    dmgRange: Array.isArray(cfg.bulletDmgRange) && cfg.bulletDmgRange.length === 2
+      ? [Math.max(0, Number(cfg.bulletDmgRange[0]) || 0), Math.max(0, Number(cfg.bulletDmgRange[1]) || 0)] : null,
   };
+}
+
+// Dégâts d'un tir de NPC : tirés dans [min, max] si le type a une
+// fourchette, sinon valeur de base ±5 % (comportement historique).
+function npcShotDamage(e, mult = 1) {
+  const range = e?.dmgRange;
+  if (Array.isArray(range) && range[1] > 0) {
+    const lo = Math.min(range[0], range[1]), hi = Math.max(range[0], range[1]);
+    return Math.max(1, Math.round((lo + Math.random() * (hi - lo)) * mult));
+  }
+  return Math.max(1, Math.round(Number(e?.bulletDmg || 10) * mult * (0.95 + Math.random() * 0.1)));
 }
 
 export class ZoneNpcSim {
@@ -268,6 +282,8 @@ export class ZoneNpcSim {
         hunter: c?.hunter === true,
         // Raid Low : camp à usage unique par vague (pas de respawn).
         noRespawn: c?.noRespawn === true,
+        // Raid Low : relais fixe (ne bouge jamais, même poussé/attiré).
+        anchored: c?.anchored === true,
         // Event Halloween : rôle de phase (normal/boss), voir tick.
         event: c?.event === "halloween" ? "halloween" : null,
         role: c?.event === "halloween" ? String(c?.role || "normal") : null,
@@ -547,8 +563,106 @@ export class ZoneNpcSim {
   // Les camps raidWave > 0 ne spawnent que si leur vague est active.
   // Changer de vague despawn les NPC des autres vagues (purge partagée
   // immédiate côté client, sans récompense).
+  // Phase active ? Mode multi-phases (Low : toutes les zones posées en
+  // même temps) sinon la vague unique historique.
+  raidPhaseOn(phase) {
+    if (this.raidPhases instanceof Set && this.raidPhases.size) return this.raidPhases.has(phase);
+    return phase === this.raidWave;
+  }
+
+  // Low : active plusieurs phases à la fois. newRun = nouvelle génération
+  // (chaque camp à usage unique peut respawner une fois). dormant = phases
+  // posées immobiles jusqu'à leur découverte (wakeRaidPhase).
+  setRaidPhases(phases, { newRun = false, dormant = [] } = {}) {
+    const next = new Set((phases || []).map((p) => Math.floor(Number(p) || 0)).filter((p) => p > 0));
+    this.raidWave = 0;
+    this.raidPhases = next;
+    if (newRun) this.raidWaveGen = (Number(this.raidWaveGen) || 0) + 1;
+    this.raidDormant = new Set([...(this.raidDormant || []), ...dormant].filter((p) => next.has(p)));
+    const nowMs = Date.now();
+    for (const [uid, e] of [...this.entries]) {
+      if (!e || !(e.hp > 0)) continue;
+      const camp = this.camps.find((c) => c.id === e.campId);
+      if (camp && camp.raidWave > 0 && !next.has(camp.raidWave)) {
+        try { markDead(this.universe, this.mapId, uid, nowMs); } catch {}
+        this.entries.delete(uid);
+        if (this.recentGone.length < 200) this.recentGone.push(uid);
+      }
+    }
+    for (const camp of this.camps) {
+      if (camp.raidWave > 0 && !next.has(camp.raidWave)) this.campT.set(camp.id, 0);
+    }
+  }
+
+  // Low : réveille une phase découverte (les NPC bougent et attaquent).
+  wakeRaidPhase(phase) {
+    if (this.raidDormant instanceof Set) this.raidDormant.delete(phase);
+    for (const e of this.entries.values()) {
+      if (!e || !(e.hp > 0) || e.dormant !== true) continue;
+      const camp = this.camps.find((c) => c.id === e.campId);
+      if (camp && camp.raidWave === phase) e.dormant = false;
+    }
+  }
+
+  // Low : relance les camps morts d'un type dans une phase (renforts du
+  // Century Falcon, façon Cubikon). Renvoie le nombre de camps relancés.
+  respawnRaidCamps(phase, type, near = null) {
+    const alive = new Set();
+    for (const e of this.entries.values()) if (e && e.hp > 0) alive.add(e.campId);
+    let n = 0;
+    for (const camp of this.camps) {
+      if (camp.raidWave !== phase || camp.type !== type || alive.has(camp.id)) continue;
+      camp._raidGen = -1;
+      this.campT.set(camp.id, 0);
+      // Renforts autour du maître (position actuelle).
+      if (near && Number.isFinite(near.x) && Number.isFinite(near.y)) {
+        const W = Number(this.world?.w) || 11000, H = Number(this.world?.h) || 7000;
+        camp.spawnArea = {
+          x1: Math.max(300, near.x - 500), y1: Math.max(300, near.y - 500),
+          x2: Math.min(W - 300, near.x + 500), y2: Math.min(H - 300, near.y + 500),
+        };
+      }
+      // Pas d'attente du délai de respawn normal du slot.
+      try {
+        const slot = getSlot(this.universe, this.mapId, slotUid(this.mapId, camp.id));
+        if (slot) slot.respawnAtMs = 0;
+      } catch {}
+      n++;
+    }
+    return n;
+  }
+
+  // Low : position d'un NPC vivant d'un type dans une phase (ex. le boss).
+  raidPhaseFind(phase, type) {
+    for (const e of this.entries.values()) {
+      if (!e || !(e.hp > 0) || e.type !== type) continue;
+      const camp = this.camps.find((c) => c.id === e.campId);
+      if (camp && camp.raidWave === phase) return { x: Number(e.x) || 0, y: Number(e.y) || 0 };
+    }
+    return null;
+  }
+
+  // Low : vivants d'une phase + « touchée » (un NPC a pris un coup).
+  raidPhaseStatus(phase) {
+    let alive = 0, hit = false;
+    for (const e of this.entries.values()) {
+      if (!e || !(e.hp > 0)) continue;
+      const camp = this.camps.find((c) => c.id === e.campId);
+      if (!camp || camp.raidWave !== phase) continue;
+      alive++;
+      if (e.lastHitBy != null || e.firstBy != null) hit = true;
+    }
+    return { alive, hit };
+  }
+
   setRaidWave(n) {
     const wave = Math.max(0, Math.floor(Number(n) || 0));
+    if (this.raidPhases instanceof Set && this.raidPhases.size) {
+      // Sortie du mode multi-phases : on repart d'un état propre.
+      this.raidPhases = new Set();
+      this.raidDormant = new Set();
+      this.raidWave = -1;
+    }
     if (wave === this.raidWave) return;
     this.raidWave = wave;
     // Nouvelle activation de vague : les camps à usage unique peuvent
@@ -685,7 +799,36 @@ export class ZoneNpcSim {
     for (const e of this.entries.values()) {
       if (!e || !(e.hp > 0)) continue;
       const camp = this.camps.find((c) => c.id === e.campId);
-      if (camp && camp.raidWave > 0 && camp.raidWave === this.raidWave) n++;
+      if (camp && camp.raidWave > 0 && this.raidPhaseOn(camp.raidWave)) n++;
+    }
+    return n;
+  }
+
+  // Raid Low : NPC vivants d'un type dans la vague active (ex. le boss).
+  raidWaveAliveOfType(type) {
+    let n = 0;
+    for (const e of this.entries.values()) {
+      if (!e || !(e.hp > 0) || e.type !== type) continue;
+      const camp = this.camps.find((c) => c.id === e.campId);
+      if (camp && camp.raidWave > 0 && this.raidPhaseOn(camp.raidWave)) n++;
+    }
+    return n;
+  }
+
+  // Raid Low : fin du boss — tous les NPC restants de la vague active
+  // explosent (mort sans tueur = aucune récompense, explosion côté client).
+  explodeRaidWave() {
+    const nowMs = Date.now();
+    let n = 0;
+    for (const e of this.entries.values()) {
+      if (!e || !(e.hp > 0)) continue;
+      const camp = this.camps.find((c) => c.id === e.campId);
+      if (!camp || !(camp.raidWave > 0) || !this.raidPhaseOn(camp.raidWave)) continue;
+      e.hp = 0; e.sh = 0; e.deadAt = nowMs;
+      e.killer = "";
+      e.cause = "gun";
+      this.recordDeath({ uid: e.uid, type: e.type, x: Math.round(e.x), y: Math.round(e.y), killer: "", cause: "gun", seq: e.seq || 0, at: nowMs });
+      n++;
     }
     return n;
   }
@@ -776,8 +919,12 @@ export class ZoneNpcSim {
       explodeOnTouch: !!stats.explodeOnTouch, explodeRadius: stats.explodeRadius, explodeDmg: stats.explodeDmg,
       canShoot: stats.canShoot, shootRange: stats.shootRange, shootRate: stats.shootRate,
       bulletDmg: stats.bulletDmg, burst: stats.burst, shootCd: 0.2 + Math.random() * 0.5,
+      dmgRange: stats.dmgRange,
       aggroRange: camp.aggroRange, aggroHoldMs: Math.max(1000, (camp.aggroHold ?? 3.5) * 1000),
       hunter: camp.hunter === true,
+      anchored: camp.anchored === true, ax: clamp(pos.x, 80, this.world.w - 80), ay: clamp(pos.y, 80, this.world.h - 80),
+      // Low : zone pas encore découverte → immobile, n'attaque pas.
+      dormant: camp.raidWave > 0 && this.raidDormant instanceof Set && this.raidDormant.has(camp.raidWave),
       // Camp immobile (Hitac enneigée) : tire mais ne se déplace jamais.
       stationary: camp.stationary === true,
       // Errance seule (Hitac Givré) : se déplace sur la map sans jamais
@@ -2439,7 +2586,7 @@ drainPlayerHits() {
     }
     for (const camp of this.camps) {
       // Raid Low : les camps de vague ne spawnent que si leur vague est active.
-      if (camp.raidWave > 0 && camp.raidWave !== this.raidWave) continue;
+      if (camp.raidWave > 0 && !this.raidPhaseOn(camp.raidWave)) continue;
       // Event Halloween : chaque camp ne spawne que dans sa phase.
       if (camp.event === "halloween") {
         if (!isHalloweenMapActive(this.mapId) || halloweenCampBlocked(camp, this.halloween)) continue;
@@ -2642,6 +2789,15 @@ drainPlayerHits() {
       // récent (pas besoin de taper pour passer rouge) ; personne → libre.
       // firstBy suit pour que la récompense aille au nouveau rouge.
       this.tickNpcLock(e, nowMs);
+      // Raid Low : relais ancré / zone pas encore découverte → sur place,
+      // sans IA ni tir.
+      if (e.anchored === true || e.dormant === true) {
+        e.x = Number(e.ax) || e.x;
+        e.y = Number(e.ay) || e.y;
+        e.aggroBy = null;
+        e.chaseId = null;
+        continue;
+      }
       if (e.convoyAttacker === true) {
         try { this.tickConvoyAttacker(e, dt, nowMs); } catch {}
         continue;
@@ -3046,7 +3202,7 @@ drainPlayerHits() {
           if (jd <= Number(e.shootRange || 0) && e.shootCd <= 0) {
             e.shootCd = e.jpc ? JPC_LASER.interval : (1 / Math.max(0.001, e.shootRate)) * (0.85 + Math.random() * 0.3);
             if (!(nowMs < Number(tj.jpcIshUntil || 0))) {
-              const damage = Math.max(1, Math.round(Number(e.bulletDmg || 10) * (0.95 + Math.random() * 0.1)));
+              const damage = npcShotDamage(e);
               try {
                 damageEnemyLayers(tj, damage, { shieldPenetration: 0.15, shieldSpread: 0.8,
                   variance: 0.05, critChance: 0.05, critMultiplier: 1.5, random: Math.random });
@@ -3158,7 +3314,9 @@ drainPlayerHits() {
             const jpcMult = e.jpc
               ? jpcRiposteMultForSkill(e.jpcSkill) * (nowMs < Number(e.jpcX6Until || 0) ? 1.5 : 1) * jpcDroneDmgFactor(e)
               : 1;
-            const damage = Math.max(1, Math.round(e.bulletDmg * jpcMult * (0.95 + Math.random() * 0.1)));
+            const damage = e.jpc
+              ? Math.max(1, Math.round(e.bulletDmg * jpcMult * (0.95 + Math.random() * 0.1)))
+              : npcShotDamage(e);
             this.playerHits.push({ playerId: String(chase.id), npcUid: e.uid, damage, kind: "laser" });
             if (e.jpc) e.jpcAttackAt = nowMs; // tirer retire la protection ZNA
           }
@@ -3167,6 +3325,15 @@ drainPlayerHits() {
           if (e.jpc && chasePlayer && nowMs >= Number(e.jpcRocketAt || 0)) {
             e.jpcRocketAt = nowMs + 1000;
             this.jpcFireRocket(e, chase, true, nowMs);
+          }
+          // Pirates de la LoW (Group Gate FAQ) : missiles en plus des lasers,
+          // mêmes dégâts que leurs lasers, toutes les `interval` s.
+          const rocketCfg = !e.jpc ? NPC_TYPES[e.type]?.pirateRockets : null;
+          if (rocketCfg && chasePlayer && nowMs >= Number(e.pirateRocketAt || 0)) {
+            e.pirateRocketAt = nowMs + Math.max(1, Number(rocketCfg.interval) || 5) * 1000;
+            const missed = Math.random() < (Number(NPC_TYPES[e.type]?.missChance ?? 0.15) || 0);
+            if (!missed) this.playerHits.push({ playerId: String(chase.id), npcUid: e.uid, damage: npcShotDamage(e), kind: "rocket" });
+            try { this.jpcPushRocketFx(e, chase, String(rocketCfg.kind || "r310"), missed); } catch {}
           }
         }
       }
@@ -3185,6 +3352,8 @@ drainPlayerHits() {
       this.separationIndex.forEachPair(activeList, (a, b, i, j) => {
         // Ancre impliquée : traversée libre, aucune séparation.
         if (a.jpc || b.jpc || isAnchoredNpcType(a.type) || isAnchoredNpcType(b.type)) return;
+        // Relais de la Low : fixes, jamais poussés.
+        if (a.anchored === true || b.anchored === true || a.dormant === true || b.dormant === true) return;
         // Attaquants du convoi : traversée libre entre eux.
         if (a.convoyAttacker === true || b.convoyAttacker === true) return;
         if (isHoldingMinionMaster(a, nowMs) || isHoldingMinionMaster(b, nowMs)) return;

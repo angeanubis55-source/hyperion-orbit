@@ -465,7 +465,10 @@ export const NPC_TYPES = {
     passiveNative: false,
     spriteSpeed: 0,
     bulletSprite: { src: "COMBAT/MUNITIONS/X1.png", w: 46, h: 16, glow: true, invert: true },
-    r: 18, hp: 80000, shield: 80000, speed: 335, bulletDmg: 5000, bulletSpeed: 4500, shootRange: 500,
+    r: 18, hp: 60000, shield: 40000, speed: 335, bulletDmg: 2250, bulletSpeed: 4500, shootRange: 500,
+    // Group Gate FAQ (LoW) : dégâts 2000-2500, lasers + missiles.
+    bulletDmgRange: [2000, 2500],
+    pirateRockets: { interval: 5 },
   },
   npc_Marauder: {
     name: "-=[ Marauder ]=-",
@@ -474,7 +477,10 @@ export const NPC_TYPES = {
     passiveNative: false,
     spriteSpeed: 0,
     bulletSprite: { src: "COMBAT/MUNITIONS/X1.png", w: 46, h: 16, glow: true, invert: true },
-    r: 18, hp: 200000, shield: 120000, speed: 315, bulletDmg: 11000, bulletSpeed: 4500, shootRange: 500,
+    r: 18, hp: 80000, shield: 60000, speed: 315, bulletDmg: 4250, bulletSpeed: 4500, shootRange: 500,
+    // Group Gate FAQ (LoW) : dégâts 4000-4500, lasers + missiles.
+    bulletDmgRange: [4000, 4500],
+    pirateRockets: { interval: 5 },
   },
   npc_Outcast: {
     name: "-=[ Outcast ]=-",
@@ -483,7 +489,10 @@ export const NPC_TYPES = {
     passiveNative: false,
     spriteSpeed: 0,
     bulletSprite: { src: "COMBAT/MUNITIONS/X1.png", w: 46, h: 16, glow: true, invert: true },
-    r: 18, hp: 300000, shield: 160000, speed: 300, bulletDmg: 15000, bulletSpeed: 4500, shootRange: 500,
+    r: 18, hp: 150000, shield: 100000, speed: 300, bulletDmg: 4250, bulletSpeed: 4500, shootRange: 500,
+    // Group Gate FAQ (LoW) : dégâts 4000-4500, lasers + missiles.
+    bulletDmgRange: [4000, 4500],
+    pirateRockets: { interval: 5 },
   },
   npc_Corsair: {
     name: "-=[ Corsair ]=-",
@@ -492,7 +501,10 @@ export const NPC_TYPES = {
     passiveNative: false,
     spriteSpeed: 0,
     bulletSprite: { src: "COMBAT/MUNITIONS/X2.png", w: 46, h: 16, glow: true, invert: true },
-    r: 18, hp: 400000, shield: 240000, speed: 290, bulletDmg: 16000, bulletSpeed: 4500, shootRange: 500,
+    r: 18, hp: 180000, shield: 120000, speed: 290, bulletDmg: 7000, bulletSpeed: 4500, shootRange: 500,
+    // Group Gate FAQ (LoW) : dégâts 6200-7800, lasers + missiles.
+    bulletDmgRange: [6200, 7800],
+    pirateRockets: { interval: 5 },
   },
   npc_Convict: {
     name: "-=[ Convict ]=-",
@@ -501,7 +513,10 @@ export const NPC_TYPES = {
     passiveNative: false,
     spriteSpeed: 0,
     bulletSprite: { src: "COMBAT/MUNITIONS/X3.png", w: 46, h: 16, glow: true, invert: true },
-    r: 18, hp: 1200000, shield: 600000, speed: 260, bulletDmg: 23000, bulletSpeed: 4500, shootRange: 500,
+    r: 18, hp: 450000, shield: 300000, speed: 260, bulletDmg: 10500, bulletSpeed: 4500, shootRange: 500,
+    // Group Gate FAQ (LoW) : dégâts 9500-11500, lasers + missiles.
+    bulletDmgRange: [9500, 11500],
+    pirateRockets: { interval: 5 },
   },
   npc_Hooligan: {
     name: "-=[ Hooligan ]=-",
@@ -510,7 +525,10 @@ export const NPC_TYPES = {
     passiveNative: false,
     spriteSpeed: 0,
     bulletSprite: { src: "COMBAT/MUNITIONS/X2.png", w: 46, h: 16, glow: true, invert: true },
-    r: 18, hp: 750000, shield: 600000, speed: 280, bulletDmg: 9000, bulletSpeed: 4500, shootRange: 500,
+    r: 18, hp: 250000, shield: 200000, speed: 280, bulletDmg: 8100, bulletSpeed: 4500, shootRange: 500,
+    // Group Gate FAQ (LoW) : dégâts 7200-9000, lasers + missiles.
+    bulletDmgRange: [7200, 9000],
+    pirateRockets: { interval: 5 },
   },
   npc_Ravager: {
     name: "-=[ Ravager ]=-",
@@ -519,7 +537,24 @@ export const NPC_TYPES = {
     passiveNative: false,
     spriteSpeed: 0,
     bulletSprite: { src: "COMBAT/MUNITIONS/X2.png", w: 46, h: 16, glow: true, invert: true },
-    r: 18, hp: 900000, shield: 600000, speed: 270, bulletDmg: 22000, bulletSpeed: 4500, shootRange: 500,
+    r: 18, hp: 300000, shield: 250000, speed: 270, bulletDmg: 9600, bulletSpeed: 4500, shootRange: 500,
+    // Group Gate FAQ (LoW) : dégâts 8500-10700, lasers + missiles.
+    bulletDmgRange: [8500, 10700],
+    pirateRockets: { interval: 5 },
+  },
+  // Raid Low : relais à « charger » en tirant dessus (barre verte = PV
+  // retirés). Fixe, ne tire pas, aucune récompense ; une fois chargé il
+  // reste affiché activé (décor client) et lance la vague suivante.
+  npc_Low_Relay: {
+    name: "Relay Station",
+    sprite: { path: "ASSETS/LOW/RELAY/", frames: 1, firstNumber: 1, ext: ".png", w: 107, h: 161 },
+    playSprite: false,
+    passiveNative: true,
+    spriteSpeed: 0,
+    bulletSprite: { src: "COMBAT/MUNITIONS/X0.png", w: 0, h: 0, glow: true, invert: true },
+    r: 45, hp: 2000000, shield: 0, speed: 0, bulletDmg: 0, bulletSpeed: 0, shootRange: 0,
+    shootRate: 0, canShoot: false,
+    lowRelay: true, noDeathExplosion: true,
   },
   npc_Century_Falcon: {
     name: "-=[ Century Falcon ]=-",
@@ -528,7 +563,10 @@ export const NPC_TYPES = {
     passiveNative: false,
     spriteSpeed: 0,
     bulletSprite: { src: "COMBAT/MUNITIONS/X4.png", w: 46, h: 16, glow: true, invert: true },
-    r: 18, hp: 12000000, shield: 9000000, speed: 360, bulletDmg: 70000, bulletSpeed: 4500, shootRange: 600,
+    r: 18, hp: 4000000, shield: 3000000, speed: 360, bulletDmg: 22000, bulletSpeed: 4500, shootRange: 600,
+    // Group Gate FAQ (LoW) : dégâts 22000-22000, lasers + missiles.
+    bulletDmgRange: [22000, 22000],
+    pirateRockets: { interval: 5 },
   },
   npc_Streuner_alpha: {
     name: "-=[ Streuner ]=- α",

@@ -7,8 +7,10 @@ export const DEFAULT_NPC_RADAR_RADIUS = 1800;
 export const DEFAULT_NPC_RADAR_FADE_START = 1800;
 
 export function getNpcSensorRanges(rules = {}) {
-  // Gates + raid Low : tous les NPC visibles partout (pas de limite radar).
-  if (rules.mode === "gate" || rules.raidLow === true) {
+  // Gates : tous les NPC visibles partout (pas de limite radar).
+  // Raid Low : portée normale, mais les NPC découverts (_lowDiscovered)
+  // restent visibles partout (voir shouldDetectNpc / npcSensorOpacity).
+  if (rules.mode === "gate") {
     return { visibility: Infinity, radar: Infinity, allVisible: true };
   }
   const visibility = Math.max(100, Number(rules.npcVisibilityRadius) || DEFAULT_NPC_VISIBILITY_RADIUS);
@@ -32,12 +34,13 @@ function isLockedSensorTarget(entity, locked) {
 }
 
 export function shouldDetectNpc(player, npc, radius, lockedNpc = null) {
+  if (npc?._lowDiscovered === true && npc.hp > 0) return true;
   return isLockedSensorTarget(npc, lockedNpc) || npc?._attackedPlayerRecently === true || isNpcWithinSensor(player, npc, radius);
 }
 
 export function npcSensorOpacity(player, npc, fadeStart = DEFAULT_NPC_RADAR_FADE_START, radius = DEFAULT_NPC_RADAR_RADIUS, lockedNpc = null) {
   if (!player || !npc || npc.hp <= 0) return 0;
-  if (isLockedSensorTarget(npc, lockedNpc) || npc?._attackedPlayerRecently === true) return 1;
+  if (npc._lowDiscovered === true || isLockedSensorTarget(npc, lockedNpc) || npc?._attackedPlayerRecently === true) return 1;
   const outer = Math.max(0, Number(radius) || 0);
   if (!Number.isFinite(outer)) return 1;
   const inner = Math.max(0, Math.min(outer, Number(fadeStart) || 0));

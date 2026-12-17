@@ -1,7 +1,7 @@
 import { startOrbitGame } from "../../SRC/CORE/ORBIT_ENGINE.js";
 import { createImageLoader } from "../../SRC/CORE/IMAGE_LOADER.js";
 import { createSFX } from "../../SRC/CORE/SFX.js";
-import { getZoneSpawns, getZonePortals, getZoneSafeModules } from "./SPAWNS.js";
+import { getZoneSpawns, getZonePortals, getZoneSafeModules, getZoneWalls, LOW_LAYOUT } from "./SPAWNS.js";
 
 import { WORLD } from "./WORLD.js";
 
@@ -14,7 +14,7 @@ export function init() {
   startOrbitGame({
     WORLD,
 
-    // gate system inutilisé en zone (vagues pilotées par SCRIPTS/LOW_RAID.js)
+    // gate system inutilisé en zone (étapes pilotées par SCRIPTS/LOW_RAID.js)
     getWavePlan: () => ({ spawns: [] }),
     DEFAULT_WAVE_TYPE: "dummy",
 
@@ -39,6 +39,11 @@ export function init() {
       getZoneSpawns,
       getZonePortals,
       getZoneSafeModules,
+      // Zones rouges : murs infranchissables pour les joueurs (NPC libres).
+      getZoneWalls,
+      wallColors: { fill: "rgba(200,20,20,0.30)", edge: "rgba(255,70,70,0.75)", edgeWidth: 2 },
+      // Points, relais, base QG : affichage et soin côté client.
+      lowLayout: LOW_LAYOUT,
     },
   });
 }
