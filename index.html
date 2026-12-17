@@ -828,6 +828,7 @@
           <button class="botTab" data-bot-tab="farm" type="button">Configuration</button>
           <button class="botTab" data-bot-tab="npc" type="button">NPC</button>
           <button class="botTab" data-bot-tab="galaxy" type="button">Galaxy Gates</button>
+          <button class="botTab" data-bot-tab="low" type="button">Low</button>
           <button class="botTab" data-bot-tab="collect" type="button">Bonus Box</button>
           <button class="botTab" data-bot-tab="gear" type="button">P.E.T</button>
           <button class="botTab" data-bot-tab="cargo" type="button">Soute</button>
@@ -903,6 +904,18 @@
           </section>
 
           <!-- GALAXY GATES -->
+          <!-- LOW -->
+          <section class="botSection" data-bot-section="low">
+            <div class="botSectionTitle">Combat</div>
+            <label class="botSwitch"><input id="botLowNearest" type="checkbox" checked /><i></i><span>Toujours viser le NPC le plus proche</span></label>
+            <small class="botNote">Choisis « LOW » comme map de travail (onglet Configuration). Le bot attend son groupe dans la cuvette d'arrivée, puis enchaîne les zones, les relais et le Century Falcon.</small>
+          </section>
+          <section class="botSection" data-bot-section="low">
+            <div class="botSectionTitle">Réparation</div>
+            <label class="botField botInline"><span>Réparer sous (% coque)</span><input id="botLowRepairPct" type="number" min="5" max="90" step="1" value="35" /></label>
+            <label class="botField botInline"><span>Finir de réparer à (% coque)</span><input id="botLowRepairResume" type="number" min="10" max="100" step="1" value="90" /></label>
+            <small class="botNote">Sous le seuil, le bot coupe le combat et tourne en grand rond dans le grand espace central en esquivant les NPC, jusqu'à la fin de la réparation.</small>
+          </section>
           <section class="botSection botSpan" data-bot-section="galaxy">
             <div class="botSectionTitle botRowTitle"><span>Gates à faire</span><span class="botMiniActions"><button id="botGgAll" type="button">Tout</button><button id="botGgNone" type="button">Aucun</button></span></div>
             <div class="botNpcColumns botGgRow" aria-hidden="true"><span></span><span>Gate</span><span>Priorité</span><span>Pièces</span><span>État</span></div>

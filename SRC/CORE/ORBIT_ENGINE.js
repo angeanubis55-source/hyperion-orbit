@@ -12174,11 +12174,14 @@ const BOT_MAPS = [
   "1-1", "1-2", "1-3", "1-4", "1-5", "1-6", "1-7", "1-8", "4-1",
   "2-1", "2-2", "2-3", "2-4", "2-5", "2-6", "2-7", "2-8", "4-2",
   "3-1", "3-2", "3-3", "3-4", "3-5", "3-6", "3-7", "3-8", "4-3",
-  "4-4", "4-5", "5-2", "MAUDITE", "1-BL", "2-BL", "3-BL", "X-BL", "winter",
+  "4-4", "4-5", "5-2", "MAUDITE", "1-BL", "2-BL", "3-BL", "X-BL", "winter", "low",
 ];
 // Libellé d'une map de travail du bot.
 function botMapLabel(id) {
-  return String(id || "").toLowerCase() === "winter" ? "GG d'hiver" : String(id || "").toUpperCase();
+  const k = String(id || "").toLowerCase();
+  if (k === "winter") return "GG d'hiver";
+  if (k === "low") return "LOW (raid de groupe)";
+  return String(id || "").toUpperCase();
 }
 // Munitions laser sélectionnables par NPC (vide = auto / ne pas changer).
 const BOT_AMMO_IDS = ["x1", "x2", "x3", "x4", "x6", "sab", "rcb", "cbo", "job", "rb", "pib", "idb", "vb", "emaa", "sbl", "abl", "tent", "ice", "xbl"];
@@ -12349,6 +12352,13 @@ const Bot = {
   ggAutoMult: true,
   ggAutoEnter: true,
   ggNearestSwitch: true,
+  // Raid Low (onglet « Low »).
+  lowNearest: true,
+  lowRepairPct: 35,
+  lowRepairResume: 90,
+  lowRepairing: false,
+  lowCircleDir: 1,
+  lowDirCd: 0,
   ggFinishForm: "",
   ggFinishCfg: "",
   ggSpinT: 0,
@@ -12435,6 +12445,9 @@ function botSaveConfig() {
       ggSpins: Bot.ggSpins,
       ggAutoMult: Bot.ggAutoMult,
       ggNearestSwitch: Bot.ggNearestSwitch,
+      lowNearest: Bot.lowNearest,
+      lowRepairPct: Bot.lowRepairPct,
+      lowRepairResume: Bot.lowRepairResume,
       ggFinishForm: Bot.ggFinishForm,
       ggFinishCfg: Bot.ggFinishCfg,
       customEvents: Bot.customEvents,
@@ -12601,6 +12614,11 @@ function botLoadConfig() {
     Bot.ggSpins = intIn(data.ggSpins, 1, 100, Bot.ggSpins);
     if (typeof data.ggAutoMult === "boolean") Bot.ggAutoMult = data.ggAutoMult;
     if (typeof data.ggNearestSwitch === "boolean") Bot.ggNearestSwitch = data.ggNearestSwitch;
+    if (typeof data.lowNearest === "boolean") Bot.lowNearest = data.lowNearest;
+    const lrp = Math.floor(Number(data.lowRepairPct));
+    if (Number.isFinite(lrp)) Bot.lowRepairPct = Math.max(5, Math.min(90, lrp));
+    const lrr = Math.floor(Number(data.lowRepairResume));
+    if (Number.isFinite(lrr)) Bot.lowRepairResume = Math.max(10, Math.min(100, lrr));
     if (typeof data.ggFinishForm === "string") Bot.ggFinishForm = data.ggFinishForm;
     Bot.ggFinishCfg = data.ggFinishCfg === "1" || data.ggFinishCfg === "2" ? data.ggFinishCfg : "";
     return data.active === true;
@@ -12620,7 +12638,7 @@ function botLog(text) {
 }
 
 // Onglets de la fenêtre : n'affiche que les sections de l'onglet actif.
-const BOT_TABS = ["dash", "farm", "npc", "galaxy", "collect", "gear", "cargo", "events"];
+const BOT_TABS = ["dash", "farm", "npc", "galaxy", "low", "collect", "gear", "cargo", "events"];
 const BOT_TAB_LEGACY = Object.freeze({ general: "farm", combat: "npc", boxes: "collect", rex: "gear", survival: "farm" });
 // Soute : listes du bot reliées aux minerais de la fenêtre Raffinerie.
 const BOT_REFINE_SELECTS = Object.freeze({ laser: "botRefineLaser", shield: "botRefineShield", rocket: "botRefineRocket", speed: "botRefineSpeed" });
@@ -14420,6 +14438,28 @@ function wireBotWindow() {
       ggEnterBox.addEventListener("change", () => { Bot.ggAutoEnter = ggEnterBox.checked; botSaveConfig(); });
     } else ggEnterBox.checked = Bot.ggAutoEnter;
   }
+  // Onglet Low : visée au plus proche + seuils de réparation.
+  const lowNearestBox = document.getElementById("botLowNearest");
+  if (lowNearestBox) {
+    lowNearestBox.checked = Bot.lowNearest;
+    if (!lowNearestBox.dataset.wired) {
+      lowNearestBox.dataset.wired = "1";
+      lowNearestBox.addEventListener("change", () => { Bot.lowNearest = lowNearestBox.checked; botSaveConfig(); });
+    }
+  }
+  for (const [id, key, min, max] of [["botLowRepairPct", "lowRepairPct", 5, 90], ["botLowRepairResume", "lowRepairResume", 10, 100]]) {
+    const input = document.getElementById(id);
+    if (!input) continue;
+    input.value = Bot[key];
+    if (input.dataset.wired) continue;
+    input.dataset.wired = "1";
+    input.addEventListener("change", () => {
+      const v = Math.floor(Number(input.value));
+      if (Number.isFinite(v)) Bot[key] = Math.max(min, Math.min(max, v));
+      input.value = Bot[key];
+      botSaveConfig();
+    });
+  }
   const ggSwitchBox = document.getElementById("botGgNearestSwitch");
   if (ggSwitchBox) {
     ggSwitchBox.checked = Bot.ggNearestSwitch;
@@ -15254,6 +15294,159 @@ function botOrderMove(x, y, tag) {
   moveTarget.active = true;
   moveTarget.x = x;
   moveTarget.y = y;
+}
+
+// ============================================================
+// Bot — Raid Low (map de travail « low »).
+// ============================================================
+// Grand espace central (entre les murs) : ellipse de fuite / réparation.
+const BOT_LOW_CIRCLE = Object.freeze({ x: 5235, y: 2800, rx: 1750, ry: 1250 });
+
+// Point suivant sur le grand rond, en esquivant les NPC : demi-tour si un
+// NPC barre la route devant, et poussée à l'opposé des NPC proches.
+function botLowCirclePoint(dt) {
+  const C = BOT_LOW_CIRCLE;
+  Bot.lowDirCd = Math.max(0, (Number(Bot.lowDirCd) || 0) - dt);
+  if (Bot.lowCircleDir !== -1) Bot.lowCircleDir = 1;
+  const nx = (player.x - C.x) / C.rx, ny = (player.y - C.y) / C.ry;
+  const ang = Math.atan2(ny, nx);
+  const onRing = Math.abs(Math.hypot(nx, ny) - 1) < 0.35;
+  const pointAt = (a) => ({ x: C.x + Math.cos(a) * C.rx, y: C.y + Math.sin(a) * C.ry });
+  // Loin du rond : on le rejoint par le point le plus proche.
+  let t = onRing ? pointAt(ang + Bot.lowCircleDir * 0.45) : pointAt(ang);
+  const alive = enemies.filter((e) => e && Number(e.hp) > 0 && !e.isPetTarget
+    && NPC_TYPES[e.type]?.lowRelay !== true);
+  if (onRing && Bot.lowDirCd <= 0) {
+    const blocked = alive.some((e) => Math.hypot(e.x - t.x, e.y - t.y) < 550);
+    if (blocked) {
+      const back = pointAt(ang - Bot.lowCircleDir * 0.45);
+      const backBlocked = alive.some((e) => Math.hypot(e.x - back.x, e.y - back.y) < 550);
+      if (!backBlocked) {
+        Bot.lowCircleDir = -Bot.lowCircleDir;
+        Bot.lowDirCd = 3;
+        t = back;
+      }
+    }
+  }
+  // Poussée d'esquive : s'écarte des NPC à moins de 900.
+  let px = 0, py = 0;
+  for (const e of alive) {
+    const dx = player.x - e.x, dy = player.y - e.y;
+    const d = Math.hypot(dx, dy) || 1;
+    if (d > 900) continue;
+    const w = (900 - d) / 900;
+    px += dx / d * w;
+    py += dy / d * w;
+  }
+  const tx = t.x + px * 450, ty = t.y + py * 450;
+  // Reste dans le grand espace central (marge sous les murs).
+  return {
+    x: clamp(tx, C.x - C.rx * 1.2, C.x + C.rx * 1.2),
+    y: clamp(ty, C.y - C.ry * 1.2, C.y + C.ry * 1.2),
+  };
+}
+
+// Objectif quand aucun NPC n'est en vue : relais à charger / Century,
+// sinon la prochaine zone pas encore nettoyée (dans l'ordre).
+function botLowObjective() {
+  try {
+    const st = getNetLowRaid();
+    if (!st || st.phase !== "run") return null;
+    if (st.px > 0 || st.py > 0) {
+      return { x: st.px, y: st.py, label: st.boss ? "Century Falcon" : `relais ${st.relay} (point ${st.point})` };
+    }
+    const cleared = new Set(st.cleared || []);
+    for (const zone of lowLayout()?.steps || []) {
+      if (zone.boss) continue;
+      if (cleared.has(Number(zone.id) * 2)) continue;
+      return { x: zone.x, y: zone.y, label: `point ${zone.point}` };
+    }
+  } catch {}
+  return null;
+}
+
+// Visée « toujours le plus proche » (Low) : le plus proche coché et
+// visible, avec un anti-vrille (cible gardée si à portée et que l'autre
+// n'est pas nettement plus proche).
+function botLowNearestPick() {
+  const nearest = botNearestNpcByDistance();
+  let cur = null;
+  try {
+    const t = Target.get();
+    if (t && !t.isPetTarget && Number(t.hp) > 0 && enemies.includes(t) && Bot.npcAllow.has(String(t.type))) cur = t;
+  } catch { cur = null; }
+  if (!nearest) return cur ? { kind: "npc", ref: cur } : null;
+  if (cur && nearest.npc !== cur) {
+    const dCur = Math.hypot(cur.x - player.x, cur.y - player.y);
+    const dNew = Math.sqrt(Math.max(0, Number(nearest.d2) || 0));
+    let reach = 700;
+    try { reach = botEngageRange(); } catch {}
+    const muchCloser = dNew < dCur * 0.65 && dCur - dNew > 200;
+    const heldMs = performance.now() - (Number(Bot.lowTargetSince) || 0);
+    if (dCur <= reach + 20 && (!muchCloser || heldMs < 1500)) return { kind: "npc", ref: cur };
+  }
+  if (nearest.npc !== cur) Bot.lowTargetSince = performance.now();
+  return { kind: "npc", ref: nearest.npc };
+}
+
+function botLowStopCombat() {
+  if (attackActive) { try { stopAttack(); } catch {} }
+  try { if (Target.get()) Target.clear(); } catch {}
+  try { cancelCollectableTarget(); } catch {}
+  Bot.combatTargetId = null;
+}
+
+// Tick Low : attente dans la cuvette, puis réparation en grand rond.
+// true = le tick est consommé (rien d'autre à faire ce tour).
+function botTickLow(dt, hpPct) {
+  if (!isLowRaidMap()) { Bot.lowRepairing = false; return false; }
+  const st = getNetLowRaid();
+  const phase = st?.phase || "idle";
+  if (phase !== "run") {
+    Bot.lowRepairing = false;
+    botLowStopCombat();
+    if (phase === "done" || phase === "failed") {
+      Bot.status = phase === "done" ? "Low — terminée" : "Low — fermée";
+      Bot.target = "Retour en cours…";
+      moveTarget.active = false;
+    } else {
+      Bot.status = phase === "countdown" ? "Low — départ imminent" : "Low — attente du groupe";
+      Bot.target = `Membres présents : ${Number(st?.ready) || 0}/${Math.max(Number(st?.need) || 0, Number(st?.min) || 3)}`;
+      // Attente dans la cuvette, à côté du portail (sans se poser dessus).
+      const entry = lowLayout()?.entry;
+      if (entry) {
+        const wx = entry.x + 300, wy = entry.y - 250;
+        if (Math.hypot(player.x - wx, player.y - wy) > 120) {
+          botApplyMoveProfile("explore");
+          botOrderMove(wx, wy, "low-wait");
+        } else moveTarget.active = false;
+      }
+    }
+    botRefreshHudThrottled(dt);
+    return true;
+  }
+  if (!Bot.lowRepairing && hpPct < Bot.lowRepairPct) {
+    Bot.lowRepairing = true;
+    botLowStopCombat();
+    botLog(`Coque à ${Math.round(hpPct)} % — réparation en grand rond au centre`);
+  }
+  if (!Bot.lowRepairing) return false;
+  const resumeAt = Math.max(Math.min(100, Bot.lowRepairResume), Bot.lowRepairPct + 5);
+  if (hpPct >= resumeAt) {
+    Bot.lowRepairing = false;
+    botLog(`Réparé (${Math.round(hpPct)} %) — reprise de la Low`);
+    return false;
+  }
+  botLowStopCombat();
+  botApplyMoveProfile("flee");
+  const p = botLowCirclePoint(dt);
+  moveTarget.active = true;
+  moveTarget.x = clamp(p.x, 80, WORLD.w - 80);
+  moveTarget.y = clamp(p.y, 80, WORLD.h - 80);
+  Bot.status = "Low — réparation";
+  Bot.target = `Grand rond au centre — coque ${Math.round(hpPct)} % (fin à ${resumeAt} %)`;
+  botRefreshHudThrottled(dt);
+  return true;
 }
 
 // Prochain pas du bot : le trajet contourne les murs sans modifier l'ordre final.
@@ -16762,7 +16955,16 @@ function tickBot(dt) {
   // Prioritaire sur le voyage et le farm : la survie d'abord.
   const hpMaxSafe = Math.max(1, Number(player.hpMax) || 1);
   const hpPct = (Number(player.hp) || 0) / hpMaxSafe * 100;
-  if (Bot.flee && !Bot.fleeing && hpPct < Bot.fleePct) {
+  // Raid Low : attente du groupe + réparation propre (grand rond au centre),
+  // à la place de la fuite classique vers une zone sûre.
+  // (Map de travail ailleurs + raid pas lancé : le bot repart par le portail.)
+  const lowWanted = !Bot.travelOverride && (!Bot.targetMap || String(Bot.targetMap).toLowerCase() === "low");
+  const lowHere = isLowRaidMap() && (lowWanted || isLowRaidRunning());
+  if (lowHere) {
+    Bot.fleeing = false;
+    if (botTickLow(dt, hpPct)) return;
+  } else Bot.lowRepairing = false;
+  if (Bot.flee && !Bot.fleeing && hpPct < Bot.fleePct && !lowHere) {
     Bot.fleeing = true;
     Bot.fleeCloakUsed = false;
     try { stopAttack(); } catch {}
@@ -17060,7 +17262,10 @@ function tickBot(dt) {
 
   let pick = null; // { kind: "npc"|"box", ref }
   const gateMode = rules?.mode === "gate";
-  if (Bot.module === "galaxy") {
+  if (wantKill && Bot.lowNearest && Bot.module !== "galaxy" && isLowRaidMap()) {
+    // Low : toujours le NPC le plus proche (onglet Low).
+    pick = botLowNearestPick();
+  } else if (Bot.module === "galaxy") {
     if (!gateMode) {
       // Hors gate : spinner auto puis entrée auto dans la gate construite.
       botTickGalaxySpin(dt).catch(() => {});
@@ -17285,11 +17490,15 @@ function tickBot(dt) {
     try { botClearSpecialAmmo(); } catch {}
     botApplyMoveProfile("explore");
     const blTarget = botBlacklightSearch(dt);
+    // Low : direction l'objectif suivant (relais, Century, zone suivante).
+    const lowGoal = isLowRaidMap() ? botLowObjective() : null;
     Bot.roamT -= dt;
     // GG d'hiver : repli autour du Père Noël, sur un point qui change souvent
     // (décalage fixe par rapport au convoi, qui le suit quand il roule).
     const convoyEsc = winterConvoy?.esc?.hp > 0 ? winterConvoy.esc : null;
-    if (blTarget) {
+    if (lowGoal) {
+      botOrderMove(lowGoal.x, lowGoal.y, "low-goal");
+    } else if (blTarget) {
       botOrderMove(blTarget.x, blTarget.y, "search-bl");
     } else if (convoyEsc) {
       if (Bot.roamT <= 0 || !moveTarget.active) {
@@ -17326,7 +17535,8 @@ function tickBot(dt) {
     }
     Bot.status = Bot.mode === "collect" ? "Collecte — patrouille" : Bot.mode === "kill" ? "Chasse — patrouille" : "Farm — patrouille";
     Bot.target = "Recherche de cible…";
-    if (blTarget) Bot.target = `Recherche : ${NPC_TYPES[blTarget.type]?.name || blTarget.type}`;
+    if (lowGoal) Bot.target = `Low — vers ${lowGoal.label}`;
+    else if (blTarget) Bot.target = `Recherche : ${NPC_TYPES[blTarget.type]?.name || blTarget.type}`;
     else if (convoyEsc) Bot.target = "Repli autour du Père Noël";
     if (Bot.module === "quest") {
       Bot.status = "Quêtes — patrouille";
@@ -37695,9 +37905,10 @@ function tickLowGateWalls(st) {
   const want = !st || st.phase === "idle" || st.phase === "countdown";
   const has = zoneWalls.some((w) => w?.lowGate === true);
   if (want && !has) {
-    // Seulement si le joueur est dans la zone fermée (jamais enfermé dehors).
-    const right = Math.min(...gate.filter((w) => w.h > w.w).map((w) => w.x - w.w / 2));
-    const top = Math.max(...gate.filter((w) => w.w >= w.h).map((w) => w.y + w.h / 2));
+    // Seulement si le joueur est dans la cuvette fermée (sous la barre) :
+    // jamais enfermé dehors.
+    const top = Math.max(...gate.map((w) => w.y + w.h / 2));
+    const right = Math.max(...gate.map((w) => w.x + w.w / 2));
     if (!(Number(player?.x) < right && Number(player?.y) > top)) return;
     for (const w of gate) zoneWalls.push(w);
   } else if (!want && has) {
@@ -42659,7 +42870,9 @@ function drawMinimap() {
     // Base de Combat : cercle couleur propriété, comme la base (vert = à
     // nous, jaune = NAP, rouge = ennemie, gris = vide). Rien en vue jeu.
     // Base construite : un petit rond par module installé (vivant) autour.
-    station: zoneStation
+    station: !zoneStation && rules?.raidLow === true && lowLayout()?.hq
+      ? { x: lowLayout().hq.x, y: lowLayout().hq.y, color: "#5cff8a", r: Number(lowLayout().hq.r) || 650, modules: [] }
+      : zoneStation
       ? {
           x: zoneStation.x,
           y: zoneStation.y,

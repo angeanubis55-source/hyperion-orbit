@@ -14,12 +14,12 @@ export const LOW_RAID_MAX = 10;
 // Point 1 : arrivée + zone sûre (portail de retour au même endroit).
 export const LOW_ENTRY = Object.freeze({ x: 650, y: 6350, r: 700 });
 
-// Barrière de l'entrée (en L, collée aux bords gauche et bas) : tient le
-// groupe dans la zone d'arrivée (portail de sortie inclus) jusqu'au départ
-// du raid, puis disparaît. Côté client uniquement (murs joueurs).
+// Barrière de l'entrée : une seule barre en long qui ferme la cuvette du bas
+// (entre le bord gauche et le grand mur vertical gauche). Tient le groupe
+// dans la zone d'arrivée (portail de sortie inclus) jusqu'au départ du
+// raid, puis disparaît. Côté client uniquement (murs joueurs).
 export const LOW_GATE_WALLS = Object.freeze([
-  Object.freeze({ x: 1510, y: 6145, w: 120, h: 1310, lowGate: true }), // côté droit
-  Object.freeze({ x: 855, y: 5550, w: 1310, h: 120, lowGate: true }),  // côté haut
+  Object.freeze({ x: 1010, y: 5500, w: 1700, h: 120, lowGate: true }),
 ]);
 
 // Point 7 : base QG avec station de soin.
@@ -77,7 +77,7 @@ export function getZoneWalls(WORLD) {
 }
 
 // Portée de vue (joueur ↔ NPC) qui réveille un NPC endormi d'une zone.
-export const LOW_WAKE_R = 1800;
+export const LOW_WAKE_R = 1200;
 
 function lowInWall(x, y, walls, pad = 90) {
   return walls.some((w) => Math.abs(x - w.x) <= w.w / 2 + pad && Math.abs(y - w.y) <= w.h / 2 + pad);
