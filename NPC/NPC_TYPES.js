@@ -3930,13 +3930,19 @@ for (const type of ["npc_Convoy_Ultra_Kristallon", "npc_Convoy_Kristalidzione"])
   NPC_TYPES[type].bulletSprite = { ...NPC_TYPES.npc_Kristallon.bulletSprite };
 }
 // GG d'hiver (FPS) : une seule image fixe, sans animation ni rotation,
-// pour les attaquants les plus nombreux et l'Ultra (seule la 1re frame
-// est chargée). Les versions des autres maps gardent leur animation.
-for (const type of ["npc_Convoy_Kristallin", "npc_Convoy_Boss_Kristallin", "npc_Convoy_Kristallon", "npc_Convoy_Boss_Kristallon", "npc_Convoy_Ultra_Kristallon"]) {
+// pour les attaquants Kristallin/Kristallon (seule la 1re frame est
+// chargée ; le contour rouge des Ubers reste). Les versions des autres
+// maps gardent leur animation.
+for (const type of ["npc_Convoy_Kristallin", "npc_Convoy_Boss_Kristallin", "npc_Convoy_Kristallon", "npc_Convoy_Boss_Kristallon", "npc_Convoy_Ultra_Kristallon", "npc_Convoy_Emperor_Kristallon", "npc_Convoy_Uber_Kristallin", "npc_Convoy_Uber_Kristallon"]) {
   NPC_TYPES[type].sprite = { ...NPC_TYPES[type].sprite, frames: 1 };
   NPC_TYPES[type].playSprite = false;
   NPC_TYPES[type].spriteSpeed = 0;
 }
+// Kristalidzione (GG d'hiver, FPS) : une image sur deux de ses 166 (83
+// chargées), jouée deux fois moins vite : même durée de boucle, même taille.
+// Fichiers en 280 px affichés en 350 px avec lissage haute qualité.
+NPC_TYPES.npc_Convoy_Kristalidzione.sprite = { ...NPC_TYPES.npc_Convoy_Kristalidzione.sprite, frames: 83, frameStep: 2, smooth: "high" };
+NPC_TYPES.npc_Convoy_Kristalidzione.spriteSpeed /= 2;
 // Bonhome Enneigée (GG d'hiver, seul dans les vagues dès la 40e) : vie de
 // l'Ultra Kristallon, sans bouclier. 300 000 par seconde sur le convoi, en
 // boules de neige (bulletSprite.snowball, dessinées par le client), plus des

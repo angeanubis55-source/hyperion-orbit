@@ -31168,8 +31168,10 @@ function ensureNpcLoaded(type) {
 
   sp._promise = (async () => {
     const jobs = [];
+    // frameStep (ex. 2) : une image sur N des fichiers (animation allégée).
+    const step = Math.max(1, Math.floor(Number(sp.frameStep) || 1));
     for (let i = 0; i < sp.frames; i++) {
-      const src = `${sp.path}${sp.firstNumber + i}${sp.ext}`;
+      const src = `${sp.path}${sp.firstNumber + i * step}${sp.ext}`;
       jobs.push(loadImage(src, { priority: false }).then((img) => (sp._imgs[i] = img)));
     }
     await Promise.all(jobs);
