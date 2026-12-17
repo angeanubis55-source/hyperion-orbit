@@ -3475,7 +3475,7 @@ export const NPC_TYPES = {
   },
   // Saturn de Kronos (coques vaisseaux directs, stats/rewards officielles).
   npc_Saturn_Phoenix: {
-    name: "-=[ Saturn Phoenix ]=-",
+    name: "-=[ Saturn Phoenix ]=- ♄",
     sprite: { path: "SHIP/SHIP_SPRITES/SHIP_PHOENIX_BLEU/", frames: 32, firstNumber: 1, ext: ".png", w: 176, h: 157 },
     playSprite: false,
     passiveNative: false,
@@ -3484,7 +3484,7 @@ export const NPC_TYPES = {
     r: 18, hp: 4000, shield: 10000, speed: 340, bulletDmg: 150, bulletSpeed: 4500, shootRange: 500,
   },
   npc_Saturn_Yamato: {
-    name: "-=[ Saturn Yamato ]=-",
+    name: "-=[ Saturn Yamato ]=- ♄",
     sprite: { path: "SHIP/SHIP_SPRITES/SHIP_YAMATO/", frames: 32, firstNumber: 1, ext: ".png", w: 159, h: 141 },
     playSprite: false,
     passiveNative: false,
@@ -3493,7 +3493,7 @@ export const NPC_TYPES = {
     r: 18, hp: 8000, shield: 20000, speed: 330, bulletDmg: 400, bulletSpeed: 4500, shootRange: 500,
   },
   npc_Saturn_Defcom: {
-    name: "-=[ Saturn Defcom ]=-",
+    name: "-=[ Saturn Defcom ]=- ♄",
     sprite: { path: "SHIP/SHIP_SPRITES/SHIP_DEFCOM/", frames: 32, firstNumber: 1, ext: ".png", w: 95, h: 74 },
     playSprite: false,
     passiveNative: false,
@@ -3502,7 +3502,7 @@ export const NPC_TYPES = {
     r: 18, hp: 12000, shield: 50000, speed: 330, bulletDmg: 500, bulletSpeed: 4500, shootRange: 500,
   },
   npc_Saturn_Liberator: {
-    name: "-=[ Saturn Liberator ]=-",
+    name: "-=[ Saturn Liberator ]=- ♄",
     sprite: { path: "SHIP/SHIP_SPRITES/SHIP_LIBERATOR/", frames: 32, firstNumber: 1, ext: ".png", w: 169, h: 150 },
     playSprite: false,
     passiveNative: false,
@@ -3511,7 +3511,7 @@ export const NPC_TYPES = {
     r: 18, hp: 16000, shield: 30000, speed: 320, bulletDmg: 900, bulletSpeed: 4500, shootRange: 500,
   },
   npc_Saturn_Nostromo: {
-    name: "-=[ Saturn Nostromo ]=-",
+    name: "-=[ Saturn Nostromo ]=- ♄",
     sprite: { path: "SHIP/SHIP_SPRITES/SHIP_NOSTROMO/", frames: 32, firstNumber: 1, ext: ".png", w: 143, h: 127 },
     playSprite: false,
     passiveNative: false,
@@ -3520,7 +3520,7 @@ export const NPC_TYPES = {
     r: 18, hp: 64000, shield: 80000, speed: 310, bulletDmg: 900, bulletSpeed: 4500, shootRange: 500,
   },
   npc_Saturn_Piranha: {
-    name: "-=[ Saturn Piranha ]=-",
+    name: "-=[ Saturn Piranha ]=- ♄",
     sprite: { path: "SHIP/SHIP_SPRITES/SHIP_PIRANHA/", frames: 32, firstNumber: 1, ext: ".png", w: 155, h: 138 },
     playSprite: false,
     passiveNative: false,
@@ -3529,7 +3529,7 @@ export const NPC_TYPES = {
     r: 18, hp: 64000, shield: 80000, speed: 310, bulletDmg: 900, bulletSpeed: 4500, shootRange: 500,
   },
   npc_Saturn_Bigboy: {
-    name: "-=[ Saturn Bigboy ]=-",
+    name: "-=[ Saturn Bigboy ]=- ♄",
     sprite: { path: "SHIP/SHIP_SPRITES/SHIP_BIGBOY/", frames: 32, firstNumber: 1, ext: ".png", w: 169, h: 150 },
     playSprite: false,
     passiveNative: false,
@@ -3538,7 +3538,7 @@ export const NPC_TYPES = {
     r: 18, hp: 128000, shield: 150000, speed: 300, bulletDmg: 2500, bulletSpeed: 4500, shootRange: 500,
   },
   npc_Saturn_Vengeance: {
-    name: "-=[ Saturn Vengeance ]=-",
+    name: "-=[ Saturn Vengeance ]=- ♄",
     sprite: { path: "SHIP/SHIP_SPRITES/SHIP_VENGEANCE/", frames: 32, firstNumber: 1, ext: ".png", w: 169, h: 150 },
     playSprite: false,
     passiveNative: false,
@@ -3547,7 +3547,7 @@ export const NPC_TYPES = {
     r: 18, hp: 180000, shield: 100000, speed: 300, bulletDmg: 3000, bulletSpeed: 4500, shootRange: 500,
   },
   npc_Saturn_Leonov: {
-    name: "-=[ Saturn Leonov ]=-",
+    name: "-=[ Saturn Leonov ]=- ♄",
     sprite: { path: "SHIP/SHIP_SPRITES/SHIP_LEONOV/", frames: 32, firstNumber: 1, ext: ".png", w: 186, h: 165 },
     playSprite: false,
     passiveNative: false,
@@ -3556,7 +3556,7 @@ export const NPC_TYPES = {
     r: 18, hp: 160000, shield: 60000, speed: 300, bulletDmg: 5000, bulletSpeed: 4500, shootRange: 500,
   },
   npc_Saturn_Venom: {
-    name: "-=[ Saturn Venom ]=-",
+    name: "-=[ Saturn Venom ]=- ♄",
     sprite: { path: "SHIP/SHIP_SPRITES/SHIP_VENOM/", frames: 32, firstNumber: 1, ext: ".png", w: 195, h: 173 },
     playSprite: false,
     passiveNative: false,
@@ -3565,7 +3565,7 @@ export const NPC_TYPES = {
     r: 18, hp: 256000, shield: 150000, speed: 290, bulletDmg: 8500, bulletSpeed: 4500, shootRange: 550,
   },
   npc_Saturn_Sentinel: {
-    name: "-=[ Saturn Sentinel ]=-",
+    name: "-=[ Saturn Sentinel ]=- ♄",
     sprite: { path: "SHIP/SHIP_SPRITES/SHIP_SENTINEL/", frames: 32, firstNumber: 1, ext: ".png", w: 214, h: 190 },
     playSprite: false,
     passiveNative: false,
@@ -3574,7 +3574,7 @@ export const NPC_TYPES = {
     r: 24, hp: 256000, shield: 150000, speed: 280, bulletDmg: 7000, bulletSpeed: 4500, shootRange: 550,
   },
   npc_Saturn_Spectrum: {
-    name: "-=[ Saturn Spectrum ]=-",
+    name: "-=[ Saturn Spectrum ]=- ♄",
     sprite: { path: "SHIP/SHIP_SPRITES/SHIP_SPECTRUM/", frames: 32, firstNumber: 1, ext: ".png", w: 184, h: 163 },
     playSprite: false,
     passiveNative: false,
@@ -3583,7 +3583,7 @@ export const NPC_TYPES = {
     r: 18, hp: 256000, shield: 150000, speed: 280, bulletDmg: 7000, bulletSpeed: 4500, shootRange: 550,
   },
   npc_Saturn_Diminisher: {
-    name: "-=[ Saturn Diminisher ]=-",
+    name: "-=[ Saturn Diminisher ]=- ♄",
     sprite: { path: "SHIP/SHIP_SPRITES/SHIP_DIMINISHER/", frames: 32, firstNumber: 1, ext: ".png", w: 161, h: 143 },
     playSprite: false,
     passiveNative: false,
@@ -3592,7 +3592,7 @@ export const NPC_TYPES = {
     r: 18, hp: 256000, shield: 150000, speed: 280, bulletDmg: 8500, bulletSpeed: 4500, shootRange: 550,
   },
   npc_Saturn_Solace: {
-    name: "-=[ Saturn Solace ]=-",
+    name: "-=[ Saturn Solace ]=- ♄",
     sprite: { path: "SHIP/SHIP_SPRITES/SHIP_SOLACE/", frames: 32, firstNumber: 1, ext: ".png", w: 250, h: 217 },
     playSprite: false,
     passiveNative: false,
@@ -3601,7 +3601,7 @@ export const NPC_TYPES = {
     r: 24, hp: 256000, shield: 150000, speed: 280, bulletDmg: 8500, bulletSpeed: 4500, shootRange: 550,
   },
   npc_Saturn_Revenge: {
-    name: "-=[ Saturn Revenge ]=-",
+    name: "-=[ Saturn Revenge ]=- ♄",
     sprite: { path: "SHIP/SHIP_SPRITES/SHIP_VENGEANCE_REVENGE/", frames: 32, firstNumber: 1, ext: ".png", w: 169, h: 150 },
     playSprite: false,
     passiveNative: false,
@@ -3610,7 +3610,7 @@ export const NPC_TYPES = {
     r: 18, hp: 180000, shield: 100000, speed: 300, bulletDmg: 3000, bulletSpeed: 4500, shootRange: 500,
   },
   npc_Saturn_Enforcer: {
-    name: "-=[ Saturn Enforcer ]=-",
+    name: "-=[ Saturn Enforcer ]=- ♄",
     sprite: { path: "SHIP/SHIP_SPRITES/SHIP_GOLIATH_ENFORCER/", frames: 32, firstNumber: 1, ext: ".png", w: 169, h: 150 },
     playSprite: false,
     passiveNative: false,
@@ -3619,7 +3619,7 @@ export const NPC_TYPES = {
     r: 18, hp: 256000, shield: 150000, speed: 290, bulletDmg: 8500, bulletSpeed: 4500, shootRange: 550,
   },
   npc_Saturn_Lightning: {
-    name: "-=[ Saturn Lightning ]=-",
+    name: "-=[ Saturn Lightning ]=- ♄",
     sprite: { path: "SHIP/SHIP_SPRITES/SHIP_VENGEANCE_LIGHTNING/", frames: 32, firstNumber: 1, ext: ".png", w: 169, h: 149 },
     playSprite: false,
     passiveNative: false,
@@ -3628,7 +3628,7 @@ export const NPC_TYPES = {
     r: 18, hp: 180000, shield: 100000, speed: 300, bulletDmg: 3000, bulletSpeed: 4500, shootRange: 500,
   },
   npc_Saturn_Avenger: {
-    name: "-=[ Saturn Avenger ]=-",
+    name: "-=[ Saturn Avenger ]=- ♄",
     sprite: { path: "SHIP/SHIP_SPRITES/SHIP_VENGEANCE_AVENGER/", frames: 32, firstNumber: 1, ext: ".png", w: 169, h: 150 },
     playSprite: false,
     passiveNative: false,
@@ -3637,7 +3637,7 @@ export const NPC_TYPES = {
     r: 18, hp: 180000, shield: 200000, speed: 300, bulletDmg: 3000, bulletSpeed: 4500, shootRange: 500,
   },
   npc_Saturn_Bastion: {
-    name: "-=[ Saturn Bastion ]=-",
+    name: "-=[ Saturn Bastion ]=- ♄",
     sprite: { path: "SHIP/SHIP_SPRITES/SHIP_GOLIATH_BASTION/", frames: 32, firstNumber: 1, ext: ".png", w: 169, h: 150 },
     playSprite: false,
     passiveNative: false,
@@ -3646,7 +3646,7 @@ export const NPC_TYPES = {
     r: 18, hp: 256000, shield: 250000, speed: 280, bulletDmg: 3000, bulletSpeed: 4500, shootRange: 550,
   },
   npc_Saturn_Spearhead: {
-    name: "-=[ Saturn Spearhead ]=-",
+    name: "-=[ Saturn Spearhead ]=- ♄",
     sprite: { path: "SHIP/SHIP_SPRITES/SHIP_SPEARHEAD/", frames: 32, firstNumber: 1, ext: ".png", w: 143, h: 126 },
     playSprite: false,
     passiveNative: false,
@@ -3655,7 +3655,7 @@ export const NPC_TYPES = {
     r: 18, hp: 100000, shield: 120000, speed: 340, bulletDmg: 1400, bulletSpeed: 4500, shootRange: 550,
   },
   npc_Saturn_Citadel: {
-    name: "-=[ Saturn Citadel ]=-",
+    name: "-=[ Saturn Citadel ]=- ♄",
     sprite: { path: "SHIP/SHIP_SPRITES/SHIP_CITADEL/", frames: 32, firstNumber: 1, ext: ".png", w: 263, h: 233 },
     playSprite: false,
     passiveNative: false,
@@ -3664,7 +3664,7 @@ export const NPC_TYPES = {
     r: 32, hp: 550000, shield: 200000, speed: 240, bulletDmg: 6500, bulletSpeed: 4500, shootRange: 550,
   },
   npc_Saturn_Aegis: {
-    name: "-=[ Saturn Aegis ]=-",
+    name: "-=[ Saturn Aegis ]=- ♄",
     sprite: { path: "SHIP/SHIP_SPRITES/SHIP_AEGIS/", frames: 32, firstNumber: 1, ext: ".png", w: 188, h: 166 },
     playSprite: false,
     passiveNative: false,
@@ -3673,7 +3673,7 @@ export const NPC_TYPES = {
     r: 18, hp: 275000, shield: 150000, speed: 260, bulletDmg: 5000, bulletSpeed: 4500, shootRange: 550,
   },
   npc_Saturn_Goliath: {
-    name: "-=[ Saturn Goliath ]=-",
+    name: "-=[ Saturn Goliath ]=- ♄",
     sprite: { path: "SHIP/SHIP_SPRITES/SHIP_GOLIATH/", frames: 32, firstNumber: 1, ext: ".png", w: 169, h: 150 },
     playSprite: false,
     passiveNative: false,
@@ -3682,7 +3682,7 @@ export const NPC_TYPES = {
     r: 18, hp: 256000, shield: 150000, speed: 290, bulletDmg: 7000, bulletSpeed: 4500, shootRange: 550,
   },
   npc_Saturn_Crimson: {
-    name: "-=[ Saturn Crimson ]=-",
+    name: "-=[ Saturn Crimson ]=- ♄",
     sprite: { path: "SHIP/SHIP_SPRITES/SHIP_GOLIATH_CRIMSON/", frames: 32, firstNumber: 1, ext: ".png", w: 169, h: 150 },
     playSprite: false,
     passiveNative: false,
@@ -3691,7 +3691,7 @@ export const NPC_TYPES = {
     r: 18, hp: 256000, shield: 150000, speed: 290, bulletDmg: 7000, bulletSpeed: 4500, shootRange: 550,
   },
   npc_Saturn_Jade: {
-    name: "-=[ Saturn Jade ]=-",
+    name: "-=[ Saturn Jade ]=- ♄",
     sprite: { path: "SHIP/SHIP_SPRITES/SHIP_GOLIATH_JADE/", frames: 32, firstNumber: 1, ext: ".png", w: 169, h: 150 },
     playSprite: false,
     passiveNative: false,
@@ -3700,7 +3700,7 @@ export const NPC_TYPES = {
     r: 18, hp: 256000, shield: 150000, speed: 290, bulletDmg: 7000, bulletSpeed: 4500, shootRange: 550,
   },
   npc_Saturn_Sapphire: {
-    name: "-=[ Saturn Sapphire ]=-",
+    name: "-=[ Saturn Sapphire ]=- ♄",
     sprite: { path: "SHIP/SHIP_SPRITES/SHIP_GOLIATH_SAPPHIRE/", frames: 32, firstNumber: 1, ext: ".png", w: 169, h: 150 },
     playSprite: false,
     passiveNative: false,
@@ -3709,7 +3709,7 @@ export const NPC_TYPES = {
     r: 18, hp: 256000, shield: 150000, speed: 290, bulletDmg: 7000, bulletSpeed: 4500, shootRange: 550,
   },
   npc_Saturn_Evil_Clone: {
-    name: "-=[ Clone Maléfique ]=-",
+    name: "-=[ Clone Maléfique ]=- ♄",
     sprite: { path: "SHIP/SHIP_SPRITES/SHIP_VENOM/", frames: 32, firstNumber: 1, ext: ".png", w: 195, h: 173 },
     playSprite: false,
     passiveNative: true,
@@ -3718,7 +3718,7 @@ export const NPC_TYPES = {
     r: 24, hp: 750000, shield: 500000, speed: 300, bulletDmg: 35000, bulletSpeed: 4500, shootRange: 550,
   },
   npc_Saturn_Evil_Iris: {
-    name: "-=[ Evil Iris ]=-",
+    name: "-=[ Evil Iris ]=- ♄",
     sprite: { path: "DRONE/DRONE_SPRITES/IRIS_LVL_5/", frames: 32, firstNumber: 1, ext: ".png", w: 64, h: 56 },
     playSprite: false,
     passiveNative: false,
@@ -3727,6 +3727,118 @@ export const NPC_TYPES = {
     r: 18, hp: 60000, shield: 50000, speed: 360, bulletDmg: 1400, bulletSpeed: 4500, shootRange: 500,
   },
 
+  // GG Omicron (Ὀ) : copies des NPC standard des maps (mêmes stats et
+  // sprites), sans crédit / XP / honneur (NPC_BALANCE) ni renforts : les
+  // ressources d'assemblage arrivent directement dans l'inventaire au kill.
+  npc_Lordakia_omicron: {
+    name: "-=[ Lordakia ]=- Ὀ",
+    sprite: { path: "NPC/NPC_SPRITES/LORDAKIA/", frames: 32, firstNumber: 1, ext: ".png", w: 71, h: 64 },
+    playSprite: true,
+    passiveNative: false,
+    spriteSpeed: 20,
+    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    r: 18, hp: 2000, shield: 2000, speed: 320, bulletDmg: 80, bulletSpeed: 4500, shootRange: 500,
+  },
+  npc_Saimon_omicron: {
+    name: "-=[ Saimon ]=- Ὀ",
+    sprite: { path: "NPC/NPC_SPRITES/SAIMON/", frames: 32, firstNumber: 1, ext: ".png", w: 90, h: 80 },
+    playSprite: false,
+    passiveNative: false,
+    spriteSpeed: 0,
+    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    r: 18, hp: 6000, shield: 6000, speed: 320, bulletDmg: 200, bulletSpeed: 4500, shootRange: 500,
+  },
+  npc_Mordon_omicron: {
+    name: "-=[ Mordon ]=- Ὀ",
+    sprite: { path: "NPC/NPC_SPRITES/MORDON/", frames: 16, firstNumber: 1, ext: ".png", w: 150, h: 120 },
+    playSprite: true,
+    passiveNative: false,
+    spriteSpeed: 20,
+    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    r: 18, hp: 20000, shield: 10000, speed: 125, bulletDmg: 400, bulletSpeed: 4500, shootRange: 500,
+  },
+  npc_Sibelonit_omicron: {
+    name: "-=[ Sibelonit ]=- Ὀ",
+    sprite: { path: "NPC/NPC_SPRITES/SIBELONIT/", frames: 32, firstNumber: 1, ext: ".png", w: 90, h: 80 },
+    playSprite: true,
+    passiveNative: false,
+    spriteSpeed: 20,
+    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    r: 18, hp: 40000, shield: 40000, speed: 320, bulletDmg: 1250, bulletSpeed: 4500, shootRange: 500,
+  },
+  npc_Kristallin_omicron: {
+    name: "-=[ Kristallin ]=- Ὀ",
+    sprite: { path: "NPC/NPC_SPRITES/KRISTALLIN/", frames: 83, firstNumber: 1, ext: ".png", w: 113, h: 113 },
+    playSprite: true,
+    passiveNative: false,
+    spriteSpeed: 20,
+    bulletSprite: { src: "COMBAT/MUNITIONS/KRISTALLIN.png", w: 40, h: 15, glow: true, invert: true },
+    r: 18, hp: 50000, shield: 40000, speed: 320, bulletDmg: 1500, bulletSpeed: 4500, shootRange: 500,
+  },
+  npc_Boss_Kristallin_omicron: {
+    name: "..::{ Boss Kristallin }::.. Ὀ",
+    sprite: { path: "NPC/NPC_SPRITES/BOSS_KRISTALLIN/", frames: 83, firstNumber: 1, ext: ".png", w: 107, h: 107 },
+    playSprite: true,
+    passiveNative: false,
+    spriteSpeed: 20,
+    bulletSprite: { src: "COMBAT/MUNITIONS/KRISTALLIN.png", w: 40, h: 15, glow: true, invert: true },
+    r: 18, hp: 200000, shield: 160000, speed: 340, bulletDmg: 6000, bulletSpeed: 4500, shootRange: 550,
+  },
+  npc_Devolarium_omicron: {
+    name: "-=[ Devolarium ]=- Ὀ",
+    sprite: { path: "NPC/NPC_SPRITES/DEVOLARIUM/", frames: 32, firstNumber: 1, ext: ".png", w: 228, h: 228 },
+    playSprite: false,
+    passiveNative: false,
+    spriteSpeed: 0,
+    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    r: 18, hp: 100000, shield: 100000, speed: 200, bulletDmg: 1200, bulletSpeed: 4500, shootRange: 500,
+  },
+  npc_Sibelon_omicron: {
+    name: "-=[ Sibelon ]=- Ὀ",
+    sprite: { path: "NPC/NPC_SPRITES/SIBELON/", frames: 32, firstNumber: 1, ext: ".png", w: 338, h: 300 },
+    playSprite: false,
+    passiveNative: false,
+    spriteSpeed: 0,
+    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    r: 18, hp: 200000, shield: 200000, speed: 100, bulletDmg: 2500, bulletSpeed: 4500, shootRange: 500,
+  },
+  npc_Kristallon_omicron: {
+    name: "-=[ Kristallon ]=- Ὀ",
+    sprite: { path: "NPC/NPC_SPRITES/KRISTALLON/", frames: 83, firstNumber: 1, ext: ".png", w: 188, h: 188 },
+    playSprite: true,
+    passiveNative: true,
+    spriteSpeed: 20,
+    bulletSprite: { src: "COMBAT/MUNITIONS/KRISTALLON.png", w: 40, h: 15, glow: true, invert: true },
+    r: 18, hp: 400000, shield: 300000, speed: 250, bulletDmg: 4500, bulletSpeed: 4500, shootRange: 500,
+  },
+  npc_Lordakium_omicron: {
+    name: "-=[ Lordakium ]=- Ὀ",
+    sprite: { path: "NPC/NPC_SPRITES/LORDAKIUM/", frames: 32, firstNumber: 1, ext: ".png", w: 244, h: 218 },
+    playSprite: true,
+    passiveNative: true,
+    spriteSpeed: 20,
+    bulletSprite: { src: "COMBAT/MUNITIONS/LORDAKIUM.png", w: 97, h: 37, glow: true, invert: true },
+    r: 18, hp: 300000, shield: 200000, speed: 230, bulletDmg: 3000, bulletSpeed: 4500, shootRange: 500,
+  },
+  npc_Boss_Sibelon_omicron: {
+    name: "..::{ Boss Sibelon }::.. Ὀ",
+    sprite: { path: "NPC/NPC_SPRITES/BOSS_SIBELON/", frames: 32, firstNumber: 1, ext: ".png", w: 353, h: 313 },
+    playSprite: false,
+    passiveNative: false,
+    spriteSpeed: 0,
+    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    r: 18, hp: 800000, shield: 800000, speed: 175, bulletDmg: 10000, bulletSpeed: 4500, shootRange: 550,
+  },
+  npc_Emperor_Kristallon_omicron: {
+    name: "* Emperor Kristallon * Ὀ",
+    sprite: { path: "NPC/NPC_SPRITES/EMPEROR_KRISTALLON/", frames: 83, firstNumber: 1, ext: ".png", w: 226, h: 226 },
+    playSprite: true,
+    passiveNative: true,
+    spriteSpeed: 40,
+    bulletSprite: { src: "COMBAT/MUNITIONS/KRISTALLON.png", w: 40, h: 15, glow: true, invert: true },
+    shootRate: 0.25,
+    r: 18, hp: 18080000, shield: 14560000, speed: 100, bulletDmg: 144000, bulletSpeed: 4500, shootRange: 700,
+  },
 };
 
 
@@ -3753,19 +3865,6 @@ for (const spec of HALLOWEEN_VARIANT_SPECS) {
   const base = NPC_TYPES[spec.role === "boss" ? "npc_Boss_Curcubitor" : "npc_Curcubitor"];
   if (!base) throw new Error(`Base Halloween manquante pour ${key}`);
   NPC_TYPES[key] = buildHalloweenVariant(base, Number(spec.mapId.split("-")[1]), spec.role);
-}
-
-// GG Omicron : NPC standard des maps (mêmes stats et sprites), suffixe ο.
-// Aucun crédit / XP / honneur (NPC_BALANCE) : les ressources d'assemblage
-// arrivent directement dans l'inventaire au kill (ORBIT_ENGINE).
-export const RESOURCE_GATE_NPC_BASES = Object.freeze(["npc_Lordakia", "npc_Saimon", "npc_Mordon", "npc_Sibelonit", "npc_Kristallin", "npc_Boss_Kristallin", "npc_Devolarium", "npc_Sibelon", "npc_Kristallon", "npc_Lordakium", "npc_Boss_Sibelon", "npc_Emperor_Kristallon"]);
-for (const baseType of RESOURCE_GATE_NPC_BASES) {
-  const base = NPC_TYPES[baseType];
-  if (!base) throw new Error(`Base GG Omicron manquante : ${baseType}`);
-  const variant = { ...base, sprite: { ...base.sprite }, name: `${base.name} ο`, value: 0, exp: 0, honor: 0 };
-  // Pas de renforts (Emperor -> Kristallin) : la vague suit son plan.
-  delete variant.onKill;
-  NPC_TYPES[`${baseType}_omicron`] = variant;
 }
 
 // GG d'hiver : attaquants du convoi du Père Noël. Variantes <=< Nom >=> :

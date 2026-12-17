@@ -30,6 +30,12 @@ export function init() {
     rules: {
       mapLabel: "GG Zeta",
       mode: "gate",
+      // Fond qui évolue au fil de la GG : planète intacte, fissurée, détruite.
+      waveBackgrounds: [
+        { minWave: 1, maxWave: 4, src: "ASSETS/BACKGROUNDS/MAPS/zeta.webp" },
+        { minWave: 5, maxWave: 8, src: "ASSETS/BACKGROUNDS/MAPS/zeta2.webp" },
+        { minWave: 9, maxWave: 10, src: "ASSETS/BACKGROUNDS/MAPS/zeta3.webp" },
+      ],
       // ✅ Finale scriptée : Devourer invulnérable sous gardes (vague 9 : garde
       // initiale seule) puis 7 paliers en vague 10 (phasesFinalWaveOnly).
       bossEncounter: {

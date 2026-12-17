@@ -51630,6 +51630,17 @@ const MAP_BACKGROUND_BY_MAP = {
   "qz": "ASSETS/BACKGROUNDS/MAPS/qz.webp",
   "eternal": "ASSETS/BACKGROUNDS/MAPS/eternal.webp",
   "awakened": "ASSETS/BACKGROUNDS/MAPS/awakened.webp",
+  "alpha": "ASSETS/BACKGROUNDS/MAPS/alpha.webp",
+  "beta": "ASSETS/BACKGROUNDS/MAPS/beta.webp",
+  "gamma": "ASSETS/BACKGROUNDS/MAPS/gamma.webp",
+  "delta": "ASSETS/BACKGROUNDS/MAPS/delta.webp",
+  "epsilon": "ASSETS/BACKGROUNDS/MAPS/epsilon.webp",
+  "zeta": "ASSETS/BACKGROUNDS/MAPS/zeta.webp",
+  "kappa": "ASSETS/BACKGROUNDS/MAPS/kappa.webp",
+  "lambda": "ASSETS/BACKGROUNDS/MAPS/lambda.webp",
+  "omicron": "ASSETS/BACKGROUNDS/MAPS/omicron.webp",
+  "kronos": "ASSETS/BACKGROUNDS/MAPS/kronos.webp",
+  "low": "ASSETS/BACKGROUNDS/MAPS/low.webp",
 };
 const MAP_BACKGROUND_NATIVE_SRCS = new Set([...Object.values(MAP_BACKGROUND_BY_MAP), MAP_BACKGROUND.src]);
 
@@ -51903,7 +51914,8 @@ function drawMapBackground() {
   if (!isImgReady(img)) return;
   // Luminosité réglable : fond dessiné en transparence sur l'espace sombre.
   const bgAlpha = clamp(Number(GAME_SETTINGS.bgBrightness ?? 100) || 0, 0, 100) / 100;
-  if (MAP_BACKGROUND_NATIVE_SRCS.has(src)) {
+  // Fonds de maps (y compris les variantes par vague, ex. zeta2/zeta3) : 1:1 natif.
+  if (MAP_BACKGROUND_NATIVE_SRCS.has(src) || src.startsWith("ASSETS/BACKGROUNDS/MAPS/")) {
     drawBgNative(img, bgAlpha);
     return;
   }
