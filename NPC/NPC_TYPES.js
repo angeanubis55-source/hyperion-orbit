@@ -3929,6 +3929,14 @@ NPC_TYPES.npc_Convoy_Kristalidzione = {
 for (const type of ["npc_Convoy_Ultra_Kristallon", "npc_Convoy_Kristalidzione"]) {
   NPC_TYPES[type].bulletSprite = { ...NPC_TYPES.npc_Kristallon.bulletSprite };
 }
+// GG d'hiver (FPS) : une seule image fixe, sans animation ni rotation,
+// pour les attaquants les plus nombreux et l'Ultra (seule la 1re frame
+// est chargée). Les versions des autres maps gardent leur animation.
+for (const type of ["npc_Convoy_Kristallin", "npc_Convoy_Boss_Kristallin", "npc_Convoy_Kristallon", "npc_Convoy_Boss_Kristallon", "npc_Convoy_Ultra_Kristallon"]) {
+  NPC_TYPES[type].sprite = { ...NPC_TYPES[type].sprite, frames: 1 };
+  NPC_TYPES[type].playSprite = false;
+  NPC_TYPES[type].spriteSpeed = 0;
+}
 // Bonhome Enneigée (GG d'hiver, seul dans les vagues dès la 40e) : vie de
 // l'Ultra Kristallon, sans bouclier. 300 000 par seconde sur le convoi, en
 // boules de neige (bulletSprite.snowball, dessinées par le client), plus des
