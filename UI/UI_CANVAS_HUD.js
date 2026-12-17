@@ -101,6 +101,76 @@ function drawGgRingsAboveRank(context, mask, rankCenterX, rankTopY) {
     context.restore();
   }
 }
+// ============================================================
+// Textes en cache image (plaques des joueurs, nom des P.E.T) : fillText est
+// très coûteux sous Firefox pour les emojis couleur et les caractères qui
+// demandent une police de secours (pseudos à symboles), redessinés à
+// chaque frame. Chaque texte (police + couleur) est rendu UNE fois dans un
+// petit canvas 2x, puis simplement recopié (drawImage).
+// ============================================================
+const TEXT_SPRITE_SCALE = 2;
+const TEXT_SPRITE_PAD = 4;
+const TEXT_SPRITE_MAX = 300;
+const textSprites = new Map();
+let textMeasureCtx = null;
+
+function textSpriteFontPx(font) {
+  const m = /(\d+(?:\.\d+)?)px/.exec(String(font || ""));
+  return m ? Number(m[1]) : 13;
+}
+
+export function getTextSprite(text, font, color) {
+  const key = `${font}\u0001${color}\u0001${text}`;
+  let sprite = textSprites.get(key);
+  if (sprite) {
+    // LRU : remis en fin de liste à chaque usage.
+    textSprites.delete(key);
+    textSprites.set(key, sprite);
+    return sprite;
+  }
+  if (typeof document === "undefined") return null;
+  if (!textMeasureCtx) textMeasureCtx = document.createElement("canvas").getContext("2d");
+  textMeasureCtx.font = font;
+  const width = textMeasureCtx.measureText(text).width;
+  const pad = TEXT_SPRITE_PAD;
+  const w = Math.ceil(width + pad * 2);
+  const h = Math.ceil(textSpriteFontPx(font) * 1.6 + pad * 2);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, w * TEXT_SPRITE_SCALE);
+  canvas.height = Math.max(1, h * TEXT_SPRITE_SCALE);
+  const g = canvas.getContext("2d");
+  g.scale(TEXT_SPRITE_SCALE, TEXT_SPRITE_SCALE);
+  g.font = font;
+  g.textAlign = "left";
+  g.textBaseline = "top";
+  g.fillStyle = color;
+  g.fillText(text, pad, pad);
+  sprite = { canvas, width, w, h, pad };
+  textSprites.set(key, sprite);
+  if (textSprites.size > TEXT_SPRITE_MAX) textSprites.delete(textSprites.keys().next().value);
+  return sprite;
+}
+
+// Dessine `text` (textBaseline "top") à (x, y) ; align : left / center / right.
+// Renvoie la largeur du texte (comme measureText).
+export function drawTextSprite(context, text, font, color, x, y, align = "center") {
+  const sprite = getTextSprite(String(text), font, color);
+  if (!sprite) {
+    context.font = font;
+    context.fillStyle = color;
+    context.textAlign = align;
+    context.textBaseline = "top";
+    context.fillText(String(text), x, y);
+    return context.measureText(String(text)).width;
+  }
+  const left = align === "center" ? x - sprite.width / 2 : align === "right" ? x - sprite.width : x;
+  const prevSmooth = context.imageSmoothingEnabled;
+  context.imageSmoothingEnabled = true;
+  context.drawImage(sprite.canvas, left - sprite.pad, y - sprite.pad, sprite.w, sprite.h);
+  context.imageSmoothingEnabled = prevSmooth;
+  return sprite.width;
+}
+
 export function drawPlayerStatus(context, player, playerName, x, y, rankImage = null, factionImage = null, droneIndicators = [], droneFormationImage = null, moduleIndicators = [], adminTag = false, showDetails = true, nameColor = "rgba(255,255,255,0.95)", tagColor = null, ggMask = 0, smoothRender = true, titleInfo = null) {
   if (!context || !player || player.dead) return;
   const width = 120;
@@ -162,10 +232,8 @@ export function drawPlayerStatus(context, player, playerName, x, y, rankImage = 
   const nameY = y + player.r + 90;
   // Titre affichable (fenêtre Titre) : sous le pseudo, visible par tous.
   // titleInfo = { text, color } ou null si masqué / aucun.
-  context.font = "800 12px ui-sans-serif, system-ui";
   if (titleInfo && titleInfo.text) {
-    context.fillStyle = titleInfo.color || "rgba(255,243,176,0.95)";
-    context.fillText(`< ${String(titleInfo.text)} >`, x, nameY + 20);
+    drawTextSprite(context, `< ${String(titleInfo.text)} >`, "800 12px ui-sans-serif, system-ui", titleInfo.color || "rgba(255,243,176,0.95)", x, nameY + 20);
   }
   // Vaisseau Police : anonymat — ni pseudo ni firme. Tag [ADMIN] arc-en-ciel
   // (balayage animé de gauche à droite) + grade admin, centrés.
@@ -200,26 +268,20 @@ export function drawPlayerStatus(context, player, playerName, x, y, rankImage = 
     return;
   }
   // Même police que le nom du P.E.T (ORBIT_ENGINE : drawPet).
-  context.font = "900 13px ui-sans-serif, system-ui";
-  const textWidth = context.measureText(displayName).width;
+  const nameFont = "900 13px ui-sans-serif, system-ui";
+  context.font = nameFont;
+  const textWidth = getTextSprite(displayName, nameFont, nameColor)?.width ?? context.measureText(displayName).width;
   // Tag de clan [TAG] en blanc (ou couleur diplo : rouge guerre, jaune
   // foncé NAP, vert alliance), pseudo dans la couleur relationnelle
   // (vert clan, rouge guerre, jaune NAP/escadrille, bleu firme...).
   const clanSplit = /^\[([\s\S]{1,32})\] ([\s\S]+)$/.exec(displayName);
   if (clanSplit) {
     const tagPart = `[${clanSplit[1]}] `;
-    const prevAlign = context.textAlign;
-    context.textAlign = "left";
     let tx = x - textWidth / 2;
-    context.fillStyle = tagColor || "rgba(255,255,255,0.95)";
-    context.fillText(tagPart, tx, nameY);
-    tx += context.measureText(tagPart).width;
-    context.fillStyle = nameColor;
-    context.fillText(clanSplit[2], tx, nameY);
-    context.textAlign = prevAlign;
+    tx += drawTextSprite(context, tagPart, nameFont, tagColor || "rgba(255,255,255,0.95)", tx, nameY, "left");
+    drawTextSprite(context, clanSplit[2], nameFont, nameColor, tx, nameY, "left");
   } else {
-    context.fillStyle = nameColor;
-    context.fillText(displayName, x, nameY);
+    drawTextSprite(context, displayName, nameFont, nameColor, x, nameY);
   }
   const smooth = smoothRender !== false;
   context.imageSmoothingEnabled = smooth;

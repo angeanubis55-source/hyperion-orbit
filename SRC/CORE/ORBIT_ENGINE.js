@@ -219,6 +219,7 @@ import {
   drawMoveTargetMarker,
   drawNpcStatus,
   drawPlayerStatus as drawPlayerStatusRaw,
+  drawTextSprite,
   drawTargetLock,
   drawToastMessage,
 } from "../../UI/UI_CANVAS_HUD.js";
@@ -30471,10 +30472,9 @@ function drawPet(ox, oy) {
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
     const petNameY = PET_DRAW_H / 2 + 10;
-    ctx.fillStyle = "rgba(255,255,255,0.95)";
-    ctx.fillText(petPseudo, 0, petNameY);
+    // Nom en cache image (emojis / symboles coûteux sous Firefox).
+    const petTextWidth = drawTextSprite(ctx, petPseudo, "900 13px ui-sans-serif, system-ui", "rgba(255,255,255,0.95)", 0, petNameY);
     if (petFactionImage?.complete && petFactionImage.naturalWidth > 0) {
-      const petTextWidth = ctx.measureText(petPseudo).width;
       ctx.drawImage(
         petFactionImage,
         petTextWidth / 2 + 5,
@@ -30561,10 +30561,9 @@ function drawTbrClones(ox, oy, remote = null) {
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
       const petNameY = PET_DRAW_H / 2 + 10;
-      ctx.fillStyle = "rgba(255,255,255,0.95)";
-      ctx.fillText(petPseudo, 0, petNameY);
+      // Nom en cache image (emojis / symboles coûteux sous Firefox).
+      const petTextWidth = drawTextSprite(ctx, petPseudo, "900 13px ui-sans-serif, system-ui", "rgba(255,255,255,0.95)", 0, petNameY);
       if (petFactionImage?.complete && petFactionImage.naturalWidth > 0) {
-        const petTextWidth = ctx.measureText(petPseudo).width;
         ctx.drawImage(
           petFactionImage,
           petTextWidth / 2 + 5,
@@ -44902,10 +44901,9 @@ function drawNetplayRemotes(ox, oy) {
               ctx.textAlign = "center";
               ctx.textBaseline = "top";
               const petNameY = PET_DRAW_H / 2 + 10;
-              ctx.fillStyle = "rgba(255,255,255,0.95)";
-              ctx.fillText(petPseudo, 0, petNameY);
+              // Nom en cache image (emojis / symboles coûteux sous Firefox).
+              const petTextWidth = drawTextSprite(ctx, petPseudo, "900 13px ui-sans-serif, system-ui", "rgba(255,255,255,0.95)", 0, petNameY);
               if (petFactionImage?.complete && petFactionImage.naturalWidth > 0) {
-                const petTextWidth = ctx.measureText(petPseudo).width;
                 ctx.drawImage(
                   petFactionImage,
                   petTextWidth / 2 + 5,
