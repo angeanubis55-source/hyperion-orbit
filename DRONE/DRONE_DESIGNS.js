@@ -38,6 +38,14 @@ export function getDroneFitForHangar(drone, hangarId, configNo = 1) {
   return drone?.fits?.[cfg] || drone?.fit || { equipment: [], ability: null };
 }
 
+// Case Cosmétique du drone pour un hangar + config (comme la case Effet).
+// Repli : ancien champ global drone.cosmetic (sauvegardes pas encore migrées).
+export function getDroneCosmeticForHangar(drone, hangarId, configNo = 1) {
+  const fit = getDroneFitForHangar(drone, hangarId, configNo);
+  if (fit && Object.prototype.hasOwnProperty.call(fit, "cosmetic")) return fit.cosmetic || null;
+  return drone?.cosmetic || null;
+}
+
 export function getDroneDesignBonuses(user, hangarId, configNo = 1, fitForDrone = null) {
   const effects = { damagePct: 0, shieldPct: 0, hpPct: 0, cooldownPct: 0, evasionPct: 0, laserHitPct: 0, rocketHitPct: 0, honorPct: 0, expPct: 0, speedPct: 0 };
   const counts = Object.fromEntries(Object.keys(DRONE_DESIGNS).map(id => [id, 0]));

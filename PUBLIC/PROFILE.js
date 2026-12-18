@@ -57,7 +57,7 @@ import { getRocketType, rocketDescription } from "../COMBAT/ROCKET_TYPES.js";
 import { getResourceName, getResourceIcon } from "../SRC/DATA/RESOURCES.js";
 import { getItemRarity, ITEM_RARITIES } from "../SRC/DATA/ITEM_RARITIES.js";
 import { DRONE_FORMATIONS, DRONE_LEVEL_XP, DRONE_MAX_LEVEL, DRONE_TYPES, getDroneSpritePath, getDroneShopStillPath, getIrisPrice } from "../DRONE/DRONE_TYPES.js";
-import { getDroneDesign, getDroneDesignBonuses, droneDesignBonusLabel } from "../DRONE/DRONE_DESIGNS.js";
+import { getDroneDesign, getDroneDesignBonuses, droneDesignBonusLabel, getDroneCosmeticForHangar } from "../DRONE/DRONE_DESIGNS.js";
 import { getDroneCosmetic } from "../DRONE/DRONE_COSMETICS.js";
 import { emptyPetFit, getPetHullPrice, getPetLevel, getPetLevelBonus, getPetLevelXp, getPetNextLevelXp, getPetSlots, getPetSpritePath, PET_FUEL_MAX, PET_HULL_MAX_BUYS } from "../PET/PET_TYPES.js";
 import { MODULE_ALL_STATS, MODULE_DAILY_ROLL_LIMIT, MODULE_DMG_STATS, MODULE_PCT_BAN, MODULE_RARITY_BY_STAT_COUNT, MODULE_ROLL_COST, MODULE_SELL_PRICES, MODULE_SPC_STATS, MODULE_STAT_COUNT_WEIGHTS, MODULE_STAT_COUNT_WEIGHTS_BY_TIER, MODULE_STAT_MAX_ANY, MODULE_STAT_MAX_BY_COLOR, MODULE_STAT_MAX_OFF_COLOR, MODULE_TIER_MALUS, MODULE_TIER_WEIGHTS, MODULE_TYPE_WEIGHTS, getModuleRarity, getModuleStatCountWeights, getStatMaxPct } from "../SRC/DATA/MODULE_DROPS.js";
@@ -1720,7 +1720,10 @@ function buildInventorySections(u) {
 function inventoryItemIcon(entry) {
   if (entry.kind === "ship") return shipPreviewSrc(entry.id);
   if (entry.kind === "shipDesign") return shipPreviewSrc(entry.id);
-  if (entry.kind === "drone") return getDroneShopStillPath(entry.drone?.type, entry.drone?.cosmetic || entry.drone?.fit?.ability);
+  if (entry.kind === "drone") {
+    const h = (user?.hangars || []).find((x) => x?.active) || user?.hangars?.[0];
+    return getDroneShopStillPath(entry.drone?.type, getDroneCosmeticForHangar(entry.drone, h?.id, h?.activeConfig) || entry.drone?.fit?.ability);
+  }
   if (entry.kind === "pet") return getPetSpritePath(entry.pet, 21);
   if (entry.kind === "droneDesign") return entry.design?.icon || FALLBACK_ICON;
   if (entry.kind === "droneFormation") return entry.formation?.icon || FALLBACK_ICON;
@@ -5151,7 +5154,7 @@ let fitState = {
   draft: null,
   // Brouillons locaux drones/REX (jamais persistés sans Appliquer).
   droneDrafts: null, // { [droneId]: { equipment: [...], ability } }
-  cosmeticDrafts: null, // { [droneId]: itemId|null } commun à tous les hangars/configs
+  cosmeticDrafts: null, // { "<hangarId>#<config>": { [droneId]: itemId|null } }
   petDraft: null, // { lasers, generators, gears, protocols, ability }
   petDesign: null, // design P.E.T de la config éditée (id PET_DESIGNS ou null = base)
   // Brouillons mis de côté par config (1/2) quand on bascule sans appliquer.
@@ -5400,21 +5403,34 @@ function setDroneDesignDraft(droneId, value, sourceDroneId = null) {
   return true;
 }
 
-// Case Cosmétique : brouillon (commun à tous les hangars et configs),
-// enregistré uniquement par Sauvegarder ; Retour/fermer = rien ne change.
-function ensureCosmeticDrafts() {
-  if (!fitState.cosmeticDrafts) {
-    fitState.cosmeticDrafts = Object.fromEntries((user?.drones?.items || []).map(d => [d.id, getDroneCosmetic(d.cosmetic)?.itemId || null]));
+// Case Cosmétique : brouillon propre à chaque hangar + config (comme la
+// case Effet), enregistré uniquement par Sauvegarder ; Retour/fermer = rien
+// ne change.
+function cosmeticScopeKey(hangarId = fitState?.hangarId, configNo = fitState?.configNo) {
+  return `${String(hangarId ?? "")}#${Number(configNo) === 2 ? 2 : 1}`;
+}
+
+function storedDroneCosmetic(drone, hangarId, configNo) {
+  return getDroneCosmetic(getDroneCosmeticForHangar(drone, hangarId, Number(configNo) === 2 ? 2 : 1))?.itemId || null;
+}
+
+function ensureCosmeticDrafts(hangarId = fitState?.hangarId, configNo = fitState?.configNo) {
+  fitState.cosmeticDrafts ??= {};
+  const key = cosmeticScopeKey(hangarId, configNo);
+  if (!fitState.cosmeticDrafts[key]) {
+    fitState.cosmeticDrafts[key] = Object.fromEntries((user?.drones?.items || []).map(d => [d.id, storedDroneCosmetic(d, hangarId, configNo)]));
   }
-  return fitState.cosmeticDrafts;
+  return fitState.cosmeticDrafts[key];
 }
 
 function droneCosmeticForState(drone) {
   if (fitState?.hangarId != null) {
     const drafts = ensureCosmeticDrafts();
     if (Object.prototype.hasOwnProperty.call(drafts, drone?.id)) return drafts[drone.id];
+    return storedDroneCosmetic(drone, fitState.hangarId, fitState.configNo);
   }
-  return getDroneCosmetic(drone?.cosmetic)?.itemId || null;
+  const h = (user?.hangars || []).find((x) => x?.active) || user?.hangars?.[0];
+  return storedDroneCosmetic(drone, h?.id, h?.activeConfig);
 }
 
 function setDroneCosmeticDraft(droneId, value, sourceDroneId = null) {
@@ -5449,23 +5465,30 @@ function removeDroneCosmeticDrafts(droneIds) {
   return removed;
 }
 
-// Sauvegarder : retire d'abord les cosmétiques changés, puis pose les
-// nouveaux (un échange entre deux drones ne bloque jamais sur les exemplaires).
+// Sauvegarder : pour chaque hangar + config modifié, retire d'abord les
+// cosmétiques changés, puis pose les nouveaux (un échange entre deux drones
+// ne bloque jamais sur les exemplaires).
 function commitDroneCosmeticDrafts() {
-  const drafts = fitState.cosmeticDrafts;
-  if (!drafts) return { ok: true };
-  const fresh = getCurrentUserFull();
-  const changed = (fresh?.drones?.items || []).filter(d => Object.prototype.hasOwnProperty.call(drafts, d.id)
-    && (getDroneCosmetic(d.cosmetic)?.itemId || null) !== (drafts[d.id] || null));
-  for (const drone of changed) {
-    if (!getDroneCosmetic(drone.cosmetic)) continue;
-    const res = saveCurrentUserDroneCosmetic(drone.id, null);
-    if (!res.ok) return res;
-  }
-  for (const drone of changed) {
-    if (!drafts[drone.id]) continue;
-    const res = saveCurrentUserDroneCosmetic(drone.id, drafts[drone.id]);
-    if (!res.ok) return res;
+  const scopes = fitState.cosmeticDrafts;
+  if (!scopes) return { ok: true };
+  for (const [key, drafts] of Object.entries(scopes)) {
+    const cut = key.lastIndexOf("#");
+    const hangarId = key.slice(0, cut);
+    const configNo = Number(key.slice(cut + 1)) === 2 ? 2 : 1;
+    if (!hangarId || !drafts) continue;
+    const fresh = getCurrentUserFull();
+    const changed = (fresh?.drones?.items || []).filter(d => Object.prototype.hasOwnProperty.call(drafts, d.id)
+      && storedDroneCosmetic(d, hangarId, configNo) !== (drafts[d.id] || null));
+    for (const drone of changed) {
+      if (!storedDroneCosmetic(drone, hangarId, configNo)) continue;
+      const res = saveCurrentUserDroneCosmetic(drone.id, null, hangarId, configNo);
+      if (!res.ok) return res;
+    }
+    for (const drone of changed) {
+      if (!drafts[drone.id]) continue;
+      const res = saveCurrentUserDroneCosmetic(drone.id, drafts[drone.id], hangarId, configNo);
+      if (!res.ok) return res;
+    }
   }
   return { ok: true };
 }
@@ -6497,7 +6520,7 @@ function sanitizePresetDraft(p, currentUser) {
 // Preset complet (format v2) : configs 1 ET 2, chacune avec vaisseau
 // (lasers, générateurs, extras, canons à particules, modules), drones
 // (équipement + effet) et P.E.T (lasers, générateurs, gears, protocoles,
-// aptitude, design) + cosmétiques des drones (communs aux deux configs).
+// aptitude, design) + cosmétiques des drones (propres à chaque config).
 function presetConfigSnapshot(configNo) {
   const cfg = Number(configNo) === 2 ? 2 : 1;
   let d = null;
@@ -6519,7 +6542,11 @@ function captureFullPreset() {
     const snap = presetConfigSnapshot(cfg);
     if (snap) configs[String(cfg)] = snap;
   }
-  return { v: 2, configs, cosmetics: structuredClone(ensureCosmeticDrafts()) };
+  // Cosmétiques des drones : propres à chaque config.
+  for (const cfg of [1, 2]) {
+    if (configs[String(cfg)]) configs[String(cfg)].cosmetics = structuredClone(ensureCosmeticDrafts(fitState.hangarId, cfg));
+  }
+  return { v: 2, configs };
 }
 
 // Ancien preset (vaisseau seul) : appliqué à la config affichée uniquement.
@@ -7529,7 +7556,7 @@ function saveFitModal() {
     return;
   }
 
-  // Case Cosmétique (commune à tous les hangars) : enregistrée avec le reste.
+  // Case Cosmétique (propre à chaque hangar + config) : enregistrée avec le reste.
   const cosOut = commitDroneCosmeticDrafts();
   if (!cosOut.ok) {
     showFitError(cosOut.error || "Sauvegarde impossible");
@@ -7784,12 +7811,17 @@ cfgBar.querySelectorAll(".fitCfgBtn").forEach((b) => {
           if (other) fitState.stash[cfg] = other;
         }
       }
-      // Cosmétiques des drones (communs aux deux configs).
-      if (cosmetics && typeof cosmetics === "object") {
-        const drafts = ensureCosmeticDrafts();
+      // Cosmétiques des drones : par config (ancien preset : les mêmes pour
+      // les deux configs).
+      for (const cfg of [1, 2]) {
+        const src = configs?.[String(cfg)];
+        const cfgCos = src && !src.legacy && src.cosmetics && typeof src.cosmetics === "object" && Object.keys(src.cosmetics).length
+          ? src.cosmetics : cosmetics;
+        if (!cfgCos || typeof cfgCos !== "object") continue;
+        const drafts = ensureCosmeticDrafts(fitState.hangarId, cfg);
         for (const drone of user?.drones?.items || []) {
-          if (!Object.prototype.hasOwnProperty.call(cosmetics, drone.id)) continue;
-          drafts[drone.id] = getDroneCosmetic(cosmetics[drone.id])?.itemId || null;
+          if (!Object.prototype.hasOwnProperty.call(cfgCos, drone.id)) continue;
+          drafts[drone.id] = getDroneCosmetic(cfgCos[drone.id])?.itemId || null;
         }
       }
       compactCurrentFit();

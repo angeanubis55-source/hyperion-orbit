@@ -384,6 +384,8 @@ function normalizeDroneFitValue(value, slots) {
   return {
     equipment,
     ability: getDroneDesign(value?.ability)?.itemId || value?.ability || null,
+    // Case Cosmétique : propre à chaque hangar + config (comme la case Effet).
+    cosmetic: getDroneCosmetic(value?.cosmetic)?.itemId || null,
   };
 }
 
@@ -406,6 +408,11 @@ function ensureDroneFitsByHangar(u) {
     const definition = DRONE_TYPES[drone?.type];
     if (!definition) continue;
     const slots = Number(definition.slots) || 0;
+    // Ancien cosmétique commun à tous les hangars/configs : recopié une seule
+    // fois dans chaque hangar + config où la case est encore vide (apparence
+    // inchangée), puis chaque case vit sa vie.
+    const legacyCosmetic = getDroneCosmetic(drone.cosmetic)?.itemId || null;
+    delete drone.cosmetic;
     const legacyFits = drone.fits && typeof drone.fits === "object" ? drone.fits : {};
     const legacyFit = drone.fit && typeof drone.fit === "object" ? drone.fit : {};
     if (!drone.fitsByHangar || typeof drone.fitsByHangar !== "object" || Array.isArray(drone.fitsByHangar)) {
@@ -459,6 +466,11 @@ function ensureDroneFitsByHangar(u) {
       // Miroir legacy : le code qui lit drone.fit / drone.fits voit le hangar actif.
       drone.fits = perHangar;
       drone.fit = perHangar[activeCfg] || perHangar["1"];
+    }
+    if (legacyCosmetic) {
+      for (const perHangar of Object.values(drone.fitsByHangar)) {
+        for (const cfg of ["1", "2"]) if (perHangar?.[cfg] && !perHangar[cfg].cosmetic) perHangar[cfg].cosmetic = legacyCosmetic;
+      }
     }
   }
 }
@@ -764,7 +776,8 @@ function normalizePresetShipFit(d) {
   };
 }
 
-// Preset v2 : { v: 2, configs: { "1"|"2": { ship, drones, pet } }, cosmetics }.
+// Preset v2 : { v: 2, configs: { "1"|"2": { ship, drones, pet, cosmetics } } }
+// (ancien preset : cosmetics à plat, communs aux deux configs).
 // Ancien format (vaisseau seul, à plat) conservé tel quel.
 function normalizeFitPresetDraft(draft) {
   const d = draft && typeof draft === "object" ? draft : {};
@@ -793,7 +806,13 @@ function normalizeFitPresetDraft(draft) {
         design: typeof c.pet.design === "string" && c.pet.design ? c.pet.design : null,
       };
     }
-    out.configs[cfg] = { ship: normalizePresetShipFit(c.ship), drones, pet };
+    // Cosmétiques des drones de cette config ({ droneId: itemId|null }).
+    const cosmetics = {};
+    const rawCfgCos = c.cosmetics && typeof c.cosmetics === "object" && !Array.isArray(c.cosmetics) ? c.cosmetics : {};
+    for (const [droneId, value] of Object.entries(rawCfgCos).slice(0, 32)) {
+      if (droneId) cosmetics[String(droneId)] = value ? String(value) : null;
+    }
+    out.configs[cfg] = { ship: normalizePresetShipFit(c.ship), drones, pet, cosmetics };
   }
   const rawCos = d.cosmetics && typeof d.cosmetics === "object" && !Array.isArray(d.cosmetics) ? d.cosmetics : {};
   for (const [droneId, value] of Object.entries(rawCos).slice(0, 32)) {
@@ -956,7 +975,8 @@ function ensureUserShape(u) {
       fits: { "1": normalizedFit(fits["1"] || fit), "2": normalizedFit(fits["2"] || {}) },
       fit: normalizedFit(fits[String(Number(u.hangars?.find(h => h?.active)?.activeConfig) === 2 ? 2 : 1)] || fit),
       ...(prevFitsByHangar ? { fitsByHangar: prevFitsByHangar } : {}),
-      // Case Cosmétique (apparence seule, commune à tous les hangars).
+      // Ancienne case Cosmétique globale : migrée dans chaque hangar + config
+      // par ensureDroneFitsByHangar (puis supprimée).
       ...(getDroneCosmetic(drone.cosmetic) ? { cosmetic: getDroneCosmetic(drone.cosmetic).itemId } : {}),
     };
   });
@@ -2272,19 +2292,29 @@ function validateDroneDesignFits(user, entries) {
 }
 
 // Case Cosmétique d'un drone : apparence seule (les bonus restent ceux de
-// la case Effet). Un exemplaire possédé par drone équipé.
-export function saveCurrentUserDroneCosmetic(droneId, value) {
+// la case Effet), propre à chaque hangar + config. Un exemplaire possédé
+// par drone équipé dans ce hangar + config (comme les designs d'effet).
+export function saveCurrentUserDroneCosmetic(droneId, value, hangarId = null, configNo = null) {
   const u = getCurrentUserForMutation();
   const drone = u?.drones?.items?.find(entry => entry.id === droneId);
   if (!u || !drone) return { ok: false, error: "Drone introuvable." };
   const cos = value ? getDroneCosmetic(value) : null;
   if (value && !cos) return { ok: false, error: "Cet emplacement accepte uniquement un design cosmétique de drone." };
-  if (cos && getDroneCosmetic(drone.cosmetic)?.itemId !== cos.itemId) {
-    const used = (u.drones.items || []).filter(d => d.id !== droneId && getDroneCosmetic(d.cosmetic)?.itemId === cos.itemId).length;
+  const activeHangar = getActiveHangar(u);
+  const hid = String(hangarId ?? activeHangar?.id ?? "");
+  const hangar = (u.hangars || []).find(h => String(h?.id) === hid);
+  if (!hangar) return { ok: false, error: "Hangar introuvable." };
+  const cfg = String(Number(configNo ?? hangar.activeConfig) === 2 ? 2 : 1);
+  const slots = Number(DRONE_TYPES[drone.type]?.slots) || 0;
+  const cosmeticOf = (d) => getDroneCosmetic(getDroneFit(d, hid, cfg)?.cosmetic)?.itemId || null;
+  if (cos && cosmeticOf(drone) !== cos.itemId) {
+    const used = (u.drones.items || []).filter(d => d.id !== droneId && cosmeticOf(d) === cos.itemId).length;
     if (used >= Number(u.inventory?.counts?.[cos.itemId] || 0)) return { ok: false, error: "Tous les exemplaires de ce design sont déjà équipés." };
   }
-  if (cos) drone.cosmetic = cos.itemId;
-  else delete drone.cosmetic;
+  drone.fitsByHangar ||= {};
+  drone.fitsByHangar[hid] ||= {};
+  const value2 = normalizeDroneFitValue({ ...getDroneFit(drone, hid, cfg), cosmetic: cos?.itemId || null }, slots);
+  drone.fitsByHangar[hid][cfg] = value2;
   ensureUserShape(u);
   saveUser(u);
   return { ok: true, user: u, drone };
@@ -2303,7 +2333,8 @@ export function saveCurrentUserDroneFit(droneId, fit, configNo = null, hangarId 
   if (!targetHangarId) return { ok: false, error: "Hangar introuvable." };
   const hangarForCfg = (u.hangars || []).find((h) => String(h?.id) === targetHangarId) || activeHangar;
   const cfg = String(Number(configNo ?? hangarForCfg?.activeConfig) === 2 ? 2 : 1);
-  const value = { equipment, ability: getDroneDesign(fit?.ability)?.itemId || null };
+  const value = { equipment, ability: getDroneDesign(fit?.ability)?.itemId || null,
+    cosmetic: getDroneCosmetic(getDroneFit(drone, targetHangarId, cfg)?.cosmetic)?.itemId || null };
   drone.fitsByHangar ||= {};
   drone.fitsByHangar[targetHangarId] ||= {};
   drone.fitsByHangar[targetHangarId][cfg] = value;
@@ -2334,7 +2365,8 @@ export function saveCurrentUserDroneFits(fits) {
     if (!targetHangarId) continue;
     const hangarForCfg = (u.hangars || []).find((h) => String(h?.id) === targetHangarId) || activeHangar;
     const cfg = String(Number(entry.configNo ?? hangarForCfg?.activeConfig) === 2 ? 2 : 1);
-    const value = { equipment, ability: getDroneDesign(entry.fit?.ability)?.itemId || null };
+    const value = { equipment, ability: getDroneDesign(entry.fit?.ability)?.itemId || null,
+      cosmetic: getDroneCosmetic(getDroneFit(drone, targetHangarId, cfg)?.cosmetic)?.itemId || null };
     drone.fitsByHangar ||= {};
     drone.fitsByHangar[targetHangarId] ||= {};
     drone.fitsByHangar[targetHangarId][cfg] = value;
@@ -3104,7 +3136,11 @@ export function saveHangarLoadout(hangarId, { ship, drones = {}, pet = null }, c
     if (!u.drones.items.some(drone => drone.id === id)) return { ok: false, error: "Drone introuvable." };
   }
   for (const drone of u.drones.items) {
-    const value = normalizeDroneFitValue(drones[drone.id] ?? getDroneFit(drone, h.id, cfg), DRONE_TYPES[drone.type].slots);
+    const prevFit = getDroneFit(drone, h.id, cfg);
+    const draftFit = drones[drone.id];
+    const value = normalizeDroneFitValue(draftFit
+      ? (Object.prototype.hasOwnProperty.call(draftFit, "cosmetic") ? draftFit : { ...draftFit, cosmetic: prevFit?.cosmetic })
+      : prevFit, DRONE_TYPES[drone.type].slots);
     count(getDroneDesign(value.ability)?.itemId);
     for (const id of value.equipment.filter(Boolean)) {
       const item = findCatalogItem(id);
@@ -4264,7 +4300,7 @@ export function craftCurrentUserRecipe(recipeId, requestedQuantity = 1) {
           const droneFit = getDroneFit(drone, h.id, cfg);
           equipped.push(...droneFit.equipment);
           // Designs d'effet (case Effet) et cosmétiques (case Cosmétique) équipés.
-          equipped.push(getDroneDesign(droneFit.ability)?.itemId || droneFit.ability, drone.cosmetic);
+          equipped.push(getDroneDesign(droneFit.ability)?.itemId || droneFit.ability, droneFit.cosmetic || null);
         }
         if (u.pet?.owned === true) {
           const pet = getPetFit(u.pet, h.id, cfg);

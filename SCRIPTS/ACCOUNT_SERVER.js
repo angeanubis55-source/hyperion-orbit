@@ -1698,7 +1698,9 @@ function reservedCatalogCopies(data, itemId) {
       // Designs d'effet (case Effet) et cosmétiques (case Cosmétique) équipés.
       const ability = String(fit?.ability || "");
       if (ability && (ability === itemId || `drone_design_${ability}` === itemId)) used++;
-      if (String(drone?.cosmetic || "") === itemId) used++;
+      // Cosmétique par hangar + config (repli : ancien champ global).
+      const cosmetic = fit && Object.prototype.hasOwnProperty.call(fit, "cosmetic") ? fit.cosmetic : drone?.cosmetic;
+      if (String(cosmetic || "") === itemId) used++;
     }
     if (data.pet?.owned === true) {
       const fit = data.pet?.fitsByHangar?.[String(hangar.id)]?.[config] || data.pet?.fits?.[config] || data.pet?.fit;

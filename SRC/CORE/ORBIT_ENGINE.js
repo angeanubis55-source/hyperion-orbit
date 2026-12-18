@@ -163,7 +163,7 @@ import { getShipPackById as getShipPackByIdData, getShipDesignBaseId } from "../
 import { getAbilityInfo, formatAbilityTiming, policeAbilityIds, abilityIconFile, ABILITY_IDS, HYPERION_QA_DAMAGE, HYPERION_QA_BURST_SEC, HYPERION_QA_SALVOS } from "../../SHIP/SHIP_ABILITIES.js";
 import { abilityFxCodeFor, abilityIdForFxCode, healSpecFor } from "./ABILITY_FX.js";
 import { DRONE_FORMATIONS, DRONE_MAX_LEVEL, DRONE_TYPES, DRONE_XP_SHARE, formationDockIcon, getActiveDroneFormation, getDroneLevel, getDroneShopSpritePath, getDroneSpritePath, isClassicFormation } from "../../DRONE/DRONE_TYPES.js";
-import { DRONE_DESIGNS, getDroneDesign, getDroneFitForHangar, droneDesignCooldown, droneIndicatorColor } from "../../DRONE/DRONE_DESIGNS.js";
+import { DRONE_DESIGNS, getDroneDesign, getDroneFitForHangar, getDroneCosmeticForHangar, droneDesignCooldown, droneIndicatorColor } from "../../DRONE/DRONE_DESIGNS.js";
 import { getDroneCosmetic, droneCosmeticNetCode } from "../../DRONE/DRONE_COSMETICS.js";
 import { getOfficialDroneFormationPositions } from "../../DRONE/DRONE_FORMATIONS.js";
 import { getPetDesign } from "../../PET/PET_DESIGNS.js";
@@ -220,6 +220,7 @@ import {
   drawNpcStatus,
   drawPlayerStatus as drawPlayerStatusRaw,
   drawTextSprite,
+  getTextSprite,
   drawTargetLock,
   drawToastMessage,
 } from "../../UI/UI_CANVAS_HUD.js";
@@ -30628,6 +30629,59 @@ function drawPetBuoy(ox, oy) {
   }
 }
 
+// Étiquette du P.E.T : comme la plaque de son vaisseau — [TAG] de clan
+// (couleur diplo) + pseudo (couleur de relation : soi, clan, groupe, firme,
+// ennemi), firme à droite ; jamais de grade.
+const PET_LABEL_FONT = "900 13px ui-sans-serif, system-ui";
+function drawPetNameLabel(context, pseudo, clanTag, nameColor, tagColor, factionImage, y) {
+  const white = "rgba(255,255,255,0.95)";
+  const nameCol = nameColor || white;
+  const tagCol = tagColor || white;
+  // Tag brut, exactement comme la plaque du vaisseau (aucune normalisation :
+  // emojis et caractères stylés restent identiques). Tag et pseudo passent
+  // par drawTextSprite (texte en cache image) : emojis rendus une seule fois.
+  const tag = String(clanTag || "").slice(0, 32);
+  const tagPart = tag ? `[${tag}] ` : "";
+  context.font = PET_LABEL_FONT;
+  context.textAlign = "center";
+  context.textBaseline = "top";
+  const widthOf = (text, color) => getTextSprite(text, PET_LABEL_FONT, color)?.width ?? context.measureText(text).width;
+  const total = (tagPart ? widthOf(tagPart, tagCol) : 0) + widthOf(pseudo, nameCol);
+  let tx = -total / 2;
+  if (tagPart) tx += drawTextSprite(context, tagPart, PET_LABEL_FONT, tagCol, tx, y, "left");
+  drawTextSprite(context, pseudo, PET_LABEL_FONT, nameCol, tx, y, "left");
+  if (factionImage?.complete && factionImage.naturalWidth > 0) {
+    context.drawImage(factionImage, total / 2 + 5, y, factionImage.naturalWidth, factionImage.naturalHeight);
+  }
+}
+
+// Couleurs de la plaque d'un joueur distant (jeu + son P.E.T) : voir
+// relationKey(). Pseudo : vert clan, jaune groupe, bleu même firme, rouge
+// sinon. Tag : vert clan/allié, rouge guerre, orange NAP.
+function remoteLabelColors(r) {
+  const tag = cleanClanTag(r?.clan);
+  const key = relationKey(tag, r?.firm);
+  const name = key === "own"
+    ? RELATION_COLORS.own.map
+    : isPlayerGrouped(r?.id)
+      ? RELATION_COLORS.group.map
+      : isSameFirm(r?.firm)
+        ? RELATION_COLORS.blue.map
+        : RELATION_COLORS.red.map;
+  const tagColor = key === "own" || key === "ally"
+    ? RELATION_COLORS.own.map
+    : key === "war"
+      ? RELATION_COLORS.war.map
+      : key === "nap"
+        ? RELATION_COLORS.nap.map
+        : null;
+  return { name, tag: tagColor };
+}
+
+function myClanTagSafe() {
+  try { return String(getMyClanTag() || ""); } catch { return ""; }
+}
+
 function drawPet(ox, oy) {
   const pet = account.user?.pet;
   if (!pet?.owned || pet?.active !== true) return;
@@ -30683,7 +30737,8 @@ function drawPet(ox, oy) {
   // Barres coque / bouclier quand on le lock, comme un NPC.
   // Barres uniquement au lock : le pseudo normal est deja affiche sous le REX.
   if (Target.get() === petTargetProxy) drawNpcStatus(ctx, petTargetProxy, "", true, worldUiScale());
-  // Étiquette du REX : pseudo + firme à droite, comme le vaisseau — fixe, sans balancement.
+  // Étiquette du REX : [TAG] + pseudo + firme à droite, mêmes couleurs que
+  // mon vaisseau — fixe, sans balancement.
   try {
     const petPseudo = String(pet?.pseudo || "P.E.T");
     const petFaction = getFaction(pet?.faction || account.user?.faction);
@@ -30692,21 +30747,7 @@ function drawPet(ox, oy) {
       loadImage(petFaction.imagePath, { priority: true });
       petFactionImage = null;
     }
-    ctx.font = "900 13px ui-sans-serif, system-ui";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "top";
-    const petNameY = PET_DRAW_H / 2 + 10;
-    // Nom en cache image (emojis / symboles coûteux sous Firefox).
-    const petTextWidth = drawTextSprite(ctx, petPseudo, "900 13px ui-sans-serif, system-ui", "rgba(255,255,255,0.95)", 0, petNameY);
-    if (petFactionImage?.complete && petFactionImage.naturalWidth > 0) {
-      ctx.drawImage(
-        petFactionImage,
-        petTextWidth / 2 + 5,
-        petNameY,
-        petFactionImage.naturalWidth,
-        petFactionImage.naturalHeight,
-      );
-    }
+    drawPetNameLabel(ctx, petPseudo, myClanTagSafe(), null, null, petFactionImage, PET_DRAW_H / 2 + 10);
   } catch {}
   ctx.restore();
 }
@@ -30723,6 +30764,8 @@ function drawTbrClones(ox, oy, remote = null) {
   const wantedDesign = remote ? remote.petdz : activePetDesignId();
   const petPseudo = String((remote ? remote.petn : pet?.pseudo) || "P.E.T");
   const petFaction = getFaction(remote ? remote.petf || remote.firm : pet?.faction || account.user?.faction);
+  const cloneClan = remote ? remote.clan : myClanTagSafe();
+  const cloneColors = remote ? remoteLabelColors(remote) : { name: null, tag: null };
   for (const c of clones) {
     if (!c || (!remote && !(Number(c.hp) > 0))) continue;
     const x = Number(c.rx ?? c.x) + ox;
@@ -30781,21 +30824,7 @@ function drawTbrClones(ox, oy, remote = null) {
         loadImage(petFaction.imagePath, { priority: true });
         petFactionImage = null;
       }
-      ctx.font = "900 13px ui-sans-serif, system-ui";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "top";
-      const petNameY = PET_DRAW_H / 2 + 10;
-      // Nom en cache image (emojis / symboles coûteux sous Firefox).
-      const petTextWidth = drawTextSprite(ctx, petPseudo, "900 13px ui-sans-serif, system-ui", "rgba(255,255,255,0.95)", 0, petNameY);
-      if (petFactionImage?.complete && petFactionImage.naturalWidth > 0) {
-        ctx.drawImage(
-          petFactionImage,
-          petTextWidth / 2 + 5,
-          petNameY,
-          petFactionImage.naturalWidth,
-          petFactionImage.naturalHeight,
-        );
-      }
+      drawPetNameLabel(ctx, petPseudo, cloneClan, cloneColors.name, cloneColors.tag, petFactionImage, PET_DRAW_H / 2 + 10);
     } catch {}
     ctx.restore();
   }
@@ -42359,9 +42388,10 @@ function collectOwnedDroneSpriteJobs() {
       const type = DRONE_TYPES[d?.type] || null;
       if (!type?.path) continue;
       const lvl = Math.max(0, Math.min(DRONE_MAX_LEVEL - 1, Math.floor(Number(d?.level) || 1) - 1));
-      const cos = getDroneCosmetic(d?.cosmetic);
+      const look = localDroneLook(d);
+      const cos = getDroneCosmetic(look);
       if (cos) { wanted.add(cos.path); continue; }
-      const des = getDroneDesign(d?.fit?.ability);
+      const des = getDroneDesign(look);
       if (des?.flat) { wanted.add(des.flat); continue; }
       const path = des?.sprite || type.path;
       wanted.add(`${path}${lvl}/`);
@@ -45409,7 +45439,8 @@ function drawNetplayRemotes(ox, oy) {
             drawCenteredImage(ctx, psprite, remotePetW, remotePetH, renderSmoothingOn());
             try { if (remotePetProxy) remotePetProxy._lockShape = { img: psprite, w: remotePetW, h: remotePetH }; } catch {}
             try { if (GAME_SETTINGS.remoteShipSmoke !== false) petEngine.draw(ctx, peng.holder, psprite, pframe, isImgReady); } catch {}
-            // Etiquette du REX distant : pseudo + firme, comme sur son ecran.
+            // Etiquette du REX distant : [TAG] + pseudo + firme, mêmes
+            // couleurs que la plaque de son vaisseau (sans grade).
             try {
               const petPseudo = String(r.petn || "P.E.T");
               const petFaction = getFaction(r.petf || r.firm);
@@ -45418,21 +45449,8 @@ function drawNetplayRemotes(ox, oy) {
                 loadImage(petFaction.imagePath, { priority: true });
                 petFactionImage = null;
               }
-              ctx.font = "900 13px ui-sans-serif, system-ui";
-              ctx.textAlign = "center";
-              ctx.textBaseline = "top";
-              const petNameY = PET_DRAW_H / 2 + 10;
-              // Nom en cache image (emojis / symboles coûteux sous Firefox).
-              const petTextWidth = drawTextSprite(ctx, petPseudo, "900 13px ui-sans-serif, system-ui", "rgba(255,255,255,0.95)", 0, petNameY);
-              if (petFactionImage?.complete && petFactionImage.naturalWidth > 0) {
-                ctx.drawImage(
-                  petFactionImage,
-                  petTextWidth / 2 + 5,
-                  petNameY,
-                  petFactionImage.naturalWidth,
-                  petFactionImage.naturalHeight,
-                );
-              }
+              const petColors = remoteLabelColors(r);
+              drawPetNameLabel(ctx, petPseudo, r.clan, petColors.name, petColors.tag, petFactionImage, PET_DRAW_H / 2 + 10);
             } catch {}
             ctx.restore();
             // Trails reacteur du PET distant (memes particules que le notre).
@@ -45475,25 +45493,7 @@ function drawNetplayRemotes(ox, oy) {
       // Couleurs unifiées (jeu + minimap + station) : voir relationKey().
       // Pseudo : vert clan, jaune groupe, bleu même firme, rouge sinon.
       // Tag : vert clan/allié, rouge guerre, orange NAP.
-      const remoteColors = (() => {
-        const tag = cleanClanTag(r.clan);
-        const key = relationKey(tag, r.firm);
-        const name = key === "own"
-          ? RELATION_COLORS.own.map
-          : isPlayerGrouped(r.id)
-            ? RELATION_COLORS.group.map
-            : isSameFirm(r.firm)
-              ? RELATION_COLORS.blue.map
-              : RELATION_COLORS.red.map;
-        const tagColor = key === "own" || key === "ally"
-          ? RELATION_COLORS.own.map
-          : key === "war"
-            ? RELATION_COLORS.war.map
-            : key === "nap"
-              ? RELATION_COLORS.nap.map
-              : null;
-        return { name, tag: tagColor };
-      })();
+      const remoteColors = remoteLabelColors(r);
       drawPlayerStatus(
         ctx,
         {
@@ -46718,6 +46718,18 @@ function queueDroneLevelTransition(droneId, fromLevel, toLevel) {
   droneVisualStates.set(id, state);
 }
 
+// Apparence d'un de mes drones : cosmétique du hangar + config actifs,
+// sinon le design de la case Effet.
+function localDroneLook(drone) {
+  try {
+    const hangar = getActiveHangarFromUser(account.user);
+    return getDroneCosmeticForHangar(drone, hangar?.id, hangar?.activeConfig)
+      || getDroneFitForHangar(drone, hangar?.id, hangar?.activeConfig)?.ability || null;
+  } catch {
+    return drone?.fit?.ability || null;
+  }
+}
+
 function drawPlayerDrones() {
   const droneState = account.user?.drones;
   const drones = droneState?.items || [];
@@ -46795,7 +46807,8 @@ function drawPlayerDrones() {
     const x = point.x * ca - point.y * sa;
     const y = point.x * sa + point.y * ca;
     if (!GAME_SETTINGS.drones || collapse <= 0.03) return;
-    const src = getDroneSpritePath({ ...drone, level: state.displayLevel }, frame);
+    const look = localDroneLook(drone);
+    const src = getDroneSpritePath({ ...drone, level: state.displayLevel }, frame, look);
     const image = getCachedImage(src);
     let renderImage = image;
     if (!isImgReady(image)) {
@@ -46808,7 +46821,7 @@ function drawPlayerDrones() {
     ctx.save();
     ctx.translate(x, y);
     // Lissage du rendu graphique (suivi continu en mouvement).
-    drawDroneSprite(ctx, renderImage, drone.cosmetic || drone.fit?.ability);
+    drawDroneSprite(ctx, renderImage, look);
     ctx.restore();
   });
   const activeIds = new Set(drones.map((drone, index) => String(drone.id || index)));
@@ -55114,7 +55127,7 @@ function frame(t) {
       try {
         const items = account?.user?.drones?.items || [];
         const hangar = getActiveHangarFromUser(account.user);
-        dslotsNow = items.slice(0, 12).map(d => `${String(d?.type || "iris").slice(0, 24)}:${Math.max(1, Number(d?.level) || 1)}:${getDroneCosmetic(d?.cosmetic) ? droneCosmeticNetCode(d.cosmetic) : (getDroneDesign(getDroneFitForHangar(d, hangar?.id, hangar?.activeConfig)?.ability)?.id || '')}`).join(",");
+        dslotsNow = items.slice(0, 12).map(d => `${String(d?.type || "iris").slice(0, 24)}:${Math.max(1, Number(d?.level) || 1)}:${(() => { const cos = getDroneCosmeticForHangar(d, hangar?.id, hangar?.activeConfig); return getDroneCosmetic(cos) ? droneCosmeticNetCode(cos) : (getDroneDesign(getDroneFitForHangar(d, hangar?.id, hangar?.activeConfig)?.ability)?.id || ''); })()}`).join(",");
       } catch {}
       // Zone sure : le serveur calme les NPC. Position seule, même en
       // combat : tirer depuis un portail / une base (ou y fuir en étant
