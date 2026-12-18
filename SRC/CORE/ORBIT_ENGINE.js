@@ -43083,9 +43083,9 @@ function minimapAllies() {
     const remotes = getNetplayRemotes();
     if (!remotes || !remotes.size) return escortShips;
     const dots = [];
-    // Low / QZ : l'instance appartient au groupe, chaque joueur présent y
-    // reste visible (même s'il a quitté le groupe).
-    const raidMap = isLowRaidMap();
+    // Low / QZ (instance du groupe) + GG d'hiver : chaque joueur présent
+    // reste visible sur la minimap (même s'il a quitté le groupe).
+    const raidMap = isLowRaidMap() || rules?.convoy === true;
     for (const rr of remotes.values()) {
       if (!rr || rr.dead) continue;
       // Camouflage d'aptitude : pas de point (le CPU garde le sien).
@@ -43100,9 +43100,9 @@ function minimapAllies() {
         x: Number(rr.rx ?? rr.x), y: Number(rr.ry ?? rr.y), hp: 1, r: 18, _net: true,
         _netPlayer: String(rr.id),
         color,
-        // Membre du groupe (partout) ou joueur de l'instance Low / QZ :
-        // point toujours affiché, hors portée radar comprise.
-        alwaysShow: grouped || raidMap,
+        // Low / QZ / GG d'hiver : point toujours affiché, hors portée radar
+        // comprise (maps normales : portée radar comme avant).
+        alwaysShow: raidMap,
       });
     }
     return dots.length ? escortShips.concat(dots) : escortShips;
