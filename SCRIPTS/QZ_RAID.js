@@ -2,7 +2,7 @@
 // Déroulement (disposition : MAPS/BLIGHTED_MAP/SPAWNS.js) :
 //  - sas fermé à l'entrée ; départ quand un groupe de 3+ est entièrement
 //    sur la map (5 s) ;
-//  - garde initiale (30 Viral Kristallon) + Gygerim Overlord : le boss est
+//  - garde initiale (50 Viral Kristallon) + Gygerim Overlord : le boss est
 //    invulnérable tant que la garde (et ses renforts) vit ;
 //  - chaque 1/10 de durabilité perdue, le boss redevient invulnérable et un
 //    groupe de paliers apparaît autour de lui ; groupe abattu → reprise ;
@@ -236,8 +236,8 @@ function phaseAlive(sim, phase) {
   try { return Number(sim.raidPhaseStatus(phase)?.alive) || 0; } catch { return 0; }
 }
 
-// Phase nettoyée : NPC vus puis tous morts, renforts (Gygerthrall nés des
-// Kristallon) compris. Repli : rien n'est apparu après 8 s.
+// Phase nettoyée : NPC vus puis tous morts, renforts éventuels (NPC sans
+// camp) compris. Repli : rien n'est apparu après 8 s.
 function phaseCleared(sim, phase, now) {
   const alive = phaseAlive(sim, phase);
   if (alive > 0) { raid.seen.add(phase); return false; }

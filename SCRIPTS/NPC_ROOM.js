@@ -282,6 +282,8 @@ export class ZoneNpcSim {
         raidWave: Math.max(0, Math.floor(Number(c?.raidWave) || 0)) || 0,
         // Raid Low : IA chasseur type gate (traque map-wide, pas de fuite).
         hunter: c?.hunter === true,
+        // Paliers QZ : attaque d'office, même un NPC passif par nature.
+        aggressive: c?.aggressive === true,
         // Raid Low : camp à usage unique par vague (pas de respawn).
         noRespawn: c?.noRespawn === true,
         // Raid Low : relais fixe (ne bouge jamais, même poussé/attiré).
@@ -298,6 +300,8 @@ export class ZoneNpcSim {
       try {
         sim.walls = typeof spawns?.getZoneWalls === "function" ? spawns.getZoneWalls(world) || [] : [];
       } catch { sim.walls = []; }
+      // QZ : les NPC ne traversent pas les murs (cadre de la map).
+      sim.npcWallBlock = spawns?.NPC_WALL_BLOCK === true;
       // Raid Low : aucune vague active au démarrage (pas de spawn).
       sim.raidWave = 0;
       sim.raidWaveGen = 0;
@@ -893,6 +897,18 @@ export class ZoneNpcSim {
     return false;
   }
 
+  // Murs bloquants (QZ) : le pas qui fait entrer le NPC dans un mur est
+  // annulé axe par axe (glisse le long du mur). Un NPC déjà dans un mur
+  // (spawn, ancien état) reste libre d'en sortir.
+  wallSlide(e, ox, oy) {
+    if (!this.npcWallBlock || !e || e.jpc) return;
+    const r = Math.max(0, Number(e.r) || 18);
+    if (!this.inWall(e.x, e.y, r) || this.inWall(ox, oy, r)) return;
+    if (!this.inWall(e.x, oy, r)) { e.y = oy; return; }
+    if (!this.inWall(ox, e.y, r)) { e.x = ox; return; }
+    e.x = ox; e.y = oy;
+  }
+
   areaPos(camp, pad = 80) {
     const a = camp?.spawnArea;
     if (camp.spawnMinDistance > 0) {
@@ -954,7 +970,7 @@ export class ZoneNpcSim {
       hpMax: stats.hpMax, shMax: stats.shMax,
       speed: (camp.speed ?? stats.speed), dr: stats.dr, spread: stats.spread,
       r: stats.r,
-      passive: !!stats.passive, kamikaze: !!stats.kamikaze,
+      passive: camp.aggressive === true ? false : !!stats.passive, kamikaze: !!stats.kamikaze,
       explodeOnTouch: !!stats.explodeOnTouch, explodeRadius: stats.explodeRadius, explodeDmg: stats.explodeDmg,
       canShoot: stats.canShoot, shootRange: stats.shootRange, shootRate: stats.shootRate,
       bulletDmg: stats.bulletDmg, burst: stats.burst, shootCd: 0.2 + Math.random() * 0.5,
@@ -1412,6 +1428,17 @@ export class ZoneNpcSim {
           npcType: npc === true ? String(this.entries.get(String(by))?.type || "") : undefined });
         return;
       }
+    } catch {}
+  }
+
+  // Tir du boss QZ : toujours diffusé (portée illimitée), cible = joueur.
+  pushQzBossShotFx(e, chase) {
+    try {
+      if (this.shotFx.length > 48) this.shotFx.shift();
+      this.shotFx.push({ by: String(e.uid || ""), x: Math.round(e.x), y: Math.round(e.y),
+        tx: Math.round(Number(chase.x) || 0), ty: Math.round(Number(chase.y) || 0),
+        key: "qzboss", n: 1, npc: true, tuid: String(chase.id), miss: false,
+        npcType: String(e.type || "") });
     } catch {}
   }
 
@@ -3261,8 +3288,10 @@ drainPlayerHits() {
       const maxBoundX = radiationTravel ? this.world.w - 80 + RADIATION_CHASE_MARGIN : this.world.w - 80;
       const maxBoundY = radiationTravel ? this.world.h - 80 + RADIATION_CHASE_MARGIN : this.world.h - 80;
       if (e.jpc) { e.vx = mx * spd; e.vy = my * spd; }
+      const preX = e.x, preY = e.y;
       e.x = clamp(e.x + mx * spd * dt, minBound, maxBoundX);
       e.y = clamp(e.y + my * spd * dt, minBound, maxBoundY);
+      if (this.npcWallBlock) this.wallSlide(e, preX, preY);
 
       // Tirs NPC autoritaires. Le client conserve les projectiles visuels,
       // mais seul cet impact serveur retire effectivement PV/bouclier.
@@ -3403,7 +3432,8 @@ drainPlayerHits() {
               nowMs < Number(e.accuracyUntil || 0) ? Number(e.accuracyPenaltyPct) || 0 : 0);
             // Maladresse JPC (15 % en 1-8/BL, 30 % en 1-1) par-dessus les 15 % de base.
             const missBase = e.jpc ? jpcMissChance(e.jpcSkill) : (Number(NPC_TYPES[e.type]?.missChance ?? 0.15) || 0);
-            if (Math.random() < Math.min(1, missBase + accuracyPenalty / 100)) continue;
+            // Boss QZ : jamais de MISS (ni malus de précision).
+            if (e.qzBoss !== true && Math.random() < Math.min(1, missBase + accuracyPenalty / 100)) continue;
             // Riposte JPC : x2 en 1-1 … x4 en 1-8/BL (×1.5 en salve x6),
             // PLUS les dégâts des drones comme un vrai joueur équipé.
             // Les NPC gardent leurs dégâts natifs.
@@ -3413,9 +3443,12 @@ drainPlayerHits() {
             const damage = e.jpc
               ? Math.max(1, Math.round(e.bulletDmg * jpcMult * (0.95 + Math.random() * 0.1)))
               : npcShotDamage(e);
-            this.playerHits.push({ playerId: String(chase.id), npcUid: e.uid, damage, kind: "laser" });
+            this.playerHits.push({ playerId: String(chase.id), npcUid: e.uid, damage, kind: e.qzBoss === true ? "qzboss" : "laser" });
             if (e.jpc) e.jpcAttackAt = nowMs; // tirer retire la protection ZNA
           }
+          // Boss QZ : le tir est diffusé à toute la room (même cible, même
+          // instant sur tous les écrans ; les clients ne tirent plus seuls).
+          if (e.qzBoss === true) this.pushQzBossShotFx(e, chase);
           // Roquette standard toutes les secondes en riposte, comme les
           // vrais joueurs.
           if (e.jpc && chasePlayer && nowMs >= Number(e.jpcRocketAt || 0)) {
@@ -3477,10 +3510,12 @@ drainPlayerHits() {
         const bRadiation = !!b.chaseId || b.x < 80 || b.x > this.world.w - 80 || b.y < 80 || b.y > this.world.h - 80;
         const aMin = aRadiation ? 80 - RADIATION_CHASE_MARGIN : 80;
         const bMin = bRadiation ? 80 - RADIATION_CHASE_MARGIN : 80;
+        const aOx = a.x, aOy = a.y, bOx = b.x, bOy = b.y;
         a.x = clamp(a.x + (-nx * push + tx * side), aMin, aRadiation ? this.world.w - 80 + RADIATION_CHASE_MARGIN : this.world.w - 80);
         a.y = clamp(a.y + (-ny * push + ty * side), aMin, aRadiation ? this.world.h - 80 + RADIATION_CHASE_MARGIN : this.world.h - 80);
         b.x = clamp(b.x + (nx * push - tx * side), bMin, bRadiation ? this.world.w - 80 + RADIATION_CHASE_MARGIN : this.world.w - 80);
         b.y = clamp(b.y + (ny * push - ty * side), bMin, bRadiation ? this.world.h - 80 + RADIATION_CHASE_MARGIN : this.world.h - 80);
+        if (this.npcWallBlock) { this.wallSlide(a, aOx, aOy); this.wallSlide(b, bOx, bOy); }
       });
     } catch {}
     // 2ter) Escorte en formation : chaque minion recollé à son décalage

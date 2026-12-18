@@ -16879,20 +16879,49 @@ function tickBot(dt) {
   try { botQzBossSpot(); } catch {}
 }
 
-// QZ : tir sur le boss depuis un point pile à sa gauche (même hauteur), à
-// portée de tir, au lieu de tourner autour (ni haut-gauche, ni bas-gauche).
+// QZ : tir sur le boss depuis un point d'un arc de cercle à sa gauche
+// (±60° autour de l'ouest), à portée de tir. Chaque joueur choisit le point
+// de l'arc le plus éloigné des autres joueurs, et en change de temps en
+// temps (8 à 14 s) : le groupe s'étale au lieu de s'empiler au même endroit.
+const QZ_BOT_ARC_HALF = Math.PI / 3;
 function botQzBossSpot() {
-  if (!Bot.active || !isQzRaid() || !isLowRaidRunning() || player.dead) return;
+  if (!Bot.active || !isQzRaid() || !isLowRaidRunning() || player.dead) { Bot.qzSpot = null; return; }
   const bossType = lowLayout()?.bossType || "npc_Gygerim_Overlord";
   let t = null;
   try { t = Target.get(); } catch { t = null; }
-  if (!t || t.type !== bossType || !(Number(t.hp) > 0) || botNpcInvulnerable(t)) return;
+  if (!t || t.type !== bossType || !(Number(t.hp) > 0) || botNpcInvulnerable(t)) { Bot.qzSpot = null; return; }
   let reach = 700;
   try { reach = botEngageRange(); } catch {}
-  const dist = Math.max(200, reach - 80);
+  const baseDist = Math.max(200, reach - 80);
+  const now = performance.now();
+  let spot = Bot.qzSpot;
+  if (!spot || now >= spot.until) {
+    const others = [];
+    try {
+      for (const r of getNetplayRemotes()?.values?.() || []) {
+        if (!r || r.dead) continue;
+        const x = Number(r.rx ?? r.x), y = Number(r.ry ?? r.y);
+        if (Number.isFinite(x) && Number.isFinite(y)) others.push({ x, y });
+      }
+    } catch {}
+    let best = null, bestScore = -Infinity;
+    for (let i = 0; i < 12; i++) {
+      const ang = Math.PI + (Math.random() * 2 - 1) * QZ_BOT_ARC_HALF;
+      const rad = Math.max(200, baseDist - Math.random() * 140);
+      const x = t.x + Math.cos(ang) * rad, y = t.y + Math.sin(ang) * rad;
+      let minD = 2000;
+      for (const o of others) minD = Math.min(minD, Math.hypot(o.x - x, o.y - y));
+      // Écart aux autres d'abord ; à égalité, rester près du point actuel.
+      const score = minD - (spot ? Math.abs(ang - spot.ang) * 40 : 0);
+      if (score > bestScore) { bestScore = score; best = { ang, rad }; }
+    }
+    spot = Bot.qzSpot = { ...best, until: now + 8000 + Math.random() * 6000 };
+  }
+  // Portée réduite (munitions, config) : on garde l'angle, on recolle le rayon.
+  const rad = Math.min(spot.rad, baseDist);
   moveTarget.active = true;
-  moveTarget.x = clamp(t.x - dist, 80, WORLD.w - 80);
-  moveTarget.y = clamp(t.y, 80, WORLD.h - 80);
+  moveTarget.x = clamp(t.x + Math.cos(spot.ang) * rad, 80, WORLD.w - 80);
+  moveTarget.y = clamp(t.y + Math.sin(spot.ang) * rad, 80, WORLD.h - 80);
 }
 
 function tickBotCore(dt) {
@@ -37651,6 +37680,10 @@ if (rules?.convoy === true) {
   dropType = "Christmas_Box";
 }
 
+// Low / QZ : les NPC ne lâchent que leur Cargo Box (aucune autre box).
+const cargoOnlyDropMap = (() => { try { const m = currentMapId(); return m === "low" || m === "qz"; } catch { return false; } })();
+if (cargoOnlyDropMap) dropType = "Cargo_Box";
+
 // Event Halloween : les Curcubitors droppent des box à bonbons
 // (boss 100 %, normaux 45 %). Seul le propriétaire du loot la voit,
 // comme les cargos (ownsNpcLoot ci-dessous).
@@ -37706,7 +37739,7 @@ if (ownsNpcLoot && !e.noRewards && isResourceGateNpc(e.type)) {
   try { e._directDropLines = grantResourceGateDrops(e); } catch {}
 }
 if (ownsNpcLoot && !e.noRewards && rules?.convoy !== true && !isResourceGateNpc(e.type)) {
-  const asmBox = rollNpcAssemblyBox(e.type);
+  const asmBox = cargoOnlyDropMap ? null : rollNpcAssemblyBox(e.type);
   if (asmBox && COLLECTABLE_DEFS[asmBox.box]) {
     // Box d'assemblage : reste au sol indéfiniment (comme les bonus box),
     // jamais de despawn comme les cargos.
@@ -41561,6 +41594,9 @@ function syncNetNpcs(dt) {
     }
     e._netStaleSince = 0;
     e._netAggro = s.aggro != null ? String(s.aggro) : null;
+    // NPC passif que le serveur fait attaquer (provoqué, ou palier QZ
+    // agressif) : ses tirs visuels suivent.
+    if (e._netAggro != null && e.passiveNative) e._provoked = true;
     e._netLockBy = s.lock != null ? String(s.lock) : null;
     e._netJpcBy = s.jpcBy != null ? String(s.jpcBy) : null;
     // Bots JPC natifs : pseudo + formation + ISH suivent le snapshot.
@@ -43911,10 +43947,56 @@ function shouldPlayNetVolleySound(ev) {
   return true;
 }
 
+// Tir du Gygerim Overlord (QZ) diffusé par le serveur : un projectile
+// SPECIAL1 téléguidé vers le joueur visé (moi : bulle d'impact, dégâts
+// adoptés du serveur ; un autre joueur : visuel _netFriend). Jamais de MISS.
+const QZ_BOSS_SHOT_FLIGHT_S = 0.3;
+function spawnQzBossShotVisual(ev, from) {
+  const cfg = NPC_TYPES.npc_Gygerim_Overlord || {};
+  const sx0 = Number(from?.x ?? ev.x), sy0 = Number(from?.y ?? ev.y);
+  const tuid = String(ev.tuid || "");
+  const mine = tuid === String(netMyId());
+  let tx = Number(ev.tx), ty = Number(ev.ty);
+  if (mine) {
+    if (player.dead) return;
+    tx = player.x; ty = player.y;
+  } else {
+    try {
+      const fr = getNetplayRemotes().get(tuid);
+      if (!fr || fr.dead) return;
+      tx = Number(fr.rx ?? fr.x); ty = Number(fr.ry ?? fr.y);
+    } catch { return; }
+  }
+  if (![sx0, sy0, tx, ty].every(Number.isFinite)) return;
+  const sprite = from?.bulletSprite || cfg.bulletSprite || null;
+  if (sprite?.src) loadImage(sprite.src, { priority: true });
+  const angle = Math.atan2(ty - sy0, tx - sx0);
+  const muzzle = (Number(from?.r ?? cfg.r) || 18) + 12;
+  const sx = sx0 + Math.cos(angle) * muzzle, sy = sy0 + Math.sin(angle) * muzzle;
+  const distance = Math.hypot(tx - sx, ty - sy) || 1;
+  // Durée de vol constante : une cible lointaine (toute la map) est
+  // atteinte aussi vite qu'une proche, jamais de tir « au ralenti ».
+  const spd = Math.max(Math.max(120, Number(from?.bulletSpeed ?? cfg.bulletSpeed) || 4500), distance / QZ_BOSS_SHOT_FLIGHT_S);
+  if (from) from.angle = angle;
+  const shot = {
+    x: sx, y: sy, vx: (tx - sx) / distance * spd, vy: (ty - sy) / distance * spd, spd,
+    r: from?.bulletR ?? cfg.bulletR ?? 7, life: distance / spd + 2,
+    dmg: 0, key: from?.ammoKey || cfg.ammoKey || "x1",
+    scale: from?.bulletScale ?? cfg.bulletScale ?? 1.5, sprite,
+    target: mine ? "player" : "escort", targetId: mine ? null : "__qz_none__",
+    // Vers un autre joueur : pas "visual" (sinon supprimé faute de cible
+    // locale) ; la branche _netFriend le guide et l'éteint à l'impact.
+    homing: true, ownerId: from?.id ?? null, miss: false, visual: mine,
+  };
+  if (!mine) shot._netFriend = tuid;
+  addCappedProjectile(enemyBullets, shot, ENTITY_LIMITS.enemyBullets);
+}
+
 function spawnNetShotVisual(ev) {
   // Tir NPC<->JPC partagé : streak rouge téléguidé (aucune collision).
   if (ev && ev.npcShot === true) {
     const from = enemies.find(e => e?.hp > 0 && e._netUid === String(ev.by || ""));
+    if (String(ev.npcType || from?.type || "") === "npc_Gygerim_Overlord") { spawnQzBossShotVisual(ev, from); return; }
     const target = enemies.find(e => e?.hp > 0 && e._netUid === String(ev.tuid || ""));
     if (!target) return;
     const cfg = NPC_TYPES[from?.type || ev.npcType] || {};
@@ -48877,6 +48959,9 @@ function enemyShoot(e, dt, combatTarget = player) {
   // Gygerim Overlord (QZ) : tire dans toute la map, 1 tir toutes les 2 s,
   // sur la cible choisie par le serveur (aggro du snapshot).
   const qzBossShot = e.type === "npc_Gygerim_Overlord";
+  // Multi : ses tirs viennent du serveur (évènement "shot", spawnNetShotVisual),
+  // même cible et même instant pour tous ; aucun tir local.
+  if (qzBossShot && e._netUid && isSharedZone()) return;
 
   e.shootCd = (e.shootCd ?? 0) - dt;
   if (e.shootCd > 0) return;
@@ -53612,8 +53697,7 @@ function draw() {
   drawPetLocator(ox, oy);
   drawEngineTrails(ox, oy);
   drawHoloClones(ox, oy);
-  drawPet(ox, oy);
-  drawTbrClones(ox, oy);
+  // (Notre P.E.T + ses clones TBR : dessinés plus bas, au premier plan.)
   if (displayHalosOn()) drawPetLink(ox, oy);
   try { drawChainImpulseFx(ox, oy); } catch {}
   try { drawFrostHaloFx(ox, oy); } catch {}
@@ -54198,6 +54282,14 @@ function draw() {
   // Smartbomb SMB-01 posée : SOUS les vaisseaux (joueur + distants),
   // au-dessus des NPC et explosions.
   try { if (displayHalosOn()) drawSmbFx(ox, oy); } catch {}
+  // Premier plan local : sur notre écran, les autres joueurs (vaisseau,
+  // pseudo, P.E.T, effets) passent SOUS nous ; notre P.E.T passe au-dessus
+  // d'eux et des NPC, juste sous notre vaisseau. Notre nom + barres sont
+  // dessinés en tout dernier (drawPlayerBars). Chez eux, c'est l'inverse.
+  try { drawNetplayRemotes(ox, oy); } catch {}
+  try { drawNetplayAbilityEffects(ox, oy); } catch {}
+  drawPet(ox, oy);
+  drawTbrClones(ox, oy);
   if (!player.dead) {
     ctx.save();
     // Camouflage ultime + hologramme : vaisseau + drones à 50 % d'opacité.
@@ -54597,9 +54689,7 @@ function draw() {
     ctx.globalAlpha = 1;
   }
 
-  // Multi etape 1 : autres joueurs de la meme map (interpole, triangle + pseudo).
-  try { drawNetplayRemotes(ox, oy); } catch {}
-  try { drawNetplayAbilityEffects(ox, oy); } catch {}
+  // (Autres joueurs : dessinés avant notre vaisseau, voir plus haut.)
 
   // ✅ bubble d'impact PAR-DESSUS le vaisseau : elle reste visible même si
   // le point d'impact est sur la silhouette du vaisseau.

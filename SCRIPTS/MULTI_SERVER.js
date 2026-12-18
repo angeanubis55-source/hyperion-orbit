@@ -6235,7 +6235,8 @@ setInterval(() => {
             const scramble = activeAbility(s, "ability_mimesis_scramble", now);
             // JAMX Creed de NPC : impact de zone, jamais esquivé.
             // Bonhome Enneigée : boules de neige de salve et SMB, jamais esquivées.
-            if (hit?.kind !== "creed" && hit?.kind !== "snow" && hit?.kind !== "smb" && Math.random() < Math.max(0, Math.min(0.9, (Number(s.evade) || 0) + (scramble ? 0.65 : 0)))) continue;
+            // Boss QZ : jamais de MISS (pas d'esquive non plus).
+            if (hit?.kind !== "creed" && hit?.kind !== "snow" && hit?.kind !== "smb" && hit?.kind !== "qzboss" && Math.random() < Math.max(0, Math.min(0.9, (Number(s.evade) || 0) + (scramble ? 0.65 : 0)))) continue;
             const hitNow = Date.now();
             const damage = Math.max(0, Math.min(1e8, Number(hit?.damage) || 0));
             if (!(damage > 0)) continue;

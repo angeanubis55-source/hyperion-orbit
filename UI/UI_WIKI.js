@@ -781,9 +781,9 @@ function pageRaids() {
     card("QZ", list([
       "Accès : portail QZ de la X-7 de ta firme, 30 alliages hybrides par entrée. Groupe de 3 à 10 joueurs obligatoire.",
       "Une instance par groupe. La QZ démarre (5 s) quand tous les membres en ligne du groupe sont dans le sas.",
-      "Garde : 30 Viral Kristallon dispersés sur la map. Tant qu'elle vit, le Gygerim Overlord (60 M de coque, 60 M de bouclier) est invulnérable.",
-      "Ensuite, à chaque 10 % de vie perdus, le boss redevient invulnérable et une vague de Kristallon et Gygerthrall apparaît autour de lui. Il faut la vider pour reprendre (10 vagues en tout).",
-      "Le Gygerim tire dans toute la map : 1 tir de 40 000 toutes les 2 s, sur un joueur au hasard, jamais le même deux fois de suite. Pas de PvP en QZ.",
+      "Garde : 50 Viral Kristallon dispersés sur la map, passifs tant qu'on ne les attaque pas. Tant qu'elle vit, le Gygerim Overlord (60 M de coque, 60 M de bouclier) est invulnérable.",
+      "Ensuite, à chaque 10 % de vie perdus, le boss redevient invulnérable et une vague de Kristallon et Gygerthrall apparaît autour de lui (de 5 + 15 à 8 + 24). Ces NPC attaquent tout de suite. Il faut la vider pour reprendre (10 vagues en tout).\",\n      \"Les Viral Kristallon ne libèrent plus rien à leur mort, et les NPC de la QZ ne traversent pas les murs.",
+      "Le Gygerim tire dans toute la map avec la munition Special 1 : 1 tir de 40 000 toutes les 2 s, jamais raté, sur un joueur au hasard, jamais le même deux fois de suite. Pas de PvP en QZ.",
       "Mort : réparation en X-8 de ta firme. Pour revenir, il faut repasser par le portail QZ de la X-7 et repayer 30 alliages hybrides. Le bot le fait tout seul et rejoint la QZ en cours de son groupe.",
       "Garde assez d'alliages hybrides pour plusieurs entrées. Si plus aucun membre du groupe n'est en vie dans la QZ, elle est perdue.",
       "Boss tué : chaque membre du groupe présent dans la QZ reçoit 2 000 000 crédits, 2 000 000 XP, 50 000 honneur et 1 à 3 Huiles indoctrines, puis retourne en X-8. Un joueur mort qui n'est pas revenu avant la fin ne touche rien.",

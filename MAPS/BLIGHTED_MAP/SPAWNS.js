@@ -2,15 +2,19 @@
 // Même système que la Low : instance par groupe, sas fermé à l'entrée
 // jusqu'au départ (groupe complet sur la map → 5 s), contrôleur serveur
 // SCRIPTS/QZ_RAID.js. Chaque camp porte raidWave (phase) :
-//  1 = garde initiale (30 Viral Kristallon) — boss invulnérable tant
-//      qu'elle vit ;
+//  1 = garde initiale (50 Viral Kristallon, passifs tant qu'on ne les
+//      tape pas) — boss invulnérable tant qu'elle vit ;
 //  2 = Gygerim Overlord, immobile au fond de la map ;
 //  3..12 = paliers : chaque 1/10 de durabilité perdue, le boss redevient
 //      invulnérable et un groupe apparaît autour de lui (à abattre pour
-//      reprendre le combat).
+//      reprendre le combat). Les NPC des paliers attaquent d'office.
+// Les NPC de la QZ ne traversent pas les murs (NPC_WALL_BLOCK, NPC_ROOM).
 
 export const QZ_RAID_MIN = 3;
 export const QZ_RAID_MAX = 10;
+
+// NPC bloqués par les murs de la map (cadre) : propre à la QZ.
+export const NPC_WALL_BLOCK = true;
 
 // Arrivée + zone sûre (portail de retour au même endroit).
 export const QZ_ENTRY_POINT = Object.freeze({ x: 650, y: 3500, r: 600 });
@@ -26,16 +30,15 @@ export const QZ_GATE_WALLS = Object.freeze([
 
 export const QZ_BOSS_TYPE = "npc_Gygerim_Overlord";
 export const QZ_BOSS = Object.freeze({ x: 9900, y: 3500 });
-export const QZ_GUARD = Object.freeze({ x: 7900, y: 3500, type: "npc_Viral_Kristallon", count: 30 });
+export const QZ_GUARD = Object.freeze({ x: 7900, y: 3500, type: "npc_Viral_Kristallon", count: 50 });
 
-// Paliers (identiques à l'ancienne QZ solo) : 10 groupes de plus en plus gros.
-export const QZ_PHASE_GROUPS = Object.freeze(Array.from({ length: 10 }, (_, index) => {
-  const base = (index % 2 === 0 ? 2 : 3) + index * 3;
-  return Object.freeze([
-    Object.freeze({ type: "npc_Viral_Kristallon", count: base }),
-    Object.freeze({ type: "npc_Viral_Gygerthrall", count: base }),
-  ]);
-}));
+// Paliers : 10 groupes à progression légère (1 Kristallon pour 3
+// Gygerthrall ; les Kristallon ne lâchent plus rien à leur mort).
+const QZ_PHASE_KRISTALLON = Object.freeze([5, 5, 6, 6, 6, 7, 7, 7, 8, 8]);
+export const QZ_PHASE_GROUPS = Object.freeze(QZ_PHASE_KRISTALLON.map((k) => Object.freeze([
+  Object.freeze({ type: "npc_Viral_Kristallon", count: k }),
+  Object.freeze({ type: "npc_Viral_Gygerthrall", count: k * 3 }),
+])));
 
 export const QZ_GUARD_PHASE = 1;
 export const QZ_BOSS_PHASE = 2;
@@ -56,9 +59,9 @@ export function getZoneWalls(WORLD) {
 export function getZoneSpawns(WORLD) {
   const W = Number(WORLD?.w) || 11000, H = Number(WORLD?.h) || 7000;
   const camps = [];
-  // Garde : éparpillée sur toute la map (grille 6 × 5 décalée), hors sas
+  // Garde : éparpillée sur toute la map (grille 10 × 5 décalée), hors sas
   // d'entrée et hors abords immédiats du boss.
-  const cols = 6, rows = 5;
+  const cols = 10, rows = 5;
   const gx1 = 2400, gx2 = W - 1900, gy1 = 600, gy2 = H - 600;
   for (let i = 0; i < QZ_GUARD.count; i++) {
     const c = i % cols, r = Math.floor(i / cols) % rows;
@@ -120,6 +123,8 @@ export function getZoneSpawns(WORLD) {
           raidWave: qzGroupPhase(index + 1),
           noRespawn: true,
           hunter: true,
+          // Attaquent d'office (même les Kristallon, passifs par nature).
+          aggressive: true,
         });
       }
     }

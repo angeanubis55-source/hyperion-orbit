@@ -1365,7 +1365,6 @@ export const NPC_TYPES = {
     spriteSpeed: 20,
     bulletSprite: { src: "COMBAT/MUNITIONS/KRISTALLON.png", w: 40, h: 15, glow: true, invert: true },
     r: 18, hp: 600000, shield: 400000, speed: 450, bulletDmg: 4500, bulletSpeed: 4500, shootRange: 580,
-    onKill: { spawn: [ { type: "npc_Viral_Gygerthrall", count: 2, radius: 260 } ] },
   },
   npc_Viral_Gygerthrall: {
     name: "-=[ Viral Gygerthrall ]=-",
@@ -1382,9 +1381,10 @@ export const NPC_TYPES = {
     playSprite: false,
     passiveNative: false,
     spriteSpeed: 0,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL1.png", w: 120, h: 19, glow: true },
     r: 18, hp: 60000000, shield: 60000000, speed: 0, bulletDmg: 40000, bulletSpeed: 4500, shootRange: 1100,
-    shootRate: 0.5,
+    // 1 tir toutes les 2 s, jamais de MISS (serveur : qzBoss).
+    shootRate: 0.5, missChance: 0,
   },
   npc_Explosif: {
     name: "-=[ Kamikaze ]=-",
