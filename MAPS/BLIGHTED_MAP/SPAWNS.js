@@ -40,6 +40,26 @@ export const QZ_PHASE_GROUPS = Object.freeze(QZ_PHASE_KRISTALLON.map((k) => Obje
   Object.freeze({ type: "npc_Viral_Gygerthrall", count: k * 3 }),
 ])));
 
+// Vagues exponentielles selon le nombre de joueurs présents dans la QZ
+// (groupe ou non) au moment où la vague apparaît. Base = effectifs pour
+// 3 joueurs (QZ_PHASE_GROUPS) ; ×1,12 par joueur en plus (÷1,12 en moins) :
+// 1 → ×0,80 · 3 → ×1 · 5 → ×1,25 · 7 → ×1,57 · 10 → ×2,21.
+export const QZ_WAVE_BASE_PLAYERS = 3;
+export const QZ_WAVE_GROWTH = 1.12;
+export function qzWaveScale(players) {
+  const n = Math.max(1, Math.min(QZ_RAID_MAX, Math.floor(Number(players) || QZ_WAVE_BASE_PLAYERS)));
+  return Math.pow(QZ_WAVE_GROWTH, n - QZ_WAVE_BASE_PLAYERS);
+}
+export function qzWaveCount(base, players) {
+  return Math.max(1, Math.round(Number(base || 0) * qzWaveScale(players)));
+}
+// Plus petit nombre de joueurs pour lequel le i-ème NPC (0-based) d'un
+// effectif de base apparaît.
+function qzMinPlayersFor(base, i) {
+  for (let n = 1; n <= QZ_RAID_MAX; n++) if (qzWaveCount(base, n) > i) return n;
+  return QZ_RAID_MAX;
+}
+
 export const QZ_GUARD_PHASE = 1;
 export const QZ_BOSS_PHASE = 2;
 export function qzGroupPhase(k) { return 2 + Number(k || 0); } // k = 1..10
@@ -107,10 +127,14 @@ export function getZoneSpawns(WORLD) {
     x1: Math.max(300, QZ_BOSS.x - 700), y1: Math.max(300, QZ_BOSS.y - 700),
     x2: Math.min(W - 300, QZ_BOSS.x + 700), y2: Math.min(H - 300, QZ_BOSS.y + 700),
   };
+  // Camps posés pour l'effectif maximal (10 joueurs) ; chacun porte le
+  // nombre de joueurs minimum pour apparaître (qzMinPlayers, NPC_ROOM).
   QZ_PHASE_GROUPS.forEach((group, index) => {
     for (const spawn of group) {
-      for (let i = 0; i < spawn.count; i++) {
+      const max = qzWaveCount(spawn.count, QZ_RAID_MAX);
+      for (let i = 0; i < max; i++) {
         camps.push({
+          qzMinPlayers: qzMinPlayersFor(spawn.count, i),
           type: spawn.type,
           x: QZ_BOSS.x,
           y: QZ_BOSS.y,

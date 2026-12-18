@@ -397,6 +397,8 @@ function tickRun(players, sim, ctx, now) {
     raid.groupActive = true;
     boss.raidShieldOn = true;
     raid.sub = "phase";
+    // Effectif de la vague : joueurs présents dans la QZ (groupe ou non).
+    sim.raidPlayerCount = Math.max(1, players.length);
     setPhases(sim, [QZ_BOSS_PHASE, qzGroupPhase(raid.groupNo)], now);
     return;
   }
@@ -429,6 +431,7 @@ function tickInner(room, sim, ctx) {
     raid.phaseOnAt = new Map();
     const phases = !raid.guardDone ? [QZ_GUARD_PHASE, QZ_BOSS_PHASE]
       : raid.groupActive ? [QZ_BOSS_PHASE, qzGroupPhase(raid.groupNo)] : [QZ_BOSS_PHASE];
+    sim.raidPlayerCount = Math.max(1, players.length);
     setPhases(sim, phases, now, { newRun: true });
     return;
   }

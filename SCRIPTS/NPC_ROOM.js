@@ -284,6 +284,14 @@ export class ZoneNpcSim {
         hunter: c?.hunter === true,
         // Paliers QZ : attaque d'office, même un NPC passif par nature.
         aggressive: c?.aggressive === true,
+        // Boss QZ (Gygerim) : cible au hasard à chaque tir, cadence fixe,
+        // jamais de MISS, tir diffusé. Sans cette copie, le boss retombait
+        // sur l'IA normale (focus du plus gros tapeur).
+        qzBoss: c?.qzBoss === true,
+        // Camp immobile (tire sans bouger).
+        stationary: c?.stationary === true,
+        // Vagues QZ : nombre de joueurs présents minimum pour apparaître.
+        qzMinPlayers: Math.max(0, Math.floor(Number(c?.qzMinPlayers) || 0)),
         // Raid Low : camp à usage unique par vague (pas de respawn).
         noRespawn: c?.noRespawn === true,
         // Raid Low : relais fixe (ne bouge jamais, même poussé/attiré).
@@ -904,9 +912,30 @@ export class ZoneNpcSim {
     if (!this.npcWallBlock || !e || e.jpc) return;
     const r = Math.max(0, Number(e.r) || 18);
     if (!this.inWall(e.x, e.y, r) || this.inWall(ox, oy, r)) return;
+    // Bloqué par un mur : l'errance repart vers un autre point (sinon le
+    // NPC reste collé au mur à pousser vers un point inatteignable).
+    e.tx = null; e.ty = null;
     if (!this.inWall(e.x, oy, r)) { e.y = oy; return; }
     if (!this.inWall(ox, e.y, r)) { e.x = ox; return; }
     e.x = ox; e.y = oy;
+  }
+
+  // Point d'errance (e.tx / e.ty). Murs bloquants (QZ) : point toujours à
+  // bonne distance des murs, pour que le NPC navigue dans la carte au lieu
+  // de longer ou pousser le cadre.
+  roamPoint(e) {
+    const pick = () => {
+      const a = Math.random() * TAU, dist = 400 + Math.random() * 800;
+      return { x: clamp(e.x + Math.cos(a) * dist, 80, this.world.w - 80), y: clamp(e.y + Math.sin(a) * dist, 80, this.world.h - 80) };
+    };
+    let p = pick();
+    if (this.npcWallBlock) {
+      const margin = Math.max(0, Number(e.r) || 18) + 250;
+      for (let i = 0; i < 12 && this.inWall(p.x, p.y, margin); i++) p = pick();
+      // Repli : vers le centre de la map.
+      if (this.inWall(p.x, p.y, margin)) p = { x: this.world.w / 2 + (Math.random() - 0.5) * 1200, y: this.world.h / 2 + (Math.random() - 0.5) * 1200 };
+    }
+    e.tx = p.x; e.ty = p.y;
   }
 
   areaPos(camp, pad = 80) {
@@ -2690,6 +2719,9 @@ drainPlayerHits() {
       // même tué par un JPC ; seul le contrôleur le replace (map au hasard).
       if (camp.roaming === true && camp._roamSpawned === true) continue;
       if ((aliveByCamp.get(camp.id) || 0) >= camp.maxAlive) continue;
+      // Vagues QZ : effectif selon les joueurs présents (fixé par QZ_RAID
+      // à l'apparition de la vague ; 3 par défaut).
+      if (camp.qzMinPlayers > 0 && camp.qzMinPlayers > (Number(this.raidPlayerCount) > 0 ? Number(this.raidPlayerCount) : 3)) continue;
       const cd = (this.campT.get(camp.id) || 0) - dt;
       if (cd > 0) { this.campT.set(camp.id, cd); continue; }
       const slot = getSlot(this.universe, this.mapId, slotUid(this.mapId, camp.id));
@@ -3221,9 +3253,7 @@ drainPlayerHits() {
         e.angle = p.heading;
       } else if (e.roamOnly) {
         if (e.tx == null || Math.hypot(e.tx - e.x, e.ty - e.y) < 100) {
-          const a = Math.random() * TAU, dist = 400 + Math.random() * 800;
-          e.tx = clamp(e.x + Math.cos(a) * dist, 80, this.world.w - 80);
-          e.ty = clamp(e.y + Math.sin(a) * dist, 80, this.world.h - 80);
+          this.roamPoint(e);
         }
         const dx = e.tx - e.x, dy = e.ty - e.y;
         const d = Math.hypot(dx, dy) || 1;
@@ -3256,10 +3286,9 @@ drainPlayerHits() {
         e.angle = Math.atan2(dy, dx);
       } else {
         if (e.tx == null || Math.hypot(e.tx - e.x, e.ty - e.y) < 100) {
-          // Derive libre sur toute la map, base incluse.
-          const a = Math.random() * TAU, dist = 400 + Math.random() * 800;
-          e.tx = clamp(e.x + Math.cos(a) * dist, 80, this.world.w - 80);
-          e.ty = clamp(e.y + Math.sin(a) * dist, 80, this.world.h - 80);
+          // Derive libre sur toute la map, base incluse (QZ : jamais vers
+          // un mur, voir roamPoint).
+          this.roamPoint(e);
         }
         const dx = e.tx - e.x, dy = e.ty - e.y;
         const d = Math.hypot(dx, dy) || 1;

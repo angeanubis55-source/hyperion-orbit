@@ -16,8 +16,9 @@ export const INVOKE_RESPAWN_DELAY_MS = 90 * 1000; // chaque Invoke XVI : 90 seco
 export const BL_BOSS_RESPAWN_DELAY_MS = 5 * 60 * 1000; // Strokelight Barrage + Mindfire Behemoth : 5 minutes
 export const BOSS_RESPAWN_DELAY_MS = 0;
 export const MAX_MAPS_STORED = 64;
-// 400 : la Low a 393 camps (389 NPC de vagues + 4 relais), les autres maps bien moins.
-export const MAX_SLOTS_PER_MAP = 400;
+// 1200 : la QZ a ~930 camps (vagues posées pour 10 joueurs, voir
+// MAPS/BLIGHTED_MAP/SPAWNS.js qzWaveCount), la Low 393, les autres bien moins.
+export const MAX_SLOTS_PER_MAP = 1200;
 
 // Densité globale des NPC en zone (1 = 100 % des camps définis dans MAPS/*/SPAWNS.js).
 // 0.7 = -30 % de NPC par map. Les camps de raid (LOW, raidWave), les camps

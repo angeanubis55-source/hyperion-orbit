@@ -16884,6 +16884,7 @@ function tickBot(dt) {
 // de l'arc le plus éloigné des autres joueurs, et en change de temps en
 // temps (8 à 14 s) : le groupe s'étale au lieu de s'empiler au même endroit.
 const QZ_BOT_ARC_HALF = Math.PI / 3;
+const QZ_BOT_ARC_STEP = 0.3; // rad : avance de la cible glissante sur l'arc
 function botQzBossSpot() {
   if (!Bot.active || !isQzRaid() || !isLowRaidRunning() || player.dead) { Bot.qzSpot = null; return; }
   const bossType = lowLayout()?.bossType || "npc_Gygerim_Overlord";
@@ -16919,9 +16920,21 @@ function botQzBossSpot() {
   }
   // Portée réduite (munitions, config) : on garde l'angle, on recolle le rayon.
   const rad = Math.min(spot.rad, baseDist);
+  // Déplacement d'un point à l'autre : le long de l'arc (cible glissante un
+  // peu plus loin sur le cercle, recalculée à chaque tick), jamais tout
+  // droit. Loin du boss (arrivée) : directement vers le point.
+  const curD = Math.hypot(player.x - t.x, player.y - t.y);
+  let ang = spot.ang, r = rad;
+  if (curD > 120 && curD < baseDist + 450) {
+    const curAng = Math.atan2(player.y - t.y, player.x - t.x);
+    const diff = Math.atan2(Math.sin(spot.ang - curAng), Math.cos(spot.ang - curAng));
+    const step = Math.sign(diff) * Math.min(Math.abs(diff), QZ_BOT_ARC_STEP);
+    ang = curAng + step;
+    r = curD + clamp(rad - curD, -160, 160);
+  }
   moveTarget.active = true;
-  moveTarget.x = clamp(t.x + Math.cos(spot.ang) * rad, 80, WORLD.w - 80);
-  moveTarget.y = clamp(t.y + Math.sin(spot.ang) * rad, 80, WORLD.h - 80);
+  moveTarget.x = clamp(t.x + Math.cos(ang) * r, 80, WORLD.w - 80);
+  moveTarget.y = clamp(t.y + Math.sin(ang) * r, 80, WORLD.h - 80);
 }
 
 function tickBotCore(dt) {
@@ -43950,7 +43963,8 @@ function shouldPlayNetVolleySound(ev) {
 // Tir du Gygerim Overlord (QZ) diffusé par le serveur : un projectile
 // SPECIAL1 téléguidé vers le joueur visé (moi : bulle d'impact, dégâts
 // adoptés du serveur ; un autre joueur : visuel _netFriend). Jamais de MISS.
-const QZ_BOSS_SHOT_FLIGHT_S = 0.3;
+const QZ_BOSS_SHOT_BASE_SPEED = 3200; // laser joueur : 4000
+const QZ_BOSS_SHOT_DIST_GAIN = 0.8;   // laser joueur : 1.0
 function spawnQzBossShotVisual(ev, from) {
   const cfg = NPC_TYPES.npc_Gygerim_Overlord || {};
   const sx0 = Number(from?.x ?? ev.x), sy0 = Number(from?.y ?? ev.y);
@@ -43974,9 +43988,10 @@ function spawnQzBossShotVisual(ev, from) {
   const muzzle = (Number(from?.r ?? cfg.r) || 18) + 12;
   const sx = sx0 + Math.cos(angle) * muzzle, sy = sy0 + Math.sin(angle) * muzzle;
   const distance = Math.hypot(tx - sx, ty - sy) || 1;
-  // Durée de vol constante : une cible lointaine (toute la map) est
-  // atteinte aussi vite qu'une proche, jamais de tir « au ralenti ».
-  const spd = Math.max(Math.max(120, Number(from?.bulletSpeed ?? cfg.bulletSpeed) || 4500), distance / QZ_BOSS_SHOT_FLIGHT_S);
+  // Vitesse façon laser joueur (base + gain à la distance), un peu plus
+  // lente pour rester visible : ~0,2 s à portée normale, < 1 s à travers
+  // toute la map (jamais « au ralenti », jamais invisible).
+  const spd = QZ_BOSS_SHOT_BASE_SPEED + distance * QZ_BOSS_SHOT_DIST_GAIN;
   if (from) from.angle = angle;
   const shot = {
     x: sx, y: sy, vx: (tx - sx) / distance * spd, vy: (ty - sy) / distance * spd, spd,

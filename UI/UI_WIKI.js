@@ -5,15 +5,18 @@
 // (boutique, NPC, gates, minerais...) : ils suivent tout seuls les
 // changements d'équilibrage. Seuls les guides sont rédigés à la main.
 //
-// WIKI_SYNC — dernier passage complet sur le wiki : version 0.775 (18/12/2026).
-// Couvre les patch notes jusqu'à la Version 775 : Low restructurée et
+// WIKI_SYNC — dernier passage complet sur le wiki : version 0.783 (19/12/2026).
+// Couvre les patch notes jusqu'à la Version 783 : Low restructurée et
 // instanciée par groupe, QZ de groupe (Gygerim), reprise des raids et des
 // groupes après redémarrage, condition bot « Allié du groupe sous »,
-// presets 2 configs, cosmétiques de drones par vaisseau, luminosité du fond.
-// Prochaine grosse mise à jour : repartir des changements APRÈS 0.775
+// presets 2 configs, cosmétiques de drones par vaisseau, luminosité du fond ;
+// 776-783 : QZ rééquilibrée (garde 50, vagues, Gygerim Special 1 sans miss),
+// drops Low/QZ = cargo seul, bot QZ en arc, protection ISH aux mises à jour,
+// flammes derrière la coque + fumées officielles, premier plan local.
+// Prochaine grosse mise à jour : repartir des changements APRÈS 0.783
 // (git log / diff depuis le commit qui contient ce marqueur), puis
 // remonter ce numéro. Les textes ajoutés sont aussi à traduire (SRC/I18N).
-export const WIKI_SYNC_VERSION = "0.775";
+export const WIKI_SYNC_VERSION = "0.783";
 
 import { CATALOG } from "../SRC/CORE/CATALOG.js";
 import { SHIP_PACKS, getShipDesignBaseId, getShipDesignIds, isRemovedShipPack } from "../SHIP/SHIP_PACKS.js";
@@ -230,7 +233,8 @@ function pageVaisseaux() {
       "Il garde les stats du vaisseau de base. Certains designs ajoutent un bonus ou une compétence propre, affichés en boutique.",
       "Le prix d'un design dépend de sa coque et de ses bonus propres uniquement.",
       "Certains designs ont un effet animé (Elysium, Empyrian, Neon...) : option « Afficher les effets de mon vaisseau » des paramètres.",
-      "Flamme de réacteur : bleue par défaut, propre à certains vaisseaux (Spearhead, Retiarus Plus, Solace Plus Striker, Hyperion Cerevisia, designs Neon). Option « Afficher mes moteurs et fumées ».",
+      "Flamme de réacteur : bleue par défaut, propre à certains vaisseaux (Spearhead, Retiarus Plus, designs Neon). Elle passe derrière la coque quand le vaisseau descend.",
+      "Fumée officielle derrière chaque réacteur, visible par tous : spéciale pour le Retiarus Plus, le Wyvern, le Solace Plus Striker et l'Hyperion Cerevisia. Option « Afficher mes moteurs et fumées ».",
     ])),
     card(`Designs Neon (${neon.length})`, list([
       "Uniquement à l'assemblage (atelier), jamais en boutique.",
@@ -395,11 +399,13 @@ function pageCombat() {
       "En Galaxy Gate, les vies sont limitées et les choix dépendent de la gate.",
       "Depuis les maps 4-x, le retour base se fait à la base X-8 de ta firme.",
       "Low : réparation à la base X-1 de ta firme. QZ : réparation en X-8 de ta firme, et il faut repayer l'entrée pour revenir.",
+      "Pendant une mise à jour ou un redémarrage du serveur, ton vaisseau devient invincible (animation ISH) jusqu'à ton retour en jeu. La protection s'arrête dès que tu attaques.",
     ])),
     card("PvP", list([
       "Les joueurs des autres firmes sont hostiles en dehors de tes maps sûres.",
       "Détruire un joueur rapporte de l'honneur ; certaines munitions et lasers ont un bonus PvP.",
       "Les noms : blanc = toi, cyan = alliés, rouge = ennemis, jaune clair = ton groupe.",
+      "Sur ton écran, ton vaisseau, ton nom et ton P.E.T passent toujours au premier plan (au-dessus des autres joueurs, des NPC et des bases).",
       "Pas de PvP en Low ni en QZ : chaque groupe a sa propre instance.",
     ])),
   ];
@@ -418,6 +424,7 @@ function pageNpc() {
     card("Butin", list([
       "Chaque NPC laisse une cargo-box (minerais) réservée au tueur.",
       "Les NPC d'assemblage lâchent des ressources d'atelier (Scrap, Mucosum, Plasmide...).",
+      "Low et QZ : seulement la cargo-box, aucune ressource d'atelier.",
       "GG Omicron : aucun cargo, les ressources d'atelier arrivent directement dans l'inventaire.",
       "Les objectifs de quête et les titres comptent tes kills personnels.",
     ])),
@@ -774,6 +781,7 @@ function pageRaids() {
       "Minimap : relais rouge = fermé, orange / vert clignotant = ouvert, vert = chargé.",
       "4 relais chargés et toutes les zones nettoyées : le Century Falcon apparaît avec 20 Vagrant, renvoyés dès qu'il n'en reste que 3.",
       "La base au centre de la map soigne les joueurs proches.",
+      "Les NPC ne lâchent que leur cargo-box (aucune box de ressources).",
       "Mort : réparation à la base X-1 de ta firme ; l'entrée de la Low est gratuite pour revenir. Si plus aucun membre du groupe n'est en vie, le raid est perdu.",
       "Century Falcon détruit : 36,4 M crédits, 7 M XP et 26 400 honneur au total, partagés à parts égales entre les participants présents, puis retour à la base X-1 de ta firme.",
       "Le portail d'entrée sert aussi de sortie vers la X-3 de ta firme.",
@@ -782,7 +790,9 @@ function pageRaids() {
       "Accès : portail QZ de la X-7 de ta firme, 30 alliages hybrides par entrée. Groupe de 3 à 10 joueurs obligatoire.",
       "Une instance par groupe. La QZ démarre (5 s) quand tous les membres en ligne du groupe sont dans le sas.",
       "Garde : 50 Viral Kristallon dispersés sur la map, passifs tant qu'on ne les attaque pas. Tant qu'elle vit, le Gygerim Overlord (60 M de coque, 60 M de bouclier) est invulnérable.",
-      "Ensuite, à chaque 10 % de vie perdus, le boss redevient invulnérable et une vague de Kristallon et Gygerthrall apparaît autour de lui (de 5 + 15 à 8 + 24). Ces NPC attaquent tout de suite. Il faut la vider pour reprendre (10 vagues en tout).\",\n      \"Les Viral Kristallon ne libèrent plus rien à leur mort, et les NPC de la QZ ne traversent pas les murs.",
+      "Ensuite, à chaque 10 % de vie perdus, le boss redevient invulnérable et une vague de Kristallon et Gygerthrall apparaît autour de lui. Ces NPC attaquent tout de suite. Il faut la vider pour reprendre (10 vagues en tout).",
+      "Taille des vagues selon le nombre de joueurs présents dans la QZ (groupe ou non) : de 5 + 15 à 8 + 24 à 3 joueurs, environ ×1,1 par joueur en plus, jusqu'à 11 + 33 puis 18 + 53 à 10 joueurs.",
+      "Les Viral Kristallon ne libèrent plus rien à leur mort. Les NPC ne lâchent que leur cargo-box et ne traversent pas les murs.",
       "Le Gygerim tire dans toute la map avec la munition Special 1 : 1 tir de 40 000 toutes les 2 s, jamais raté, sur un joueur au hasard, jamais le même deux fois de suite. Pas de PvP en QZ.",
       "Mort : réparation en X-8 de ta firme. Pour revenir, il faut repasser par le portail QZ de la X-7 et repayer 30 alliages hybrides. Le bot le fait tout seul et rejoint la QZ en cours de son groupe.",
       "Garde assez d'alliages hybrides pour plusieurs entrées. Si plus aucun membre du groupe n'est en vie dans la QZ, elle est perdue.",
@@ -798,6 +808,7 @@ function pageRaids() {
     card("Redémarrage du serveur", list([
       "Après un redémarrage ou une mise à jour, tu reviens dans ta Low ou ta QZ avec sa progression, et ton groupe est reconstruit.",
       "Reconnecte-toi dans les 3 minutes pour retrouver ton raid ; ta place dans le groupe est gardée 10 minutes.",
+      "Pendant une mise à jour ou un redémarrage du serveur, ton vaisseau devient invincible (animation ISH) jusqu'à ton retour en jeu. La protection s'arrête dès que tu attaques.",
     ]), { span: true }),
   ];
 }
@@ -954,6 +965,7 @@ function pageBot() {
       "Choisis « LOW » ou « QZ » comme map de travail : le bot y va seul, attend son groupe puis enchaîne les objectifs.",
       "Onglet Low : le bot répare en grand cercle dans l'espace central sous un seuil de coque réglable.",
       "Onglet QZ : guide complet. Le bot garde le Gygerim pour la fin et repaie l'entrée tout seul après une mort.",
+      "En QZ, chaque bot tape le boss depuis un point d'un arc de cercle à sa gauche, le plus loin possible des autres joueurs, et en change de temps en temps.",
     ]), { span: true }),
     card("P.E.T", list([
       "Activation, carburant et réparation automatiques.",
