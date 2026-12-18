@@ -5066,7 +5066,13 @@ if (!payTechUse(ws, accountId, skill)) return;
         state._raidRejoin = "";
         if (nextMap !== back && msg.instance !== true) { correctState(); return; }
       }
-      if (!changeMap(nextMap, msg.instance === true)) { correctState(); return; }
+      if (!changeMap(nextMap, msg.instance === true)) {
+        if (isRaidMap(mapId) && nextMap !== mapId) {
+          try { console.log(`[multi:raid] sortie refusée ${id} ${mapId} -> ${nextMap} (hp ${Math.round(Number(state.hp) || 0)}, mort ${state.pvpDead === true || state.dead === true})`); } catch {}
+        }
+        correctState();
+        return;
+      }
       state._joined = true;
       const socialCtx = () => ({
         id, state, authed,
@@ -5639,7 +5645,14 @@ if (!payTechUse(ws, accountId, skill)) return;
           const blocked = hitsPending || Date.now() < Number(state.dmgBlockUntil || 0);
           const backupActive = tempestBackupActive(state, nowH);
           const abilityHealCurrent = Number(msg.abilityHealSeq || 0) === Number(state._abilityHealSeq || 0);
-          if (!backupActive && abilityHealCurrent && cHp < state.hp) state.hp = cHp;
+          // Mort annoncée par le jeu lui-même (vie à 0) : toujours acceptée,
+          // même si son compteur de soins est en retard. Se déclarer mort ne
+          // peut que desservir le joueur. Avant, un soin serveur (Solace de
+          // groupe…) pas encore adopté gardait le serveur « vivant » : la
+          // réparation vers la base était refusée, le joueur renvoyé sur la
+          // map de sa mort (QZ), où il explosait une 2e fois.
+          if (!backupActive && msg.dead === true && !(cHp > 0)) state.hp = 0;
+          else if (!backupActive && abilityHealCurrent && cHp < state.hp) state.hp = cHp;
           else if (!backupActive && cHp > state.hp && !blocked) {
             if (cHp - state.hp > hm * 0.5) {
               state.healWarn = Number(state.healWarn || 0) + 1;
