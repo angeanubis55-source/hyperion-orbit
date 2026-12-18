@@ -42224,6 +42224,9 @@ jumpBaseFade: 1,
     }
   } catch {}
 
+  // Refresh sur place (position sauvegardée sur cette map) : la GG d'hiver
+  // garde cette position au lieu de replacer au départ du convoi.
+  let keptSavedPos = false;
   if (!spawnedFromPortal) {
     const st = SESSION_HANGAR_ID
       ? getHangarStateById(SESSION_HANGAR_ID)
@@ -42252,6 +42255,7 @@ jumpBaseFade: 1,
         const savedXY = clampSpawnPos(st.pos.x, st.pos.y);
         player.x = savedXY.x;
         player.y = savedXY.y;
+        keptSavedPos = true;
       } else {
         player.x = clamp(gateEntrySpawn.x, 80, WORLD.w - 80);
         player.y = clamp(gateEntrySpawn.y, 80, WORLD.h - 80);
@@ -42264,7 +42268,7 @@ jumpBaseFade: 1,
     player.x = clamp(Number(spawn.x ?? WORLD.w * Number(spawn.xRatio ?? 0.08)), 80, WORLD.w - 80);
     player.y = clamp(Number(spawn.y ?? WORLD.h * Number(spawn.yRatio ?? 0.5)), 80, WORLD.h - 80);
   }
-  if (rules?.convoy) startWinterConvoy();
+  if (rules?.convoy) startWinterConvoy({ keepPlayer: keptSavedPos });
 
   // ✅ Arrivée via un portail : le saut nettoie le combat (façon DO officiel).
   // Sans ça, combatT (> 0 jusqu'à 5 s) bloquait safeZoneActive et le joueur
@@ -53043,7 +53047,7 @@ function winterConvoyTimeLeft() {
   return "0:00";
 }
 
-function startWinterConvoy() {
+function startWinterConvoy({ keepPlayer = false } = {}) {
   // Même circuit que le serveur (graine de la session) : convoi au départ
   // en attendant son état, joueur juste derrière lui.
   const p = createWinterConvoyRoute(winterGateSession().seed).pointAt(0);
@@ -53075,9 +53079,14 @@ function startWinterConvoy() {
     // Vie au tick précédent : une baisse = dégâts reçus (affichés).
     lastLife: esc.hp,
   };
-  const arrival = winterGateArrival();
-  player.x = clamp(arrival.x, 80, WORLD.w - 80);
-  player.y = clamp(arrival.y, 80, WORLD.h - 80);
+  // Arrivée : juste derrière le convoi à son départ. Refresh en pleine GG
+  // (dont celui qui suit un redémarrage serveur) : position sauvegardée, la
+  // même que celle du serveur (sinon saut de ~11 000 refusé par l'anticheat).
+  if (!keepPlayer) {
+    const arrival = winterGateArrival();
+    player.x = clamp(arrival.x, 80, WORLD.w - 80);
+    player.y = clamp(arrival.y, 80, WORLD.h - 80);
+  }
   player.vx = 0;
   player.vy = 0;
   moveTarget.active = false;
