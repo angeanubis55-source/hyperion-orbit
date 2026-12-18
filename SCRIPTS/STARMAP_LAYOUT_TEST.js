@@ -105,8 +105,8 @@ test('le trajet part de la carte actuelle et se termine par le portail BL choisi
 });
 
 test('QZ ne ressort que vers la X-7 de sa firme et les arrivees cachees restent a sens unique', () => {
-  const out = findStarMapItinerary(layout.routes, 'qz', '2-7', { sector: '2' });
-  assert.deepEqual(out?.maps, ['qz', '2-7']);
+  // Sortie QZ : portail QZ de la X-7 de sa firme.
+  assert.deepEqual(findStarMapItinerary(layout.routes, 'qz', '2-7', { sector: '2' })?.maps, ['qz', '2-7']);
   assert.equal(findStarMapItinerary(layout.routes, 'qz', '1-7', { sector: '2' })?.maps[1], '2-7');
   const pirate = layout.routes.find(r => r.a === '5-2' && r.b === '4-4');
   assert.ok(findStarMapItinerary(layout.routes, '5-2', '4-4', { via: { from: '5-2', portalId: pirate.source.id } }));

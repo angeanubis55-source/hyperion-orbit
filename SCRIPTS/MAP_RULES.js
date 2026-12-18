@@ -58,6 +58,8 @@ export function mapTransition(maps, state, fromMap, toMap, faction, now) {
     && (p.factionReturn === true ? toMap === `${factionSector}-${returnLevel(p)}` : String(p.toMap).toLowerCase() === toMap)
     && near(state, p, Math.max(450, Number(p.r) || 0) + 150));
   if (!source) return null;
+  // Sortie vers la base de la firme (QZ → X-8) : arrivée au centre de la base.
+  if (source.factionReturn === true && source.factionBase === true) return baseArrival(maps, toMap, faction);
   const targetPortalId = source.factionReturn === true
     ? `p_${factionSector}${returnLevel(source)}_to_${String(source.factionKey || "low")}` : source.toPortal;
   const target = maps.get(toMap)?.portals.find(p => String(p.id) === String(targetPortalId))

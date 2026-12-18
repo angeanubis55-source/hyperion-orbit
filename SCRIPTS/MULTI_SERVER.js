@@ -3528,7 +3528,7 @@ wss.on("connection", (ws) => {
       // Fin du raid Low : retour direct à la base mère de sa firme (X-1),
       // réservé aux participants d'un run terminé.
       if (!arrival && isRaidMap(mapId) && !instance && !(state.pvpDead === true || state.hp <= 0)
-        && nextMap === respawnMap(state._account?.faction, "low") && raidCtrl(mapId)?.homeOpen(rk(), id)) {
+        && nextMap === respawnMap(state._account?.faction, mapId) && raidCtrl(mapId)?.homeOpen(rk(), id)) {
         arrival = baseArrival(serverMaps, nextMap, state._account?.faction);
       }
       // Reprise d'une instance sauvegardée : son économie reste locale.

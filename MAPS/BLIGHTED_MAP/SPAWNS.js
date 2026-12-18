@@ -127,7 +127,8 @@ export function getZoneSpawns(WORLD) {
 
 export function getZonePortals(WORLD) {
   // Atterrissage : les portails X-7 visent "p_qz_return" (au centre du sas).
-  // Retour : X-7 de la firme, résolu au saut (factionLevel 7).
+  // Sortie : portail QZ de la X-7 de sa firme (factionLevel 7). La fin du
+  // raid et la mort, elles, renvoient à la base haute X-8.
   return [
     {
       id: "p_qz_return",

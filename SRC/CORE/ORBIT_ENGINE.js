@@ -12175,13 +12175,14 @@ const BOT_MAPS = [
   "1-1", "1-2", "1-3", "1-4", "1-5", "1-6", "1-7", "1-8", "4-1",
   "2-1", "2-2", "2-3", "2-4", "2-5", "2-6", "2-7", "2-8", "4-2",
   "3-1", "3-2", "3-3", "3-4", "3-5", "3-6", "3-7", "3-8", "4-3",
-  "4-4", "4-5", "5-2", "MAUDITE", "1-BL", "2-BL", "3-BL", "X-BL", "winter", "low",
+  "4-4", "4-5", "5-2", "MAUDITE", "1-BL", "2-BL", "3-BL", "X-BL", "winter", "low", "qz",
 ];
 // Libellé d'une map de travail du bot.
 function botMapLabel(id) {
   const k = String(id || "").toLowerCase();
   if (k === "winter") return "GG d'hiver";
   if (k === "low") return "LOW (raid de groupe)";
+  if (k === "qz") return "QZ (raid de groupe)";
   return String(id || "").toUpperCase();
 }
 // Munitions laser sélectionnables par NPC (vide = auto / ne pas changer).
@@ -12359,6 +12360,10 @@ const Bot = {
   lowRepairResume: 90,
   lowRepairing: false,
   lowCircleDir: 1,
+  // QZ (onglet « QZ ») : visée au plus proche (boss toujours en dernier)
+  // et placement entre le joueur le plus proche et le plus loin du boss.
+  qzNearest: true,
+  qzPlacement: true,
   lowDirCd: 0,
   ggFinishForm: "",
   ggFinishCfg: "",
@@ -12447,6 +12452,8 @@ function botSaveConfig() {
       ggAutoMult: Bot.ggAutoMult,
       ggNearestSwitch: Bot.ggNearestSwitch,
       lowNearest: Bot.lowNearest,
+      qzNearest: Bot.qzNearest,
+      qzPlacement: Bot.qzPlacement,
       lowRepairPct: Bot.lowRepairPct,
       lowRepairResume: Bot.lowRepairResume,
       ggFinishForm: Bot.ggFinishForm,
@@ -12616,6 +12623,8 @@ function botLoadConfig() {
     if (typeof data.ggAutoMult === "boolean") Bot.ggAutoMult = data.ggAutoMult;
     if (typeof data.ggNearestSwitch === "boolean") Bot.ggNearestSwitch = data.ggNearestSwitch;
     if (typeof data.lowNearest === "boolean") Bot.lowNearest = data.lowNearest;
+    if (typeof data.qzNearest === "boolean") Bot.qzNearest = data.qzNearest;
+    if (typeof data.qzPlacement === "boolean") Bot.qzPlacement = data.qzPlacement;
     const lrp = Math.floor(Number(data.lowRepairPct));
     if (Number.isFinite(lrp)) Bot.lowRepairPct = Math.max(5, Math.min(90, lrp));
     const lrr = Math.floor(Number(data.lowRepairResume));
@@ -12639,7 +12648,7 @@ function botLog(text) {
 }
 
 // Onglets de la fenêtre : n'affiche que les sections de l'onglet actif.
-const BOT_TABS = ["dash", "farm", "npc", "galaxy", "low", "collect", "gear", "cargo", "events"];
+const BOT_TABS = ["dash", "farm", "npc", "galaxy", "low", "qz", "collect", "gear", "cargo", "events"];
 const BOT_TAB_LEGACY = Object.freeze({ general: "farm", combat: "npc", boxes: "collect", rex: "gear", survival: "farm" });
 // Soute : listes du bot reliées aux minerais de la fenêtre Raffinerie.
 const BOT_REFINE_SELECTS = Object.freeze({ laser: "botRefineLaser", shield: "botRefineShield", rocket: "botRefineRocket", speed: "botRefineSpeed" });
@@ -14448,6 +14457,15 @@ function wireBotWindow() {
       lowNearestBox.addEventListener("change", () => { Bot.lowNearest = lowNearestBox.checked; botSaveConfig(); });
     }
   }
+  // Onglet QZ : visée au plus proche + placement anti-boss.
+  for (const [id, key] of [["botQzNearest", "qzNearest"], ["botQzPlacement", "qzPlacement"]]) {
+    const box = document.getElementById(id);
+    if (!box) continue;
+    box.checked = Bot[key] === true;
+    if (box.dataset.wired) continue;
+    box.dataset.wired = "1";
+    box.addEventListener("change", () => { Bot[key] = box.checked; botSaveConfig(); });
+  }
   for (const [id, key, min, max] of [["botLowRepairPct", "lowRepairPct", 5, 90], ["botLowRepairResume", "lowRepairResume", 10, 100]]) {
     const input = document.getElementById(id);
     if (!input) continue;
@@ -14741,7 +14759,8 @@ function botNearestQuestBox(set) {
 // Le bot va chercher les gardes partout sur la map (les plus lents ne
 // viennent jamais à lui) au lieu de taper le boss dans le vide.
 function botNpcInvulnerable(e) {
-  return !!(e && e._bossEncounter?.invulnerable);
+  // Boss de gate protégé, ou bulle serveur (boss de QZ en vague, Hitac…).
+  return !!(e && (e._bossEncounter?.invulnerable || e.npcIsh === true));
 }
 function botNearestAnyNpc() {
   const found = nearestSpatialNpc(player.x, player.y,
@@ -15313,8 +15332,10 @@ const BOT_LOW_CIRCLE = Object.freeze({ x: 5235, y: 2800, rx: 1750, ry: 1250 });
 
 // Point suivant sur le grand rond, en esquivant les NPC : demi-tour si un
 // NPC barre la route devant, et poussée à l'opposé des NPC proches.
+// QZ : grand rond au milieu de la map, loin du boss et de ses vagues.
+const BOT_QZ_CIRCLE = Object.freeze({ x: 4800, y: 3500, rx: 1900, ry: 1900 });
 function botLowCirclePoint(dt) {
-  const C = BOT_LOW_CIRCLE;
+  const C = isQzRaid() ? BOT_QZ_CIRCLE : BOT_LOW_CIRCLE;
   Bot.lowDirCd = Math.max(0, (Number(Bot.lowDirCd) || 0) - dt);
   if (Bot.lowCircleDir !== -1) Bot.lowCircleDir = 1;
   const nx = (player.x - C.x) / C.rx, ny = (player.y - C.y) / C.ry;
@@ -15361,6 +15382,12 @@ function botLowObjective() {
   try {
     const st = getNetLowRaid();
     if (!st || st.phase !== "run") return null;
+    // QZ : tout se passe autour du boss (garde devant, vagues autour).
+    if (isQzRaid()) {
+      const L = lowLayout();
+      if (!L?.boss) return null;
+      return { x: L.boss.x - 900, y: L.boss.y, label: L.bossName || "boss" };
+    }
     if (st.px > 0 || st.py > 0) {
       return { x: st.px, y: st.py, label: st.boss ? "Century Falcon" : `relais ${st.relay} (point ${st.point})` };
     }
@@ -15398,6 +15425,54 @@ function botLowNearestPick() {
   return { kind: "npc", ref: nearest.npc };
 }
 
+// Visée QZ (prime sur les priorités et la liste des NPC cochés) :
+// toujours le NPC le plus proche hors boss ; le boss seulement quand plus
+// rien d'autre ne vit ET qu'il n'est pas protégé. Dès qu'une vague
+// réapparaît (boss invulnérable ou NPC autour), on le lâche.
+function botQzPick() {
+  const bossType = lowLayout()?.bossType || "npc_Gygerim_Overlord";
+  let boss = null, best = null, bestD = Infinity;
+  const pool = [];
+  for (const e of enemies) {
+    if (!e || !(Number(e.hp) > 0) || e.isPetTarget || e._netPlayer || e._netPet) continue;
+    try { if (isOwnPetTarget(e)) continue; } catch {}
+    if (e.type === bossType) { boss = e; continue; }
+    pool.push(e);
+    const d = Math.hypot(e.x - player.x, e.y - player.y);
+    if (d < bestD) { bestD = d; best = e; }
+  }
+  if (best) {
+    // Anti-vrille : cible en cours gardée si à portée et que l'autre n'est
+    // pas nettement plus proche.
+    let cur = null;
+    try { const t = Target.get(); if (t && pool.includes(t)) cur = t; } catch { cur = null; }
+    if (cur && cur !== best) {
+      const dCur = Math.hypot(cur.x - player.x, cur.y - player.y);
+      let reach = 700;
+      try { reach = botEngageRange(); } catch {}
+      const muchCloser = bestD < dCur * 0.65 && dCur - bestD > 200;
+      if (dCur <= reach + 20 && !muchCloser) return { kind: "npc", ref: cur };
+    }
+    return { kind: "npc", ref: best };
+  }
+  if (boss && !botNpcInvulnerable(boss)) return { kind: "npc", ref: boss };
+  return null;
+}
+
+// QZ : coupe le tir sur un boss qu'on ne doit pas (ou plus) viser.
+function botQzDropBoss() {
+  try {
+    const t = Target.get();
+    const bossType = lowLayout()?.bossType || "npc_Gygerim_Overlord";
+    if (!t || t.type !== bossType) return;
+    if (attackActive) { try { stopAttack(); } catch {} }
+    try { Target.clear(); } catch {}
+    Bot.combatTargetId = null;
+    Bot.lastNpcId = null;
+    Bot.lastNpcKey = null;
+  } catch {}
+}
+
 function botLowStopCombat() {
   if (attackActive) { try { stopAttack(); } catch {} }
   try { if (Target.get()) Target.clear(); } catch {}
@@ -15408,18 +15483,20 @@ function botLowStopCombat() {
 // Tick Low : attente dans la cuvette, puis réparation en grand rond.
 // true = le tick est consommé (rien d'autre à faire ce tour).
 function botTickLow(dt, hpPct) {
-  if (!isLowMapOnly()) { Bot.lowRepairing = false; return false; }
+  if (!isLowRaidMap()) { Bot.lowRepairing = false; return false; }
+  const qz = isQzRaid();
   const st = getNetLowRaid();
   const phase = st?.phase || "idle";
   if (phase !== "run") {
     Bot.lowRepairing = false;
     botLowStopCombat();
     if (phase === "done" || phase === "failed") {
-      Bot.status = phase === "done" ? "Low — terminée" : "Low — fermée";
+      Bot.status = qz ? (phase === "done" ? "QZ — terminée" : "QZ — fermée") : (phase === "done" ? "Low — terminée" : "Low — fermée");
       Bot.target = "Retour en cours…";
       moveTarget.active = false;
     } else {
-      Bot.status = phase === "countdown" ? "Low — départ imminent" : "Low — attente du groupe";
+      Bot.status = qz ? (phase === "countdown" ? "QZ — départ imminent" : "QZ — attente du groupe")
+        : (phase === "countdown" ? "Low — départ imminent" : "Low — attente du groupe");
       Bot.target = `Membres présents : ${Number(st?.ready) || 0}/${Math.max(Number(st?.need) || 0, Number(st?.min) || 3)}`;
       // Attente dans la cuvette, à côté du portail (sans se poser dessus).
       const entry = lowLayout()?.entry;
@@ -15434,16 +15511,20 @@ function botTickLow(dt, hpPct) {
     botRefreshHudThrottled(dt);
     return true;
   }
+  // QZ : pas de réparation (le boss vise le plus proche et le plus loin) :
+  // combat normal jusqu'à la mort, seul le placement change.
+  if (qz) { Bot.lowRepairing = false; return false; }
   if (!Bot.lowRepairing && hpPct < Bot.lowRepairPct) {
     Bot.lowRepairing = true;
     botLowStopCombat();
+    botQzDropBoss();
     botLog(`Coque à ${Math.round(hpPct)} % — réparation en grand rond au centre`);
   }
   if (!Bot.lowRepairing) return false;
   const resumeAt = Math.max(Math.min(100, Bot.lowRepairResume), Bot.lowRepairPct + 5);
   if (hpPct >= resumeAt) {
     Bot.lowRepairing = false;
-    botLog(`Réparé (${Math.round(hpPct)} %) — reprise de la Low`);
+    botLog(qz ? `Réparé (${Math.round(hpPct)} %) — reprise de la QZ` : `Réparé (${Math.round(hpPct)} %) — reprise de la Low`);
     return false;
   }
   botLowStopCombat();
@@ -15452,7 +15533,7 @@ function botTickLow(dt, hpPct) {
   moveTarget.active = true;
   moveTarget.x = clamp(p.x, 80, WORLD.w - 80);
   moveTarget.y = clamp(p.y, 80, WORLD.h - 80);
-  Bot.status = "Low — réparation";
+  Bot.status = qz ? "QZ — réparation" : "Low — réparation";
   Bot.target = `Grand rond au centre — coque ${Math.round(hpPct)} % (fin à ${resumeAt} %)`;
   botRefreshHudThrottled(dt);
   return true;
@@ -16796,6 +16877,56 @@ function botWireCustomEvents() {
 }
 
 function tickBot(dt) {
+  tickBotCore(dt);
+  try { botQzPlacement(); } catch {}
+}
+
+// QZ : le boss tire sur le joueur le plus proche ET le plus loin de lui.
+// Le bot se place entre les deux (distance au boss comprise entre celle du
+// plus proche et celle du plus loin des autres membres), sans jamais
+// lâcher sa cible : le déplacement n'est corrigé que si la cible reste à
+// portée de tir depuis le nouveau point.
+function botQzPlacement() {
+  Bot.qzPlacing = false;
+  if (!Bot.active || !Bot.qzPlacement || !isQzRaid() || !isLowRaidRunning() || player.dead) return;
+  const bossType = lowLayout()?.bossType || "npc_Gygerim_Overlord";
+  const boss = enemies.find((e) => e && e.type === bossType && Number(e.hp) > 0);
+  if (!boss) return;
+  const dists = [];
+  for (const r of getNetplayRemotes()?.values() || []) {
+    if (!r || r.dead) continue;
+    const x = Number(r.rx ?? r.x), y = Number(r.ry ?? r.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    dists.push(Math.hypot(x - boss.x, y - boss.y));
+  }
+  // Il faut au moins 2 autres joueurs pour avoir un « entre les deux ».
+  if (dists.length < 2) return;
+  const dMin = Math.min(...dists), dMax = Math.max(...dists);
+  if (dMax - dMin < 160) return;
+  const margin = Math.min(150, (dMax - dMin) / 4);
+  const lo = dMin + margin, hi = dMax - margin;
+  const my = Math.hypot(player.x - boss.x, player.y - boss.y) || 1;
+  if (my >= lo && my <= hi) return;
+  const want = my < lo ? lo : hi;
+  const tx = clamp(boss.x + (player.x - boss.x) / my * want, 80, WORLD.w - 80);
+  const ty = clamp(boss.y + (player.y - boss.y) / my * want, 80, WORLD.h - 80);
+  // Cible en cours : le nouveau point doit rester à portée de tir.
+  try {
+    const t = Target.get();
+    if (t && !t.isPetTarget && Number(t.hp) > 0 && attackActive) {
+      let reach = 700;
+      try { reach = botEngageRange(); } catch {}
+      if (Math.hypot(t.x - tx, t.y - ty) > reach) return;
+    }
+  } catch {}
+  moveTarget.active = true;
+  moveTarget.x = tx;
+  moveTarget.y = ty;
+  Bot.qzPlacing = true;
+  if (!String(Bot.target || "").includes("placement anti-boss")) Bot.target = `${Bot.target || ""} · placement anti-boss`.replace(/^ · /, "");
+}
+
+function tickBotCore(dt) {
   // Seul l'ordre de combat de ce tick peut imposer le NPC au navigateur.
   Bot.combatMoveTargetId = null;
   try { botTickNpcCatalog(dt); } catch {}
@@ -16967,8 +17098,9 @@ function tickBot(dt) {
   // Raid Low : attente du groupe + réparation propre (grand rond au centre),
   // à la place de la fuite classique vers une zone sûre.
   // (Map de travail ailleurs + raid pas lancé : le bot repart par le portail.)
-  const lowWanted = !Bot.travelOverride && (!Bot.targetMap || String(Bot.targetMap).toLowerCase() === "low");
-  const lowHere = isLowMapOnly() && (lowWanted || isLowRaidRunning());
+  const raidMapHere = String(window.__CURRENT_MAP_ID__ || "").toLowerCase();
+  const lowWanted = !Bot.travelOverride && (!Bot.targetMap || String(Bot.targetMap).toLowerCase() === raidMapHere);
+  const lowHere = isLowRaidMap() && (lowWanted || isLowRaidRunning());
   if (lowHere) {
     Bot.fleeing = false;
     if (botTickLow(dt, hpPct)) return;
@@ -17205,7 +17337,8 @@ function tickBot(dt) {
     if (!winterClosed && isPlayerNearPortal(portal) && mapPortalLock <= 0 && !portal.jumping && Bot.jumpCd <= 0) {
       Bot.jumpCd = 3;
       try {
-        if (startZonePortalJump(portal)) {
+        // QZ : le bot accepte le coût d'entrée (alliages hybrides).
+        if (startZonePortalJump(portal, nextHop === "qz")) {
           botLog(route.length > 2 ? `Saut vers ${nextHop.toUpperCase()} (étape)` : `Arrivée sur ${botMapLabel(wantMap)}`);
         } else {
           Bot.target = "Portail : action requise (coût, niveau…)";
@@ -17463,6 +17596,29 @@ function tickBot(dt) {
     }
   }
 
+  // QZ en cours : visée dédiée, au-dessus des priorités / immédiats / NPC
+  // cochés (boss toujours en dernier, lâché dès qu'il redevient protégé).
+  if (wantKill && Bot.module !== "galaxy" && isQzRaid() && isLowRaidRunning()) {
+    const bossType = lowLayout()?.bossType || "npc_Gygerim_Overlord";
+    const qzPick = botQzPick();
+    if (Bot.qzNearest) pick = qzPick;
+    else if (pick?.kind === "npc" && pick.ref?.type === bossType) {
+      // Visée normale (priorités) : le boss seulement si botQzPick le
+      // permet (plus rien d'autre en vie, pas protégé), sinon un NPC coché
+      // hors boss, à défaut le plus proche hors boss.
+      if (qzPick?.ref !== pick.ref) {
+        let alt = null;
+        try {
+          const found = nearestSpatialNpc(player.x, player.y, (e) => e && Number(e.hp) > 0 && !e.isPetTarget
+            && e.type !== bossType && Bot.npcAllow.has(String(e.type)));
+          alt = found?.item || null;
+        } catch { alt = null; }
+        pick = alt ? { kind: "npc", ref: alt } : qzPick;
+      }
+    }
+    if (!pick || pick.ref?.type !== bossType) botQzDropBoss();
+  }
+
   // Simultané : le pick donne la PRIORITÉ de mouvement, mais en mode mixte
   // les deux tâches tournent ensemble (la branche combat ramasse les box au
   // passage, la branche collecte lock et tire dès que ça porte).
@@ -17500,7 +17656,7 @@ function tickBot(dt) {
     botApplyMoveProfile("explore");
     const blTarget = botBlacklightSearch(dt);
     // Low : direction l'objectif suivant (relais, Century, zone suivante).
-    const lowGoal = isLowMapOnly() ? botLowObjective() : null;
+    const lowGoal = isLowRaidMap() ? botLowObjective() : null;
     Bot.roamT -= dt;
     // GG d'hiver : repli autour du Père Noël, sur un point qui change souvent
     // (décalage fixe par rapport au convoi, qui le suit quand il roule).
@@ -17544,7 +17700,7 @@ function tickBot(dt) {
     }
     Bot.status = Bot.mode === "collect" ? "Collecte — patrouille" : Bot.mode === "kill" ? "Chasse — patrouille" : "Farm — patrouille";
     Bot.target = "Recherche de cible…";
-    if (lowGoal) Bot.target = `Low — vers ${lowGoal.label}`;
+    if (lowGoal) Bot.target = isQzRaid() ? `QZ — vers ${lowGoal.label}` : `Low — vers ${lowGoal.label}`;
     else if (blTarget) Bot.target = `Recherche : ${NPC_TYPES[blTarget.type]?.name || blTarget.type}`;
     else if (convoyEsc) Bot.target = "Repli autour du Père Noël";
     if (Bot.module === "quest") {
@@ -20983,6 +21139,10 @@ function startZonePortalJump(ptl, entryConfirmed = false) {
     const ret = factionReturnTarget();
     ptl.jumpMap = ret.toMap;
     ptl.jumpPortal = ret.toPortal;
+    if (ret.base) {
+      const u = account.user || getCurrentUserFull();
+      setRespawnOverride({ map: ret.toMap, baseCenter: true, fallback: getFactionBaseSpawn(u?.faction) });
+    }
   }
   ptl.jumpTargetReady = false;
   ptl.jumpTargetPromise = Promise.resolve(
@@ -38029,7 +38189,14 @@ function factionReturnTarget() {
   const L = rules?.lowLayout || null;
   const level = Math.max(1, Math.floor(Number(L?.returnLevel) || 3));
   const key = String(L?.returnKey || "low");
+  // QZ : sortie au centre de la base X-8 (pas de portail d'arrivée).
+  if (L?.returnBase === true) return { toMap: `${sector}-${level}`, toPortal: null, base: true };
   return { toMap: `${sector}-${level}`, toPortal: `p_${sector}${level}_to_${key}` };
+}
+
+// Map mère de fin de raid : X-1 (Low), base haute X-8 (QZ).
+function raidHomeMap(user) {
+  return isQzRaid() ? getFactionUpperBaseMap(user?.faction) : getFactionHomeMap(user?.faction);
 }
 
 // Sortie Low vers la map d'origine (firme) : portail extérieur.
@@ -38121,7 +38288,7 @@ function scheduleLowRaidEnd() {
   player.vy = 0;
   moveTarget.active = false;
   const user = account.user || getCurrentUserFull();
-  const destinationMap = getFactionHomeMap(user?.faction);
+  const destinationMap = raidHomeMap(user);
   const destinationReady = Promise.resolve(window.__PRELOAD_MAP__?.(destinationMap)).catch(() => {});
   const stillInLow = () => isLowRaidMap();
   const countdown = (startDelay) => {
@@ -38153,7 +38320,7 @@ async function lowRaidGoHome(ready = null) {
   lowRaidClient.doneSeenAt = 0;
   setTimeout(() => { lowRaidClient.homeSent = false; }, 15000);
   const user = account.user || getCurrentUserFull();
-  const destinationMap = getFactionHomeMap(user?.faction);
+  const destinationMap = raidHomeMap(user);
   const preload = ready || Promise.resolve(window.__PRELOAD_MAP__?.(destinationMap)).catch(() => {});
   await Promise.race([preload, new Promise((r) => setTimeout(r, 3000))]);
   if (!isLowRaidMap()) return;
