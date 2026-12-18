@@ -14,6 +14,9 @@
 //     onGroupChanged(memberIds),    // hook optionnel (ex : resync)
 //   }
 
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+
 const GROUP_MAX = 10;
 const INVITE_TTL_MS = 15_000;
 const DISCONNECT_GRACE_MS = 12_000;
@@ -363,6 +366,84 @@ export function handleSocialMessage(ctx, msg) {
     }
   } catch {}
   return true;
+}
+
+// --- Reprise après redémarrage serveur (mise à jour) ---------------------
+// Les groupes (comptes u_* seulement) sont sauvegardés sur disque toutes les
+// quelques secondes et à l'arrêt. Au démarrage, ils sont recréés tels quels
+// (même id, même chef) ; un membre qui ne revient pas dans les 10 min le
+// quitte comme après une déconnexion.
+const RESTORE_MAX_AGE_MS = 15 * 60_000;
+const RESTORE_GRACE_MS = 10 * 60_000;
+let persistFrozen = false;
+let lastPersisted = "";
+
+// final : arrêt du serveur. La sauvegarde est figée, sinon les déconnexions
+// de l'arrêt videraient les groupes avant la sortie.
+export function persistSocialGroups(file, { final = false } = {}) {
+  if (persistFrozen) return;
+  if (final) persistFrozen = true;
+  try {
+    const list = [];
+    for (const g of groups.values()) {
+      const members = (g?.members || []).map(String).filter((pid) => pid.startsWith("u_"));
+      if (members.length <= 1) continue;
+      const details = {};
+      for (const pid of members) {
+        const d = g.memberDetails?.get(pid);
+        if (d) details[pid] = { pseudo: cleanPseudo(d.pseudo), map: String(d.map || "").slice(0, 32) };
+      }
+      list.push({
+        id: String(g.id), leader: members.includes(String(g.leader)) ? String(g.leader) : members[0],
+        members, invitesLocked: g.invitesLocked === true, created: Number(g.created) || 0, details,
+      });
+    }
+    const body = JSON.stringify({ nextGroup, groups: list });
+    if (body === lastPersisted && !final) return;
+    lastPersisted = body;
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(`${file}.tmp`, JSON.stringify({ v: 1, savedAt: Date.now(), nextGroup, groups: list }));
+    renameSync(`${file}.tmp`, file);
+  } catch {}
+}
+
+// ctx : { sendTo(pid, obj), describe(pid) } (comme les autres contextes).
+export function restoreSocialGroups(file, ctx, now = Date.now()) {
+  let restored = 0;
+  try {
+    const saved = JSON.parse(readFileSync(file, "utf8") || "{}");
+    if (!(now - Number(saved?.savedAt || 0) <= RESTORE_MAX_AGE_MS)) return 0;
+    let maxNo = Math.max(1, Math.floor(Number(saved.nextGroup) || 1));
+    for (const raw of Array.isArray(saved.groups) ? saved.groups : []) {
+      const gid = String(raw?.id || "");
+      if (!/^g\d+$/.test(gid) || groups.has(gid)) continue;
+      const members = [...new Set((Array.isArray(raw.members) ? raw.members : []).map(String)
+        .filter((pid) => pid.startsWith("u_") && !memberGroup.has(pid)))].slice(0, GROUP_MAX);
+      if (members.length <= 1) continue;
+      const details = new Map();
+      for (const pid of members) {
+        const d = raw.details?.[pid];
+        if (d) details.set(pid, { id: pid, pseudo: cleanPseudo(d.pseudo) || "Pilote", map: String(d.map || "").slice(0, 32) });
+      }
+      groups.set(gid, {
+        id: gid, leader: members.includes(String(raw.leader)) ? String(raw.leader) : members[0],
+        members, created: Number(raw.created) || now, invitesLocked: raw.invitesLocked === true,
+        rally: null, memberDetails: details,
+      });
+      for (const pid of members) {
+        memberGroup.set(pid, gid);
+        // Pas revenu à temps : quitte le groupe (comme une déconnexion).
+        disconnectTimers.set(pid, setTimeout(() => {
+          disconnectTimers.delete(pid);
+          try { leaveGroup(pid, ctx); } catch {}
+        }, RESTORE_GRACE_MS));
+      }
+      maxNo = Math.max(maxNo, Number(gid.slice(1)) + 1);
+      restored++;
+    }
+    nextGroup = Math.max(nextGroup, maxNo);
+  } catch {}
+  return restored;
 }
 
 function gidOf(g) {

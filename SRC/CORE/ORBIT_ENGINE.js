@@ -197,7 +197,7 @@ import { renderSpeedGuard } from "./SPEED_GUARD_UI.js";
 import { sendPetLink, takePetLinkDenied, netPortalCooldownLeftMs, netServerMessageAge, netSimulationStep, netGameTimeMs, netSpeedGuardActive, queueGameLogForServer } from "./NETPLAY.js";
   import { pushNetplayLocal, sendNetplayBackgroundState, netplayLocalUpdateDue, getNetplayRemotes, tickNetplayRemotes, getNetNpcs, getNetDeaths, drainNetGone, getNetBoxes, drainNetBoxInbox, drainNetDmgInbox, drainNetHealInbox, drainNetShotEvents, drainNetSkillInbox, drainNetSkillDenied, clearNetShots, clearNetplayGameplay, sendShotEvent, sendSkillUse, sendHealAlly, sendPvpHit, sendPvpPetHit, getNetSelf, setNetInstanceMode, clearNetBoxes, claimNetBox, requestBoxSync, netBoxSyncAgeMs, netBoxSnapshotReady, netInInstance, sendNetHit, netMyId, netplayStatus, sendPing, netLatencyMs, netPongAge, netHelloAckAge, netServerVersion, netConnected, forceNetReconnect, ensureNetplayConnection, drainNetPvpKillInbox, drainNetPvpPetKillInbox, takeNetNpcReward, sendPvpLoot, sendPvpLootTake, drainNetPvpLootInbox,
   drainNetPvpLootTakeInbox, drainNetAdminKickInbox, drainNetAdminBoomInbox, drainNetBannedInbox, drainNetCheatInbox, netDisconnect, drainNetSunInbox, drainNetSundayInbox, drainNetStrikeInbox, sendStrikeClaim, requestStrikeSync, drainNetPcannonInbox, sendPcannonFx, drainNetDecloakInbox, sendExtraUse, drainNetExtraInbox, drainNetIemHitInbox, drainNetBossFxInbox, drainNetStationDmgInbox, getNetClanBases, getNetStationOwners,
-  getNetGroup, getNetLowRaid, takeNetLowRaidReward, getNetWinterGate, takeNetWinterGateReward, setNetNpcRewardHandler, getNetServerRestartAt, consumeNetServerRestart, getMyClanTag, getClanRelation, setMyClanTag, setNetDiplo, netIsAuthed, sendStationInstall, sendStationUninstall, sendStationBuild, sendStationReplace, sendStationCancelReplace, sendStationRepair, sendStationDeflectToggle, requestStationSync, sendStationHit, requestStarJumpArrival, requestHangarArrival, finishHangarArrival } from "./NETPLAY.js";
+  getNetGroup, getNetLowRaid, takeNetLowRaidReward, getNetWinterGate, takeNetWinterGateReward, setNetNpcRewardHandler, getNetServerRestartAt, getNetRaidResume, consumeNetServerRestart, getMyClanTag, getClanRelation, setMyClanTag, setNetDiplo, netIsAuthed, sendStationInstall, sendStationUninstall, sendStationBuild, sendStationReplace, sendStationCancelReplace, sendStationRepair, sendStationDeflectToggle, requestStationSync, sendStationHit, requestStarJumpArrival, requestHangarArrival, finishHangarArrival } from "./NETPLAY.js";
 import {
   createGatePortalState,
   getGateReturnMap as resolveGateReturnMap,
@@ -12364,8 +12364,6 @@ const Bot = {
   lowRepairResume: 90,
   lowRepairing: false,
   lowCircleDir: 1,
-  // QZ (onglet « QZ ») : visée au plus proche (boss toujours en dernier).
-  qzNearest: true,
   lowDirCd: 0,
   ggFinishForm: "",
   ggFinishCfg: "",
@@ -12454,7 +12452,6 @@ function botSaveConfig() {
       ggAutoMult: Bot.ggAutoMult,
       ggNearestSwitch: Bot.ggNearestSwitch,
       lowNearest: Bot.lowNearest,
-      qzNearest: Bot.qzNearest,
       lowRepairPct: Bot.lowRepairPct,
       lowRepairResume: Bot.lowRepairResume,
       ggFinishForm: Bot.ggFinishForm,
@@ -12624,7 +12621,6 @@ function botLoadConfig() {
     if (typeof data.ggAutoMult === "boolean") Bot.ggAutoMult = data.ggAutoMult;
     if (typeof data.ggNearestSwitch === "boolean") Bot.ggNearestSwitch = data.ggNearestSwitch;
     if (typeof data.lowNearest === "boolean") Bot.lowNearest = data.lowNearest;
-    if (typeof data.qzNearest === "boolean") Bot.qzNearest = data.qzNearest;
     const lrp = Math.floor(Number(data.lowRepairPct));
     if (Number.isFinite(lrp)) Bot.lowRepairPct = Math.max(5, Math.min(90, lrp));
     const lrr = Math.floor(Number(data.lowRepairResume));
@@ -14456,15 +14452,6 @@ function wireBotWindow() {
       lowNearestBox.dataset.wired = "1";
       lowNearestBox.addEventListener("change", () => { Bot.lowNearest = lowNearestBox.checked; botSaveConfig(); });
     }
-  }
-  // Onglet QZ : visée au plus proche.
-  for (const [id, key] of [["botQzNearest", "qzNearest"]]) {
-    const box = document.getElementById(id);
-    if (!box) continue;
-    box.checked = Bot[key] === true;
-    if (box.dataset.wired) continue;
-    box.dataset.wired = "1";
-    box.addEventListener("change", () => { Bot[key] = box.checked; botSaveConfig(); });
   }
   for (const [id, key, min, max] of [["botLowRepairPct", "lowRepairPct", 5, 90], ["botLowRepairResume", "lowRepairResume", 10, 100]]) {
     const input = document.getElementById(id);
@@ -16316,12 +16303,24 @@ function botCeContext() {
   let target = null;
   try { target = Target.get(); } catch { target = null; }
   const tMax = Number(target?.hpMax) || 0;
+  // Membre du groupe le plus blessé présent sur la map (vivant) : sert aux
+  // soins de groupe (Solace / Solace Plus).
+  let allyHpPct = null;
+  try {
+    const remotes = getNetplayRemotes();
+    if (remotes) for (const rr of remotes.values()) {
+      if (!rr || rr.dead || !isPlayerGrouped(rr.id)) continue;
+      const pct = (Number(rr.hpPct) || 0) * 100;
+      if (allyHpPct == null || pct < allyHpPct) allyHpPct = pct;
+    }
+  } catch {}
   return {
     hpPct: (Number(player.hp) || 0) / hpMax * 100,
     shPct: shMax > 0 ? (Number(player.sh) || 0) / shMax * 100 : 0,
     foes,
     inCombat: foes > 0 || (attackActive === true && !!target && Number(target.hp) > 0),
     targetHpPct: target && Number(target.hp) > 0 && tMax > 0 ? Number(target.hp) / tMax * 100 : null,
+    allyHpPct,
   };
 }
 
@@ -17571,8 +17570,7 @@ function tickBotCore(dt) {
   if (wantKill && Bot.module !== "galaxy" && isQzRaid() && isLowRaidRunning()) {
     const bossType = lowLayout()?.bossType || "npc_Gygerim_Overlord";
     const qzPick = botQzPick();
-    if (Bot.qzNearest) pick = qzPick;
-    else if (pick?.kind === "npc" && pick.ref?.type === bossType) {
+    if (pick?.kind === "npc" && pick.ref?.type === bossType) {
       // Visée normale (priorités) : le boss seulement si botQzPick le
       // permet (plus rien d'autre en vie, pas protégé), sinon un NPC coché
       // hors boss, à défaut le plus proche hors boss.
@@ -38352,10 +38350,12 @@ function tickLowHqHeal(st) {
 function tickLowRaidClient() {
   if (!isLowRaidMap()) return;
   loadLowRaidAssets();
-  // Redémarrage serveur : exclusion vers le portail extérieur (map d'origine).
+  // Redémarrage serveur : exclusion vers le portail extérieur (map d'origine),
+  // sauf si le serveur a repris le raid en cours (on y reste).
   try {
     const restartAt = Number(getNetServerRestartAt()) || 0;
-    if (restartAt && Date.now() - restartAt < 30_000 && lowRaidClient.evictedFor !== restartAt) {
+    const resumed = !!getNetRaidResume() && getNetRaidResume() === String(currentMapId() || "").toLowerCase();
+    if (restartAt && !resumed && Date.now() - restartAt < 30_000 && lowRaidClient.evictedFor !== restartAt) {
       lowRaidClient.evictedFor = restartAt;
       leaveLowToOrigin("Serveur redémarré — retour au portail extérieur.");
       return;

@@ -29,6 +29,7 @@ export const BOT_CE_CONDITIONS = Object.freeze([
   { id: "shAbove", label: "Bouclier au-dessus de", unit: "%", min: 1, max: 99, def: 80 },
   { id: "foes", label: "Attaqué par au moins", unit: "NPC", min: 1, max: 30, def: 3 },
   { id: "targetHpBelow", label: "Cible sous", unit: "% de vie", min: 1, max: 99, def: 50 },
+  { id: "allyHpBelow", label: "Allié du groupe sous", unit: "% de vie", min: 1, max: 99, def: 50 },
   { id: "combat", label: "En combat", unit: "" },
   { id: "noCombat", label: "Hors combat", unit: "" },
 ].map((c) => Object.freeze(c)));
@@ -167,7 +168,8 @@ export function normalizeBotCustomEvents(raw, opts = {}) {
 }
 
 // État de chaque événement (non sauvegardé) : { started, startAt, fired, lastFire, everyFired, everyAt }.
-// ctx : { hpPct, shPct, foes, inCombat, targetHpPct (null sans cible) }.
+// ctx : { hpPct, shPct, foes, inCombat, targetHpPct (null sans cible),
+//   allyHpPct (PV du membre du groupe le plus bas sur la map, null sans) }.
 // Vrai si toutes les conditions tiennent et que la recharge est passée.
 // Un événement sans condition ou sans action ne part jamais.
 export function botCustomEventDue(ev, state, ctx, nowMs) {
@@ -187,6 +189,7 @@ export function botCustomEventDue(ev, state, ctx, nowMs) {
       case "shAbove": if (!(ctx.shPct > c.value)) return false; break;
       case "foes": if (!(ctx.foes >= c.value)) return false; break;
       case "targetHpBelow": if (!(ctx.targetHpPct != null && ctx.targetHpPct < c.value)) return false; break;
+      case "allyHpBelow": if (!(ctx.allyHpPct != null && ctx.allyHpPct < c.value)) return false; break;
       case "combat": if (!ctx.inCombat) return false; break;
       case "noCombat": if (ctx.inCombat) return false; break;
       default: return false;

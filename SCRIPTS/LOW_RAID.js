@@ -35,6 +35,9 @@ const LOW_BOSS_TYPE = "npc_Century_Falcon";
 const LOW_BOSS_ESCORT = "npc_Vagrant";
 const LOW_BOSS_REFILL_AT = 3; // renfort de 20 Vagrant à 3 restants ou moins
 export const LOW_RAID_FAILED_MS = 10000;
+// Reprise après redémarrage serveur : le temps que tout le monde revienne
+// (aucun échec « groupe absent » pendant ce délai).
+const RESTORE_GRACE_MS = 180000;
 
 function newRaid() { return {
   everRun: false, // un run a déjà démarré dans cette instance (plus réutilisable)
@@ -65,6 +68,9 @@ function newRaid() { return {
   readyNeed: 0,
   lastSent: "",
   lastTick: 0,
+  restorePending: false, // reprise : phases à reposer au premier tick
+  restoredUntil: 0,
+  restoreBoss: null, // reprise : { hp, sh } du Century Falcon
 }; }
 
 // Un état de raid par instance (clé de room "low#<n>"). Les fonctions
@@ -97,6 +103,51 @@ export function lowRaidIdle(key) {
 // Instance vidée : son état disparaît avec elle.
 export function dropLowRaid(key) {
   raids.delete(String(key || ""));
+}
+
+// Sauvegarde d'une instance en cours (redémarrage serveur). null si rien à
+// reprendre.
+export function exportLowRaid(key, sim) {
+  const r = raids.get(String(key || ""));
+  if (!r || r.phase !== "run") return null;
+  let boss = r.restoreBoss;
+  try {
+    const b = r.bossOn && BOSS_PHASE ? sim?.raidPhaseEntry?.(BOSS_PHASE, LOW_BOSS_TYPE) : null;
+    if (b) boss = { hp: Math.max(1, Number(b.hp) || 0), sh: Math.max(0, Number(b.sh) || 0) };
+  } catch {}
+  return {
+    phase: "run", groupId: r.groupId, participants: [...r.participants],
+    relaysDone: r.relaysDone, activeRelay: r.activeRelay,
+    discovered: [...r.discovered], cleared: [...r.cleared],
+    bossOn: r.bossOn === true, raidSeq: r.raidSeq, boss: boss || null,
+  };
+}
+
+// Reprise : zones nettoyées et relais chargés conservés ; les zones restantes
+// (et le relais / le boss en cours) réapparaissent au retour des joueurs.
+export function importLowRaid(key, data, now = Date.now()) {
+  if (!data || data.phase !== "run") return false;
+  const r = useRaid(key);
+  const ints = (list) => new Set((Array.isArray(list) ? list : []).map((v) => Math.floor(Number(v) || 0)).filter((v) => v > 0));
+  Object.assign(r, newRaid(), {
+    key: String(key),
+    everRun: true,
+    phase: "run",
+    groupId: data.groupId != null ? String(data.groupId) : null,
+    participants: new Set((Array.isArray(data.participants) ? data.participants : []).map(String)),
+    relaysDone: Math.max(0, Math.min(LOW_RELAY_COUNT, Math.floor(Number(data.relaysDone) || 0))),
+    activeRelay: Math.max(0, Math.min(LOW_RELAY_COUNT, Math.floor(Number(data.activeRelay) || 0))),
+    discovered: ints(data.discovered),
+    cleared: ints(data.cleared),
+    bossOn: data.bossOn === true,
+    raidSeq: Math.max(0, Math.floor(Number(data.raidSeq) || 0)),
+    phaseAt: now,
+    lastAliveAt: now,
+    restorePending: true,
+    restoredUntil: now + RESTORE_GRACE_MS,
+    restoreBoss: Number(data.boss?.hp) > 0 ? { hp: Number(data.boss.hp), sh: Math.max(0, Number(data.boss.sh) || 0) } : null,
+  });
+  return true;
 }
 
 function resetRaid(sim) {
@@ -253,15 +304,16 @@ export function tickLowRaid(instanceKey, room, sim, ctx) {
 }
 
 // Active l'ensemble des phases courantes (zones + relais posé + boss).
+// Zones nettoyées et relais déjà chargés exclus : plus rien de vivant
+// dedans, et une reprise (simu neuve) ne doit pas les refaire apparaître.
 function applyPhases(sim, now, { newRun = false } = {}) {
-  const phases = [...ZONE_PHASES];
-  for (let k = 1; k <= LOW_RELAY_COUNT; k++) {
-    const rs = relayStep(k);
-    if (rs && (k <= raid.relaysDone || k === raid.activeRelay)) phases.push(lowRelayPhase(rs));
-  }
+  const zones = ZONE_PHASES.filter((ph) => !raid.cleared.has(ph));
+  const phases = [...zones];
+  const rs = raid.activeRelay ? relayStep(raid.activeRelay) : null;
+  if (rs) phases.push(lowRelayPhase(rs));
   if (raid.bossOn && BOSS_PHASE) phases.push(BOSS_PHASE);
   for (const ph of phases) if (!raid.phaseOnAt.has(ph)) raid.phaseOnAt.set(ph, now);
-  const dormant = newRun ? ZONE_PHASES.slice() : [];
+  const dormant = newRun ? zones : [];
   try { sim.setRaidPhases(phases, { newRun, dormant }); } catch {}
 }
 
@@ -342,6 +394,17 @@ function tickLowRaidInner(room, sim, ctx) {
     return;
   }
 
+  if (raid.phase === "run" && raid.restorePending) {
+    // Reprise : repose les zones restantes (nouvelle génération de NPC).
+    raid.restorePending = false;
+    raid.seen = new Set();
+    raid.phaseOnAt = new Map();
+    raid.phaseAt = now;
+    raid.sawBoss = false;
+    applyPhases(sim, now, { newRun: true });
+    return;
+  }
+
   if (raid.phase === "run") {
     // Nouveaux membres du groupe du run qui arrivent : participants.
     for (const p of players) {
@@ -355,6 +418,10 @@ function tickLowRaidInner(room, sim, ctx) {
     raid.readyCount = alive.length;
     // Groupe entier mort ou parti : la Low du groupe se ferme.
     if (alive.length > 0) {
+      raid.lastAliveAt = now;
+      raid.wiped = false;
+    } else if (now < raid.restoredUntil) {
+      // Reprise : les joueurs se reconnectent encore, pas d'échec.
       raid.lastAliveAt = now;
       raid.wiped = false;
     } else {
@@ -407,6 +474,18 @@ function tickLowRaidInner(room, sim, ctx) {
       try { falcons = sim.raidWaveAliveOfType?.(LOW_BOSS_TYPE) || 0; } catch { falcons = 0; }
       if (falcons > 0) {
         raid.sawBoss = true;
+        // Reprise : durabilité du Century Falcon d'avant le redémarrage.
+        if (raid.restoreBoss) {
+          const saved = raid.restoreBoss;
+          raid.restoreBoss = null;
+          try {
+            const b = sim.raidPhaseEntry?.(BOSS_PHASE, LOW_BOSS_TYPE);
+            if (b) {
+              b.hp = Math.max(1, Math.min(Number(b.hpMax) || saved.hp, saved.hp));
+              b.sh = Math.max(0, Math.min(Number(b.shMax) || 0, saved.sh));
+            }
+          } catch {}
+        }
         // Façon Cubikon : dès qu'il ne reste que 3 Vagrant (ou moins),
         // 20 nouveaux arrivent autour du Century Falcon.
         const escorts = Math.max(0, phaseStatus(sim, BOSS_PHASE).alive - falcons);

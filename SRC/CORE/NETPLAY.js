@@ -756,6 +756,12 @@ let netServerRestartSeen = 0;
 export function getNetServerRestartAt() {
   return netServerRestartAt;
 }
+// Raid Low / QZ repris par le serveur après son redémarrage ("low" / "qz",
+// "" sinon) : le joueur y reste au lieu d'être renvoyé dehors.
+let netRaidResume = "";
+export function getNetRaidResume() {
+  return netRaidResume;
+}
 export function consumeNetServerRestart() {
   if (netServerRestartGen === netServerRestartSeen) return false;
   netServerRestartSeen = netServerRestartGen;
@@ -1386,6 +1392,7 @@ export function ensureNetplayConnection() {
     }
     if (msg.t === "welcome") {
       myId = String(msg.id || "");
+      netRaidResume = String(msg.raidResume || "").toLowerCase().slice(0, 16);
       // Nouvelle connexion = nouvel etat serveur : numerotation repartie a 0.
       appliedCorrectionSeq = 0;
       if (msg.authed === true) netAuthed = true;

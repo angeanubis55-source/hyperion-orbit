@@ -32,8 +32,8 @@ const {
   HEAL_BUDGET_RATE, HEAL_BUDGET_CAP,
   PET_LEASH,
 } = AC;
-import { tickLowRaid, getLowRaidState, lowRaidHomeReturnOpen, lowRaidJoinable, lowRaidIdle, dropLowRaid } from "./LOW_RAID.js";
-import { tickQzRaid, getQzRaidState, qzRaidHomeReturnOpen, qzRaidJoinable, qzRaidIdle, dropQzRaid } from "./QZ_RAID.js";
+import { tickLowRaid, getLowRaidState, lowRaidHomeReturnOpen, lowRaidJoinable, lowRaidIdle, dropLowRaid, exportLowRaid, importLowRaid } from "./LOW_RAID.js";
+import { tickQzRaid, getQzRaidState, qzRaidHomeReturnOpen, qzRaidJoinable, qzRaidIdle, dropQzRaid, exportQzRaid, importQzRaid } from "./QZ_RAID.js";
 import { tickWinterGate, getWinterGateState, persistWinterGate, winterGateRejoin, winterGateRejoinSpot } from "./WINTER_GATE.js";
 import { damagePlayerLayers } from "../COMBAT/COMBAT_RULES.js";
 import { handleAccountApi, getAccountGameplayData, verifyWsToken, recordPvpKill, recordPvpPetKill, awardNpcKill, awardPvpKill, flushNpcRewards, grantSundayModule, grantSundayTickets, grantSundayAmmo, grantStrikeConsolation, setFireworkLauncher, setMineLayer, consumeExtra, consumeTech, consumeBootyKey, grantBootyStock, grantBootySpecial, listFriends, friendFollowers, findUserByPseudo, hasFriendRequest, isBlockedBy, clanIdOfUser, clanTagOfUser, clanMemberUserIds, setClanPresenceProvider, setClanBasesProvider, onClanTagRenamed, recordClanWarKill, adminGiveCredits, adminGiveExperience, adminGiveHonor, adminGiveModule, adminGiveTitle, adminListAccounts, adminDebugAccount, adminDeleteAccount, adminResetGalaxyGate, adminGiveGalaxyGate, adminDroneDesigns, adminGiveDroneDesign, adminShipFamilies, adminCatalog, adminInventory, adminGiveItem, adminAdjustStock, adminRemoveOwned, adminSetPosition, adminRename, adminSetFaction, adminResetPassword, adminGenerateAccount, appendPlayerLogs, adminPlayerLogs, adminLogAction, adminActionLog, adminStats } from "./ACCOUNT_SERVER.js";
@@ -714,7 +714,7 @@ function trackAbilityFx(state, profile, skill, msg, room, id, now, sim = null) {
 }
 import { loadServerMaps, mapTransition, validArrival, reviveArrival, baseArrival, respawnMap } from "./MAP_RULES.js";
 import { getFaction, getFactionHomeMap } from "../SRC/CORE/FACTIONS.js";
-import { handleSocialMessage, socialPeerGone, socialPeerChanged, socialDescribeGroup, socialGroupOf } from "./SOCIAL_ROOM.js";
+import { handleSocialMessage, socialPeerGone, socialPeerChanged, socialDescribeGroup, socialGroupOf, persistSocialGroups, restoreSocialGroups } from "./SOCIAL_ROOM.js";
 import { getAuctionSync, handleAuctionBid, pollAuctionCycle, auctionRoomStatus } from "./AUCTION_ROOM.js";
 import { getStationSync, handleStationInstall, handleStationUninstall, handleStationBuild, handleStationReplace, handleStationCancelReplace, handleStationRepair, handleStationDeflectToggle, handleStationHit, hasStationMap, getStationDefense, stationShotReady, stationShotFired, isStationFoe, isStationRetaliation, applyStationPassiveHeal, getClanBaseBonuses, getStationOwners, getClanBasesReport } from "./STATION_ROOM.js";
 import { GAME_VERSION } from "../SRC/DATA/VERSION.js";
@@ -2864,8 +2864,8 @@ function mapOfKey(key) {
 }
 // Maps de raid de groupe (une instance par groupe) et leur contrôleur.
 const RAID_CTRL = {
-  low: { tick: tickLowRaid, state: getLowRaidState, homeOpen: lowRaidHomeReturnOpen, joinable: lowRaidJoinable, idle: lowRaidIdle, drop: dropLowRaid },
-  qz: { tick: tickQzRaid, state: getQzRaidState, homeOpen: qzRaidHomeReturnOpen, joinable: qzRaidJoinable, idle: qzRaidIdle, drop: dropQzRaid },
+  low: { tick: tickLowRaid, state: getLowRaidState, homeOpen: lowRaidHomeReturnOpen, joinable: lowRaidJoinable, idle: lowRaidIdle, drop: dropLowRaid, save: exportLowRaid, load: importLowRaid },
+  qz: { tick: tickQzRaid, state: getQzRaidState, homeOpen: qzRaidHomeReturnOpen, joinable: qzRaidJoinable, idle: qzRaidIdle, drop: dropQzRaid, save: exportQzRaid, load: importQzRaid },
 };
 function isRaidMap(map) {
   return Object.prototype.hasOwnProperty.call(RAID_CTRL, String(map || ""));
@@ -2952,6 +2952,96 @@ function reapLowInstance(key, now) {
   lowInstanceEmptySince.delete(key);
   lowRegroupAt.delete(key);
   try { raidCtrl(key)?.drop(key); } catch {}
+}
+
+// --- Reprise après redémarrage serveur (mise à jour) ---------------------
+// Raids Low / QZ en cours : progression + joueurs présents sauvegardés sur
+// disque (toutes les 2 s et à l'arrêt). Au démarrage, chaque instance est
+// recréée (même clé, même groupe) et ses joueurs y reviennent à leur
+// position à la reconnexion, comme pour la GG d'hiver. Groupes : voir
+// SOCIAL_ROOM.js (sauvegardés à côté, recréés au démarrage).
+const RAID_SAVE_FILE = join(dataRoot, "raid_instances.json");
+const SOCIAL_SAVE_FILE = join(dataRoot, "social_groups.json");
+const RAID_RESTORE_MAX_AGE_MS = 15 * 60_000;
+const RAID_REJOIN_MS = 3 * 60_000;
+const raidRejoin = new Map(); // pid -> { key, map, x, y, until }
+const restoredRaidKeys = new Set(); // instances reprises pas encore rejointes
+let raidPersistFrozen = false;
+let raidPersistLast = "";
+function persistRaidInstances({ final = false } = {}) {
+  if (raidPersistFrozen) return;
+  if (final) raidPersistFrozen = true;
+  try {
+    const now = Date.now();
+    const list = [];
+    for (const [key, owner] of lowInstanceOwner) {
+      const ctrl = raidCtrl(key);
+      if (!ctrl?.save) continue;
+      const data = ctrl.save(key, npcSims.get(key));
+      if (!data) continue;
+      const players = [];
+      for (const [pid, entry] of rooms.get(key) || []) {
+        const s = entry?.state;
+        if (!s || !String(pid).startsWith("u_")) continue;
+        players.push({ pid: String(pid), x: Math.round(Number(s.x) || 0), y: Math.round(Number(s.y) || 0) });
+      }
+      // Reprise précédente : joueurs pas encore revenus (double redémarrage).
+      for (const [pid, rj] of raidRejoin) {
+        if (rj.key === key && now < rj.until && !players.some((p) => p.pid === pid)) players.push({ pid, x: rj.x, y: rj.y });
+      }
+      if (!players.length) continue;
+      list.push({ key, owner: String(owner || ""), data, players });
+    }
+    const body = JSON.stringify(list);
+    if (body === raidPersistLast && !final) return;
+    raidPersistLast = body;
+    mkdirSync(dataRoot, { recursive: true });
+    writeFileSync(`${RAID_SAVE_FILE}.tmp`, JSON.stringify({ v: 1, savedAt: now, list }));
+    renameSync(`${RAID_SAVE_FILE}.tmp`, RAID_SAVE_FILE);
+  } catch {}
+}
+function restoreRaidInstances(now = Date.now()) {
+  let n = 0;
+  try {
+    const saved = JSON.parse(readFileSync(RAID_SAVE_FILE, "utf8") || "{}");
+    if (!(now - Number(saved?.savedAt || 0) <= RAID_RESTORE_MAX_AGE_MS)) return 0;
+    for (const inst of Array.isArray(saved.list) ? saved.list : []) {
+      const key = String(inst?.key || "").toLowerCase();
+      const ctrl = raidCtrl(key);
+      if (!isLowInstanceKey(key) || !ctrl?.load || lowInstanceOwner.has(key)) continue;
+      if (!ctrl.load(key, inst.data, now)) continue;
+      lowInstanceOwner.set(key, String(inst.owner || ""));
+      lowInstanceSeq = Math.max(lowInstanceSeq, Math.floor(Number(key.split("#")[1]) || 0));
+      restoredRaidKeys.add(key);
+      for (const p of Array.isArray(inst.players) ? inst.players : []) {
+        const pid = String(p?.pid || "");
+        if (!pid.startsWith("u_")) continue;
+        raidRejoin.set(pid, { key, map: mapOfKey(key), x: Number(p.x) || 0, y: Number(p.y) || 0, until: now + RAID_REJOIN_MS });
+      }
+      n++;
+    }
+  } catch {}
+  return n;
+}
+// Place de reprise de ce joueur (consommée), ou null.
+function takeRaidRejoin(pid, now = Date.now()) {
+  const rj = raidRejoin.get(String(pid));
+  if (!rj) return null;
+  raidRejoin.delete(String(pid));
+  if (now >= rj.until || !raidCtrl(rj.key)?.joinable(rj.key)) return null;
+  return rj;
+}
+// Instance reprise que personne n'a rejointe à temps : libérée.
+function reapRestoredRaids(now = Date.now()) {
+  for (const key of [...restoredRaidKeys]) {
+    if (rooms.has(key)) { restoredRaidKeys.delete(key); continue; }
+    let pending = false;
+    for (const rj of raidRejoin.values()) if (rj.key === key && now < rj.until) { pending = true; break; }
+    if (pending) continue;
+    restoredRaidKeys.delete(key);
+    lowInstanceOwner.delete(key);
+    try { raidCtrl(key)?.drop(key); } catch {}
+  }
 }
 
 // Depart immediat (portail / changement de map) : previent l'ancienne room
@@ -4822,6 +4912,7 @@ if (!payTechUse(ws, accountId, skill)) return;
           if (who && who.id) {
             const stableId = `u_${String(who.id).slice(0, 64)}`;
             let winterRejoinSpot = null;
+            let raidRejoinSpot = null;
             const previousState = securityStates.get(stableId) || findPeerState(stableId);
             // Reconnexion et refresh reprennent les effets encore actifs.
             // Conserver leurs echeances serveur : aucun relaunch ni temps ajoute.
@@ -4858,9 +4949,18 @@ if (!payTechUse(ws, accountId, skill)) return;
               const saved = state._account?.hangars.find(h => h?.active) || state._account?.hangars[0];
               mapId = serverMaps.has(String(saved?.lastMap).toLowerCase()) ? String(saved.lastMap).toLowerCase()
                 : getFactionHomeMap(state._account?.faction);
+              // Raid Low / QZ repris après un redémarrage : retour dans la même
+              // instance (même groupe, même progression), à sa position.
+              const raidBack = takeRaidRejoin(stableId);
+              if (raidBack) {
+                mapId = raidBack.map;
+                state._lowKey = raidBack.key;
+                raidRejoinSpot = { x: raidBack.x, y: raidBack.y };
+                state._raidRejoin = raidBack.map;
+              }
               // GG d'hiver reprise après un redémarrage : chaque participant y
               // retourne, même si sa dernière sauvegarde n'avait pas « winter ».
-              if (mapId !== "winter" && winterGateRejoin(stableId)) {
+              if (!raidBack && mapId !== "winter" && winterGateRejoin(stableId)) {
                 mapId = "winter";
                 winterRejoinSpot = winterGateRejoinSpot();
                 state._winterRejoin = true;
@@ -4871,7 +4971,7 @@ if (!payTechUse(ws, accountId, skill)) return;
             if (!previousState) {
               const saved = state._account.hangars.find(h => h?.active) || state._account.hangars[0];
               const base = baseArrival(serverMaps, mapId, state._account.faction);
-              const position = winterRejoinSpot || saved.lastPos;
+              const position = raidRejoinSpot || winterRejoinSpot || saved.lastPos;
               state.x = Number.isFinite(Number(position?.x)) ? Number(position.x) : base.x;
               state.y = Number.isFinite(Number(position?.y)) ? Number(position.y) : base.y;
               state.hp = state.hpMax * Math.max(0, Math.min(1, Number(saved.lastHpPct ?? 1)));
@@ -4896,7 +4996,7 @@ if (!payTechUse(ws, accountId, skill)) return;
             state.pseudo = String(who.pseudo || "Pilote").slice(0, 20);
             refreshClanTag(state, accountId);
             state._corrSeq = 0; // le client repart a 0 a chaque welcome
-            try { ws.send(JSON.stringify({ t: "welcome", id, authed: true, run: serverRunId, at: Date.now(), clockBlocked: state._clockGuard?.blocked === true })); } catch {}
+            try { ws.send(JSON.stringify({ t: "welcome", id, authed: true, run: serverRunId, at: Date.now(), clockBlocked: state._clockGuard?.blocked === true, raidResume: state._raidRejoin ? String(state._raidRejoin) : "" })); } catch {}
           }
         } catch {}
       }
@@ -4943,6 +5043,12 @@ if (!payTechUse(ws, accountId, skill)) return;
       if (state._winterRejoin === true) {
         state._winterRejoin = false;
         if (nextMap !== "winter" && msg.instance !== true) { correctState(); return; }
+      }
+      // Pareil pour un raid Low / QZ repris (même instance qu'avant).
+      if (state._raidRejoin) {
+        const back = String(state._raidRejoin);
+        state._raidRejoin = "";
+        if (nextMap !== back && msg.instance !== true) { correctState(); return; }
       }
       if (!changeMap(nextMap, msg.instance === true)) { correctState(); return; }
       state._joined = true;
@@ -6447,6 +6553,23 @@ server.listen(PORT, "0.0.0.0", () => {
     : "[discord] Annonces automatiques inactives : webhook non défini (DISCORD_UFONIT_WEBHOOK ou DISCORD_WEBHOOK).");
 });
 
+// Reprise après redémarrage : groupes puis raids en cours (avant toute
+// connexion), puis sauvegarde régulière.
+try {
+  const groupsBack = restoreSocialGroups(SOCIAL_SAVE_FILE, {
+    sendTo: (to, obj) => sendToPeer(to, obj),
+    describe: (p) => describePeer(p),
+  });
+  const raidsBack = restoreRaidInstances();
+  if (groupsBack || raidsBack) console.log(`[multi] Reprise après redémarrage : ${groupsBack} groupe(s), ${raidsBack} raid(s) Low/QZ.`);
+} catch {}
+setInterval(() => {
+  if (shuttingDown) return;
+  try { reapRestoredRaids(); } catch {}
+  try { persistRaidInstances(); } catch {}
+  try { persistSocialGroups(SOCIAL_SAVE_FILE); } catch {}
+}, 2000).unref?.();
+
 let shuttingDown = false;
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, () => {
@@ -6466,6 +6589,8 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
     try { minesDirty = true; saveMines(); } catch {}
     try { flushNpcRewards(); } catch {}
     try { persistWinterGate(Date.now(), { final: true }); } catch {}
+    try { persistRaidInstances({ final: true }); } catch {}
+    try { persistSocialGroups(SOCIAL_SAVE_FILE, { final: true }); } catch {}
     setTimeout(() => {
       try {
         for (const client of wss.clients) {

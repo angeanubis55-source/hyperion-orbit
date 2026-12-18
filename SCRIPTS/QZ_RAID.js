@@ -26,6 +26,9 @@ export const QZ_RAID_DONE_MS = 20000;
 export const QZ_RAID_REWARD_DELAY_MS = 3000;
 export const QZ_RAID_FAILED_MS = 10000;
 const GROUPS = QZ_PHASE_GROUPS.length;
+// Reprise après redémarrage serveur : le temps que tout le monde revienne
+// (aucun échec « groupe absent » pendant ce délai).
+const RESTORE_GRACE_MS = 180000;
 
 function newRaid() { return {
   key: "",
@@ -52,6 +55,9 @@ function newRaid() { return {
   readyNeed: 0,
   lastSent: "",
   lastTick: 0,
+  restorePending: false, // reprise : phases à reposer au premier tick
+  restoredUntil: 0,
+  restoreBoss: null, // reprise : { hp, sh } du boss à réappliquer
 }; }
 
 const raids = new Map();
@@ -78,6 +84,49 @@ export function qzRaidIdle(key) {
 
 export function dropQzRaid(key) {
   raids.delete(String(key || ""));
+}
+
+// Sauvegarde d'une instance en cours (redémarrage serveur) : progression du
+// palier + durabilité du boss. null si rien à reprendre.
+export function exportQzRaid(key, sim) {
+  const r = raids.get(String(key || ""));
+  if (!r || r.phase !== "run") return null;
+  let boss = r.restoreBoss;
+  try {
+    const b = sim?.raidPhaseEntry?.(QZ_BOSS_PHASE, QZ_BOSS_TYPE);
+    if (b) boss = { hp: Math.max(1, Number(b.hp) || 0), sh: Math.max(0, Number(b.sh) || 0) };
+  } catch {}
+  return {
+    phase: "run", groupId: r.groupId, participants: [...r.participants],
+    guardDone: r.guardDone === true, groupNo: r.groupNo, groupActive: r.groupActive === true,
+    raidSeq: r.raidSeq, boss: boss || null,
+  };
+}
+
+// Reprise : même palier, même durabilité du boss. La vague en cours (garde
+// ou groupe du palier) réapparaît entière au retour des joueurs.
+export function importQzRaid(key, data, now = Date.now()) {
+  if (!data || data.phase !== "run") return false;
+  const r = useRaid(key);
+  Object.assign(r, newRaid(), {
+    key: String(key),
+    everRun: true,
+    phase: "run",
+    groupId: data.groupId != null ? String(data.groupId) : null,
+    participants: new Set((Array.isArray(data.participants) ? data.participants : []).map(String)),
+    guardDone: data.guardDone === true,
+    groupNo: Math.max(0, Math.min(GROUPS, Math.floor(Number(data.groupNo) || 0))),
+    groupActive: data.groupActive === true,
+    raidSeq: Math.max(0, Math.floor(Number(data.raidSeq) || 0)),
+    sub: data.guardDone !== true ? "guard" : data.groupActive === true ? "phase" : "boss",
+    runAt: now,
+    lastAliveAt: now,
+    restorePending: true,
+    restoredUntil: now + RESTORE_GRACE_MS,
+    restoreBoss: Number(data.boss?.hp) > 0 ? { hp: Number(data.boss.hp), sh: Math.max(0, Number(data.boss.sh) || 0) } : null,
+  });
+  if (r.groupActive && r.groupNo < 1) r.groupActive = false;
+  return true;
 }
 
 function aliveState(s) {
@@ -283,12 +332,27 @@ function tickRun(players, sim, ctx, now) {
   if (alive.length > 0) {
     raid.lastAliveAt = now;
     raid.wiped = false;
+  } else if (now < raid.restoredUntil) {
+    // Reprise : les joueurs se reconnectent encore, pas d'échec.
+    raid.lastAliveAt = now;
+    raid.wiped = false;
   } else {
     raid.wiped = true;
     if (now - raid.lastAliveAt >= QZ_RAID_WIPE_MS) { failRaid(sim, now); return; }
   }
 
   const boss = bossEntry(sim);
+  // Reprise : durabilité et plancher du boss d'avant le redémarrage.
+  if (boss && raid.restoreBoss) {
+    const saved = raid.restoreBoss;
+    raid.restoreBoss = null;
+    boss.hp = Math.max(1, Math.min(Number(boss.hpMax) || saved.hp, saved.hp));
+    boss.sh = Math.max(0, Math.min(Number(boss.shMax) || 0, saved.sh));
+    if (raid.guardDone && !raid.groupActive) {
+      boss.raidShieldOn = false;
+      boss.raidFloor = floorFor(boss, raid.groupNo + 1);
+    }
+  }
   if (!boss) {
     // Boss abattu (ou jamais apparu : repli pour ne jamais bloquer le run).
     if ((raid.sawBoss && now - raid.runAt > 1500) || (!raid.sawBoss && now - raid.runAt > 15000)) finishRaid(sim, now);
@@ -355,6 +419,17 @@ function tickInner(room, sim, ctx) {
   }
   if (raid.phase === "done" || raid.phase === "failed") {
     if (now >= raid.endsAt) resetRaid(sim);
+    return;
+  }
+  if (raid.phase === "run" && raid.restorePending) {
+    // Reprise : repose la vague en cours (nouvelle génération de NPC).
+    raid.restorePending = false;
+    raid.runAt = now;
+    raid.seen = new Set();
+    raid.phaseOnAt = new Map();
+    const phases = !raid.guardDone ? [QZ_GUARD_PHASE, QZ_BOSS_PHASE]
+      : raid.groupActive ? [QZ_BOSS_PHASE, qzGroupPhase(raid.groupNo)] : [QZ_BOSS_PHASE];
+    setPhases(sim, phases, now, { newRun: true });
     return;
   }
   if (raid.phase === "run") { tickRun(players, sim, ctx, now); return; }
