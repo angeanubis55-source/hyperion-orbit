@@ -653,6 +653,27 @@ function trackAbilityFx(state, profile, skill, msg, room, id, now, sim = null) {
     state.hp = Math.min(state.hpMax, state.hp + state.hpMax * (key === "ability_solace" ? profile.baseId === "centurion" ? 0.2 : 0.35 : 1));
     emitAbilityEvent(room, { t: "skillFx", skill: key, phase: "heal", by: id, target: id,
       amount: Math.round(state.hp - before), hp: state.hp, sh: state.sh, at: now, until: now });
+    // Soin de groupe : Solace +25 %, Solace Plus +50 % des PV max de
+    // chaque membre du groupe présent sur la même map (instance comprise).
+    // Le Centurion (variante Nano-réparateur +20 %) ne soigne que lui.
+    const groupPct = key === "ability_solace" ? (profile.baseId === "centurion" ? 0 : 0.25) : 0.5;
+    const group = groupPct > 0 ? socialGroupOf(String(id)) : null;
+    if (group) {
+      for (const [pid, entry] of room) {
+        if (String(pid) === String(id)) continue;
+        const st = entry?.state;
+        if (!st || st.pvpDead === true || !(Number(st.hp) > 0) || st.instance === true) continue;
+        if (socialGroupOf(String(pid)) !== group) continue;
+        // Volt Back-up actif : pas de soin de coque (même règle que les HoTs).
+        if (tempestBackupActive(st, now)) continue;
+        const hpMax = Number(st.hpMax) || 0;
+        if (!(hpMax > 0)) continue;
+        const hpBefore = Number(st.hp) || 0;
+        st.hp = Math.min(hpMax, hpBefore + hpMax * groupPct);
+        emitAbilityEvent(room, { t: "skillFx", skill: key, phase: "heal", by: id, target: String(pid),
+          amount: Math.round(st.hp - hpBefore), shield: false, at: now, until: now });
+      }
+    }
   }
   if (!isAbilityFxBroadcastable(key) && !hasDuration && !isToggle) {
     // Soins instantanés : rien à diffuser (ni aura ni flash).

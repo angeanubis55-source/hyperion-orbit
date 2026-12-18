@@ -56,18 +56,20 @@ export function getZoneWalls(WORLD) {
 export function getZoneSpawns(WORLD) {
   const W = Number(WORLD?.w) || 11000, H = Number(WORLD?.h) || 7000;
   const camps = [];
-  // Garde : 6 paquets de 5 devant le boss.
-  const packs = 6;
+  // Garde : éparpillée sur toute la map (grille 6 × 5 décalée), hors sas
+  // d'entrée et hors abords immédiats du boss.
+  const cols = 6, rows = 5;
+  const gx1 = 2400, gx2 = W - 1900, gy1 = 600, gy2 = H - 600;
   for (let i = 0; i < QZ_GUARD.count; i++) {
-    const p = i % packs, slot = Math.floor(i / packs);
-    const pa = p * (Math.PI * 2 / packs) + 0.4;
-    const px = QZ_GUARD.x + Math.cos(pa) * 750, py = QZ_GUARD.y + Math.sin(pa) * 1100;
-    const sa = slot * 2.1;
-    const sr = slot === 0 ? 0 : 110 + 20 * slot;
+    const c = i % cols, r = Math.floor(i / cols) % rows;
+    const cellW = (gx2 - gx1) / cols, cellH = (gy2 - gy1) / rows;
+    // Décalage pseudo-aléatoire fixe dans la cellule (même position à chaque run).
+    const jx = ((Math.sin(i * 12.9898) * 43758.5453) % 1 + 1) % 1;
+    const jy = ((Math.sin(i * 78.233) * 12345.6789) % 1 + 1) % 1;
     camps.push({
       type: QZ_GUARD.type,
-      x: Math.round(Math.max(400, Math.min(W - 400, px + Math.cos(sa) * sr))),
-      y: Math.round(Math.max(400, Math.min(H - 400, py + Math.sin(sa) * sr))),
+      x: Math.round(gx1 + cellW * (c + 0.15 + 0.7 * jx)),
+      y: Math.round(gy1 + cellH * (r + 0.15 + 0.7 * jy)),
       fixed: true,
       respawn: 2,
       maxAlive: 1,

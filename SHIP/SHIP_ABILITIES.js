@@ -410,7 +410,7 @@ export const ABILITIES = Object.freeze({
   // Nano : 35% max HP instant, sprite HEAL_EFFECT sur nous, +x vert. CD 90s.
   "ability_solace": A(
     "ability_solace", "solace", "Solace", "Nano-réparateur", "self",
-    "+35 % HP max instantané.",
+    "+35 % HP max instantané. Groupe : +25 % des HP max de chaque allié sur la map.",
     "", "", 90, 0, "done" // ✅
   ),
 
@@ -418,7 +418,7 @@ export const ABILITIES = Object.freeze({
   // Pareil en 100% + boost vitesse 100% 1s (speed buff effect). CD 90s.
   "ability_solace-plus_nano-cluster-repairer-plus": A(
     "ability_solace-plus_nano-cluster-repairer-plus", "solace_plus", "Solace Plus", "Nano-réparateur Plus", "self",
-    "+100 % HP max, +100 % vitesse 1 s.",
+    "+100 % HP max, +100 % vitesse 1 s. Groupe : +50 % des HP max de chaque allié sur la map.",
     "", "", 90, 0, "done" // ✅
   ),
 

@@ -364,7 +364,7 @@ export function renderMinimap(context, options) {
     if (!ally || ally.hp <= 0) continue;
     // Joueur distant : meme taille qu'un NPC + meme portee radar.
     if (ally._net) {
-      if (!shouldShowNpc(player, ally, lockedNpc)) continue;
+      if (ally.alwaysShow !== true && !shouldShowNpc(player, ally, lockedNpc)) continue;
       const size = 2;
       context.fillStyle = ally.color || "rgba(80,160,255,0.95)";
       context.fillRect(ally.x * scaleX - size / 2, ally.y * scaleY - size / 2, size, size);

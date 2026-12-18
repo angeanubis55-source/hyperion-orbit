@@ -1863,6 +1863,9 @@ const SOLACE_PLUS_PCT = 1.0;
 const SOLACE_PLUS_COOLDOWN = 90;
 const SOLACE_PLUS_BOOST = 1.0;
 const SOLACE_FX_TIME = 1.0;
+// Soin du groupe (serveur, % des PV max de chaque allié du groupe sur la map).
+const SOLACE_GROUP_PCT = 0.25;
+const SOLACE_PLUS_GROUP_PCT = 0.5;
 function solHeal(pct) {
   if (player.dead) return;
   const old = Number(player.hp || 0);
@@ -1911,7 +1914,8 @@ function activateSol() {
   try { solHeal(healPct); } catch {}
   solFx();
   startSolCooldown();
-  showNotification(`Nano-réparateur : +${Math.round(healPct * 100)} % HP`, 2, "info");
+  if (healPct >= SOLACE_PCT) showNotification(`Nano-réparateur : +${Math.round(healPct * 100)} % HP, groupe +${Math.round(SOLACE_GROUP_PCT * 100)} %`, 2, "info");
+  else showNotification(`Nano-réparateur : +${Math.round(healPct * 100)} % HP`, 2, "info");
 }
 function reportMovementAbility(skill, enabled = true, target = null) {
   if (player._suppressAbilityReports) return;
@@ -2466,7 +2470,7 @@ function activateSolPlus() {
     for (let i = 1; i <= 3; i++) loadImage(`ASSETS/APTITUDES/SPEED_BUFF_EFFECT/${i}.png`, { priority: true });
   } catch {}
   startSolPlusCooldown();
-  showNotification("Nano-réparateur Plus : +100 % HP, +100 % vitesse 1 s", 2, "info");
+  showNotification("Nano-réparateur Plus : +100 % HP, groupe +50 %, +100 % vitesse 1 s", 2, "info");
 }
 // Halo d'Incinération (Solaris / Solaris Plus) : halo pulsant léger.
 // Sprite radial pré-rendu une seule fois (256 px) puis simplement étiré :
@@ -12360,10 +12364,8 @@ const Bot = {
   lowRepairResume: 90,
   lowRepairing: false,
   lowCircleDir: 1,
-  // QZ (onglet « QZ ») : visée au plus proche (boss toujours en dernier)
-  // et placement entre le joueur le plus proche et le plus loin du boss.
+  // QZ (onglet « QZ ») : visée au plus proche (boss toujours en dernier).
   qzNearest: true,
-  qzPlacement: true,
   lowDirCd: 0,
   ggFinishForm: "",
   ggFinishCfg: "",
@@ -12453,7 +12455,6 @@ function botSaveConfig() {
       ggNearestSwitch: Bot.ggNearestSwitch,
       lowNearest: Bot.lowNearest,
       qzNearest: Bot.qzNearest,
-      qzPlacement: Bot.qzPlacement,
       lowRepairPct: Bot.lowRepairPct,
       lowRepairResume: Bot.lowRepairResume,
       ggFinishForm: Bot.ggFinishForm,
@@ -12624,7 +12625,6 @@ function botLoadConfig() {
     if (typeof data.ggNearestSwitch === "boolean") Bot.ggNearestSwitch = data.ggNearestSwitch;
     if (typeof data.lowNearest === "boolean") Bot.lowNearest = data.lowNearest;
     if (typeof data.qzNearest === "boolean") Bot.qzNearest = data.qzNearest;
-    if (typeof data.qzPlacement === "boolean") Bot.qzPlacement = data.qzPlacement;
     const lrp = Math.floor(Number(data.lowRepairPct));
     if (Number.isFinite(lrp)) Bot.lowRepairPct = Math.max(5, Math.min(90, lrp));
     const lrr = Math.floor(Number(data.lowRepairResume));
@@ -14457,8 +14457,8 @@ function wireBotWindow() {
       lowNearestBox.addEventListener("change", () => { Bot.lowNearest = lowNearestBox.checked; botSaveConfig(); });
     }
   }
-  // Onglet QZ : visée au plus proche + placement anti-boss.
-  for (const [id, key] of [["botQzNearest", "qzNearest"], ["botQzPlacement", "qzPlacement"]]) {
+  // Onglet QZ : visée au plus proche.
+  for (const [id, key] of [["botQzNearest", "qzNearest"]]) {
     const box = document.getElementById(id);
     if (!box) continue;
     box.checked = Bot[key] === true;
@@ -15511,8 +15511,7 @@ function botTickLow(dt, hpPct) {
     botRefreshHudThrottled(dt);
     return true;
   }
-  // QZ : pas de réparation (le boss vise le plus proche et le plus loin) :
-  // combat normal jusqu'à la mort, seul le placement change.
+  // QZ : pas de réparation, combat normal jusqu'à la mort.
   if (qz) { Bot.lowRepairing = false; return false; }
   if (!Bot.lowRepairing && hpPct < Bot.lowRepairPct) {
     Bot.lowRepairing = true;
@@ -16878,52 +16877,23 @@ function botWireCustomEvents() {
 
 function tickBot(dt) {
   tickBotCore(dt);
-  try { botQzPlacement(); } catch {}
+  try { botQzBossSpot(); } catch {}
 }
 
-// QZ : le boss tire sur le joueur le plus proche ET le plus loin de lui.
-// Le bot se place entre les deux (distance au boss comprise entre celle du
-// plus proche et celle du plus loin des autres membres), sans jamais
-// lâcher sa cible : le déplacement n'est corrigé que si la cible reste à
-// portée de tir depuis le nouveau point.
-function botQzPlacement() {
-  Bot.qzPlacing = false;
-  if (!Bot.active || !Bot.qzPlacement || !isQzRaid() || !isLowRaidRunning() || player.dead) return;
+// QZ : tir sur le boss depuis un point pile à sa gauche (même hauteur), à
+// portée de tir, au lieu de tourner autour (ni haut-gauche, ni bas-gauche).
+function botQzBossSpot() {
+  if (!Bot.active || !isQzRaid() || !isLowRaidRunning() || player.dead) return;
   const bossType = lowLayout()?.bossType || "npc_Gygerim_Overlord";
-  const boss = enemies.find((e) => e && e.type === bossType && Number(e.hp) > 0);
-  if (!boss) return;
-  const dists = [];
-  for (const r of getNetplayRemotes()?.values() || []) {
-    if (!r || r.dead) continue;
-    const x = Number(r.rx ?? r.x), y = Number(r.ry ?? r.y);
-    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-    dists.push(Math.hypot(x - boss.x, y - boss.y));
-  }
-  // Il faut au moins 2 autres joueurs pour avoir un « entre les deux ».
-  if (dists.length < 2) return;
-  const dMin = Math.min(...dists), dMax = Math.max(...dists);
-  if (dMax - dMin < 160) return;
-  const margin = Math.min(150, (dMax - dMin) / 4);
-  const lo = dMin + margin, hi = dMax - margin;
-  const my = Math.hypot(player.x - boss.x, player.y - boss.y) || 1;
-  if (my >= lo && my <= hi) return;
-  const want = my < lo ? lo : hi;
-  const tx = clamp(boss.x + (player.x - boss.x) / my * want, 80, WORLD.w - 80);
-  const ty = clamp(boss.y + (player.y - boss.y) / my * want, 80, WORLD.h - 80);
-  // Cible en cours : le nouveau point doit rester à portée de tir.
-  try {
-    const t = Target.get();
-    if (t && !t.isPetTarget && Number(t.hp) > 0 && attackActive) {
-      let reach = 700;
-      try { reach = botEngageRange(); } catch {}
-      if (Math.hypot(t.x - tx, t.y - ty) > reach) return;
-    }
-  } catch {}
+  let t = null;
+  try { t = Target.get(); } catch { t = null; }
+  if (!t || t.type !== bossType || !(Number(t.hp) > 0) || botNpcInvulnerable(t)) return;
+  let reach = 700;
+  try { reach = botEngageRange(); } catch {}
+  const dist = Math.max(200, reach - 80);
   moveTarget.active = true;
-  moveTarget.x = tx;
-  moveTarget.y = ty;
-  Bot.qzPlacing = true;
-  if (!String(Bot.target || "").includes("placement anti-boss")) Bot.target = `${Bot.target || ""} · placement anti-boss`.replace(/^ · /, "");
+  moveTarget.x = clamp(t.x - dist, 80, WORLD.w - 80);
+  moveTarget.y = clamp(t.y, 80, WORLD.h - 80);
 }
 
 function tickBotCore(dt) {
@@ -43113,6 +43083,9 @@ function minimapAllies() {
     const remotes = getNetplayRemotes();
     if (!remotes || !remotes.size) return escortShips;
     const dots = [];
+    // Low / QZ : l'instance appartient au groupe, chaque joueur présent y
+    // reste visible (même s'il a quitté le groupe).
+    const raidMap = isLowRaidMap();
     for (const rr of remotes.values()) {
       if (!rr || rr.dead) continue;
       // Camouflage d'aptitude : pas de point (le CPU garde le sien).
@@ -43121,11 +43094,15 @@ function minimapAllies() {
       const key = relationKey(tag, rr.firm);
       let color = RELATION_COLORS[key].mini;
       // Groupe : jaune (sauf guerre : le danger prime).
-      if (key !== "war" && isPlayerGrouped(rr.id)) color = RELATION_COLORS.group.mini;
+      const grouped = isPlayerGrouped(rr.id);
+      if (key !== "war" && grouped) color = RELATION_COLORS.group.mini;
       dots.push({
         x: Number(rr.rx ?? rr.x), y: Number(rr.ry ?? rr.y), hp: 1, r: 18, _net: true,
         _netPlayer: String(rr.id),
         color,
+        // Membre du groupe (partout) ou joueur de l'instance Low / QZ :
+        // point toujours affiché, hors portée radar comprise.
+        alwaysShow: grouped || raidMap,
       });
     }
     return dots.length ? escortShips.concat(dots) : escortShips;
