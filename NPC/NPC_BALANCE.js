@@ -86,6 +86,9 @@ export const NPC_REWARDS = Object.freeze({
   // Relais du Raid Low : on le charge en tirant dessus, aucune récompense.
   npc_Low_Relay: { credits: 0, exp: 0, honor: 0, petExp: 0 },
   npc_Low_Raid_Cache: { credits: 35355000 + 35400 * 30, exp: 7002000, honor: 26400 },
+  // Cache de fin de QZ (raid de groupe) : récompense complète par participant
+  // (ancienne récompense QZ solo) + 1 à 3 huiles indoctrinées (NPC_ASSEMBLY).
+  npc_Qz_Raid_Cache: { credits: 2000000, exp: 2000000, honor: 50000 },
   // GG Omicron : rien au kill (les NPC lâchent des box de ressources).
   npc_Lordakia_omicron: { credits: 0, exp: 0, honor: 0 },
   npc_Saimon_omicron: { credits: 0, exp: 0, honor: 0 },

@@ -4,10 +4,10 @@ import { winterGateArrival } from "../SRC/CORE/WINTER_CONVOY.js";
 import { winterGateEntryOpen } from "./WINTER_GATE.js";
 
 export async function loadServerMaps() {
-  const ids = ["low", "maudite", "winter", "5-2", ...[1, 2, 3].flatMap(s =>
+  const ids = ["low", "qz", "maudite", "winter", "5-2", ...[1, 2, 3].flatMap(s =>
     [...Array.from({ length: 8 }, (_, i) => `${s}-${i + 1}`), `${s}-bl`]), "x-bl",
     ...Array.from({ length: 5 }, (_, i) => `4-${i + 1}`)];
-  const aliases = { low: "LOW_MAP", maudite: "MAUDITE", winter: "WINTER_MAP", "1-bl": "1-BL", "2-bl": "2-BL", "3-bl": "3-BL", "x-bl": "X-BL" };
+  const aliases = { low: "LOW_MAP", qz: "BLIGHTED_MAP", maudite: "MAUDITE", winter: "WINTER_MAP", "1-bl": "1-BL", "2-bl": "2-BL", "3-bl": "3-BL", "x-bl": "X-BL" };
   const entries = await Promise.all(ids.map(async id => {
     const dir = aliases[id] || id;
     const [{ WORLD }, spawns] = await Promise.all([
@@ -51,18 +51,20 @@ export function mapTransition(maps, state, fromMap, toMap, faction, now) {
   // hidden = marqueur d'arrivée d'un aller simple : jamais un départ.
   // Portail retour Low (factionReturn) : sa destination dépend de la firme
   // (1-3 / 2-3 / 3-3), pas du toMap déclaré dans les données de la map.
+  // Low : X-3 ; QZ : X-7 (factionLevel / factionKey du portail).
   const factionSector = String(getFaction(faction)?.sector || "1");
-  const factionReturnMap = `${factionSector}-3`;
+  const returnLevel = (p) => Math.max(1, Math.floor(Number(p?.factionLevel) || 3));
   const source = maps.get(fromMap)?.portals.find(p => p?.hidden !== true
-    && (p.factionReturn === true ? toMap === factionReturnMap : String(p.toMap).toLowerCase() === toMap)
+    && (p.factionReturn === true ? toMap === `${factionSector}-${returnLevel(p)}` : String(p.toMap).toLowerCase() === toMap)
     && near(state, p, Math.max(450, Number(p.r) || 0) + 150));
   if (!source) return null;
-  const targetPortalId = source.factionReturn === true ? `p_${factionSector}3_to_low` : source.toPortal;
+  const targetPortalId = source.factionReturn === true
+    ? `p_${factionSector}${returnLevel(source)}_to_${String(source.factionKey || "low")}` : source.toPortal;
   const target = maps.get(toMap)?.portals.find(p => String(p.id) === String(targetPortalId))
     || maps.get(toMap)?.portals.find(p => String(p.toMap).toLowerCase() === fromMap);
   return target ? { x: target.x, y: target.y, radius: 650 }
     : toMap === "winter" ? { ...winterGateArrival(now), radius: 1500 }
-    : ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "qz"].includes(toMap) ? { instance: true }
+    : ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal"].includes(toMap) ? { instance: true }
     : toMap === "maudite" ? baseArrival(maps, toMap, faction) : null;
 }
 
@@ -74,7 +76,7 @@ export function reviveArrival(maps, state, map, faction, x, y) {
   if (!(state.pvpDead === true || state.hp <= 0)) return null;
   // En 4-5, "upper" choisit la base X-8 pour l'option gratuite ; les
   // réparations payantes sur place et au portail restent proposées au client.
-  if (["low", "maudite"].includes(map)) return null;
+  if (["low", "qz", "maudite"].includes(map)) return null;
   const base = map === respawnMap(faction, map) ? baseArrival(maps, map, faction) : null;
   if (base && near({ x, y }, base, base.radius)) return base;
   if (near({ x, y }, state, 150)) return { x: state.x, y: state.y, radius: 150 };

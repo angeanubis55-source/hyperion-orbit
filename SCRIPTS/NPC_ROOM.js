@@ -210,7 +210,7 @@ export class ZoneNpcSim {
     // Alias client -> dossier (casse exacte, systèmes sensibles à la casse) :
     // la Low partagée vit dans MAPS/LOW_MAP, la Maudite dans MAPS/MAUDITE,
     // les BL dans MAPS/1-BL, 2-BL, 3-BL.
-    const MAP_DIR_ALIASES = { low: "LOW_MAP", maudite: "MAUDITE", winter: "WINTER_MAP", "1-bl": "1-BL", "2-bl": "2-BL", "3-bl": "3-BL", "x-bl": "X-BL" };
+    const MAP_DIR_ALIASES = { low: "LOW_MAP", qz: "BLIGHTED_MAP", maudite: "MAUDITE", winter: "WINTER_MAP", "1-bl": "1-BL", "2-bl": "2-BL", "3-bl": "3-BL", "x-bl": "X-BL" };
     const dir = MAP_DIR_ALIASES[id] || id;
     try {
       const [{ WORLD }, spawns] = await Promise.all([
@@ -640,6 +640,17 @@ export class ZoneNpcSim {
       if (!e || !(e.hp > 0) || e.type !== type) continue;
       const camp = this.camps.find((c) => c.id === e.campId);
       if (camp && camp.raidWave === phase) return { x: Number(e.x) || 0, y: Number(e.y) || 0 };
+    }
+    return null;
+  }
+
+  // QZ : entrée vivante d'un type dans une phase (le boss, pour son
+  // bouclier et ses paliers : raidShieldOn / raidFloor).
+  raidPhaseEntry(phase, type) {
+    for (const e of this.entries.values()) {
+      if (!e || !(e.hp > 0) || e.type !== type) continue;
+      const camp = this.camps.find((c) => c.id === e.campId);
+      if (camp && camp.raidWave === phase) return e;
     }
     return null;
   }
@@ -2320,6 +2331,8 @@ drainPlayerHits() {
     if (entry.jpc === true && Date.now() < Number(entry.jpcIshUntil || 0)) return 0;
     // Hitac Givré protégé par ses minions : invulnérable.
     if (entry.escortShieldOn === true) return 0;
+    // Boss de QZ protégé (garde / palier en cours) : invulnérable.
+    if (entry.raidShieldOn === true) return 0;
     // Bots JPC : même protection ZNA que les joueurs (portail/base). Un bot
     // à l'abri ne prend rien et ne donne rien (ni lock, ni aggro) — pas de
     // vol de kill au portail pendant sa réparation.
@@ -2412,6 +2425,22 @@ drainPlayerHits() {
       this.redirectShieldDamage?.(entry, res, String(clientId), nowMs);
       applied = Number(res?.total) || 0;
       hitCrit = res?.isCrit === true;
+    }
+    // QZ : palier de durabilité. Le boss s'arrête au plancher et devient
+    // invulnérable (le contrôleur QZ_RAID lance le groupe du palier).
+    if (Number(entry.raidFloor) > 0) {
+      const floor = Number(entry.raidFloor);
+      const dur = Math.max(0, Number(entry.hp) || 0) + Math.max(0, Number(entry.sh) || 0);
+      if (dur <= floor) {
+        let lack = floor - dur;
+        applied = Math.max(0, applied - lack);
+        const shRoom = Math.max(0, (Number(entry.shMax) || 0) - Math.max(0, Number(entry.sh) || 0));
+        const toSh = Math.min(shRoom, Math.max(0, lack - Math.max(0, (Number(entry.hpMax) || 0) - Math.max(0, Number(entry.hp) || 0))));
+        entry.sh = Math.max(0, Number(entry.sh) || 0) + toSh;
+        lack -= toSh;
+        entry.hp = Math.max(1, Math.max(0, Number(entry.hp) || 0) + lack);
+        entry.raidShieldOn = true;
+      }
     }
     // Cumul des dégâts par joueur et par incarnation (top dégâts Invoke /
     // Mindfire). Reset automatique si l'entrée est recyclée (seq change).
@@ -3489,7 +3518,7 @@ drainPlayerHits() {
             jpIsh: nowMs < Number(e.jpcIshUntil || 0) ? 1 : 0,
           } : null),
           // Bulle ISH permanente (Hitac Givré protégé par ses minions).
-          npcIsh: e.escortShieldOn === true ? 1 : 0,
+          npcIsh: e.escortShieldOn === true || e.raidShieldOn === true ? 1 : 0,
           ...(e.lowDisc === true ? { lowDisc: 1 } : null),
           // Animation d'ouverture du Cubikon : phase + temps restant pour
           // que tous les ecrans jouent l'ouverture en meme temps.

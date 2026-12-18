@@ -15189,10 +15189,10 @@ function botFindRoute(from, to) {
   if (!from || !to) return null;
   if (from === to) return [to];
   // Depuis la Low : le portail de retour mène à la X-3 de SA firme.
-  if (from === "low") {
+  if (from === "low" || from === "qz") {
     const exit = String(factionReturnTarget().toMap).toLowerCase();
     const rest = botFindRoute(exit, to);
-    return rest ? ["low", ...rest] : null;
+    return rest ? [from, ...rest] : null;
   }
   // GG d'hiver (hors index des portails) : par la X-3 de sa faction.
   if (to === "winter") {
@@ -15207,7 +15207,7 @@ function botFindRoute(from, to) {
   while (queue.length) {
     const cur = queue.shift();
     // La Low n'est jamais un passage (groupe requis, sortie selon la firme).
-    if (cur === "low") continue;
+    if (cur === "low" || cur === "qz") continue;
     for (const nxt of idx[cur] || []) {
       if (prev.has(nxt)) continue;
       prev.set(nxt, cur);
@@ -15408,7 +15408,7 @@ function botLowStopCombat() {
 // Tick Low : attente dans la cuvette, puis réparation en grand rond.
 // true = le tick est consommé (rien d'autre à faire ce tour).
 function botTickLow(dt, hpPct) {
-  if (!isLowRaidMap()) { Bot.lowRepairing = false; return false; }
+  if (!isLowMapOnly()) { Bot.lowRepairing = false; return false; }
   const st = getNetLowRaid();
   const phase = st?.phase || "idle";
   if (phase !== "run") {
@@ -16968,7 +16968,7 @@ function tickBot(dt) {
   // à la place de la fuite classique vers une zone sûre.
   // (Map de travail ailleurs + raid pas lancé : le bot repart par le portail.)
   const lowWanted = !Bot.travelOverride && (!Bot.targetMap || String(Bot.targetMap).toLowerCase() === "low");
-  const lowHere = isLowRaidMap() && (lowWanted || isLowRaidRunning());
+  const lowHere = isLowMapOnly() && (lowWanted || isLowRaidRunning());
   if (lowHere) {
     Bot.fleeing = false;
     if (botTickLow(dt, hpPct)) return;
@@ -17271,7 +17271,7 @@ function tickBot(dt) {
 
   let pick = null; // { kind: "npc"|"box", ref }
   const gateMode = rules?.mode === "gate";
-  if (wantKill && Bot.lowNearest && Bot.module !== "galaxy" && isLowRaidMap()) {
+  if (wantKill && Bot.lowNearest && Bot.module !== "galaxy" && isLowMapOnly()) {
     // Low : toujours le NPC le plus proche (onglet Low).
     pick = botLowNearestPick();
   } else if (Bot.module === "galaxy") {
@@ -17500,7 +17500,7 @@ function tickBot(dt) {
     botApplyMoveProfile("explore");
     const blTarget = botBlacklightSearch(dt);
     // Low : direction l'objectif suivant (relais, Century, zone suivante).
-    const lowGoal = isLowRaidMap() ? botLowObjective() : null;
+    const lowGoal = isLowMapOnly() ? botLowObjective() : null;
     Bot.roamT -= dt;
     // GG d'hiver : repli autour du Père Noël, sur un point qui change souvent
     // (décalage fixe par rapport au convoi, qui le suit quand il roule).
@@ -20824,18 +20824,19 @@ function startZonePortalJump(ptl, entryConfirmed = false) {
     }
   }
 
-  // Raid Low : entrée gratuite mais groupe de 3 à 10 exigé.
-  if (targetMapId === "low") {
+  // Raid Low / QZ : groupe de 3 à 10 exigé.
+  if (targetMapId === "low" || targetMapId === "qz") {
+    const qzEntry = targetMapId === "qz";
     let groupSize = 0;
     try { groupSize = Number(getNetGroup()?.members?.length) || 0; } catch { groupSize = 0; }
     if (groupSize < 3) {
       SFX.play("swDeny");
-      showToast("Raid Low — groupe de 3 joueurs minimum requis", 2.4);
+      showToast(qzEntry ? "QZ — groupe de 3 joueurs minimum requis" : "Raid Low — groupe de 3 joueurs minimum requis", 2.4);
       return false;
     }
     if (groupSize > 10) {
       SFX.play("swDeny");
-      showToast("Raid Low — groupe de 10 joueurs maximum", 2.4);
+      showToast(qzEntry ? "QZ — groupe de 10 joueurs maximum" : "Raid Low — groupe de 10 joueurs maximum", 2.4);
       return false;
     }
   }
@@ -36704,7 +36705,7 @@ function pickElectroArcTargets(center) {
     }
   } catch {}
   try {
-    const noPvp = rules?.convoy === true;
+    const noPvp = rules?.convoy === true || isLowRaidMap();
     const remotes = getNetplayRemotes?.();
     const myFirm = String(account?.user?.faction || "").toLowerCase();
     if (!noPvp && remotes) {
@@ -37941,11 +37942,17 @@ function tickLowGateWalls(st) {
   const want = !st || st.phase === "idle" || st.phase === "countdown";
   const has = zoneWalls.some((w) => w?.lowGate === true);
   if (want && !has) {
-    // Seulement si le joueur est dans la cuvette fermée (sous la barre) :
-    // jamais enfermé dehors.
-    const top = Math.max(...gate.map((w) => w.y + w.h / 2));
-    const right = Math.max(...gate.map((w) => w.x + w.w / 2));
-    if (!(Number(player?.x) < right && Number(player?.y) > top)) return;
+    // Seulement si le joueur est dans la zone fermée : jamais enfermé dehors.
+    const box = lowLayout()?.gateBox;
+    if (box) {
+      const px = Number(player?.x), py = Number(player?.y);
+      if (!(px > box.x1 && px < box.x2 && py > box.y1 && py < box.y2)) return;
+    } else {
+      // Low : cuvette sous la barre.
+      const top = Math.max(...gate.map((w) => w.y + w.h / 2));
+      const right = Math.max(...gate.map((w) => w.x + w.w / 2));
+      if (!(Number(player?.x) < right && Number(player?.y) > top)) return;
+    }
     for (const w of gate) zoneWalls.push(w);
   } else if (!want && has) {
     for (let i = zoneWalls.length - 1; i >= 0; i--) if (zoneWalls[i]?.lowGate === true) zoneWalls.splice(i, 1);
@@ -37964,8 +37971,20 @@ function markLowDiscoveredNpcs(st) {
   }
 }
 
+// Maps de raid de groupe (même moteur) : la Low et la QZ.
 function isLowRaidMap() {
-  return String(window.__CURRENT_MAP_ID__ || "").toLowerCase() === "low" && rules?.raidLow === true;
+  const id = String(window.__CURRENT_MAP_ID__ || "").toLowerCase();
+  return (id === "low" || id === "qz") && rules?.raidLow === true;
+}
+
+// Raid QZ (disposition kind "qz") : textes et paliers propres.
+function isQzRaid() {
+  return isLowRaidMap() && lowLayout()?.kind === "qz";
+}
+
+// Bot : la logique Low (zones, relais, Century) seulement dans la Low.
+function isLowMapOnly() {
+  return isLowRaidMap() && !isQzRaid();
 }
 
 function lowLayout() {
@@ -38002,24 +38021,23 @@ function lowRelayMinimapMarks() {
 }
 
 // Destination du portail retour Low pour CE joueur : X-3 de sa firme.
+// QZ : X-7 de sa firme (lowLayout.returnLevel / returnKey).
 function factionReturnTarget() {
   let sector = "1";
   try { sector = String(getFaction((account.user || getCurrentUserFull())?.faction)?.sector || "1"); } catch {}
-  const mapBySector = { 1: "1-3", 2: "2-3", 3: "3-3" };
-  const portalBySector = { 1: "p_13_to_low", 2: "p_23_to_low", 3: "p_33_to_low" };
-  return { toMap: mapBySector[sector] || "1-3", toPortal: portalBySector[sector] || "p_13_to_low" };
+  if (!["1", "2", "3"].includes(sector)) sector = "1";
+  const L = rules?.lowLayout || null;
+  const level = Math.max(1, Math.floor(Number(L?.returnLevel) || 3));
+  const key = String(L?.returnKey || "low");
+  return { toMap: `${sector}-${level}`, toPortal: `p_${sector}${level}_to_${key}` };
 }
 
 // Sortie Low vers la map d'origine (firme) : portail extérieur.
 function leaveLowToOrigin(reason) {
-  const sector = String(getFaction((account.user || getCurrentUserFull())?.faction)?.sector || "1");
-  const mapBySector = { 1: "1-3", 2: "2-3", 3: "3-3" };
-  const portalBySector = { 1: "p_13_to_low", 2: "p_23_to_low", 3: "p_33_to_low" };
-  const toMap = mapBySector[sector] || "1-3";
-  const toPortal = portalBySector[sector] || "p_13_to_low";
+  const { toMap, toPortal } = factionReturnTarget();
   if (reason) {
     try { showNotification(reason, 3, "info"); } catch {}
-    try { addGameLog(`Raid Low — ${reason}`, "info"); } catch {}
+    try { addGameLog(isQzRaid() ? `QZ — ${reason}` : `Raid Low — ${reason}`, "info"); } catch {}
   }
   if (typeof window.__SWITCH_MAP__ === "function") {
     window.__SWITCH_MAP__(toMap, toPortal).catch(() => window.__GO_TO_MAP__?.(toMap, toPortal));
@@ -38041,7 +38059,20 @@ function applyLowRaidReward(reward) {
   } else if (!account.user) {
     loadAccountUser();
   }
+  const qz = reward.raid === "qz" || String(reward.map || "") === "qz";
+  const directLines = [];
   if (account.user && applyReward) {
+    // Ressources directes (QZ : huile indoctrinée).
+    for (const entry of Array.isArray(reward.direct) ? reward.direct : []) {
+      const resource = String(entry?.resource || "");
+      const qty = Math.max(0, Math.floor(Number(entry?.qty) || 0));
+      if (!resource || qty <= 0) continue;
+      account.user.inventory ||= {};
+      account.user.inventory.resources ||= {};
+      account.user.inventory.resources[resource] = Math.max(0, Math.floor(Number(account.user.inventory.resources[resource]) || 0)) + qty;
+      directLines.push(`Vous avez reçu ${formatInteger(qty)} ${getResourceName(resource, qty)}`);
+      try { trackResourceGain(resource, qty); } catch {}
+    }
     account.user.credits = Math.max(0, Math.floor(Number(account.user.credits) || 0)) + credits;
     account.user.stats ||= { honor: 0, exp: 0, rankPoints: 0, lifetimeKills: 0 };
     const serverTotalExp = reward.totalExp == null ? null : Math.max(0, Math.floor(Number(reward.totalExp) || 0));
@@ -38066,12 +38097,16 @@ function applyLowRaidReward(reward) {
   markProgressDirty();
   saveProgressNow();
   showNotificationGroup([
-    share > 1 ? `Raid Low terminée — récompense partagée entre ${share} joueurs` : "Raid Low terminée",
+    qz ? "QZ terminée" : share > 1 ? `Raid Low terminée — récompense partagée entre ${share} joueurs` : "Raid Low terminée",
     `Vous avez reçu ${formatInteger(credits)} crédits`,
     `Vous avez gagné ${formatInteger(gainedXp)} XP`,
     `Vous avez gagné ${formatInteger(gainedHonor)} honneur`,
+    ...directLines,
   ], "reward");
-  addGameLog(`Raid Low terminée · +${formatInteger(credits)} crédits · +${formatInteger(gainedXp)} XP · +${formatInteger(gainedHonor)} honneur`, "reward");
+  addGameLog(qz
+    ? `QZ terminée · +${formatInteger(credits)} crédits · +${formatInteger(gainedXp)} XP · +${formatInteger(gainedHonor)} honneur`
+    : `Raid Low terminée · +${formatInteger(credits)} crédits · +${formatInteger(gainedXp)} XP · +${formatInteger(gainedHonor)} honneur`, "reward");
+  for (const lineText of directLines) addGameLog(lineText, "reward");
 }
 
 // Fin du raid façon GG classique (mort du Century Falcon) : 3-2-1 →
@@ -38100,7 +38135,7 @@ function scheduleLowRaidEnd() {
   countdown(3700);
   setTimeout(() => {
     if (!stillInLow()) return;
-    showNotification("Raid Low terminée", 4, "reward", { log: false });
+    showNotification(isQzRaid() ? "QZ terminée" : "Raid Low terminée", 4, "reward", { log: false });
   }, 6700);
   setTimeout(() => {
     lowRaidClient.endScheduled = false;
@@ -38203,7 +38238,7 @@ function tickLowRaidClient() {
   if (st.phase === "done" && lowRaidClient.endFor !== st.endsAt) {
     lowRaidClient.endFor = st.endsAt;
     lowRaidClient.doneSeenAt = Date.now();
-    addGameLog("Raid Low — Century Falcon abattu ! Récompense partagée entre les participants présents.", "reward");
+    addGameLog(isQzRaid() ? "QZ — Gygerim Overlord abattu !" : "Raid Low — Century Falcon abattu ! Récompense partagée entre les participants présents.", "reward");
     scheduleLowRaidEnd();
   }
   // Secours : instance refermée (retour en attente) alors qu'on y est encore
@@ -38239,7 +38274,9 @@ function tickLowRaidClient() {
   if (st.phase === "countdown") {
     const token = ++lowRaidClient.countdownToken;
     const remaining = Math.max(1, Math.min(5, Math.ceil((Number(st.endsAt) - Date.now()) / 1000)));
-    addGameLog(`Raid Low — départ dans ${remaining} seconde${remaining > 1 ? "s" : ""} !`, "info");
+    addGameLog(isQzRaid()
+      ? `QZ — départ dans ${remaining} seconde${remaining > 1 ? "s" : ""} !`
+      : `Raid Low — départ dans ${remaining} seconde${remaining > 1 ? "s" : ""} !`, "info");
     for (let s = remaining; s >= 1; s--) {
       const delay = Math.max(0, (remaining - s) * 1000 + 60);
       setTimeout(() => {
@@ -38250,6 +38287,10 @@ function tickLowRaidClient() {
     return;
   }
   lowRaidClient.countdownToken++;
+  if (st.phase === "run" && isQzRaid()) {
+    tickQzRaidNotices(st, prevPhase, prevSubKey);
+    return;
+  }
   if (st.phase === "run") {
     if (st.relaysDone > prevRelays && prevPhase === "run") {
       showNotification(`RELAIS ${st.relaysDone} / ${st.relayCount} ACTIVÉ`, 3, "reward");
@@ -38278,10 +38319,39 @@ function tickLowRaidClient() {
   if (st.phase === "done") {
     // (géré plus haut : endFor)
   } else if (st.phase === "failed") {
-    showNotification("Raid Low perdu", 3, "info");
-    addGameLog("Raid Low — plus aucun membre du groupe en vie : la Low est fermée.", "info");
+    if (isQzRaid()) {
+      showNotification("QZ perdue", 3, "info");
+      addGameLog("QZ — plus aucun membre du groupe en vie : la QZ est fermée.", "info");
+    } else {
+      showNotification("Raid Low perdu", 3, "info");
+      addGameLog("Raid Low — plus aucun membre du groupe en vie : la Low est fermée.", "info");
+    }
   } else if (st.phase === "idle" && prevPhase === "countdown") {
-    addGameLog("Raid Low — départ annulé (groupe incomplet).", "info");
+    addGameLog(isQzRaid() ? "QZ — départ annulé (groupe incomplet)." : "Raid Low — départ annulé (groupe incomplet).", "info");
+  }
+}
+
+// QZ : garde initiale, puis paliers du Gygerim Overlord (1/10 de
+// durabilité → invulnérable + groupe autour de lui).
+function tickQzRaidNotices(st, prevPhase, prevSubKey) {
+  const L = lowLayout();
+  const bossName = NPC_TYPES[L?.bossType]?.name || L?.bossName || "Gygerim Overlord";
+  if (prevPhase !== "run") {
+    lowRaidClient.qzGroupShown = 0;
+    showNotification("QZ — détruisez la garde !", 3, "info");
+    addGameLog("QZ — détruisez la garde : le Gygerim Overlord est invulnérable tant qu'elle vit.", "info");
+    return;
+  }
+  const subKey = `${st.sub}:${st.relay}`;
+  if (subKey === prevSubKey && st.sub !== "phase") return;
+  if (st.sub === "phase" && Number(st.group) > 0 && lowRaidClient.qzGroupShown !== st.group) {
+    lowRaidClient.qzGroupShown = st.group;
+    const total = Math.max(1, Number(st.totalSteps) || 10);
+    const count = Math.max(0, Number(st.groupSize) || 0);
+    showNotification(`Phase ${st.group} / ${total} — ${count} ennemis`, 4, "info");
+    addGameLog(`QZ · Phase ${st.group}/${total} · ${count} ennemis`, "info");
+  } else if (st.sub === "boss" && subKey !== prevSubKey) {
+    showNotification(`Défense du ${bossName} désactivée — le combat reprend`, 3, "info");
   }
 }
 
@@ -38315,8 +38385,8 @@ function drawLowRaidZone(ox, oy) {
   const t = performance.now() / 1000;
   ctx.save();
   // Base QG + station de soin (croix verte qui tourne une fois active).
-  const hx = L.hq.x + ox, hy = L.hq.y + oy;
-  if (lowOnScreen(hx, hy, 700)) {
+  const hx = (L.hq?.x ?? -1e6) + ox, hy = (L.hq?.y ?? -1e6) + oy;
+  if (L.hq && lowOnScreen(hx, hy, 700)) {
     if (relaysDone > 0) {
       ctx.save();
       ctx.strokeStyle = "rgba(80,255,125,0.55)";
@@ -38343,7 +38413,9 @@ function drawLowRaidZone(ox, oy) {
       ctx.textAlign = "center";
       ctx.fillStyle = "#eaffff";
       ctx.font = "900 22px system-ui";
-      ctx.fillText(st.phase === "countdown" ? "RAID LOW — DÉPART IMMINENT" : "RAID LOW — EN ATTENTE DU GROUPE", ex, ey);
+      ctx.fillText(isQzRaid()
+        ? (st.phase === "countdown" ? "QZ — DÉPART IMMINENT" : "QZ — EN ATTENTE DU GROUPE")
+        : (st.phase === "countdown" ? "RAID LOW — DÉPART IMMINENT" : "RAID LOW — EN ATTENTE DU GROUPE"), ex, ey);
       ctx.font = "800 18px system-ui";
       ctx.fillStyle = "#9fe8ff";
       ctx.fillText(`Membres du groupe présents : ${st.ready}/${Math.max(st.need, st.min)} (min. ${st.min})`, ex, ey + 28 * worldTextScale);
@@ -40723,13 +40795,13 @@ function netPvpBlocked(t) {
     } catch {}
     return true;
   }
-  // GG d'hiver : aucun PvP, ni sur les joueurs ni sur leurs P.E.T.
-  if ((t._netPlayer || t._netPet) && rules?.convoy === true) {
+  // GG d'hiver, Low, QZ : aucun PvP, ni sur les joueurs ni sur leurs P.E.T.
+  if ((t._netPlayer || t._netPet) && (rules?.convoy === true || isLowRaidMap())) {
     try {
       const nowMs = performance.now();
       if (nowMs - lastPvpSafeToastAt > 3000) {
         lastPvpSafeToastAt = nowMs;
-        showToast("Pas de PvP dans la GG d'hiver", 1.4);
+        showToast(rules?.convoy === true ? "Pas de PvP dans la GG d'hiver" : isQzRaid() ? "Pas de PvP en QZ" : "Pas de PvP dans la Low", 1.4);
       }
     } catch {}
     return true;
@@ -55877,15 +55949,13 @@ function ensureStarMapArt() {
       try {
         const [wmod, smod] = await Promise.all([
           import(`../../MAPS/${n.folder}/WORLD.js`),
-          n.id === "qz" ? Promise.resolve(null) : import(`../../MAPS/${n.folder}/SPAWNS.js`),
+          import(`../../MAPS/${n.folder}/SPAWNS.js`),
         ]);
         const W = wmod?.WORLD || { w: 11000, h: 7000 };
         const portals = (smod?.getZonePortals?.(W) || [])
           .filter((p) => p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y)))
           .map((p) => ({ id: p.id, x: Number(p.x), y: Number(p.y), toMap: p.toMap, toPortal: p.toPortal,
-            hidden: p.hidden, factionReturn: p.factionReturn, shortcutCreditCost: p.shortcutCreditCost }));
-        if (n.id === "qz" && wmod.QZ_ENTRY) portals.push({ id: "qz_entry", x: wmod.QZ_ENTRY.x,
-          y: W.h * wmod.QZ_ENTRY.yRatio, hidden: true, arrival: true });
+            hidden: p.hidden, factionReturn: p.factionReturn, factionLevel: p.factionLevel, shortcutCreditCost: p.shortcutCreditCost }));
         let walls = [];
         try { walls = smod?.getZoneWalls?.(W) || []; } catch {}
         starMapArt.set(key, { w: Number(W.w) || 11000, h: Number(W.h) || 7000, portals, walls });
@@ -55940,7 +56010,7 @@ function drawStarMapRoutes() {
         let targetId = p.toMap;
         if (p.factionReturn) {
           const sector = getFaction((account.user || getCurrentUserFull())?.faction)?.sector || "1";
-          targetId = `${sector}-3`;
+          targetId = `${sector}-${Math.max(1, Math.floor(Number(p.factionLevel) || 3))}`;
         }
         const target = starMapById.get(String(targetId).toLowerCase());
         const pair = related.find(r => r.a === target?.id || r.b === target?.id) || related[0];

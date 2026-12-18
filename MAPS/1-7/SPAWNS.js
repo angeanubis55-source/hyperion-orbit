@@ -108,6 +108,7 @@ export function getZonePortals(WORLD) {
       y: 3500,
       r: 260,
       toMap: "qz",
+      toPortal: "p_qz_return",
       entryResource: "hybrid_alloy",
       entryResourceCost: 30,
     },

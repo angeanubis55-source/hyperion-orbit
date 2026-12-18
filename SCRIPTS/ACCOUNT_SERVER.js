@@ -1117,7 +1117,8 @@ export function awardNpcKill(accountId, npcType, mapId, rewardPercent, ownsKill,
     // toast n'affichait jamais "Vous avez reçu X Rinusk". Seul le propriétaire
     // du loot (killer) les reçoit, comme en solo.
     let direct = [];
-    if (ownsKill === true) {
+    // Caches de raid (QZ) : ressources directes pour chaque participant.
+    if (ownsKill === true || /_Raid_Cache$/.test(type)) {
       try {
         const rolled = rollNpcAssemblyDirect(type);
         if (Array.isArray(rolled) && rolled.length) {

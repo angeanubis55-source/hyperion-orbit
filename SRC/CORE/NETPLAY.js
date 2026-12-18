@@ -1875,6 +1875,9 @@ export function ensureNetplayConnection() {
       // Raid Low : dernier état connu (phase, vague, compte à rebours).
       const int = (v, d = 0) => Math.max(0, Math.floor(Number(v) || d));
       netLowRaid = {
+        raid: String(msg.raid || "low"),
+        group: int(msg.group),
+        groupSize: int(msg.groupSize),
         phase: String(msg.phase || "idle"),
         step: int(msg.step),
         sub: String(msg.sub || ""),

@@ -33,6 +33,7 @@ const {
   PET_LEASH,
 } = AC;
 import { tickLowRaid, getLowRaidState, lowRaidHomeReturnOpen, lowRaidJoinable, lowRaidIdle, dropLowRaid } from "./LOW_RAID.js";
+import { tickQzRaid, getQzRaidState, qzRaidHomeReturnOpen, qzRaidJoinable, qzRaidIdle, dropQzRaid } from "./QZ_RAID.js";
 import { tickWinterGate, getWinterGateState, persistWinterGate, winterGateRejoin, winterGateRejoinSpot } from "./WINTER_GATE.js";
 import { damagePlayerLayers } from "../COMBAT/COMBAT_RULES.js";
 import { handleAccountApi, getAccountGameplayData, verifyWsToken, recordPvpKill, recordPvpPetKill, awardNpcKill, awardPvpKill, flushNpcRewards, grantSundayModule, grantSundayTickets, grantSundayAmmo, grantStrikeConsolation, setFireworkLauncher, setMineLayer, consumeExtra, consumeTech, consumeBootyKey, grantBootyStock, grantBootySpecial, listFriends, friendFollowers, findUserByPseudo, hasFriendRequest, isBlockedBy, clanIdOfUser, clanTagOfUser, clanMemberUserIds, setClanPresenceProvider, setClanBasesProvider, onClanTagRenamed, recordClanWarKill, adminGiveCredits, adminGiveExperience, adminGiveHonor, adminGiveModule, adminGiveTitle, adminListAccounts, adminDebugAccount, adminDeleteAccount, adminResetGalaxyGate, adminGiveGalaxyGate, adminDroneDesigns, adminGiveDroneDesign, adminShipFamilies, adminCatalog, adminInventory, adminGiveItem, adminAdjustStock, adminRemoveOwned, adminSetPosition, adminRename, adminSetFaction, adminResetPassword, adminGenerateAccount, appendPlayerLogs, adminPlayerLogs, adminLogAction, adminActionLog, adminStats } from "./ACCOUNT_SERVER.js";
@@ -70,6 +71,9 @@ const ABILITY_CLOAK_SILENT = new Set([
 // les boutons, le serveur tranche en autorité (anti-contournement).
 const NO_CLOAK_MAPS = new Set(["alpha", "beta", "gamma", "delta", "epsilon",
   "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "winter", "qz", "low", "maudite"]);
+// PvP coupé (joueurs et P.E.T, mines comprises) : GG d'hiver + raids de
+// groupe Low et QZ.
+const PVP_OFF_MAPS = new Set(["winter", "low", "qz"]);
 function ownsAbility(profile, skill) {
   // Source unique : MOVEMENT_RULES.shipOwnsAbility (Police + designs).
   try { return shipOwnsAbility(profile?.shipId, skill); } catch { return false; }
@@ -397,8 +401,8 @@ function broadcastChargedShot(room, state, hit, now) {
     target: String(hit.target || hit.uid), x: state.x, y: state.y, at: now, until: now + 1200 }));
 }
 function applyServerAbilityDamage(room, sim, victim, damage, pen, now, sourceId, sourceProfile = null, weaken = 0, secondary = false, execute = false) {
-  // GG d'hiver : aucun PvP (seuls les NPC pourraient toucher un joueur).
-  if (String(sim?.mapId || victim?.serverMap || "") === "winter" && !sim?.entries?.has(String(sourceId))) {
+  // GG d'hiver / Low / QZ : aucun PvP (seuls les NPC peuvent toucher un joueur).
+  if (PVP_OFF_MAPS.has(mapOfKey(String(sim?.mapId || victim?.serverMap || ""))) && !sim?.entries?.has(String(sourceId))) {
     return { total: 0, hp: 0, sh: 0, bypass: 0 };
   }
   const context = {
@@ -1887,7 +1891,7 @@ setInterval(() => {
 // ============================================================
 const mapMines = new Map(); // map -> Map(id -> mine)
 let mineSequence = 0;
-const MINE_NO_PVP_MAPS = new Set(["winter"]);
+const MINE_NO_PVP_MAPS = PVP_OFF_MAPS;
 // Extras en jeu (IEM / ISH / SMB / CL04K-XL) : stock data.extras, 1 unité
 // par utilisation acceptée. Camouflage CPU : l'activation payée reste
 // acquise (rechargement de page, suspension en Galaxy Gate) jusqu'à une
@@ -2569,7 +2573,7 @@ async function handleStarJumpRequest(ws, peer, fromMap, target, setMapId) {
   }
 }
 
-const HANGAR_SESSION_MAPS = new Set(["winter", "low"]);
+const HANGAR_SESSION_MAPS = new Set(["winter", "low", "qz"]);
 function handleHangarArrivalRequest(ws, peer, accountId, fromMap, hangarId, setMapId) {
   const { id, state } = peer, now = Date.now();
   const reply = body => { if (ws.readyState === 1) ws.send(JSON.stringify({ t: 'hangarArrival', hangarId, ...body })); };
@@ -2837,8 +2841,19 @@ function roomFor(mapId) {
 function mapOfKey(key) {
   return String(key || "").toLowerCase().split("#")[0];
 }
+// Maps de raid de groupe (une instance par groupe) et leur contrôleur.
+const RAID_CTRL = {
+  low: { tick: tickLowRaid, state: getLowRaidState, homeOpen: lowRaidHomeReturnOpen, joinable: lowRaidJoinable, idle: lowRaidIdle, drop: dropLowRaid },
+  qz: { tick: tickQzRaid, state: getQzRaidState, homeOpen: qzRaidHomeReturnOpen, joinable: qzRaidJoinable, idle: qzRaidIdle, drop: dropQzRaid },
+};
+function isRaidMap(map) {
+  return Object.prototype.hasOwnProperty.call(RAID_CTRL, String(map || ""));
+}
+function raidCtrl(keyOrMap) {
+  return RAID_CTRL[mapOfKey(keyOrMap)] || null;
+}
 function isLowInstanceKey(key) {
-  return String(key || "").startsWith("low#");
+  return String(key || "").includes("#") && isRaidMap(mapOfKey(key));
 }
 const lowInstanceOwner = new Map(); // clé d'instance -> "g:<groupe>" | "p:<pid>"
 const lowInstanceEmptySince = new Map();
@@ -2852,24 +2867,24 @@ function lowOwnerOf(pid) {
   return `p:${pid}`;
 }
 // Instance encore ouverte de ce groupe (pas lancée ou en cours).
-function lowFindJoinable(owner, except = "") {
+function lowFindJoinable(owner, except = "", map = "low") {
   let best = null, bestSize = -1;
   for (const [key, own] of lowInstanceOwner) {
-    if (own !== owner || key === except || !lowRaidJoinable(key)) continue;
+    if (own !== owner || key === except || mapOfKey(key) !== map || !raidCtrl(key)?.joinable(key)) continue;
     const size = rooms.get(key)?.size || 0;
     if (size > bestSize) { best = key; bestSize = size; }
   }
   return best;
 }
-function newLowInstance(owner) {
-  const key = `low#${++lowInstanceSeq}`;
+function newLowInstance(owner, map = "low") {
+  const key = `${map}#${++lowInstanceSeq}`;
   lowInstanceOwner.set(key, owner);
   return key;
 }
 // Entrée dans la Low : instance ouverte du groupe, sinon une nouvelle.
-function lowInstanceFor(pid) {
+function lowInstanceFor(pid, map = "low") {
   const owner = lowOwnerOf(pid);
-  return lowFindJoinable(owner) || newLowInstance(owner);
+  return lowFindJoinable(owner, "", map) || newLowInstance(owner, map);
 }
 // Avant le lancement : un joueur entré seul (ou avant de grouper) rejoint
 // l'instance de son groupe. Même map, même position : seul le contenu
@@ -2878,14 +2893,16 @@ function regroupLowInstance(key, room, now) {
   lowInstanceEmptySince.delete(key);
   if (now < Number(lowRegroupAt.get(key) || 0)) return;
   lowRegroupAt.set(key, now + 1000);
-  if (!lowRaidIdle(key)) return;
+  const ctrl = raidCtrl(key);
+  const map = mapOfKey(key);
+  if (!ctrl || !ctrl.idle(key)) return;
   for (const [pid, entry] of [...room]) {
     const owner = lowOwnerOf(pid);
     if (owner === lowInstanceOwner.get(key)) continue;
-    let target = lowFindJoinable(owner, key);
+    let target = lowFindJoinable(owner, key, map);
     if (!target) {
       if (room.size === 1) { lowInstanceOwner.set(key, owner); continue; }
-      target = newLowInstance(owner);
+      target = newLowInstance(owner, map);
     }
     room.delete(pid);
     try { broadcastRoom(room, JSON.stringify({ t: "leave", id: String(pid) }), pid); } catch {}
@@ -2893,7 +2910,7 @@ function regroupLowInstance(key, room, now) {
     roomFor(target).set(pid, entry);
     ensureNpcSim(target);
     try { sendBoxSync(entry.ws, target); } catch {}
-    try { if (entry.ws.readyState === 1) entry.ws.send(JSON.stringify(getLowRaidState(target))); } catch {}
+    try { if (entry.ws.readyState === 1) entry.ws.send(JSON.stringify(ctrl.state(target))); } catch {}
   }
 }
 // Instance vide depuis 10 s : tout son état est libéré.
@@ -2913,7 +2930,7 @@ function reapLowInstance(key, now) {
   lowInstanceOwner.delete(key);
   lowInstanceEmptySince.delete(key);
   lowRegroupAt.delete(key);
-  dropLowRaid(key);
+  try { raidCtrl(key)?.drop(key); } catch {}
 }
 
 // Depart immediat (portail / changement de map) : previent l'ancienne room
@@ -3449,8 +3466,8 @@ wss.on("connection", (ws) => {
   let mapId = "1-1";
   // Clé de room/simu : la map, sauf la Low (instance du groupe, "low#<n>").
   const rk = () => {
-    if (mapId !== "low") return mapId;
-    if (!state._lowKey) state._lowKey = lowInstanceFor(id);
+    if (!isRaidMap(mapId)) return mapId;
+    if (!state._lowKey || mapOfKey(state._lowKey) !== mapId) state._lowKey = lowInstanceFor(id, mapId);
     return state._lowKey;
   };
   let state = { id, pseudo: "Pilote", shipId: "", x: 0, y: 0, angle: 0, dead: false, hpPct: 1, shPct: 1, atk: false, tx: 0, ty: 0, updatedAt: Date.now(), connectedAt: Date.now(),
@@ -3484,7 +3501,7 @@ wss.on("connection", (ws) => {
       serverMap: map, portalCdUntil: now + 5000, updatedAt: now, _rejPos: null });
     if (map !== mapId) {
       removeFromAllRooms(id);
-      if (map === "low") state._lowKey = lowInstanceFor(id);
+      if (isRaidMap(map)) state._lowKey = lowInstanceFor(id, map);
       mapId = map;
       roomFor(rk()).set(id, { ws, state });
       ensureNpcSim(rk());
@@ -3510,8 +3527,8 @@ wss.on("connection", (ws) => {
       arrival = mapTransition(serverMaps, state, mapId, nextMap, state._account?.faction, now);
       // Fin du raid Low : retour direct à la base mère de sa firme (X-1),
       // réservé aux participants d'un run terminé.
-      if (!arrival && mapId === "low" && !instance && !(state.pvpDead === true || state.hp <= 0)
-        && nextMap === respawnMap(state._account?.faction, "low") && lowRaidHomeReturnOpen(rk(), id)) {
+      if (!arrival && isRaidMap(mapId) && !instance && !(state.pvpDead === true || state.hp <= 0)
+        && nextMap === respawnMap(state._account?.faction, "low") && raidCtrl(mapId)?.homeOpen(rk(), id)) {
         arrival = baseArrival(serverMaps, nextMap, state._account?.faction);
       }
       // Reprise d'une instance sauvegardée : son économie reste locale.
@@ -3521,7 +3538,7 @@ wss.on("connection", (ws) => {
         && state._account?.eternalGate?.inRun === true;
       if (!arrival && !state._joined && instance
         && ((String(savedMap).toLowerCase() === nextMap
-          && ["alpha", "beta", "gamma", "eternal", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "qz"].includes(nextMap))
+          && ["alpha", "beta", "gamma", "eternal", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened"].includes(nextMap))
           || eternalRun)) arrival = { instance: true };
     }
     if (!arrival || instance !== (arrival.instance === true)) return false;
@@ -4320,8 +4337,8 @@ if (!payTechUse(ws, accountId, skill)) return;
         const me = room.get(id);
         if (!foe || !me) return;
         if (foe === me || me.state.pvpDead === true || !(me.state.hp > 0)) return;
-        // GG d'hiver : pas de PvP.
-        if (mapId === "winter") return;
+        // GG d'hiver / Low / QZ : pas de PvP.
+        if (PVP_OFF_MAPS.has(mapId)) return;
         if (msg.ability === "ability_hyperion_qa"
           && foe.state.safe === true) return;
         const profile = refreshCombatProfile(me.state, accountId, mapId);
@@ -4612,8 +4629,8 @@ if (!payTechUse(ws, accountId, skill)) return;
         const me = room.get(id);
         if (!foe || !me) return;
         if (foe === me || me.state.pvpDead === true || !(me.state.hp > 0)) return;
-        // GG d'hiver : on ne tire pas non plus sur les P.E.T des autres.
-        if (mapId === "winter") return;
+        // GG d'hiver / Low / QZ : on ne tire pas non plus sur les P.E.T des autres.
+        if (PVP_OFF_MAPS.has(mapId)) return;
         const profile = refreshCombatProfile(me.state, accountId, mapId);
         msg = validateCombatHit(profile, msg, me.state);
         if (!msg) {
@@ -4945,7 +4962,7 @@ if (!payTechUse(ws, accountId, skill)) return;
       instancePeers.delete(id);
       if (nextMap !== mapId) {
         // Entrée dans la Low : instance ouverte du groupe, sinon une neuve.
-        if (nextMap === "low") state._lowKey = lowInstanceFor(id);
+        if (isRaidMap(nextMap)) state._lowKey = lowInstanceFor(id, nextMap);
         removeFromAllRooms(id);
         mapId = nextMap;
         roomFor(rk()).set(id, { ws, state });
@@ -4972,8 +4989,8 @@ if (!payTechUse(ws, accountId, skill)) return;
         ws.send(JSON.stringify({ t: "groupUpdate", group: socialDescribeGroup(id, socialCtx()) }));
       } catch {}
       // Raid Low : état courant pour le nouvel arrivant (vague en cours, etc.).
-      if (nextMap === "low") {
-        try { ws.send(JSON.stringify(getLowRaidState(rk()))); } catch {}
+      if (isRaidMap(nextMap)) {
+        try { ws.send(JSON.stringify(raidCtrl(nextMap).state(rk()))); } catch {}
       }
       // GG d'hiver : session en cours (attente, convoi, chrono).
       if (nextMap === "winter") {
@@ -5228,7 +5245,7 @@ if (!payTechUse(ws, accountId, skill)) return;
       const requestedMap = String(msg.map || mapId).toLowerCase();
       if (requestedMap !== mapId) {
         if (!changeMap(requestedMap)) { correctState(); return; }
-        if (requestedMap === "low") state._lowKey = lowInstanceFor(id);
+        if (isRaidMap(requestedMap)) state._lowKey = lowInstanceFor(id, requestedMap);
         removeFromAllRooms(id);
         mapId = requestedMap;
         state._trail = null;
@@ -6171,11 +6188,11 @@ setInterval(() => {
     } catch {}
     // Raid Low : contrôleur de vagues en groupe (ralliement -> 5 s ->
     // vagues enchaînées -> Century Falcon -> récompense fixe).
-    if (mapOfKey(key) === "low") {
+    if (isRaidMap(mapOfKey(key))) {
       try {
         const lowSim = npcSims.get(key);
         if (lowSim && typeof lowSim.setRaidWave === "function") {
-          tickLowRaid(key, room, lowSim, {
+          raidCtrl(key).tick(key, room, lowSim, {
             describe: (pid) => describePeer(pid),
             sendTo: (pid, obj) => sendToPeer(pid, obj),
             broadcast: (obj) => broadcastRoom(room, JSON.stringify(obj)),

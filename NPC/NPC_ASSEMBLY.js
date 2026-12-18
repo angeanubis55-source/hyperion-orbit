@@ -85,6 +85,8 @@ const BOX_QTY = Object.freeze({ regular: [1, 1], boss: [1, 2], uber: [2, 3] });
 
 // Direct inventaire : { ressource, NPC -> quantité [min, max] }, drop 100 %.
 export const ASSEMBLY_DIRECT_TABLE = Object.freeze([
+  // Fin de QZ (cache de raid) : huile indoctrinée.
+  Object.freeze({ resource: "indoctrinated_oil", drops: Object.freeze({ npc_Qz_Raid_Cache: [1, 3] }) }),
   Object.freeze({
     resource: "rinusk",
     drops: Object.freeze({

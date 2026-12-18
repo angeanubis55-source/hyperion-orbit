@@ -5,9 +5,7 @@ import { createStarMapLayout, pairStarMapPortals, projectStarMapPortal, findStar
 
 const maps = new Map(await Promise.all(nodes.map(async n => {
   const world = await import(`../MAPS/${n.folder}/WORLD.js`);
-  const portals = n.id === 'qz'
-    ? [{ id: 'qz_entry', x: world.QZ_ENTRY.x, y: world.WORLD.h * world.QZ_ENTRY.yRatio, arrival: true, hidden: true }]
-    : (await import(`../MAPS/${n.folder}/SPAWNS.js`)).getZonePortals(world.WORLD);
+  const portals = (await import(`../MAPS/${n.folder}/SPAWNS.js`)).getZonePortals(world.WORLD);
   return [n.id, { ...world.WORLD, portals }];
 })));
 const layout = createStarMapLayout(nodes, unit, size, art, maps);
@@ -77,7 +75,7 @@ test('LOW, QZ et le sens unique de 5-2 respectent les regles reelles', () => {
   assert.equal(low.length, 3);
   assert.ok(low.every(r => r.conditional && !r.oneWay && r.destination.id === 'p_low_return'));
   const qz = layout.routes.filter(r => r.b === 'qz');
-  assert.equal(qz.length, 3); assert.ok(qz.every(r => r.oneWay && r.destination.arrival));
+  assert.equal(qz.length, 3); assert.ok(qz.every(r => r.conditional && !r.oneWay && r.destination.id === 'p_qz_return'));
   const pirate = layout.routes.find(r => r.a === '5-2' && r.b === '4-4');
   assert.ok(pirate.oneWay && pirate.destination.hidden);
   assert.equal(layout.routes.find(r => [r.a, r.b].includes('5-2') && [r.a, r.b].includes('4-5')).oneWay, false);
@@ -106,8 +104,10 @@ test('le trajet part de la carte actuelle et se termine par le portail BL choisi
   }
 });
 
-test('QZ ne devient jamais un raccourci de retour et les arrivees cachees restent a sens unique', () => {
-  assert.equal(findStarMapItinerary(layout.routes, 'qz', '1-1'), null);
+test('QZ ne ressort que vers la X-7 de sa firme et les arrivees cachees restent a sens unique', () => {
+  const out = findStarMapItinerary(layout.routes, 'qz', '2-7', { sector: '2' });
+  assert.deepEqual(out?.maps, ['qz', '2-7']);
+  assert.equal(findStarMapItinerary(layout.routes, 'qz', '1-7', { sector: '2' })?.maps[1], '2-7');
   const pirate = layout.routes.find(r => r.a === '5-2' && r.b === '4-4');
   assert.ok(findStarMapItinerary(layout.routes, '5-2', '4-4', { via: { from: '5-2', portalId: pirate.source.id } }));
   assert.equal(findStarMapItinerary(layout.routes, '4-4', '5-2', { via: { from: '4-4', portalId: pirate.destination.id } }), null);

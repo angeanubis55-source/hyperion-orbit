@@ -1,0 +1,170 @@
+// MAPS/BLIGHTED_MAP/SPAWNS.js — QZ (raid de groupe, 3 à 10 joueurs).
+// Même système que la Low : instance par groupe, sas fermé à l'entrée
+// jusqu'au départ (groupe complet sur la map → 5 s), contrôleur serveur
+// SCRIPTS/QZ_RAID.js. Chaque camp porte raidWave (phase) :
+//  1 = garde initiale (30 Viral Kristallon) — boss invulnérable tant
+//      qu'elle vit ;
+//  2 = Gygerim Overlord, immobile au fond de la map ;
+//  3..12 = paliers : chaque 1/10 de durabilité perdue, le boss redevient
+//      invulnérable et un groupe apparaît autour de lui (à abattre pour
+//      reprendre le combat).
+
+export const QZ_RAID_MIN = 3;
+export const QZ_RAID_MAX = 10;
+
+// Arrivée + zone sûre (portail de retour au même endroit).
+export const QZ_ENTRY_POINT = Object.freeze({ x: 650, y: 3500, r: 600 });
+
+// Sas d'entrée : boîte fermée (haut, bas, droite ; le cadre de la map
+// ferme la gauche) retirée au départ du raid. Côté client (murs joueurs).
+export const QZ_GATE_BOX = Object.freeze({ x1: 200, y1: 2700, x2: 1700, y2: 4300 });
+export const QZ_GATE_WALLS = Object.freeze([
+  Object.freeze({ x: 950, y: 2700, w: 1620, h: 120, lowGate: true }),  // haut
+  Object.freeze({ x: 950, y: 4300, w: 1620, h: 120, lowGate: true }),  // bas
+  Object.freeze({ x: 1700, y: 3500, w: 120, h: 1720, lowGate: true }), // porte (droite)
+]);
+
+export const QZ_BOSS_TYPE = "npc_Gygerim_Overlord";
+export const QZ_BOSS = Object.freeze({ x: 9900, y: 3500 });
+export const QZ_GUARD = Object.freeze({ x: 7900, y: 3500, type: "npc_Viral_Kristallon", count: 30 });
+
+// Paliers (identiques à l'ancienne QZ solo) : 10 groupes de plus en plus gros.
+export const QZ_PHASE_GROUPS = Object.freeze(Array.from({ length: 10 }, (_, index) => {
+  const base = (index % 2 === 0 ? 2 : 3) + index * 3;
+  return Object.freeze([
+    Object.freeze({ type: "npc_Viral_Kristallon", count: base }),
+    Object.freeze({ type: "npc_Viral_Gygerthrall", count: base }),
+  ]);
+}));
+
+export const QZ_GUARD_PHASE = 1;
+export const QZ_BOSS_PHASE = 2;
+export function qzGroupPhase(k) { return 2 + Number(k || 0); } // k = 1..10
+
+export function getZoneWalls(WORLD) {
+  const W = Number(WORLD?.w) || 11000, H = Number(WORLD?.h) || 7000;
+  const B = 200;
+  return [
+    // Cadre tout autour de la map : impossible d'en sortir.
+    { x: W / 2, y: B / 2, w: W, h: B },
+    { x: W / 2, y: H - B / 2, w: W, h: B },
+    { x: B / 2, y: H / 2, w: B, h: H - 2 * B },
+    { x: W - B / 2, y: H / 2, w: B, h: H - 2 * B },
+  ];
+}
+
+export function getZoneSpawns(WORLD) {
+  const W = Number(WORLD?.w) || 11000, H = Number(WORLD?.h) || 7000;
+  const camps = [];
+  // Garde : 6 paquets de 5 devant le boss.
+  const packs = 6;
+  for (let i = 0; i < QZ_GUARD.count; i++) {
+    const p = i % packs, slot = Math.floor(i / packs);
+    const pa = p * (Math.PI * 2 / packs) + 0.4;
+    const px = QZ_GUARD.x + Math.cos(pa) * 750, py = QZ_GUARD.y + Math.sin(pa) * 1100;
+    const sa = slot * 2.1;
+    const sr = slot === 0 ? 0 : 110 + 20 * slot;
+    camps.push({
+      type: QZ_GUARD.type,
+      x: Math.round(Math.max(400, Math.min(W - 400, px + Math.cos(sa) * sr))),
+      y: Math.round(Math.max(400, Math.min(H - 400, py + Math.sin(sa) * sr))),
+      fixed: true,
+      respawn: 2,
+      maxAlive: 1,
+      aggroRange: 1400,
+      leashRange: 2600,
+      aggroHold: 8,
+      raidWave: QZ_GUARD_PHASE,
+      noRespawn: true,
+      hunter: true,
+    });
+  }
+  // Boss : immobile (tire sans bouger).
+  camps.push({
+    type: QZ_BOSS_TYPE,
+    x: QZ_BOSS.x,
+    y: QZ_BOSS.y,
+    fixed: true,
+    stationary: true,
+    speed: 0,
+    respawn: 2,
+    maxAlive: 1,
+    aggroRange: 1500,
+    leashRange: 3000,
+    aggroHold: 8,
+    raidWave: QZ_BOSS_PHASE,
+    noRespawn: true,
+    hunter: true,
+    qzBoss: true,
+  });
+  // Paliers : groupes autour du boss, agressifs.
+  const area = {
+    x1: Math.max(300, QZ_BOSS.x - 700), y1: Math.max(300, QZ_BOSS.y - 700),
+    x2: Math.min(W - 300, QZ_BOSS.x + 700), y2: Math.min(H - 300, QZ_BOSS.y + 700),
+  };
+  QZ_PHASE_GROUPS.forEach((group, index) => {
+    for (const spawn of group) {
+      for (let i = 0; i < spawn.count; i++) {
+        camps.push({
+          type: spawn.type,
+          x: QZ_BOSS.x,
+          y: QZ_BOSS.y,
+          spawnArea: area,
+          respawn: 2,
+          maxAlive: 1,
+          aggroRange: 3000,
+          leashRange: 5000,
+          aggroHold: 8,
+          raidWave: qzGroupPhase(index + 1),
+          noRespawn: true,
+          hunter: true,
+        });
+      }
+    }
+  });
+  return camps;
+}
+
+export function getZonePortals(WORLD) {
+  // Atterrissage : les portails X-7 visent "p_qz_return" (au centre du sas).
+  // Retour : X-7 de la firme, résolu au saut (factionLevel 7).
+  return [
+    {
+      id: "p_qz_return",
+      x: QZ_ENTRY_POINT.x,
+      y: QZ_ENTRY_POINT.y,
+      r: 260,
+      factionReturn: true,
+      factionLevel: 7,
+      factionKey: "qz",
+      toMap: "2-7",
+      toPortal: "p_27_to_qz",
+    },
+  ];
+}
+
+export function getZoneSafeModules(WORLD) {
+  return {
+    zone: { kind: "circle", x: QZ_ENTRY_POINT.x, y: QZ_ENTRY_POINT.y, r: QZ_ENTRY_POINT.r },
+    modules: [],
+    beacons: [],
+  };
+}
+
+// Disposition transmise au client (rules.lowLayout) : même moteur que la Low.
+export const QZ_LAYOUT = Object.freeze({
+  kind: "qz",
+  label: "QZ",
+  entry: QZ_ENTRY_POINT,
+  gateBox: QZ_GATE_BOX,
+  boss: QZ_BOSS,
+  bossType: QZ_BOSS_TYPE,
+  bossName: "Gygerim Overlord",
+  phaseCount: QZ_PHASE_GROUPS.length,
+  steps: [],
+  relayCount: 0,
+  returnLevel: 7,
+  returnKey: "qz",
+  min: QZ_RAID_MIN,
+  max: QZ_RAID_MAX,
+});

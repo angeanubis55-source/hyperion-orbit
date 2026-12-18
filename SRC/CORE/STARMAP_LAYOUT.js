@@ -40,7 +40,7 @@ export function findStarMapItinerary(routes, from, to, { sector = '1', via = nul
   const add = (r, reverse) => {
     const source = reverse ? r.destination : r.source, destination = reverse ? r.source : r.destination;
     const a = reverse ? r.b : r.a, b = reverse ? r.a : r.b;
-    if (source.hidden || source.arrival || (source.factionReturn && b.toLowerCase() !== `${sector}-3`)) return;
+    if (source.hidden || source.arrival || (source.factionReturn && b.toLowerCase() !== `${sector}-${Math.max(1, Math.floor(Number(source.factionLevel) || 3))}`)) return;
     edges.push({ key: r.key, from: a, to: b, portalId: source.id, arrivalPortalId: destination.id,
       cost: Math.max(0, Number(source.shortcutCreditCost) || 0), conditional: r.conditional });
   };
