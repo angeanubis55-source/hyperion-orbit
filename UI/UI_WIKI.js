@@ -4,6 +4,16 @@
 // Les tableaux de référence sont générés depuis les données du jeu
 // (boutique, NPC, gates, minerais...) : ils suivent tout seuls les
 // changements d'équilibrage. Seuls les guides sont rédigés à la main.
+//
+// WIKI_SYNC — dernier passage complet sur le wiki : version 0.775 (18/12/2026).
+// Couvre les patch notes jusqu'à la Version 775 : Low restructurée et
+// instanciée par groupe, QZ de groupe (Gygerim), reprise des raids et des
+// groupes après redémarrage, condition bot « Allié du groupe sous »,
+// presets 2 configs, cosmétiques de drones par vaisseau, luminosité du fond.
+// Prochaine grosse mise à jour : repartir des changements APRÈS 0.775
+// (git log / diff depuis le commit qui contient ce marqueur), puis
+// remonter ce numéro. Les textes ajoutés sont aussi à traduire (SRC/I18N).
+export const WIKI_SYNC_VERSION = "0.775";
 
 import { CATALOG } from "../SRC/CORE/CATALOG.js";
 import { SHIP_PACKS, getShipDesignBaseId, getShipDesignIds, isRemovedShipPack } from "../SHIP/SHIP_PACKS.js";
@@ -168,6 +178,7 @@ function pageCommandes(ctx) {
       "<b>Zoom du jeu :</b> Paramètres → Disposition, boutons − / +. De 60 % à 100 % par paliers de 10 %.",
       "Le zoom ne réduit que le monde (vaisseaux, NPC, box, tirs) : l'interface, les fenêtres et les noms restent à taille normale.",
       "<b>Langue :</b> Paramètres → Langue. Français, English, Deutsch, Español, Svenska, 日本語, Русский.",
+      "<b>Fond de map :</b> Paramètres, case « Afficher le fond » : curseur de luminosité de 0 à 100 % (0 % = fond désactivé).",
     ])),
     card("Barre rapide et munitions", list([
       "Les slots contiennent munitions, roquettes, compétences, formations, IEM / ISH.",
@@ -212,6 +223,7 @@ function pageVaisseaux() {
       "Chaque hangar a 2 configurations indépendantes : bascule avec la touche Changer configuration.",
       "Exemple : config 1 = full lasers + bouclier, config 2 = full vitesse pour fuir ou voyager.",
       "Coque et bouclier de chaque config sont conservés quand tu bascules.",
+      "Les presets d'équipement enregistrent les configs 1 et 2 en entier : vaisseau, drones, P.E.T et cosmétiques. « Appliquer » remplit les deux configs d'un coup.",
     ])),
     card("Designs", list([
       "Un design est une apparence rattachée à une coque : il faut posséder le vaisseau parent.",
@@ -249,6 +261,7 @@ function pageDrones() {
       `Ils gagnent une part de ton expérience et montent jusqu'au niveau ${gold(DRONE_MAX_LEVEL)} (bonus et apparence évoluent).`,
       "Les designs de drones (drops de Galaxy Gates) se placent dans la case <b>Effet</b> et ajoutent un bonus.",
       "Designs cosmétiques (boutique, onglet DESIGNS DRONES) : dans la case <b>Cosmétique</b>, ils remplacent l'apparence du drone (taille réelle, effet animé pour certains) sans changer ses bonus. Un exemplaire par drone.",
+      "Chaque vaisseau et chaque config a ses propres cosmétiques : équipe-les sur chaque vaisseau où tu veux les voir.",
       "Design d'effet <b>Spartan</b> : combine Havoc et Hercules (1 % dégâts, 2 % bouclier et 2 % PV bonus par drone). Uniquement à l'assemblage : 1 design Havoc + 1 design Hercules + 225 Schism des Galaxy Gates.",
     ])),
     card("Choisir sa formation", list([
@@ -381,11 +394,13 @@ function pageCombat() {
       "Après destruction : réparation à la base, au portail le plus proche ou sur place quand c'est disponible.",
       "En Galaxy Gate, les vies sont limitées et les choix dépendent de la gate.",
       "Depuis les maps 4-x, le retour base se fait à la base X-8 de ta firme.",
+      "Low : réparation à l'entrée de la Low. QZ : réparation en X-8 de ta firme, et il faut repayer l'entrée pour revenir.",
     ])),
     card("PvP", list([
       "Les joueurs des autres firmes sont hostiles en dehors de tes maps sûres.",
       "Détruire un joueur rapporte de l'honneur ; certaines munitions et lasers ont un bonus PvP.",
       "Les noms : blanc = toi, cyan = alliés, rouge = ennemis, jaune clair = ton groupe.",
+      "Pas de PvP en Low ni en QZ : chaque groupe a sa propre instance.",
     ])),
   ];
 }
@@ -424,7 +439,8 @@ function npcTableHtml(entries) {
 function pageMaps() {
   const own = [["X-1, X-2", 1], ["X-3", 2], ["X-4", 3], ["X-5", 10], ["X-6, X-7", 11], ["X-8", 12]];
   const enemy = [["X-3, X-4", 5], ["X-2", 13], ["X-5", 14], ["X-6, X-7", 15], ["X-1", 16], ["X-8", 17]];
-  const special = [["4-1, 4-2, 4-3", 8], ["4-4", 9], ["4-5", 12], ["5-2 (pirates)", 12], ["Maudite", 12], ["Galaxy Gates, Low, QZ", "Pièces / entrée"]];
+  const special = [["4-1, 4-2, 4-3", 8], ["4-4", 9], ["4-5", 12], ["5-2 (pirates)", 12], ["Maudite", 12], ["Galaxy Gates", "Pièces"],
+    ["Low (X-3)", "Groupe 3–10"], ["QZ (X-7)", "Groupe 3–10 + 30 alliages"]];
   return [
     card("Secteurs des firmes", list([
       `${gold("1-x")} = MMO, ${gold("2-x")} = EIC, ${gold("3-x")} = VRU. Les maps vont de X-1 (débutant) à X-8 (très dur), plus les BL.`,
@@ -435,6 +451,7 @@ function pageMaps() {
       "<b>5-2 :</b> map pirate, avec son comptoir.",
       "<b>1-BL, 2-BL, 3-BL :</b> maps doubles (distance d'aggro des NPC ×2).",
       "<b>X-BL :</b> carrefour des BL, par le portail central de 1-BL / 2-BL / 3-BL. Ultra Mindfire Behemoth au centre (20 Ultra SteadFast à sa mort), Ultra Abide et Ultra SteadFast. Munitions dédiées : AUREUS-12 et OBR-100.",
+      "<b>Low et QZ :</b> raids de groupe instanciés, voir l'onglet Raids Low & QZ.",
     ])),
     card("Portails et voyage", list([
       "Vole sur un portail puis appuie sur la touche Portail.",
@@ -746,6 +763,45 @@ function pageGates() {
   ];
 }
 
+function pageRaids() {
+  return [
+    card("Raid Low", list([
+      "Accès : portail Low de la X-3 de ta firme, entrée gratuite. Groupe de 3 à 10 joueurs obligatoire.",
+      "Chaque groupe a sa propre instance : ses NPC, ses relais, son boss et sa récompense. Tu ne vois que les membres de ton groupe.",
+      "Le raid démarre (5 s) quand tout le groupe est dans la zone d'attente en bas de la map ; la barrière s'ouvre alors.",
+      "10 zones de NPC en paquets. Chaque NPC se réveille seul quand il te voit, quand tu le vois ou quand il est touché.",
+      "4 relais à charger en tirant dessus. Ils s'ouvrent un par un, quand le relais précédent est chargé et les zones avant lui nettoyées.",
+      "Minimap : relais rouge = fermé, orange / vert clignotant = ouvert, vert = chargé.",
+      "4 relais chargés et toutes les zones nettoyées : le Century Falcon apparaît avec 20 Vagrant, renvoyés dès qu'il n'en reste que 3.",
+      "La base au centre de la map soigne les joueurs proches.",
+      "Mort : réparation à l'entrée de la Low. Si plus aucun membre du groupe n'est en vie, le raid est perdu.",
+      "Century Falcon détruit : 36,4 M crédits, 7 M XP et 26 400 honneur au total, partagés à parts égales entre les participants présents, puis retour à la base X-1 de ta firme.",
+      "Le portail d'entrée sert aussi de sortie vers la X-3 de ta firme.",
+    ]), { span: true }),
+    card("QZ", list([
+      "Accès : portail QZ de la X-7 de ta firme, 30 alliages hybrides par entrée. Groupe de 3 à 10 joueurs obligatoire.",
+      "Une instance par groupe. La QZ démarre (5 s) quand tous les membres en ligne du groupe sont dans le sas.",
+      "Garde : 30 Viral Kristallon dispersés sur la map. Tant qu'elle vit, le Gygerim Overlord (60 M de coque, 60 M de bouclier) est invulnérable.",
+      "Ensuite, à chaque 10 % de vie perdus, le boss redevient invulnérable et une vague de Kristallon et Gygerthrall apparaît autour de lui. Il faut la vider pour reprendre (10 vagues en tout).",
+      "Le Gygerim tire dans toute la map : 1 tir de 40 000 toutes les 2 s, sur un joueur au hasard, jamais le même deux fois de suite. Pas de PvP en QZ.",
+      "Mort : réparation en X-8 de ta firme. Pour revenir, il faut repasser par le portail QZ de la X-7 et repayer 30 alliages hybrides. Le bot le fait tout seul et rejoint la QZ en cours de son groupe.",
+      "Garde assez d'alliages hybrides pour plusieurs entrées. Si plus aucun membre du groupe n'est en vie dans la QZ, elle est perdue.",
+      "Boss tué : chaque membre du groupe présent dans la QZ reçoit 2 000 000 crédits, 2 000 000 XP, 50 000 honneur et 1 à 3 Huiles indoctrines, puis retourne en X-8. Un joueur mort qui n'est pas revenu avant la fin ne touche rien.",
+    ]), { span: true }),
+    card("Vaisseaux conseillés", list([
+      "Option 1 : Orcus avec un peu de bouclier, en tirant à la SAB pour recharger son bouclier.",
+      "Option 2 : Solace en suicide, sans bouclier, avec 2 custom events sur l'aptitude Nano-réparateur :",
+    ]) + `<p>${["• « Coque sous 40 % » → Aptitude Nano-réparateur, pour se soigner.",
+      "• « Allié du groupe sous 50 % de vie » → Aptitude Nano-réparateur, pour soigner les alliés (25 % de leurs PV max, 50 % avec le Solace Plus).",
+      "Les deux events partagent la même recharge : l'aptitude part dès qu'une des deux conditions est remplie."].map(esc).join("<br />")}</p>`),
+    card("Rappel ISH / IEM", `<p>${esc("Règle bien l'ISH et l'IEM dans les custom events : déclenche-les sur une vraie condition (coque basse, plusieurs NPC sur toi), jamais en boucle, sinon ils sont en recharge quand tu en as vraiment besoin.")}</p>`),
+    card("Redémarrage du serveur", list([
+      "Après un redémarrage ou une mise à jour, tu reviens dans ta Low ou ta QZ avec sa progression, et ton groupe est reconstruit.",
+      "Reconnecte-toi dans les 3 minutes pour retrouver ton raid ; ta place dans le groupe est gardée 10 minutes.",
+    ]), { span: true }),
+  ];
+}
+
 function pageEvenements() {
   const hitac = resolveNpcReward(HITAC_SNOW_TYPE) || {};
   const minion = resolveNpcReward(HITAC_SNOW_MINION_TYPE) || {};
@@ -892,6 +948,12 @@ function pageBot() {
       "Actions : IEM, ISH, SMB, camouflage, high tech, aptitudes du vaisseau, roquettes, salves, mines, feux d'artifice, formation, configuration, munition, mode du P.E.T, touche de raccourci, emplacement de la barre.",
       "Une action impossible n'est jamais lancée : aptitude d'un autre vaisseau, high tech ou roquette sans stock, recharge en cours, cible hors portée, P.E.T absent.",
       "La recharge de l'événement évite qu'il se relance en boucle.",
+      "Condition « Allié du groupe sous » : déclenche une action quand un membre du groupe passe sous un % de vie (ex. Nano-réparateur du Solace pour le soigner).",
+    ]), { span: true }),
+    card("Low et QZ", list([
+      "Choisis « LOW » ou « QZ » comme map de travail : le bot y va seul, attend son groupe puis enchaîne les objectifs.",
+      "Onglet Low : le bot répare en grand cercle dans l'espace central sous un seuil de coque réglable.",
+      "Onglet QZ : guide complet. Le bot garde le Gygerim pour la fin et repaie l'entrée tout seul après une mort.",
     ]), { span: true }),
     card("P.E.T", list([
       "Activation, carburant et réparation automatiques.",
@@ -915,10 +977,12 @@ function pageSocial() {
       "Le chef (couronne) peut verrouiller les invitations et exclure un membre.",
       "Chaque carte de membre montre vaisseau, map, distance, coque, bouclier et sa cible.",
       "Le chef peut poser un point de ralliement sur la mini-carte.",
+      "Après un redémarrage ou une mise à jour du serveur, les groupes sont reconstruits automatiquement.",
     ])),
     card("Partage en groupe", list([
       "Sur la même map, crédits, XP et honneur des NPC sont partagés équitablement.",
       "Pas de partage des cargo-box, des récompenses de quête, ni en Galaxy Gate.",
+      "Low : récompense finale partagée entre les participants. QZ : récompense complète pour chacun.",
       "Seul le vrai tueur compte dans les statistiques NPC & Grades.",
     ])),
     card("Amis, clan, chat", list([
@@ -947,6 +1011,7 @@ function pageFaq() {
     qa("Je meurs en boucle", list(["Redescends d'une map.", "Charge Duranium / Promerium sur le bouclier.", "Repars avec le bouclier plein.", "Garde une config 2 de fuite et utilise ISH / IEM."])),
     qa("Ma soute est pleine", list(["Vends au comptoir ou raffine.", "Active la vente automatique dans l'onglet Soute du BOT.", "Le gear Cargo Trader vend hors base."])),
     qa("Je ne peux pas entrer sur une map", list(["Vérifie le niveau requis (onglet Maps).", "Les gates demandent d'être construites (onglet Galaxy Gates)."])),
+    qa("Je ne peux pas entrer dans la Low ou la QZ", list(["Il faut être en groupe de 3 à 10 joueurs.", "QZ : 30 alliages hybrides par entrée.", "Après la fin d'un raid, ressors puis reviens pour en relancer un."])),
     qa("Une fenêtre a disparu", list(["Rouvre-la depuis le dock.", "La touche Masquer / restaurer ré-affiche tout.", "Paramètres → Réinitialiser les fenêtres."])),
     qa("Le BOT ne fait rien", list(["Au moins un NPC coché (mode Kill) ?", "La map de travail est-elle accessible ?", "La soute est-elle pleine sans vente auto ?", "Le P.E.T a-t-il du carburant ?"])),
     qa("Le jeu rame", list(["Paramètres : baisse la qualité graphique ou désactive des effets.", "Ferme les fenêtres inutiles."])),
@@ -973,6 +1038,7 @@ const PAGES = [
   { id: "quetes", label: "Quêtes & passe", build: pageQuetes },
   { id: "progression", label: "Progression", build: pageProgression },
   { id: "galaxy", label: "Galaxy Gates", build: pageGates },
+  { id: "raids", label: "Raids Low & QZ", build: pageRaids },
   { id: "evenements", label: "Événements", build: pageEvenements },
   { id: "pet", label: "P.E.T", build: pagePet },
   { id: "boosters", label: "Boosters", build: pageBoosters },
