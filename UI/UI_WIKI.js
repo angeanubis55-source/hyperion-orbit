@@ -394,7 +394,7 @@ function pageCombat() {
       "Après destruction : réparation à la base, au portail le plus proche ou sur place quand c'est disponible.",
       "En Galaxy Gate, les vies sont limitées et les choix dépendent de la gate.",
       "Depuis les maps 4-x, le retour base se fait à la base X-8 de ta firme.",
-      "Low : réparation à l'entrée de la Low. QZ : réparation en X-8 de ta firme, et il faut repayer l'entrée pour revenir.",
+      "Low : réparation à la base X-1 de ta firme. QZ : réparation en X-8 de ta firme, et il faut repayer l'entrée pour revenir.",
     ])),
     card("PvP", list([
       "Les joueurs des autres firmes sont hostiles en dehors de tes maps sûres.",
@@ -774,7 +774,7 @@ function pageRaids() {
       "Minimap : relais rouge = fermé, orange / vert clignotant = ouvert, vert = chargé.",
       "4 relais chargés et toutes les zones nettoyées : le Century Falcon apparaît avec 20 Vagrant, renvoyés dès qu'il n'en reste que 3.",
       "La base au centre de la map soigne les joueurs proches.",
-      "Mort : réparation à l'entrée de la Low. Si plus aucun membre du groupe n'est en vie, le raid est perdu.",
+      "Mort : réparation à la base X-1 de ta firme ; l'entrée de la Low est gratuite pour revenir. Si plus aucun membre du groupe n'est en vie, le raid est perdu.",
       "Century Falcon détruit : 36,4 M crédits, 7 M XP et 26 400 honneur au total, partagés à parts égales entre les participants présents, puis retour à la base X-1 de ta firme.",
       "Le portail d'entrée sert aussi de sortie vers la X-3 de ta firme.",
     ]), { span: true }),
