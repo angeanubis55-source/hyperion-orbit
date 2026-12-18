@@ -2261,6 +2261,16 @@ setInterval(saveNpcRespawns, 5000).unref?.();
 // gardent ; s'il revient (pid stable u_<id>), rattachement silencieux
 // sans leave/join. Seul un vrai départ purge (leave + hors ligne).
 const PEER_GRACE_MS = 12_000;
+// Juste après un redémarrage (mise à jour), le refresh automatique recharge
+// tout le jeu (cache vidé) : bien plus de 12 s. Grâce longue pendant ce
+// temps, sinon le joueur quittait son groupe et sa Low / QZ reprise
+// (instance vidée puis supprimée) avant même d'avoir fini de charger.
+const SERVER_STARTED_AT = Date.now();
+const RESTART_WINDOW_MS = 5 * 60_000;
+const RESTART_PEER_GRACE_MS = 120_000;
+function peerGraceMs(now = Date.now()) {
+  return now - SERVER_STARTED_AT < RESTART_WINDOW_MS ? RESTART_PEER_GRACE_MS : PEER_GRACE_MS;
+}
 const peerGrace = new Map(); // pid -> timeout
 const peerNoGrace = new Map(); // pid -> at (kick/ban/suppression : purge immédiate, flag expiré à 60 s)
 
@@ -2281,6 +2291,7 @@ function dropStaleEntry(pid) {
 
 function finalizePeerGone(pid, snap) {
   const key = String(pid);
+  try { if (socialGroupOf(key)) console.log(`[multi:social] ${key} hors ligne (fin de grâce) : quitte son groupe`); } catch {}
   const ctx = {
     id: key, state: snap?.state, authed: !!snap?.authed,
     send: () => {},
@@ -2304,19 +2315,20 @@ function schedulePeerGrace(pid, snap) {
     }
   }
   if (peerGrace.has(key)) return;
+  const graceMs = peerGraceMs();
   // Tag : la boucle 10 s et la simu NPC ignorent le fantôme.
   try {
     for (const [, room] of rooms) {
       const e = room.get(key);
-      if (e?.state) { e.state._graceUntil = Date.now() + PEER_GRACE_MS; break; }
+      if (e?.state) { e.state._graceUntil = Date.now() + graceMs; break; }
     }
     const ie = instancePeers.get(key);
-    if (ie?.state) ie.state._graceUntil = Date.now() + PEER_GRACE_MS;
+    if (ie?.state) ie.state._graceUntil = Date.now() + graceMs;
   } catch {}
   peerGrace.set(key, setTimeout(() => {
     peerGrace.delete(key);
     finalizePeerGone(key, snap);
-  }, PEER_GRACE_MS));
+  }, graceMs));
 }const boxRooms = new Map(); // mapId(lower) -> Map(uid -> { type, x, y })
 const boxRoomLoads = new Map(); // mapId -> Promise<Map>
 const boxRespawns = new Map(); // mapId -> [{ uid, type, at }]
@@ -3578,7 +3590,10 @@ wss.on("connection", (ws) => {
   // Clé de room/simu : la map, sauf la Low (instance du groupe, "low#<n>").
   const rk = () => {
     if (!isRaidMap(mapId)) return mapId;
-    if (!state._lowKey || mapOfKey(state._lowKey) !== mapId) state._lowKey = lowInstanceFor(id, mapId);
+    if (!state._lowKey || mapOfKey(state._lowKey) !== mapId) {
+      state._lowKey = lowInstanceFor(id, mapId);
+      try { console.log(`[multi:raid] instance ${id} ${mapId} -> ${state._lowKey} (${lowOwnerOf(id)})`); } catch {}
+    }
     return state._lowKey;
   };
   let state = { id, pseudo: "Pilote", shipId: "", x: 0, y: 0, angle: 0, dead: false, hpPct: 1, shPct: 1, atk: false, tx: 0, ty: 0, updatedAt: Date.now(), connectedAt: Date.now(),
@@ -4953,6 +4968,7 @@ if (!payTechUse(ws, accountId, skill)) return;
               // instance (même groupe, même progression), à sa position.
               const raidBack = takeRaidRejoin(stableId);
               if (raidBack) {
+                console.log(`[multi:raid] reprise ${stableId} -> ${raidBack.key}`);
                 mapId = raidBack.map;
                 state._lowKey = raidBack.key;
                 raidRejoinSpot = { x: raidBack.x, y: raidBack.y };
@@ -5089,7 +5105,10 @@ if (!payTechUse(ws, accountId, skill)) return;
       instancePeers.delete(id);
       if (nextMap !== mapId) {
         // Entrée dans la Low : instance ouverte du groupe, sinon une neuve.
-        if (isRaidMap(nextMap)) state._lowKey = lowInstanceFor(id, nextMap);
+        if (isRaidMap(nextMap)) {
+          state._lowKey = lowInstanceFor(id, nextMap);
+          console.log(`[multi:raid] entrée ${id} ${mapId} -> ${state._lowKey} (${lowOwnerOf(id)})`);
+        }
         removeFromAllRooms(id);
         mapId = nextMap;
         roomFor(rk()).set(id, { ws, state });
