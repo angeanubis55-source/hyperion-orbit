@@ -918,14 +918,30 @@
             <small class="botNote">Sous le seuil, le bot coupe le combat et tourne en grand rond dans le grand espace central en esquivant les NPC, jusqu'à la fin de la réparation.</small>
           </section>
           <!-- QZ -->
-          <section class="botSection" data-bot-section="qz">
-            <div class="botSectionTitle">Combat</div>
-            <small class="botNote">Choisis « QZ » comme map de travail (onglet Configuration). Le bot paie l'entrée (30 alliages hybrides) et attend son groupe dans le sas.</small>
-            <small class="botNote">Le Gygerim Overlord est toujours gardé pour la fin : le bot le lâche dès qu'une vague le rend invulnérable, quelles que soient les priorités réglées.</small>
-          </section>
-          <section class="botSection" data-bot-section="qz">
-            <div class="botSectionTitle">Réparation</div>
+          <section class="botSection botSpan botGuide" data-bot-section="qz">
+            <div class="botSectionTitle">QZ — guide complet</div>
+            <div class="botGuideHead">Lancement</div>
+            <small class="botNote">Choisis « QZ » comme map de travail (onglet Configuration). Le bot va au portail QZ de la X-7 de ta firme, paie l'entrée (30 alliages hybrides) puis attend son groupe dans le sas.</small>
+            <small class="botNote">Groupe de 3 à 10 joueurs obligatoire. La QZ démarre (5 s) quand tous les membres en ligne du groupe sont dans le sas.</small>
+            <div class="botGuideHead">Déroulement et combat</div>
+            <small class="botNote">D'abord la garde : des Viral Kristallon dispersés sur toute la map. Tant qu'elle vit, le Gygerim Overlord est invulnérable.</small>
+            <small class="botNote">Ensuite, à chaque 10 % de vie perdus, le boss redevient invulnérable et une vague de Kristallon et Gygerthrall apparaît autour de lui. Il faut la vider pour reprendre (10 vagues en tout).</small>
+            <small class="botNote">Le bot vise selon tes priorités et tes NPC cochés, et garde toujours le Gygerim Overlord pour la fin : il le lâche dès qu'une vague le rend invulnérable, quelles que soient les priorités réglées, et se place à sa gauche pour le taper.</small>
+            <small class="botNote">Le Gygerim tire dans toute la map : 1 tir de 40 000 toutes les 2 s, sur un joueur au hasard, jamais le même deux fois de suite. Pas de PvP en QZ.</small>
+            <div class="botGuideHead">Réparation et mort</div>
             <small class="botNote">Attention : pas de réparation en QZ. Le bot combat normalement jusqu'à la mort.</small>
+            <small class="botNote">Mort : réparation en X-8 de ta firme. Pour revenir, il faut repasser par le portail QZ de la X-7 et repayer 30 alliages hybrides. Le bot le fait tout seul et rejoint la QZ en cours de son groupe.</small>
+            <small class="botNote">Garde assez d'alliages hybrides pour plusieurs entrées. Si plus aucun membre du groupe n'est en vie dans la QZ, elle est perdue.</small>
+            <div class="botGuideHead">Vaisseaux conseillés</div>
+            <small class="botNote">Option 1 : Orcus avec un peu de bouclier, en tirant à la SAB pour recharger son bouclier.</small>
+            <small class="botNote">Option 2 : Solace en suicide, sans bouclier, avec 2 custom events sur l'aptitude Nano-réparateur :</small>
+            <small class="botNote">• « Coque sous 40 % » → Aptitude Nano-réparateur, pour se soigner.</small>
+            <small class="botNote">• « Allié du groupe sous 50 % de vie » → Aptitude Nano-réparateur, pour soigner les alliés (25 % de leurs PV max, 50 % avec le Solace Plus).</small>
+            <small class="botNote">Les deux events partagent la même recharge : l'aptitude part dès qu'une des deux conditions est remplie.</small>
+            <div class="botGuideHead">Rappel ISH / IEM</div>
+            <small class="botNote">Règle bien l'ISH et l'IEM dans les custom events : déclenche-les sur une vraie condition (coque basse, plusieurs NPC sur toi), jamais en boucle, sinon ils sont en recharge quand tu en as vraiment besoin.</small>
+            <div class="botGuideHead">Récompense</div>
+            <small class="botNote">Boss tué : chaque membre du groupe présent dans la QZ reçoit 2 000 000 crédits, 2 000 000 XP, 50 000 honneur et 1 à 3 Huiles indoctrines, puis retourne en X-8. Un joueur mort qui n'est pas revenu avant la fin ne touche rien.</small>
           </section>
           <section class="botSection botSpan" data-bot-section="galaxy">
             <div class="botSectionTitle botRowTitle"><span>Gates à faire</span><span class="botMiniActions"><button id="botGgAll" type="button">Tout</button><button id="botGgNone" type="button">Aucun</button></span></div>

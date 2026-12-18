@@ -93,6 +93,8 @@ const SHUFFLE_THREAT_TYPES = new Set([
   "npc_Protegit_maudite3",
 ]);
 const THREAT_SHUFFLE_MS = 3000;
+// Boss QZ (Gygerim Overlord) : 1 tir toutes les 2 s, cadence fixe.
+const QZ_BOSS_SHOT_INTERVAL_S = 2;
 // Hystérésis du top dégâts : il faut dépasser la cible actuelle de 25 %.
 const THREAT_OVERTAKE_MULT = 1.25;
 // Halo Mindfire : pulsation + dévoilage camouflage, toutes les 1 s, rayon 1200.
@@ -451,28 +453,22 @@ export class ZoneNpcSim {
     return p ? { id: pick, x: p.x, y: p.y } : null;
   }
 
-  // Boss QZ : portée de tir = sa portée d'aggro (au moins sa portée laser).
-  qzBossRange(e) {
-    return Math.max(Number(e.shootRange) || 0, this.threatRangeFor(e));
+  // Boss QZ : tire dans toute la map (aucune limite de portée).
+  qzBossRange() {
+    return Infinity;
   }
 
-  // Boss QZ : vise le joueur le plus LOIN à portée. Joueurs les uns sur les
-  // autres (à moins de 200 de la plus grande distance) : tirage au hasard,
-  // en évitant si possible la cible du tir précédent.
+  // Boss QZ : cible tirée au hasard parmi tous les joueurs attaquables de
+  // la map, jamais la même deux fois de suite (sauf s'il n'en reste qu'un).
   qzBossFarTarget(e, nowMs) {
-    const range = this.qzBossRange(e);
     const cands = [];
-    let maxD = -1;
     for (const [pid, p] of this.players) {
       if (!p || p.dead) continue;
       if (!this.validTarget(p) && !this.retaliationOpen(e, pid, nowMs)) continue;
-      const d = Math.hypot(Number(p.x) - e.x, Number(p.y) - e.y);
-      if (!(d <= range)) continue;
-      cands.push({ id: String(pid), x: p.x, y: p.y, d });
-      if (d > maxD) maxD = d;
+      cands.push({ id: String(pid), x: p.x, y: p.y });
     }
     if (!cands.length) return null;
-    let pool = cands.filter((c) => c.d >= maxD - 200);
+    let pool = cands;
     if (pool.length > 1 && e.qzLastShotId != null) {
       const other = pool.filter((c) => c.id !== String(e.qzLastShotId));
       if (other.length) pool = other;
@@ -3398,7 +3394,9 @@ drainPlayerHits() {
         const shotRange = e.qzBoss === true ? this.qzBossRange(e) : e.shootRange;
         if (distance <= shotRange && e.shootCd <= 0) {
           if (e.qzBoss === true) e.qzLastShotId = String(chase.id);
-          e.shootCd = e.jpc ? JPC_LASER.interval : (1 / Math.max(0.001, e.shootRate)) * (0.85 + Math.random() * 0.3);
+          // Boss QZ : cadence fixe, 1 tir toutes les 2 s pile.
+          if (e.qzBoss === true) e.shootCd = QZ_BOSS_SHOT_INTERVAL_S;
+          else e.shootCd = e.jpc ? JPC_LASER.interval : (1 / Math.max(0.001, e.shootRate)) * (0.85 + Math.random() * 0.3);
           if (e.jpc) this.jpcStartVolley(e, chase.id, true, nowMs, nowMs < Number(e.jpcX6Until || 0) ? "x6" : "x4");
           for (let shot = 0; shot < e.burst; shot++) {
             const accuracyPenalty = Math.max(nowMs < Number(e._ddolUntil || 0) ? DDOL_ACCURACY_PENALTY : 0,

@@ -48759,41 +48759,9 @@ function enemyShoot(e, dt, combatTarget = player) {
   if ((e.shootRange ?? -1) <= 0) return;
   if ((e.shootRate ?? 0) <= 0) return;
 
-  if (e.type === "npc_Gygerim_Overlord") {
-    e._farShotCd = Number.isFinite(e._farShotCd) ? e._farShotCd - dt : 5;
-    if (e._farShotCd <= 0) {
-      const farthest = (!player.dead && !isPlayerUntargetable()) ? player : null;
-      if (farthest) {
-        const angle = Math.atan2(farthest.y - e.y, farthest.x - e.x);
-        const projectileSpeed = Math.max(120, e.bulletSpeed || 900);
-        const distance = Math.hypot(farthest.x - e.x, farthest.y - e.y);
-        const muzzle = (e.r || 18) + 12;
-        addCappedProjectile(enemyBullets, {
-          x: e.x + Math.cos(angle) * muzzle,
-          y: e.y + Math.sin(angle) * muzzle,
-          vx: Math.cos(angle) * projectileSpeed,
-          vy: Math.sin(angle) * projectileSpeed,
-          spd: projectileSpeed,
-          r: e.bulletR ?? 7,
-          life: Math.max(2.5, distance / projectileSpeed + 1.5),
-          dmg: Math.max(1, Math.round(vary(e.bulletDmg ?? 10, 0.05) * (isEntityJammed(e) ? 0.9 : 1))),
-          key: e.ammoKey || "x1",
-          scale: e.bulletScale ?? 1.5,
-          sprite: e.bulletSprite || null,
-          target: "player",
-          targetId: null,
-          homing: true,
-          ownerId: e.id,
-          miss: Math.random() < Math.min(1, npcBaseMissChance(e)
-            + npcLaserAccuracyPenalty(e)),
-          hitRadiusBonus: NPC_SHOT_RULES.hitRadiusBonus,
-          longRange: true,
-        }, ENTITY_LIMITS.enemyBullets);
-        e._attackedPlayerRecently = true;
-      }
-      e._farShotCd = 5;
-    }
-  }
+  // Gygerim Overlord (QZ) : tire dans toute la map, 1 tir toutes les 2 s,
+  // sur la cible choisie par le serveur (aggro du snapshot).
+  const qzBossShot = e.type === "npc_Gygerim_Overlord";
 
   e.shootCd = (e.shootCd ?? 0) - dt;
   if (e.shootCd > 0) return;
@@ -48803,7 +48771,7 @@ function enemyShoot(e, dt, combatTarget = player) {
     return;
   }
 
-  const r = e.shootRange || 0;
+  const r = qzBossShot ? Infinity : (e.shootRange || 0);
   const d2p = dist2(e.x, e.y, combatTarget.x, combatTarget.y);
 
   if (d2p > r * r) {
@@ -48812,7 +48780,7 @@ function enemyShoot(e, dt, combatTarget = player) {
   }
 
   const baseCd = 1 / Math.max(0.001, e.shootRate || 1);
-  e.shootCd = e.isJpcBot === true ? 1 : baseCd * (0.85 + Math.random() * 0.3);
+  e.shootCd = e.isJpcBot === true ? 1 : qzBossShot ? 2 : baseCd * (0.85 + Math.random() * 0.3);
 
   const ang0 = Math.atan2(combatTarget.y - e.y, combatTarget.x - e.x);
   // ✅ Pattern de tir joueur (ex. police Awakened) : volée réelle en paire
@@ -48901,7 +48869,7 @@ function enemyShoot(e, dt, combatTarget = player) {
     const vx = Math.cos(ang) * spd;
     const vy = Math.sin(ang) * spd;
 
-    const life = bulletLifeForRange(e.shootRange, spd);
+    const life = qzBossShot ? Math.sqrt(d2p) / spd + 1.5 : bulletLifeForRange(e.shootRange, spd);
     const muzzle = (e.r || 18) + 12;
 
     const baseDmg = e.bulletDmg ?? 10;
@@ -55603,6 +55571,7 @@ updateCurrentUserProgress({
 });
 }
 
+const MAP_SWITCH_PRELOAD_MAX_MS = 3000;
 async function switchMapConfig(nextConfig, { mapId, spawnId = null } = {}) {
   if (!nextConfig?.WORLD || !mapId) throw new Error("Configuration de destination invalide");
   mapSwitchInProgress = true;
@@ -55645,7 +55614,15 @@ async function switchMapConfig(nextConfig, { mapId, spawnId = null } = {}) {
   // ✅ fond de la destination : image + tuiles du point d'arrivée prêtes
   // pendant l'animation de saut (sinon coupure noire à l'arrivée).
   jobs.push(prepareArrivalBackground(mapId, spawnId, nextRules, nextWorld, preparedZonePortals));
-  await Promise.allSettled(jobs);
+  // Plafond d'attente : juste après un refresh (mise à jour, redémarrage)
+  // rien n'est en mémoire et tout recharger prenait 15 à 50 s (saut ou
+  // réparation figés, vaisseau absent) ; une image qui ne répond jamais
+  // bloquait même le saut indéfiniment. Au-delà, la carte s'ouvre et les
+  // images manquantes finissent de charger en arrière-plan.
+  await Promise.race([
+    Promise.allSettled(jobs),
+    new Promise((resolve) => setTimeout(resolve, MAP_SWITCH_PRELOAD_MAX_MS)),
+  ]);
 
   saveStateImmediate();
   gateCompletionPending = false;

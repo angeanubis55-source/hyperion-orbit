@@ -18920,6 +18920,8 @@ html body #profileOverlay #profileWindow.gameWindow > .gameWinBar .gameWinMinBtn
 .botRowTitle { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .botCount { color:rgba(204,228,241,.6); font-weight:800; text-transform:none; letter-spacing:0; }
 .botNote { color:#ffd45a; font-size:11px; line-height:1.45; }
+.botGuide .botNote { display:block; margin:2px 0; }
+.botGuideHead { color:#8fd3ff; font-size:12px; font-weight:800; margin:10px 0 3px; letter-spacing:.3px; }
 .botNote b { color:#ffe14d; }
 /* Champs. */
 .botField { display:grid; gap:4px; color:#eaffff; font-size:12px; font-weight:700; }

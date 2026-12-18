@@ -1383,7 +1383,7 @@ export const NPC_TYPES = {
     passiveNative: false,
     spriteSpeed: 0,
     bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
-    r: 18, hp: 60000000, shield: 60000000, speed: 0, bulletDmg: 60000, bulletSpeed: 4500, shootRange: 1100,
+    r: 18, hp: 60000000, shield: 60000000, speed: 0, bulletDmg: 40000, bulletSpeed: 4500, shootRange: 1100,
     shootRate: 0.5,
   },
   npc_Explosif: {
