@@ -157,18 +157,16 @@ const WINTER_GATE_SKIN = Object.freeze({
   jumpFxPath: null,
 });
 
-// ✅ Portail central de 1-BL / 2-BL / 3-BL vers X-BL : 3 états (560x560,
-// 36 images chacun). DESACTIVE fixe dessous, ACTIVE en boucle animée, JUMP
-// joué au saut.
+// ✅ Portail central de 1-BL / 2-BL / 3-BL vers X-BL (XBL doré) : 3 états
+// fixes 320x320, affichés comme les portails de GG : DESACTIVE (gris),
+// ACTIVE (anneau doré), JUMP (doré lumineux). Animation de saut : celle du
+// portail standard (ASSETS/PORTAL_JUMP, 25 images), teintée dorée.
 const XBL_PORTAL_SKIN = Object.freeze({
-  idle: { src: "ASSETS/PORTAL/X-BL/DESACTIVE.png", w: 560, h: 560, yOff: 0 },
-  open: { src: "ASSETS/PORTAL/X-BL/ACTIVE/1.png", path: "ASSETS/PORTAL/X-BL/ACTIVE/", firstNumber: 1, ext: ".png", frames: 36, fps: 24, w: 560, h: 560, yOff: 0 },
-  jump: { src: "ASSETS/PORTAL/X-BL/JUMP.png", w: 560, h: 560, yOff: 0, scale: 1, spinSpeed: 0, alpha: 1 },
+  idle: { src: "ASSETS/PORTAL/X-BL/DESACTIVE.png", w: 400, h: 400, yOff: 0 },
+  open: { src: "ASSETS/PORTAL/X-BL/ACTIVE.png", w: 400, h: 400, yOff: 0 },
+  jump: { src: "ASSETS/PORTAL/X-BL/JUMP.png", w: 400, h: 400, yOff: 0, scale: 1, spinSpeed: 0, alpha: 1 },
   jumpFxPath: "ASSETS/PORTAL/X-BL/JUMP_FX/",
-  jumpFxFrames: 36,
-  jumpFxFps: 36,
-  jumpFxW: 560,
-  jumpFxH: 560,
+  jumpFxFrames: 25,
 });
 
 // Destinations utilisant le skin pirates : les portails vers 5-2 et vers LOW.
