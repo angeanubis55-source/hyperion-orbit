@@ -2,6 +2,33 @@ import { SHIP_ENGINE_ASSIGNMENTS, SHIP_ENGINE_POSITIONS } from "./SHIP_ENGINE.js
 
 const TAU = Math.PI * 2;
 
+// Ordre de dessin des flammes (dessus / dessous la coque). Les sprites sont
+// vus de haut avec une caméra légèrement inclinée vers le nord : une flamme
+// qui part vers le haut de l'écran s'éloigne de la caméra et passe donc
+// DERRIÈRE la coque ; une flamme qui descend vient vers la caméra et reste
+// devant. Proche de l'horizontale (±15°), c'est la profondeur de chaque
+// réacteur qui décide : le plus haut à l'écran (le plus loin) passe dessous,
+// le plus bas reste dessus. Vérifié sur toutes les classes de réacteurs.
+const ENGINE_UNDER_SLOPE = Math.sin(15 * Math.PI / 180);
+const ENGINE_DEPTH_MARGIN = 4;
+export function markEngineLayers(emitters, heading) {
+  const dirY = Math.sin(heading + Math.PI);
+  let minY = Infinity, maxY = -Infinity;
+  for (const e of emitters) { if (e.y < minY) minY = e.y; if (e.y > maxY) maxY = e.y; }
+  const midY = (minY + maxY) / 2;
+  for (const e of emitters) {
+    if (dirY < -ENGINE_UNDER_SLOPE) e.under = true;
+    else if (dirY > ENGINE_UNDER_SLOPE) e.under = false;
+    else e.under = emitters.length > 1 && e.y < midY - ENGINE_DEPTH_MARGIN;
+  }
+  return emitters;
+}
+// layer : "under" (avant la coque), "over" (après), null = toutes.
+export function engineLayerMatch(emitter, layer) {
+  if (!layer) return true;
+  return layer === "under" ? emitter.under === true : emitter.under !== true;
+}
+
 // Flammes alternatives par engineType (game.xml). Les types absents d'ici
 // retombent sur la flamme par défaut (engine0). Chaque séquence va de la
 // flamme pleine à vide ; son nombre de frames est ramené sur les 16 du défaut.
@@ -79,7 +106,7 @@ export class ShipEngine {
     const drawHeight = Number(pack?.h ?? image?.naturalHeight ?? 1);
     const scaleX = image?.naturalWidth ? drawWidth / image.naturalWidth : 1;
     const scaleY = image?.naturalHeight ? drawHeight / image.naturalHeight : 1;
-    return Object.values(outputs).flatMap(points => {
+    const list = Object.values(outputs).flatMap(points => {
       let point = points?.[frame % points.length];
       if (!point && points?.length) {
         // game.xml officiel incomplet (Spectrum / Spectrum Plus : 31 paires
@@ -94,6 +121,7 @@ export class ShipEngine {
       }
       return point ? [{ x: point[0] * scaleX, y: point[1] * scaleY, calibrated: true }] : [];
     });
+    return markEngineLayers(list, this.heading(entity, pack, frame));
   }
 
   update(entity, pack, dt, enabled = true) {
@@ -111,7 +139,7 @@ export class ShipEngine {
       state.position + (moving ? -1 : 1) * this.fps * dt));
   }
 
-  draw(ctx, entity, pack, imageReady, exactFrame = null) {
+  draw(ctx, entity, pack, imageReady, exactFrame = null, layer = null) {
     const state = this.states.get(entity);
     if (!this.ready || !state || state.position >= this.frames - 0.01) return;
     const v = this.variant(pack);
@@ -120,7 +148,7 @@ export class ShipEngine {
       : this.images[Math.min(this.frames - 1, Math.floor(state.position))];
     if (!imageReady(image)) return;
     const frame = exactFrame ?? this.spriteFrame(entity, pack);
-    const emitters = this.emitters(entity, pack, frame);
+    const emitters = this.emitters(entity, pack, frame).filter(e => engineLayerMatch(e, layer));
     if (!emitters.length) return;
     const angle = this.heading(entity, pack, frame);
     ctx.save();

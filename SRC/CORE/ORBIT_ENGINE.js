@@ -10,7 +10,7 @@ import { createSpriteOutlineCache } from "./SPRITE_OUTLINE_CACHE.js";
 import { createSpriteHitCache } from "./SPRITE_HIT_CACHE.js";
 import { createPhoneControls, pickPhoneAimTarget, drawPhoneAimCone } from "./PHONE_CONTROLS.js";
 import { NpcEngine } from "../../NPC/NPC_ENGINE_RENDERER.js";
-import { ShipEngine } from "../../SHIP/SHIP_ENGINE_RENDERER.js";
+import { ShipEngine, engineLayerMatch } from "../../SHIP/SHIP_ENGINE_RENDERER.js";
 import { PetEngine } from "../../PET/PET_ENGINE_RENDERER.js";
 import { getPetVitalLimits } from "../../PET/PET_VITALS.js";
 import {
@@ -23879,22 +23879,23 @@ function getPlayerSpriteFrame() {
 function updateShipEngineFx(dt) {
   shipEngine.update(player, ACTIVE_SHIP, dt, GAME_SETTINGS.shipSmoke);
 }
-function drawShipEngineFx() {
+// layer : "under" (avant la coque), "over" (après), null = toutes.
+function drawShipEngineFx(layer = null) {
   if (!GAME_SETTINGS.shipSmoke) return;
   // Voyage (Citadel), Postcombustion (Lightning) et Sleight (Keres) :
   // à la place des réacteurs, le speed buff effect.
-  if ((player.travelT || 0) > 0) { drawTravelEngineFx(TRAVEL_DURATION - Number(player.travelT || 0), Number(player.travelT || 0), 24); return; }
-  if ((player.yamatoT || 0) > 0) { drawTravelEngineFx(YAMATO_TRAVEL_DURATION - Number(player.yamatoT || 0), Number(player.yamatoT || 0), 24); return; }
+  if ((player.travelT || 0) > 0) { drawTravelEngineFx(TRAVEL_DURATION - Number(player.travelT || 0), Number(player.travelT || 0), 24, layer); return; }
+  if ((player.yamatoT || 0) > 0) { drawTravelEngineFx(YAMATO_TRAVEL_DURATION - Number(player.yamatoT || 0), Number(player.yamatoT || 0), 24, layer); return; }
   // Tech Speed Burst : mêmes flammes que le voyage.
-  if ((player.speedBurstT || 0) > 0) { drawTravelEngineFx(SPEED_BURST_DURATION - Number(player.speedBurstT || 0), Number(player.speedBurstT || 0), 24); return; }
-  if ((player.lightT || 0) > 0) { drawTravelEngineFx(LIGHT_DURATION - Number(player.lightT || 0), Number(player.lightT || 0), 24); return; }
-  if ((player.solBoostT || 0) > 0) { drawTravelEngineFx(SOLACE_PLUS_BOOST - Number(player.solBoostT || 0), Number(player.solBoostT || 0), 24); return; }
-  if ((player.sleightT || 0) > 0) { drawTravelEngineFx(Number(player.sleightElapsed || 0), 1, 24); return; }
+  if ((player.speedBurstT || 0) > 0) { drawTravelEngineFx(SPEED_BURST_DURATION - Number(player.speedBurstT || 0), Number(player.speedBurstT || 0), 24, layer); return; }
+  if ((player.lightT || 0) > 0) { drawTravelEngineFx(LIGHT_DURATION - Number(player.lightT || 0), Number(player.lightT || 0), 24, layer); return; }
+  if ((player.solBoostT || 0) > 0) { drawTravelEngineFx(SOLACE_PLUS_BOOST - Number(player.solBoostT || 0), Number(player.solBoostT || 0), 24, layer); return; }
+  if ((player.sleightT || 0) > 0) { drawTravelEngineFx(Number(player.sleightElapsed || 0), 1, 24, layer); return; }
   // Tartarus Speed Boost (toggle) : même speed_buff_effect, même décalage 24.
-  if (player.tartBoostOn === true) { drawTravelEngineFx(Number(player.tartBoostElapsed || 0), 1, 24); return; }
-  if (player.tartPlusBoostOn === true) { drawTravelEngineFx(Number(player.tartPlusBoostElapsed || 0), 1, 24); return; }
+  if (player.tartBoostOn === true) { drawTravelEngineFx(Number(player.tartBoostElapsed || 0), 1, 24, layer); return; }
+  if (player.tartPlusBoostOn === true) { drawTravelEngineFx(Number(player.tartPlusBoostElapsed || 0), 1, 24, layer); return; }
   const frame = getPlayerSpriteFrame();
-  shipEngine.draw(ctx, player, ACTIVE_SHIP, isImgReady, frame);
+  shipEngine.draw(ctx, player, ACTIVE_SHIP, isImgReady, frame, layer);
 }
 // Voyage : frame du speed buff (1/2/3). En mouvement : montée 1→2→3 au
 // début, 3 en croisière, descente 3→2→1 à la fin. À l'arrêt : alternance
@@ -23906,10 +23907,10 @@ function travelBuffFrame(elapsed = TRAVEL_DURATION - Number(player.travelT || 0)
   if (remaining < 0.6) return Math.max(1, Math.ceil(remaining / 0.2));
   return 3;
 }
-function drawTravelEngineFx(elapsed, remaining, backOffset = 0) {
-  drawTravelEngineFxFor(player, ACTIVE_SHIP, getPlayerSpriteFrame(), elapsed, remaining, backOffset);
+function drawTravelEngineFx(elapsed, remaining, backOffset = 0, layer = null) {
+  drawTravelEngineFxFor(player, ACTIVE_SHIP, getPlayerSpriteFrame(), elapsed, remaining, backOffset, undefined, layer);
 }
-function drawTravelEngineFxFor(entity, pack, frame, elapsed, remaining, backOffset = 0, moving = Math.hypot(Number(entity.vx || 0), Number(entity.vy || 0)) > 8) {
+function drawTravelEngineFxFor(entity, pack, frame, elapsed, remaining, backOffset = 0, moving = Math.hypot(Number(entity.vx || 0), Number(entity.vy || 0)) > 8, layer = null) {
   if (entity === player ? !GAME_SETTINGS.shipSmoke : GAME_SETTINGS.remoteShipSmoke === false) return;
   const frameIdx = elapsed == null
     ? (moving ? 3 : ((Math.floor(performance.now() / 100) % 2) + 2))
@@ -23920,7 +23921,7 @@ function drawTravelEngineFxFor(entity, pack, frame, elapsed, remaining, backOffs
     try { loadImage(src, { priority: true }); } catch {}
     return;
   }
-  const emitters = shipEngine.emitters(entity, pack, frame);
+  const emitters = shipEngine.emitters(entity, pack, frame).filter(e => engineLayerMatch(e, layer));
   if (!emitters.length) return;
   const angle = shipEngine.heading(entity, pack, frame);
   ctx.save();
@@ -28664,15 +28665,13 @@ function drawHoloClones(ox, oy) {
     const img = playerImgs[idx] || playerImgs[0];
     ctx.save();
     ctx.translate(x, y);
+    // Réacteurs identiques (vivants : état animé dans le tick), dessous puis
+    // dessus la coque selon l'orientation.
+    try { if (GAME_SETTINGS.shipSmoke) shipEngine.draw(ctx, c, ACTIVE_SHIP, isImgReady, idx, "under"); } catch {}
     // Lissage du rendu graphique (suivi continu en mouvement).
     if (isImgReady(img)) drawCenteredImage(ctx, img, pw, ph, renderSmoothingOn());
+    try { if (GAME_SETTINGS.shipSmoke) shipEngine.draw(ctx, c, ACTIVE_SHIP, isImgReady, idx, "over"); } catch {}
     ctx.restore();
-    // Réacteurs identiques (vivants : état animé dans le tick).
-    try {
-      if (GAME_SETTINGS.shipSmoke) {
-        shipEngine.draw(ctx, c, ACTIVE_SHIP, isImgReady, idx);
-      }
-    } catch {}
     // Drones identiques (formation standard autour du clone).
     try {
       if (GAME_SETTINGS.drones && drones.length && droneOffsets.length) {
@@ -30909,9 +30908,11 @@ function drawPet(ox, oy) {
   if (sprite && (baseImage || isImgReady(sprite))) {
     // Lissage du rendu graphique (suivi continu en mouvement).
     const [petW, petH] = petDrawSize(designId, sprite);
+    // Réacteur dessous / dessus la coque selon l'orientation (comme les vaisseaux).
+    if (GAME_SETTINGS.shipSmoke) petEngine.draw(ctx, petState, sprite, frame, isImgReady, "under");
     drawCenteredImage(ctx, sprite, petW, petH, renderSmoothingOn());
     petTargetProxy._lockShape = { img: sprite, w: petW, h: petH };
-    if (GAME_SETTINGS.shipSmoke) petEngine.draw(ctx, petState, sprite, frame, isImgReady);
+    if (GAME_SETTINGS.shipSmoke) petEngine.draw(ctx, petState, sprite, frame, isImgReady, "over");
   }
   else { ctx.fillStyle = "#79f5ff"; ctx.beginPath(); ctx.arc(0, 0, 20, 0, TAU); ctx.fill(); }
   ctx.restore();
@@ -30991,11 +30992,11 @@ function drawTbrClones(ox, oy, remote = null) {
     if (sprite && (baseImage || isImgReady(sprite))) {
       // Lissage du rendu graphique (suivi continu en mouvement).
       const [cloneW, cloneH] = petDrawSize(designId, sprite);
-      drawCenteredImage(ctx, sprite, cloneW, cloneH, renderSmoothingOn());
       // Clé = le clone lui-même (objet stable) pour l'anim des réacteurs.
-      if (remote ? GAME_SETTINGS.remoteShipSmoke !== false : GAME_SETTINGS.shipSmoke) {
-        try { petEngine.draw(ctx, c, sprite, frame, isImgReady); } catch {}
-      }
+      const cloneEngine = remote ? GAME_SETTINGS.remoteShipSmoke !== false : GAME_SETTINGS.shipSmoke;
+      if (cloneEngine) { try { petEngine.draw(ctx, c, sprite, frame, isImgReady, "under"); } catch {} }
+      drawCenteredImage(ctx, sprite, cloneW, cloneH, renderSmoothingOn());
+      if (cloneEngine) { try { petEngine.draw(ctx, c, sprite, frame, isImgReady, "over"); } catch {} }
     }
     else { ctx.fillStyle = "#79f5ff"; ctx.beginPath(); ctx.arc(0, 0, 20, 0, TAU); ctx.fill(); }
     ctx.restore();
@@ -44558,6 +44559,23 @@ function remoteAbilityShake(r) {
   } catch {}
   return { x: sx, y: sy };
 }
+// Couche « dessous » des réacteurs d'un joueur distant, dessinée juste avant
+// sa coque (la couche « dessus » suit dans le bloc réacteurs de
+// drawNetplayRemotes, qui met aussi à jour l'état de la flamme).
+function drawRemoteShipEngines(r, pack, frame, layer) {
+  if (GAME_SETTINGS.remoteShipSmoke === false || !pack) return;
+  const eng = netplayEngines.get(r.id);
+  if (!eng) return;
+  const rBoost = remoteBoostInfo(r);
+  if (rBoost) {
+    const dur = Number(getAbilityInfo(abilityIdForFxCode(rBoost.code) || "")?.durationSec) || 0;
+    const elapsed = dur > 0 ? Math.max(0, dur - rBoost.sec) : null;
+    const moving = r.moving === true || Math.hypot(Number(r.vx) || 0, Number(r.vy) || 0) > 8;
+    drawTravelEngineFxFor(eng, pack, frame, elapsed, rBoost.sec, 24, moving, layer);
+  } else {
+    shipEngine.draw(ctx, eng, pack, isImgReady, frame, layer);
+  }
+}
 // Boost de vitesse distant actif ? (flammes SPEED_BUFF_EFFECT au lieu des
 // réacteurs normaux, comme drawShipEngineFx en local.)
 function remoteBoostInfo(r) {
@@ -44697,12 +44715,14 @@ function drawRemoteAbilityFx(r, shipFx) {
       if (!view) continue;
       ctx.save();
       ctx.translate(Number(clone.rx ?? clone.x) - rx, Number(clone.ry ?? clone.y) - ry);
+      const ghostEngine = GAME_SETTINGS.remoteShipSmoke !== false;
+      if (ghostEngine) {
+        shipEngine.update(clone, view.pack, 0.016, true);
+        shipEngine.draw(ctx, clone, view.pack, isImgReady, view.frame, "under");
+      }
       // Lissage du rendu graphique (suivi continu en mouvement).
       drawCenteredImage(ctx, view.img, view.w, view.h, renderSmoothingOn());
-      if (GAME_SETTINGS.remoteShipSmoke !== false) {
-        shipEngine.update(clone, view.pack, 0.016, true);
-        shipEngine.draw(ctx, { ...clone, angle: clone.rangle ?? clone.angle }, view.pack, isImgReady, view.frame);
-      }
+      if (ghostEngine) shipEngine.draw(ctx, clone, view.pack, isImgReady, view.frame, "over");
       const slots = r.droneSlots || [];
       const offsets = getDroneFormationOffsets(slots.length, r.dform || "standard") || [];
       if (GAME_SETTINGS.remoteDrones && offsets.length) {
@@ -45392,6 +45412,9 @@ function drawNetplayRemotes(ox, oy) {
           // Effets de vaisseau du joueur distant (aura sous la coque).
           const remoteFx = GAME_SETTINGS.remoteShipEffect !== false;
           if (remoteFx) drawShipEffectOverlay(true, pack?.id || r.shipId);
+          // Flammes côté éloigné : sous la coque (état réacteur de la frame
+          // précédente, mis à jour plus bas avec la couche du dessus).
+          try { drawRemoteShipEngines(r, pack, idx, "under"); } catch {}
           // Lissage du rendu graphique (suivi continu en mouvement).
           drawCenteredImage(ctx, img, pack.w ?? 170, pack.h ?? 170, renderSmoothingOn());
           // Lock à la forme : image affichée mémorisée sur le proxy du joueur.
@@ -45473,10 +45496,10 @@ function drawNetplayRemotes(ox, oy) {
         const dur = Number(getAbilityInfo(abilityIdForFxCode(rBoost.code) || "")?.durationSec) || 0;
         const elapsed = dur > 0 ? Math.max(0, dur - rBoost.sec) : null;
         const moving = r.moving === true || Math.hypot(Number(r.vx) || 0, Number(r.vy) || 0) > 8;
-        drawTravelEngineFxFor(eng, pack, remoteFrame, elapsed, rBoost.sec, 24, moving);
+        drawTravelEngineFxFor(eng, pack, remoteFrame, elapsed, rBoost.sec, 24, moving, "over");
       } else {
         shipEngine.update(eng, pack, 0.016, GAME_SETTINGS.remoteShipSmoke !== false);
-        if (GAME_SETTINGS.remoteShipSmoke !== false) shipEngine.draw(ctx, eng, pack, isImgReady, remoteFrame);
+        if (GAME_SETTINGS.remoteShipSmoke !== false) shipEngine.draw(ctx, eng, pack, isImgReady, remoteFrame, "over");
       }
       // Les flammes seules etaient dessinees auparavant. Le meme emetteur de
       // particules que le vaisseau local produit maintenant la trainee monde,
@@ -45716,9 +45739,10 @@ function drawNetplayRemotes(ox, oy) {
             ctx.imageSmoothingEnabled = false;
             // Lissage du rendu graphique (suivi continu en mouvement).
             const [remotePetW, remotePetH] = petDrawSize(pdesign, psprite);
+            try { if (GAME_SETTINGS.remoteShipSmoke !== false) petEngine.draw(ctx, peng.holder, psprite, pframe, isImgReady, "under"); } catch {}
             drawCenteredImage(ctx, psprite, remotePetW, remotePetH, renderSmoothingOn());
             try { if (remotePetProxy) remotePetProxy._lockShape = { img: psprite, w: remotePetW, h: remotePetH }; } catch {}
-            try { if (GAME_SETTINGS.remoteShipSmoke !== false) petEngine.draw(ctx, peng.holder, psprite, pframe, isImgReady); } catch {}
+            try { if (GAME_SETTINGS.remoteShipSmoke !== false) petEngine.draw(ctx, peng.holder, psprite, pframe, isImgReady, "over"); } catch {}
             // Etiquette du REX distant : [TAG] + pseudo + firme, mêmes
             // couleurs que la plaque de son vaisseau (sans grade).
             try {
@@ -53709,16 +53733,17 @@ function draw() {
       }
     }
     drawNpcDrones(e);
+    // Bots JPC : flammes réacteur façon joueur (coque SHIP_PACKS), dessous
+    // puis dessus la coque selon l'orientation.
+    const jpcEnginePack = e.isJpcBot === true && GAME_SETTINGS.remoteShipSmoke !== false
+      ? (e._jpcPack || (e._jpcPack = getShipPackByIdData(e.jpcShip) || null)) : null;
+    const jpcEngineIdx = jpcEnginePack
+      ? angleToFrameIndex(Number(e.angle || 0) + (jpcEnginePack.angleOffset || 0), Math.max(1, Number(jpcEnginePack.frames) || 32)) : 0;
+    if (jpcEnginePack) { try { shipEngine.draw(ctx, e, jpcEnginePack, isImgReady, jpcEngineIdx, "under"); } catch {} }
     drawEnemyBody(e, enemySpriteFrame);
-    // Bots JPC : flammes réacteur façon joueur (coque SHIP_PACKS).
     if (e.isJpcBot === true) {
-      const pack = e._jpcPack || (e._jpcPack = getShipPackByIdData(e.jpcShip) || null);
-      if (pack && GAME_SETTINGS.remoteShipSmoke !== false) {
-        try {
-          const frames = Math.max(1, Number(pack.frames) || 32);
-          const idx = angleToFrameIndex(Number(e.angle || 0) + (pack.angleOffset || 0), frames);
-          shipEngine.draw(ctx, e, pack, isImgReady, idx);
-        } catch {}
+      if (jpcEnginePack) {
+        try { shipEngine.draw(ctx, e, jpcEnginePack, isImgReady, jpcEngineIdx, "over"); } catch {}
       }
     } else if (GAME_SETTINGS.npcEngineEffects) npcEngine.draw(ctx, e, enemyConfig, isImgReady, enemySpriteFrame);
     drawRocketDebuffEffect(e);
@@ -54164,6 +54189,9 @@ function draw() {
       ctx.save();
       ctx.globalAlpha = 0.45 + 0.4 * (0.5 + 0.5 * Math.sin(performance.now() / 1000 * Math.PI * 2));
     }
+    // Flammes qui partent derrière la coque (vers le haut de l'écran / réacteur
+    // le plus éloigné) : dessinées AVANT la coque, qui les recouvre.
+    drawShipEngineFx("under");
     const ok = drawPlayerBody();
     if (!ok) {
       ctx.rotate(player.angle);
@@ -54181,8 +54209,9 @@ function draw() {
     }
     if (scrambling) ctx.restore();
 
-    // Comme dans le client officiel, la flamme recouvre sa sortie de réacteur.
-    drawShipEngineFx();
+    // Comme dans le client officiel, la flamme recouvre sa sortie de réacteur
+    // (seulement les flammes du côté caméra ; les autres sont sous la coque).
+    drawShipEngineFx("over");
     // Échange de hangar : vortex warp par-dessus le vaisseau.
     try { drawHangarSwapFx(); } catch {}
 
