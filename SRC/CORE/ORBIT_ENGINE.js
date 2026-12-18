@@ -39,7 +39,7 @@ import {
   getPetTradeCooldownSec,
   pickNearestWithin,
 } from "../../PET/PET_GEARS.js";
-import { drawEngineTrailParticles, updateEngineTrailParticles } from "./ENGINE_TRAILS.js";
+import { drawEngineTrailParticles, updateEngineTrailParticles, engineSmokeLife, ENGINE_SMOKE_INTERVAL_MS, ENGINE_SMOKE_FLAME_MAX } from "./ENGINE_TRAILS.js";
 import { computeBotCombatMove, computeBotWallMove, isPointInWall } from "./BOT_NAVIGATION.js";
 import {
   WINTER_CONVOY_DURATION, WINTER_CONVOY_HP, WINTER_CONVOY_ID, WINTER_CONVOY_RADIUS, WINTER_CONVOY_SCALE,
@@ -31024,71 +31024,85 @@ const ENTITY_LIMITS = Object.freeze({
   lasers: 80,
   pulseFxs: 12,
   smbFxs: 12,
-  engineTrails: 420,
+  // Fumée de réacteur officielle : réserve de 2500 bouffées par type dans
+  // le client Flash ; ~6 vivantes par réacteur (12,5/s pendant ~0,5 s).
+  engineTrails: 1500,
 });
 
+// Fumée de réacteur officielle (voir ENGINE_TRAILS.js) : une bouffée par
+// réacteur toutes les 80 ms (temps réel, quelle que soit la fréquence
+// d'appel), seulement si l'entité s'est réellement déplacée et que sa
+// flamme est presque pleine. Même règle pour nous, les autres joueurs, les
+// P.E.T, les clones, les bots et les NPC.
+// Couleur de traînée des ubers (display2D engineTrailColor2D).
+const ENGINE_TRAIL_COLORS = Object.freeze({ hyperion_cerevisia: "#FFC34E" });
+// Fumée des designs de P.E.T (game.xml : engineSmokeID des designs).
+const PET_DESIGN_SMOKE = Object.freeze({
+  "solace-striker": { smokeType: 5 },
+  "hyperion-cerevisia": { smokeType: 6, color: "#FFC34E" },
+});
+function petSmokeConfig(designId) {
+  const design = getPetDesign(designId);
+  const key = String(design?.id || designId || "").replace(/^pet[-_]/, "");
+  return PET_DESIGN_SMOKE[key] || null;
+}
+// Config de traînée d'un P.E.T (taille de dessin + fumée de son design).
+function petTrailConfig(designId) {
+  const smoke = petSmokeConfig(designId);
+  return { sprite: { w: PET_DRAW_W, h: PET_DRAW_H }, speed: 320, smokeType: smoke?.smokeType ?? 0, smokeColor: smoke?.color || null };
+}
 function emitEngineTrail(entity, config, dt, ownerNpcId = null, engineKind = "ship", exactFrame = null, spriteImage = null, ownerRemoteId = null) {
-  const speed = Math.hypot(entity.vx || 0, entity.vy || 0);
-  if (speed < 35 || !isOnScreenWorld(entity.x, entity.y, 180)) {
-    entity._trailAcc = 0;
-    return;
-  }
-
+  const now = performance.now();
+  const wx = Number(entity.x), wy = Number(entity.y);
+  const lastX = entity._smokeX, lastY = entity._smokeY;
+  entity._smokeX = wx; entity._smokeY = wy;
+  const lastAt = entity._smokeAt;
+  entity._smokeAt = now;
+  const moved = Number.isFinite(lastX) ? Math.hypot(wx - lastX, wy - lastY) : 0;
   const provider = engineKind === "npc" ? npcEngine : engineKind === "pet" ? petEngine : shipEngine;
-  const officialEmitters = engineKind === "pet"
+  const flame = provider.states?.get?.(entity);
+  // Officiel : isMoving && _engineFrame < 10 ; sinon le minuteur ne tourne pas.
+  if (!(moved > 0.05) || !flame || !(flame.position < ENGINE_SMOKE_FLAME_MAX) || !isOnScreenWorld(wx, wy, 220)) return;
+  // Écart réel depuis le dernier appel (plafonné : onglet en pause, saut).
+  const elapsed = Number.isFinite(lastAt) ? Math.min(250, Math.max(0, now - lastAt)) : 0;
+  entity._smokeMs = (entity._smokeMs || 0) + elapsed;
+  if (entity._smokeMs <= ENGINE_SMOKE_INTERVAL_MS) return;
+  entity._smokeMs = 0;
+  let smokeType = 0;
+  let color = null;
+  if (engineKind === "ship") {
+    smokeType = Number(shipEngine.assignment(config)?.smokeType) || 0;
+    color = ENGINE_TRAIL_COLORS[config?.id] || null;
+  } else if (engineKind === "npc") {
+    smokeType = Number(npcEngine.assignment(entity?.type)?.smokeType) || 0;
+  } else {
+    smokeType = Number(config?.smokeType) || 0;
+    color = config?.smokeColor || null;
+  }
+  const life = engineSmokeLife(smokeType);
+  if (!(life > 0)) return;
+  const emitters = engineKind === "pet"
     ? provider.emitters(entity, spriteImage, exactFrame)
     : provider.emitters(entity, config, exactFrame);
-  const sprite = config?.sprite || config || {};
-  const layout = officialEmitters.length ? {
-    resolvedEmitters: officialEmitters.map(point => ({ ...point, calibrated: true })),
-    gap: 0,
-    trailRear: engineKind === "ship" ? shipEngine.trailRear : 0,
-    scale: clamp(Math.min(Number(sprite.w) || 100, Number(sprite.h) || 100) / 150, 0.55, 1.8),
-  } : null;
-  if (!layout) return;
-
-  const speedRatio = clamp(speed / Math.max(100, Number(entity.speed || config?.speed || 320)), 0, 1);
-  entity._trailAcc = (entity._trailAcc || 0) + dt * (10 + speedRatio * 10) * fxDensityMult();
-
-  while (entity._trailAcc >= 1) {
-    entity._trailAcc -= 1;
-    const angle = engineKind === "ship"
-      ? shipEngine.heading(entity, config, exactFrame ?? shipEngine.spriteFrame(entity, config))
-      : engineKind === "pet"
-        ? petEngine.heading(exactFrame)
-        : npcEngine.heading(entity, config, exactFrame ?? npcEngine.spriteFrame(entity, config));
-    const fx = Math.cos(angle);
-    const fy = Math.sin(angle);
-    const px = -fy;
-    const py = fx;
-
-    const emitters = layout.resolvedEmitters || Array.from({ length: layout.engines }, (_, i) => ({
-      rear: layout.rear,
-      side: (layout.engines === 1 ? 0 : (i / (layout.engines - 1) - 0.5) * 2) * layout.spacing,
-    }));
-    for (const emitter of emitters) {
-      const jitter = (Math.random() - 0.5) * 4;
-      const rear = emitter.calibrated
-        ? (layout.gap || 0) + (layout.trailRear || 0)
-        : emitter.rear + (layout.gap || 0) + (layout.trailRear || 0);
-      pushBounded(engineTrails, {
-        ownerNpcId,
-        ownerPet: engineKind === "pet",
-        ownerRemoteId,
-        x: entity.x + (emitter.x || 0) - fx * rear + px * ((emitter.side || 0) + jitter),
-        y: entity.y + (emitter.y || 0) - fy * rear + py * ((emitter.side || 0) + jitter),
-        vx: (entity.vx || 0) * 0.12 - fx * (25 + Math.random() * 30) + px * jitter,
-        vy: (entity.vy || 0) * 0.12 - fy * (25 + Math.random() * 30) + py * jitter,
-        t: 0,
-        life: 0.3 + Math.random() * 0.2,
-        size: (2.7 + Math.random() * 1.8) * layout.scale,
-        rotation: angle + Math.PI + (Math.random() - 0.5) * 0.5,
-        spin: (Math.random() - 0.5) * 1.1,
-        stretch: 1.35 + Math.random() * 0.75,
-        drift: (Math.random() - 0.5) * 18,
-        smokeVariant: Math.floor(Math.random() * 6),
-      }, fxDensityCap(ENTITY_LIMITS.engineTrails));
-    }
+  if (!emitters.length) return;
+  // Notre vaisseau camouflé : fumée à 30 % (officiel). Un autre joueur
+  // camouflé n'en émet pas (il n'est déjà pas dessiné).
+  const alpha = entity === player && (isPlayerCloaked() || player.cpuCloak === true) ? 0.3 : 1;
+  for (const emitter of emitters) {
+    pushBounded(engineTrails, {
+      ownerNpcId,
+      ownerPet: engineKind === "pet",
+      ownerRemoteId,
+      // Émetteur (diagnostic) : moi, mon P.E.T, distant, NPC, clone...
+      who: entity === player ? "moi" : entity === petState ? "pet" : ownerRemoteId != null ? (engineKind === "pet" ? "pet-distant" : "distant") : ownerNpcId != null ? "npc" : engineKind,
+      x: wx + (emitter.x || 0),
+      y: wy + (emitter.y || 0),
+      t: 0,
+      life,
+      smokeType,
+      color,
+      alpha,
+    }, fxDensityCap(ENTITY_LIMITS.engineTrails));
   }
 }
 
@@ -31101,7 +31115,7 @@ function tickEngineTrails(dt) {
   if (GAME_SETTINGS.shipSmoke && pet?.owned && pet?.active === true && petState.ready && !player.dead) {
     const petFrame = getPetSpriteFrame();
     const petSprite = getCachedImage(petSpriteSrc(getPetLevel(pet.exp), petVisualDesign(activePetDesignId(), petFrame), petFrame));
-    emitEngineTrail(petState, { sprite: { w: PET_DRAW_W, h: PET_DRAW_H }, speed: 320 }, dt, null, "pet", petFrame, petSprite);
+    emitEngineTrail(petState, petTrailConfig(activePetDesignId()), dt, null, "pet", petFrame, petSprite);
   }
   // Clones TBR : mêmes réacteurs (anim + traînées) que le PET.
   if ((player.tbrT || 0) > 0 && Array.isArray(player.tbrClones) && player.tbrClones.length) {
@@ -31114,7 +31128,7 @@ function tickEngineTrails(dt) {
       if (!tbrOn) continue;
       const cFrame = ((angleToFrameIndex(Number(c.angle || 0), 32) + 16) % 32) + 1;
       const cSprite = getCachedImage(petSpriteSrc(tbrLevel, petVisualDesign(activePetDesignId(), cFrame), cFrame));
-      emitEngineTrail(c, { sprite: { w: PET_DRAW_W, h: PET_DRAW_H }, speed: 320 }, dt, null, "pet", cFrame, cSprite);
+      emitEngineTrail(c, petTrailConfig(activePetDesignId()), dt, null, "pet", cFrame, cSprite);
     }
   }
 
@@ -31169,8 +31183,15 @@ function tickEngineTrails(dt) {
   });
 }
 
+// Images des fumées officielles (chargées à la demande).
+function engineSmokeImage(src) {
+  const img = getCachedImage(src);
+  if (isImgReady(img)) return img;
+  try { loadImage(src, { priority: true }); } catch {}
+  return null;
+}
 function drawEngineTrails(ox, oy) {
-  drawEngineTrailParticles(ctx, engineTrails, ox, oy, viewW, viewH);
+  drawEngineTrailParticles(ctx, engineTrails, ox, oy, viewW, viewH, engineSmokeImage);
 }
 
 function addCappedProjectile(collection, options, limit) {
@@ -44719,6 +44740,16 @@ function drawRemoteAbilityFx(r, shipFx) {
       if (ghostEngine) {
         shipEngine.update(clone, view.pack, 0.016, true);
         shipEngine.draw(ctx, clone, view.pack, isImgReady, view.frame, "under");
+        try {
+          const gx = Number(clone.rx ?? clone.x), gy = Number(clone.ry ?? clone.y);
+          if (Number.isFinite(gx) && Number.isFinite(gy)) {
+            clone._smokeBody = clone._smokeBody || {};
+            Object.assign(clone._smokeBody, { x: gx, y: gy });
+            const st = shipEngine.states.get(clone);
+            if (st) shipEngine.states.set(clone._smokeBody, st);
+            emitEngineTrail(clone._smokeBody, view.pack, 0.016, null, "ship", view.frame, null, r.id);
+          }
+        } catch {}
       }
       // Lissage du rendu graphique (suivi continu en mouvement).
       drawCenteredImage(ctx, view.img, view.w, view.h, renderSmoothingOn());
@@ -45505,7 +45536,7 @@ function drawNetplayRemotes(ox, oy) {
       // particules que le vaisseau local produit maintenant la trainee monde,
       // avec un accumulateur persistant dans `eng`.
       if (GAME_SETTINGS.remoteShipSmoke !== false) {
-        emitEngineTrail(eng, pack, 0.016, null, "ship", remoteFrame);
+        emitEngineTrail(eng, pack, 0.016, null, "ship", remoteFrame, null, r.id);
       }
     } catch {}
     // Anneaux Ship_damage du copain : degats NPC (spawnNetShipDamage a
@@ -45760,7 +45791,7 @@ function drawNetplayRemotes(ox, oy) {
             // Trails reacteur du PET distant (memes particules que le notre).
             try {
               if (GAME_SETTINGS.remoteShipSmoke !== false) {
-                emitEngineTrail(peng.holder, { sprite: { w: PET_DRAW_W, h: PET_DRAW_H }, speed: 320 }, 0.016, null, "pet", pframe, pimg, r.id);
+                emitEngineTrail(peng.holder, petTrailConfig(r.petdz), 0.016, null, "pet", pframe, pimg, r.id);
               }
             } catch {}
           } else {
@@ -50246,8 +50277,14 @@ function update(dt) {
         if (Math.hypot(Number(c.vx || 0), Number(c.vy || 0)) > 5) {
           c.angle = Math.atan2(Number(c.vy || 0), Number(c.vx || 0));
         }
-        // Réacteurs vivants comme les nôtres.
+        // Réacteurs vivants comme les nôtres (flamme + fumée).
         try { shipEngine.update(c, ACTIVE_SHIP, dt, GAME_SETTINGS.shipSmoke); } catch {}
+        if (GAME_SETTINGS.shipSmoke && ACTIVE_SHIP) {
+          try {
+            const cIdx = angleToFrameIndex(Number(c.angle || 0) + (ACTIVE_SHIP.angleOffset || 0), Math.max(1, Number(ACTIVE_SHIP.frames) || 32));
+            emitEngineTrail(c, ACTIVE_SHIP, dt, null, "ship", cIdx);
+          } catch {}
+        }
         c.t = Math.max(0, Number(c.t || 0) - dt);
         if ((c.t || 0) <= 0) {
           // Fin de vie : explosion normale (visuel + son standard).

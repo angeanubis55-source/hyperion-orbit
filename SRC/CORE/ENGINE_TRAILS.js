@@ -1,3 +1,35 @@
+// Fumée de réacteur officielle (client Flash, Engines2D + game.xml) :
+// toutes les 80 ms, tant que le vaisseau bouge et que sa flamme est presque
+// pleine, une bouffée engineSmoke est posée sur CHAQUE réacteur, fixe dans
+// l'espace (le vaisseau s'en éloigne), jouée une fois à 45 i/s puis retirée,
+// tout en bas de la couche d'effets (sous les vaisseaux).
+export const ENGINE_SMOKE_INTERVAL_MS = 80;
+export const ENGINE_SMOKE_FPS = 45;
+// Seuil officiel : `_engineFrame < 10` (images 1-based), soit < 9 ici.
+export const ENGINE_SMOKE_FLAME_MAX = 9;
+
+// Table <engineSmokes> de game.xml (id -> ressource). id 2 = pas de fumée.
+export const ENGINE_SMOKES = Object.freeze({
+  0: { src: "ASSETS/ENGINE_SMOKE/SMOKE0.png", frames: 21, size: 30 },
+  1: { src: "ASSETS/ENGINE_SMOKE/SMOKE1.png", frames: 20, size: 50 },
+  2: null,
+  3: { src: "ASSETS/ENGINE_SMOKE/SMOKE2.png", frames: 23, size: 30 },
+  4: { src: "ASSETS/ENGINE_SMOKE/SMOKE3.png", frames: 23, size: 30 },
+  5: { src: "ASSETS/ENGINE_SMOKE/SMOKE_STRIKER.png", frames: 15, size: 30 },
+  6: { src: "ASSETS/ENGINE_SMOKE/SMOKE3.png", frames: 23, size: 30, alpha: 0.5 },
+});
+
+export function engineSmokeDef(type) {
+  const id = Number(type);
+  if (Object.prototype.hasOwnProperty.call(ENGINE_SMOKES, id)) return ENGINE_SMOKES[id];
+  return ENGINE_SMOKES[0];
+}
+
+export function engineSmokeLife(type) {
+  const def = engineSmokeDef(type);
+  return def ? def.frames / ENGINE_SMOKE_FPS : 0;
+}
+
 export function updateEngineTrailParticles(particles, dt, shouldRemove = () => false) {
   for (let index = particles.length - 1; index >= 0; index--) {
     const particle = particles[index];
@@ -6,69 +38,46 @@ export function updateEngineTrailParticles(particles, dt, shouldRemove = () => f
       continue;
     }
     particle.t += dt;
-    if (particle.t >= particle.life) {
-      particles.splice(index, 1);
-      continue;
-    }
-    particle.x += particle.vx * dt;
-    particle.y += particle.vy * dt;
-    particle.rotation += particle.spin * dt;
-    particle.x += Math.cos(particle.rotation + Math.PI / 2) * particle.drift * dt;
-    particle.y += Math.sin(particle.rotation + Math.PI / 2) * particle.drift * dt;
-    particle.vx *= Math.pow(0.94, dt * 60);
-    particle.vy *= Math.pow(0.94, dt * 60);
+    if (particle.t >= particle.life) particles.splice(index, 1);
   }
 }
 
-const smokeSprites = [];
-
-function getSmokeSprite(variant = 0) {
-  const index = Math.abs(Math.floor(variant)) % 6;
-  if (smokeSprites[index]) return smokeSprites[index];
-  const smoke = document.createElement("canvas");
-  smoke.width = 64;
-  smoke.height = 64;
-  const smokeContext = smoke.getContext("2d");
-  const lobes = [
-    [0, 0, 18, 0.22], [-10, 3, 12, 0.16], [9, -4, 14, 0.18],
-    [(index % 3 - 1) * 5, 9, 11, 0.12], [7 - (index % 2) * 14, 7, 9, 0.1],
-  ];
-  for (const [dx, dy, radius, alpha] of lobes) {
-    const gradient = smokeContext.createRadialGradient(32 + dx, 32 + dy, 0, 32 + dx, 32 + dy, radius);
-    gradient.addColorStop(0, `rgba(205,225,235,${alpha})`);
-    gradient.addColorStop(0.38, `rgba(145,170,185,${alpha * 0.72})`);
-    gradient.addColorStop(1, "rgba(65,78,88,0)");
-    smokeContext.fillStyle = gradient;
-    smokeContext.fillRect(0, 0, 64, 64);
-  }
-  smokeSprites[index] = smoke;
-  return smoke;
+// Bande d'images teintée (ColorTransform.color officiel : la couleur remplace
+// le RVB, l'alpha d'origine est gardé). Une bande par (fumée, couleur).
+const tintedStrips = new Map();
+function tintedStrip(image, color) {
+  const key = `${image.src}|${color}`;
+  let strip = tintedStrips.get(key);
+  if (strip) return strip;
+  strip = document.createElement("canvas");
+  strip.width = image.naturalWidth || image.width;
+  strip.height = image.naturalHeight || image.height;
+  const c = strip.getContext("2d");
+  c.drawImage(image, 0, 0);
+  c.globalCompositeOperation = "source-atop";
+  c.fillStyle = color;
+  c.fillRect(0, 0, strip.width, strip.height);
+  tintedStrips.set(key, strip);
+  return strip;
 }
 
-export function drawEngineTrailParticles(context, particles, offsetX, offsetY, width, height) {
+// getImage(src) -> image prête ou null (chargée à la demande par l'appelant).
+export function drawEngineTrailParticles(context, particles, offsetX, offsetY, width, height, getImage) {
   context.save();
+  context.imageSmoothingEnabled = false;
   for (const particle of particles) {
-    const progress = particle.t / particle.life;
+    const def = engineSmokeDef(particle.smokeType);
+    if (!def) continue;
     const x = particle.x + offsetX;
     const y = particle.y + offsetY;
-    if (x < -30 || y < -30 || x > width + 30 || y > height + 30) continue;
-    const fadeIn = Math.min(1, progress / 0.12);
-    const fadeOut = Math.pow(1 - progress, 1.35);
-    const size = particle.size * (1.9 + progress * 3.2);
-    context.save();
-    context.translate(x, y);
-    context.rotate(particle.rotation);
-    context.globalAlpha = fadeIn * fadeOut * 0.52;
-    context.drawImage(getSmokeSprite(particle.smokeVariant), -size * particle.stretch, -size, size * particle.stretch * 2, size * 2);
-    if (progress < 0.28) {
-      context.globalCompositeOperation = "lighter";
-      context.globalAlpha = (1 - progress / 0.28) * 0.2;
-      context.fillStyle = "rgb(90,205,255)";
-      context.beginPath();
-      context.ellipse(0, 0, size * 0.72, size * 0.35, 0, 0, Math.PI * 2);
-      context.fill();
-    }
-    context.restore();
+    const half = def.size / 2;
+    if (x < -half || y < -half || x > width + half || y > height + half) continue;
+    const image = getImage(def.src);
+    if (!image) continue;
+    const source = particle.color ? tintedStrip(image, particle.color) : image;
+    const frame = Math.min(def.frames - 1, Math.floor(particle.t * ENGINE_SMOKE_FPS));
+    context.globalAlpha = (def.alpha ?? 1) * (particle.alpha ?? 1);
+    context.drawImage(source, frame * def.size, 0, def.size, def.size, x - half, y - half, def.size, def.size);
   }
   context.restore();
 }
