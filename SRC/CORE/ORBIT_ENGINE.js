@@ -15187,6 +15187,12 @@ function botFindRoute(from, to) {
   to = String(to || "").toLowerCase();
   if (!from || !to) return null;
   if (from === to) return [to];
+  // Depuis la Low : le portail de retour mène à la X-3 de SA firme.
+  if (from === "low") {
+    const exit = String(factionReturnTarget().toMap).toLowerCase();
+    const rest = botFindRoute(exit, to);
+    return rest ? ["low", ...rest] : null;
+  }
   // GG d'hiver (hors index des portails) : par la X-3 de sa faction.
   if (to === "winter") {
     const user = account.user || getCurrentUserFull();
@@ -15199,6 +15205,8 @@ function botFindRoute(from, to) {
   const queue = [from];
   while (queue.length) {
     const cur = queue.shift();
+    // La Low n'est jamais un passage (groupe requis, sortie selon la firme).
+    if (cur === "low") continue;
     for (const nxt of idx[cur] || []) {
       if (prev.has(nxt)) continue;
       prev.set(nxt, cur);
@@ -20970,11 +20978,9 @@ function startZonePortalJump(ptl, entryConfirmed = false) {
   ptl.jumpPortal = ptl.toPortal;
   // Portail retour Low : renvoie chacun vers sa map d'origine (firme).
   if (ptl.factionReturn === true) {
-    const sector = String(getFaction((account.user || getCurrentUserFull())?.faction)?.sector || "1");
-    const mapBySector = { 1: "1-3", 2: "2-3", 3: "3-3" };
-    const portalBySector = { 1: "p_13_to_low", 2: "p_23_to_low", 3: "p_33_to_low" };
-    ptl.jumpMap = mapBySector[sector] || "1-3";
-    ptl.jumpPortal = portalBySector[sector] || "p_13_to_low";
+    const ret = factionReturnTarget();
+    ptl.jumpMap = ret.toMap;
+    ptl.jumpPortal = ret.toPortal;
   }
   ptl.jumpTargetReady = false;
   ptl.jumpTargetPromise = Promise.resolve(
@@ -37884,6 +37890,7 @@ const lowRaidClient = {
   lastKey: "", lastPhase: "", lastSub: "", lastStep: 0, lastRelays: 0,
   countdownToken: 0, wipeAnnounced: false, healAt: 0, healFloat: 0, assetsLoaded: false,
   lastSubKey: "", lastDiscovered: 0, campPhases: null,
+  endFor: 0, doneSeenAt: 0, homeSent: false,
 };
 
 // Phase (raidWave) du camp d'un NPC réseau « low#<campId> ».
@@ -37943,14 +37950,35 @@ function isLowRaidRunning() {
   try { return getNetLowRaid()?.phase === "run"; } catch { return false; }
 }
 
-// Objectif courant sur la minimap (point bleu, relais, zone du boss).
-function lowRaidMinimapZone() {
-  if (!isLowRaidMap()) return null;
-  try {
-    const st = getNetLowRaid();
-    if (!st || st.phase !== "run" || !(st.px > 0 || st.py > 0)) return null;
-    return { x: st.px, y: st.py, r: 500 };
-  } catch { return null; }
+// Relais sur la minimap (rond de 6 px, toujours visibles) : rouge = fermé,
+// orange/vert clignotant = ouvert (à charger), vert = complété.
+function lowRelayMinimapMarks() {
+  if (!isLowRaidMap()) return [];
+  let st = null;
+  try { st = getNetLowRaid(); } catch { st = null; }
+  const running = st?.phase === "run" || st?.phase === "done";
+  const done = running ? Math.max(0, Number(st.relaysDone) || 0) : 0;
+  const open = st?.phase === "run" ? Math.max(0, Number(st.relay) || 0) : 0;
+  const blinkGreen = Math.floor(performance.now() / 400) % 2 === 0;
+  const marks = [];
+  for (const step of lowLayout()?.steps || []) {
+    const k = Number(step.relay) || 0;
+    if (!k) continue;
+    let color = "#ff2828";
+    if (k <= done) color = "#38ff5a";
+    else if (k === open) color = blinkGreen ? "#38ff5a" : "#ff9a1f";
+    marks.push({ x: step.x, y: step.y, color, size: 6 });
+  }
+  return marks;
+}
+
+// Destination du portail retour Low pour CE joueur : X-3 de sa firme.
+function factionReturnTarget() {
+  let sector = "1";
+  try { sector = String(getFaction((account.user || getCurrentUserFull())?.faction)?.sector || "1"); } catch {}
+  const mapBySector = { 1: "1-3", 2: "2-3", 3: "3-3" };
+  const portalBySector = { 1: "p_13_to_low", 2: "p_23_to_low", 3: "p_33_to_low" };
+  return { toMap: mapBySector[sector] || "1-3", toPortal: portalBySector[sector] || "p_13_to_low" };
 }
 
 // Sortie Low vers la map d'origine (firme) : portail extérieur.
@@ -38045,24 +38073,38 @@ function scheduleLowRaidEnd() {
     if (!stillInLow()) return;
     showNotification("Raid Low terminée", 4, "reward", { log: false });
   }, 6700);
-  setTimeout(async () => {
+  setTimeout(() => {
     lowRaidClient.endScheduled = false;
-    if (!stillInLow()) return;
-    await destinationReady;
-    if (!stillInLow()) return;
-    setRespawnOverride({ map: destinationMap, baseCenter: true, fallback: getFactionBaseSpawn(user?.faction) });
-    addGameLog(`Retour vers la base mère ${destinationMap}`, "info");
-    if (typeof window.__SWITCH_MAP__ === "function") {
-      try {
-        await window.__SWITCH_MAP__(destinationMap);
-        return;
-      } catch (error) {
-        console.error("Retour après la Low impossible :", error);
-      }
-    }
-    if (typeof window.__GO_TO_MAP__ === "function") window.__GO_TO_MAP__(destinationMap);
-    else goToMapFast(destinationMap).catch(() => {});
+    // Le secours (doneSeenAt) ne sert que si on est encore dans la Low.
+    if (!stillInLow()) { lowRaidClient.doneSeenAt = 0; return; }
+    lowRaidGoHome(destinationReady);
   }, 8500);
+}
+
+// Renvoi à la map mère (base de la firme) : préchargement plafonné à 3 s
+// (ne bloque jamais le départ), puis switch interne, sinon rechargement.
+async function lowRaidGoHome(ready = null) {
+  if (lowRaidClient.homeSent || !isLowRaidMap()) return;
+  lowRaidClient.homeSent = true;
+  lowRaidClient.doneSeenAt = 0;
+  setTimeout(() => { lowRaidClient.homeSent = false; }, 15000);
+  const user = account.user || getCurrentUserFull();
+  const destinationMap = getFactionHomeMap(user?.faction);
+  const preload = ready || Promise.resolve(window.__PRELOAD_MAP__?.(destinationMap)).catch(() => {});
+  await Promise.race([preload, new Promise((r) => setTimeout(r, 3000))]);
+  if (!isLowRaidMap()) return;
+  setRespawnOverride({ map: destinationMap, baseCenter: true, fallback: getFactionBaseSpawn(user?.faction) });
+  addGameLog(`Retour vers la base mère ${destinationMap}`, "info");
+  if (typeof window.__SWITCH_MAP__ === "function") {
+    try {
+      await window.__SWITCH_MAP__(destinationMap);
+      return;
+    } catch (error) {
+      console.error("Retour après la Low impossible :", error);
+    }
+  }
+  if (typeof window.__GO_TO_MAP__ === "function") window.__GO_TO_MAP__(destinationMap);
+  else goToMapFast(destinationMap).catch(() => {});
 }
 
 function loadLowRaidAssets() {
@@ -38072,7 +38114,6 @@ function loadLowRaidAssets() {
     loadImage(LOW_ASSETS.station, { priority: true });
     loadImage(LOW_ASSETS.relay, { priority: true });
     loadImage(LOW_ASSETS.ball, { priority: true });
-    for (let i = 1; i <= LOW_ASSETS.crossFrames; i++) loadImage(LOW_ASSETS.cross(i));
   } catch {}
 }
 
@@ -38083,10 +38124,18 @@ function tickLowHqHeal(st) {
   const dt = lowRaidClient.healAt ? Math.min(0.5, (now - lowRaidClient.healAt) / 1000) : 0;
   lowRaidClient.healAt = now;
   const L = lowLayout();
-  if (!L || !st || st.phase !== "run" || player.dead || dt <= 0) return;
+  if (!L || !st || st.phase !== "run" || dt <= 0) return;
   const pct = Number(L.healPct?.[Math.min(L.healPct.length - 1, st.relaysDone)]) || 0;
   if (pct <= 0) return;
   const hq = L.hq;
+  // Station active : pulsation verte du Streuner Aider (toutes les 2 s),
+  // au rayon de la zone de soin, à la place de l'ancienne croix tournante.
+  lowRaidClient.pulseT = (Number(lowRaidClient.pulseT) || 0) - dt;
+  if (lowRaidClient.pulseT <= 0) {
+    lowRaidClient.pulseT = 2;
+    healerPulses.push({ x: hq.x, y: hq.y, radius: Number(hq.r) || 650, t: 0, life: 0.8 });
+  }
+  if (player.dead) return;
   if ((player.x - hq.x) ** 2 + (player.y - hq.y) ** 2 > hq.r * hq.r) return;
   const before = player.hp;
   player.hp = Math.min(player.hpMax, player.hp + player.hpMax * pct * dt);
@@ -38120,6 +38169,21 @@ function tickLowRaidClient() {
   try { tickLowHqHeal(st); } catch {}
   try { markLowDiscoveredNpcs(st); } catch {}
   if (!st) return;
+  // Fin du raid : déclenchée dès que la phase « done » est vue (une seule
+  // fois par run), même si un message intermédiaire a été manqué.
+  if (st.phase === "done" && lowRaidClient.endFor !== st.endsAt) {
+    lowRaidClient.endFor = st.endsAt;
+    lowRaidClient.doneSeenAt = Date.now();
+    addGameLog("Raid Low — Century Falcon abattu ! Récompense partagée entre les participants présents.", "reward");
+    scheduleLowRaidEnd();
+  }
+  // Secours : instance refermée (retour en attente) alors qu'on y est encore
+  // après la fin → renvoi immédiat à la map mère.
+  if (lowRaidClient.doneSeenAt && st.phase !== "done" && Date.now() - lowRaidClient.doneSeenAt > 9500
+    && !lowRaidClient.homeSent) {
+    lowRaidClient.doneSeenAt = 0;
+    lowRaidGoHome();
+  }
   const discN = Array.isArray(st.discovered) ? st.discovered.length : 0;
   const key = `${st.phase}:${st.step}:${st.sub}:${st.relay}:${st.relaysDone}:${st.endsAt}:${discN}`;
   const prevStep = lowRaidClient.lastStep;
@@ -38183,8 +38247,7 @@ function tickLowRaidClient() {
     return;
   }
   if (st.phase === "done") {
-    addGameLog("Raid Low — Century Falcon abattu ! Récompense partagée entre les participants présents.", "reward");
-    scheduleLowRaidEnd();
+    // (géré plus haut : endFor)
   } else if (st.phase === "failed") {
     showNotification("Raid Low perdu", 3, "info");
     addGameLog("Raid Low — plus aucun membre du groupe en vie : la Low est fermée.", "info");
@@ -38237,12 +38300,6 @@ function drawLowRaidZone(ox, oy) {
     }
     const base = getCachedImage(LOW_ASSETS.station);
     if (isImgReady(base)) ctx.drawImage(base, Math.round(hx - 500), Math.round(hy - 500), 1000, 1000);
-    if (relaysDone > 0) {
-      const fps = 12 + relaysDone * 6;
-      const frame = (Math.floor(t * fps) % LOW_ASSETS.crossFrames) + 1;
-      const cross = getCachedImage(LOW_ASSETS.cross(frame));
-      if (isImgReady(cross)) ctx.drawImage(cross, Math.round(hx + LOW_CROSS_OFFSET.x - 115), Math.round(hy + LOW_CROSS_OFFSET.y - 104.5), 230, 209);
-    }
   }
   // Relais déjà chargés : restent affichés activés.
   for (const step of L.steps || []) {
@@ -38270,7 +38327,9 @@ function drawLowRaidZone(ox, oy) {
 function drawLowRelayCharge(e) {
   const hpMax = Math.max(1, Number(e.hpMax) || 1);
   const charge = clamp(1 - (Number(e.hp) || 0) / hpMax, 0, 1);
-  const w = 150, h = 10, y = -112;
+  // Sous le relais (sprite 161 px de haut) : les chiffres de dégâts, qui
+  // montent au-dessus du NPC, ne la recouvrent plus.
+  const w = 150, h = 10, y = 92;
   ctx.save();
   ctx.fillStyle = "rgba(5,10,20,0.85)";
   ctx.fillRect(-w / 2 - 2, y - 2, w + 4, h + 4);
@@ -38282,7 +38341,8 @@ function drawLowRelayCharge(e) {
   ctx.font = "800 13px system-ui";
   ctx.textAlign = "center";
   ctx.fillStyle = "#c8ffd8";
-  ctx.fillText(`Relay Station — ${Math.floor(charge * 100)} %`, 0, y - 8);
+  ctx.textBaseline = "top";
+  ctx.fillText(`Relay Station — ${Math.floor(charge * 100)} %`, 0, y + h + 6);
   ctx.restore();
 }
 
@@ -41733,6 +41793,9 @@ if (isZoneMap && typeof rules.getZonePortals === "function") {
   zonePortals = (preparedZonePortals || rules.getZonePortals(WORLD) || []).map((p, i) => ({
     id: p.id ?? String(i + 1),
     ...p,
+    // Portail retour Low : chaque joueur voit SA destination (X-3 de sa
+    // firme), jamais celle écrite en dur dans la map.
+    ...(p.factionReturn === true ? factionReturnTarget() : null),
 
     buttonHovered: false,
     buttonPressed: false,
@@ -42902,7 +42965,12 @@ function drawMinimap() {
     isZoneMap,
     safeZone: zoneSafe,
     walls: zoneWalls,
-    rallyZone: rules?.raidLow === true ? lowRaidMinimapZone() : null,
+    // Low : plus de cercle d'objectif, les ronds de couleur des relais font foi.
+    rallyZone: null,
+    // Relais de la Low : jamais en point NPC, toujours affichés via
+    // pixelMarks (rouge fermé, orange/vert clignotant ouvert, vert complété).
+    npcDotSize: rules?.raidLow === true ? (enemy) => (NPC_TYPES[enemy?.type]?.lowRelay === true ? -1 : 0) : null,
+    pixelMarks: rules?.raidLow === true ? lowRelayMinimapMarks() : [],
     moveTarget,
     grid: minimapGridOn,
     ping: miniPing,

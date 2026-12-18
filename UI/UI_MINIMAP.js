@@ -290,7 +290,7 @@ export function renderMinimap(context, options) {
     width, height, world, player, enemies = [], allies = [], pet = null, portals = [], returnPortal = null,
     isZoneMap = false, safeZone = null, rallyZone = null, moveTarget = null, ping = null, markers = [],
     camera, viewportWidth, viewportHeight, lockedNpc = null, shouldShowNpc = () => true, npcOpacity = () => 1,
-    walls = [], bossIconFor = null, station = null, grid = false,
+    walls = [], bossIconFor = null, station = null, grid = false, npcDotSize = null, pixelMarks = [],
   } = options;
   const staticLayer = getMinimapStaticLayer(world, portals, isZoneMap, safeZone, returnPortal, width, height, rallyZone, walls);
   // La couche statique contient un fond blanc translucide. Sans effacer le
@@ -311,11 +311,19 @@ export function renderMinimap(context, options) {
       if (mark) { bossMarks.push({ enemy, mark }); continue; }
     }
     if (!shouldShowNpc(player, enemy, lockedNpc)) continue;
-    // Tous les NPC : même point rouge, quelle que soit leur taille en jeu.
-    const size = 2;
+    // Tous les NPC : même point rouge, quelle que soit leur taille en jeu
+    // (sauf gros point demandé, ex. relais de la Low).
+    let size = 2;
+    if (typeof npcDotSize === "function") {
+      const custom = Number(npcDotSize(enemy));
+      if (custom < 0) continue; // NPC dessiné à part (pixelMarks)
+      if (custom > 0) size = custom;
+    }
     const opacity = clamp(Number(npcOpacity(player, enemy, lockedNpc)) || 0, 0, 1);
     if (opacity <= 0) continue;
-    context.fillStyle = `rgba(255,107,122,${(0.8 * opacity).toFixed(3)})`;
+    context.fillStyle = size > 2
+      ? `rgba(255,40,40,${opacity.toFixed(3)})`
+      : `rgba(255,107,122,${(0.8 * opacity).toFixed(3)})`;
     context.fillRect(enemy.x * scaleX - size / 2, enemy.y * scaleY - size / 2, size, size);
   }
   if (bossMarks.length) {
@@ -339,6 +347,17 @@ export function renderMinimap(context, options) {
         context.fill();
       }
     }
+  }
+
+  // Repères fixes toujours visibles (ex. relais de la Low) : rond plein
+  // de diamètre size.
+  for (const m of Array.isArray(pixelMarks) ? pixelMarks : []) {
+    if (!m || !Number.isFinite(Number(m.x)) || !Number.isFinite(Number(m.y))) continue;
+    const size = Number(m.size) > 0 ? Number(m.size) : 3;
+    context.fillStyle = m.color || "#ff2828";
+    context.beginPath();
+    context.arc(m.x * scaleX, m.y * scaleY, size / 2, 0, Math.PI * 2);
+    context.fill();
   }
 
   for (const ally of allies) {

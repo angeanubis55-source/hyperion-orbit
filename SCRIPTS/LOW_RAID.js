@@ -12,7 +12,8 @@
 //  - groupe entier mort / absent pendant 5 min → raid perdu ;
 //  - fin : récompense totale partagée à parts égales entre les
 //    participants présents sur la map (même s'ils ont quitté le groupe).
-// Le contrôleur est branché sur la boucle 50 ms de MULTI_SERVER (room "low").
+// Le contrôleur est branché sur la boucle 50 ms de MULTI_SERVER : une
+// instance par groupe (rooms "low#<n>"), chacune avec son propre état de raid.
 
 import { awardNpcKill } from "./ACCOUNT_SERVER.js";
 import { socialDescribeGroup } from "./SOCIAL_ROOM.js";
@@ -35,7 +36,8 @@ const LOW_BOSS_ESCORT = "npc_Vagrant";
 const LOW_BOSS_REFILL_AT = 3; // renfort de 20 Vagrant à 3 restants ou moins
 export const LOW_RAID_FAILED_MS = 10000;
 
-const raid = {
+function newRaid() { return {
+  everRun: false, // un run a déjà démarré dans cette instance (plus réutilisable)
   phase: "idle", // idle | countdown | run | done | failed
   groupId: null,
   participants: new Set(), // pids engagés dans le run (récompense finale)
@@ -63,7 +65,39 @@ const raid = {
   readyNeed: 0,
   lastSent: "",
   lastTick: 0,
-};
+}; }
+
+// Un état de raid par instance (clé de room "low#<n>"). Les fonctions
+// internes travaillent sur `raid`, sélectionné à chaque appel exporté.
+const raids = new Map();
+let raid = newRaid();
+function useRaid(key) {
+  const k = String(key || "low");
+  let r = raids.get(k);
+  if (!r) { r = newRaid(); r.key = k; raids.set(k, r); }
+  raid = r;
+  return r;
+}
+
+// Instance encore « ouverte » à son groupe : pas encore lancée, ou en cours.
+// Une instance terminée / perdue n'est jamais réutilisée (nouvelle instance).
+export function lowRaidJoinable(key) {
+  const r = raids.get(String(key || ""));
+  if (!r) return true;
+  if (r.phase === "countdown" || r.phase === "run") return true;
+  return r.phase === "idle" && r.everRun !== true;
+}
+
+// Instance pas encore lancée (regroupement des joueurs encore possible).
+export function lowRaidIdle(key) {
+  const r = raids.get(String(key || ""));
+  return !r || (r.phase === "idle" && r.everRun !== true);
+}
+
+// Instance vidée : son état disparaît avec elle.
+export function dropLowRaid(key) {
+  raids.delete(String(key || ""));
+}
 
 function resetRaid(sim) {
   raid.phase = "idle";
@@ -185,16 +219,31 @@ function broadcastState(ctx) {
   try { ctx.broadcast(payload); } catch {}
 }
 
-export function getLowRaidPhase() {
+// Retour direct à la base mère (fin du raid, sans portail) : autorisé aux
+// participants d'un run terminé, tant qu'ils sont encore sur la Low.
+// Sans ça, le serveur refusait le changement de map et renvoyait le joueur
+// dans la Low (correction d'état).
+export function lowRaidHomeReturnOpen(instanceKey, pid) {
+  useRaid(instanceKey);
+  const key = String(pid || "");
+  if (!key) return false;
+  if (raid.phase === "done" && raid.participants.has(key)) return true;
+  return raid.finished.has(key);
+}
+
+export function getLowRaidPhase(instanceKey) {
+  useRaid(instanceKey);
   return raid.phase;
 }
 
 // Dernier état (pour les nouveaux arrivants sur la map).
-export function getLowRaidState() {
+export function getLowRaidState(instanceKey) {
+  useRaid(instanceKey);
   return statePayload();
 }
 
-export function tickLowRaid(room, sim, ctx) {
+export function tickLowRaid(instanceKey, room, sim, ctx) {
+  useRaid(instanceKey);
   try {
     tickLowRaidInner(room, sim, ctx);
   } finally {
@@ -252,14 +301,14 @@ function payRaidRewards(players, sim, ctx, now) {
   const percent = recipients.length ? 100 / recipients.length : 0;
   for (const m of recipients) {
     const accountId = m.pid.slice(2);
-    const txKey = `lowraid:${now}:${seq}:${accountId}`;
+    const txKey = `lowraid:${raid.key || "low"}:${now}:${seq}:${accountId}`;
     let reward = null;
     try { reward = awardNpcKill(accountId, LOW_RAID_REWARD_TYPE, "low", percent, false, txKey); } catch { reward = null; }
     if (!reward || reward.duplicate) continue;
     try {
       ctx.sendTo(m.pid, {
         t: "npcReward", map: "low", uid: "low-raid-cache", seq,
-        killer: "", percent, share: recipients.length, ...reward,
+        killer: "", percent, share: recipients.length, ...reward, txKey,
       });
     } catch {}
   }
@@ -396,6 +445,7 @@ function tickLowRaidInner(room, sim, ctx) {
     }
     if (now < raid.endsAt) return;
     raid.phase = "run";
+    raid.everRun = true;
     raid.participants = new Set(pinned.members.map((m) => m.pid));
     raid.step = 0;
     raid.relaysDone = 0;

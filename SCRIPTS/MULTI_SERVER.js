@@ -32,7 +32,7 @@ const {
   HEAL_BUDGET_RATE, HEAL_BUDGET_CAP,
   PET_LEASH,
 } = AC;
-import { tickLowRaid, getLowRaidState } from "./LOW_RAID.js";
+import { tickLowRaid, getLowRaidState, lowRaidHomeReturnOpen, lowRaidJoinable, lowRaidIdle, dropLowRaid } from "./LOW_RAID.js";
 import { tickWinterGate, getWinterGateState, persistWinterGate, winterGateRejoin, winterGateRejoinSpot } from "./WINTER_GATE.js";
 import { damagePlayerLayers } from "../COMBAT/COMBAT_RULES.js";
 import { handleAccountApi, getAccountGameplayData, verifyWsToken, recordPvpKill, recordPvpPetKill, awardNpcKill, awardPvpKill, flushNpcRewards, grantSundayModule, grantSundayTickets, grantSundayAmmo, grantStrikeConsolation, setFireworkLauncher, setMineLayer, consumeExtra, consumeTech, consumeBootyKey, grantBootyStock, grantBootySpecial, listFriends, friendFollowers, findUserByPseudo, hasFriendRequest, isBlockedBy, clanIdOfUser, clanTagOfUser, clanMemberUserIds, setClanPresenceProvider, setClanBasesProvider, onClanTagRenamed, recordClanWarKill, adminGiveCredits, adminGiveExperience, adminGiveHonor, adminGiveModule, adminGiveTitle, adminListAccounts, adminDebugAccount, adminDeleteAccount, adminResetGalaxyGate, adminGiveGalaxyGate, adminDroneDesigns, adminGiveDroneDesign, adminShipFamilies, adminCatalog, adminInventory, adminGiveItem, adminAdjustStock, adminRemoveOwned, adminSetPosition, adminRename, adminSetFaction, adminResetPassword, adminGenerateAccount, appendPlayerLogs, adminPlayerLogs, adminLogAction, adminActionLog, adminStats } from "./ACCOUNT_SERVER.js";
@@ -424,7 +424,7 @@ function applyServerAbilityDamage(room, sim, victim, damage, pen, now, sourceId,
     target.pvpFrom = String(by);
     target.dmgBlockUntil = now + 500;
     if (result.total > 0) {
-      const map = String(sim?.mapId || target.serverMap || "");
+      const map = String(sim?.roomKey || sim?.mapId || target.serverMap || "");
       let feed = pvpFeeds.get(map);
       if (!feed) { feed = new Map(); pvpFeeds.set(map, feed); }
       const key = `${target.id}|${by}`, prior = feed.get(key);
@@ -1848,7 +1848,7 @@ setFireworkLauncher((userId, fireworkId) => {
         let fireworks = mapFireworks.get(map);
         if (!fireworks) mapFireworks.set(map, fireworks = new Map());
         const firework = {
-          t: "firework", map, firework: fireworkId,
+          t: "firework", map: mapOfKey(map), firework: fireworkId,
           id: ++fireworkSequence, x: state.x, y: state.y, placedAt,
           endsAt: placedAt + FIREWORK_FUSE_MS + 1000 * type.frames / (type.fps * FIREWORK_EXPLOSION_SPEED),
         };
@@ -1959,7 +1959,7 @@ function saveMines() {
 setInterval(saveMines, 5000).unref?.();
 
 function minePublic(mine, now) {
-  return { t: "mine", map: mine.map, id: mine.id, mine: mine.mine, x: mine.x, y: mine.y,
+  return { t: "mine", map: mapOfKey(mine.map), id: mine.id, mine: mine.mine, x: mine.x, y: mine.y,
     owner: mine.owner, ageMs: now - mine.placedAt, armMs: MINE_ARM_MS,
     lifeMs: Math.max(0, mine.endsAt - now) };
 }
@@ -2067,7 +2067,7 @@ function detonateMine(room, map, mine, now) {
     mineApplyEffect(room, map, mine, victim, now);
     hits.push(String(victim.id));
   }
-  broadcastRoom(room, JSON.stringify({ t: "mineBoom", map, id: mine.id, mine: mine.mine,
+  broadcastRoom(room, JSON.stringify({ t: "mineBoom", map: mapOfKey(map), id: mine.id, mine: mine.mine,
     x: mine.x, y: mine.y, owner: mine.owner, hits,
     infectMs: (MINE_EFFECTS[mine.mine]?.infectSec || 0) * 1000 }));
 }
@@ -2079,7 +2079,7 @@ setMineLayer((userId, mineId) => {
     const entry = room.get(pid);
     if (!entry?.state) continue;
     const state = entry.state;
-    if (state.instance === true || MINE_NO_PVP_MAPS.has(map)) return { ok: false, error: "Impossible de poser une mine ici." };
+    if (state.instance === true || MINE_NO_PVP_MAPS.has(mapOfKey(map))) return { ok: false, error: "Impossible de poser une mine ici." };
     if (state.safe === true) return { ok: false, error: "Pas de mine en zone de non-agression." };
     if (state.dead === true || state.pvpDead === true || !(Number(state.hp) > 0)) return { ok: false, error: "Vaisseau détruit." };
     if (!Number.isFinite(state.x) || !Number.isFinite(state.y)) return { ok: false, error: "Position du vaisseau inconnue." };
@@ -2141,7 +2141,7 @@ setInterval(() => {
       if (mine.endsAt <= now) {
         mines.delete(id);
         minesDirty = true;
-        if (room?.size) broadcastRoom(room, JSON.stringify({ t: "mineGone", map, id }));
+        if (room?.size) broadcastRoom(room, JSON.stringify({ t: "mineGone", map: mapOfKey(map), id }));
         continue;
       }
       if (!room?.size || now < mine.armAt) continue;
@@ -2188,7 +2188,7 @@ setInterval(() => {
       const { t, map: _m, ...pub } = minePublic(mine, now);
       list.push(pub);
     }
-    broadcastRoom(room, JSON.stringify({ t: "mines", map, list }));
+    broadcastRoom(room, JSON.stringify({ t: "mines", map: mapOfKey(map), list }));
   }
 }, 2000).unref?.();
 
@@ -2214,6 +2214,7 @@ async function persistNpcRespawns() {
   const maps = {};
   for (const [mapId, sim] of npcSims) {
     if (!sim || typeof sim.then === "function" || typeof sim.serializeRespawns !== "function") continue;
+    if (String(mapId).includes("#")) continue; // instances (Low) : éphémères
     try { maps[mapId] = JSON.parse(sim.serializeRespawns()); } catch {}
   }
   // Conserve également les cartes pas encore chargées pendant cette session.
@@ -2452,7 +2453,7 @@ function ensureBoxRoom(mapId) {
   const pending = Promise.resolve(ensureNpcSim(key)).then((sim) => {
     const boxes = new Map();
     for (const [type, cfg] of Object.entries(COLLECTABLE_TYPES)) {
-      if (!cfg || cfg.enabled === false || !collectableAllowedOnMap(cfg, key)) continue;
+      if (!cfg || cfg.enabled === false || !collectableAllowedOnMap(cfg, mapOfKey(key))) continue;
       const qty = Math.max(0, Math.floor(Number(cfg.qty ?? cfg.count ?? cfg.amount ?? cfg.maxAlive) || 0));
       for (let index = 0; index < qty; index++) {
         const pos = randomBoxPosition(sim);
@@ -2471,7 +2472,7 @@ function ensureBoxRoom(mapId) {
     // En cas d'echec de chargement, generation native immediate avec les
     // dimensions de secours ; une room vide ne reste plus mise en cache.
     for (const [type, cfg] of Object.entries(COLLECTABLE_TYPES)) {
-      if (!cfg || cfg.enabled === false || !collectableAllowedOnMap(cfg, key)) continue;
+      if (!cfg || cfg.enabled === false || !collectableAllowedOnMap(cfg, mapOfKey(key))) continue;
       const qty = Math.max(0, Math.floor(Number(cfg.qty ?? cfg.count ?? cfg.amount ?? cfg.maxAlive) || 0));
       for (let index = 0; index < qty; index++) {
         boxes.set(`${type}#${index}`, { type, ...randomBoxPosition(null) });
@@ -2490,12 +2491,12 @@ function sendBoxSync(ws, mapId) {
   const key = String(mapId || "1-1").toLowerCase();
   ensureBoxRoom(key).then((set) => {
     try {
-      if (ws.readyState === 1) ws.send(JSON.stringify({ t: "boxesSync", map: key, boxes: [...set].map(([uid, b]) => ({ uid, ...b })) }));
+      if (ws.readyState === 1) ws.send(JSON.stringify({ t: "boxesSync", map: mapOfKey(key), boxes: [...set].map(([uid, b]) => ({ uid, ...b })) }));
       // Box Strike personnelles encore valides sur cette map.
       try {
         let pid = "";
         for (const [epid, e] of rooms.get(key) || []) { if (e?.ws === ws) { pid = String(epid); break; } }
-        sendStrikeSync(ws, pid, key);
+        sendStrikeSync(ws, pid, mapOfKey(key));
       } catch {}
     } catch {}
   });
@@ -2663,7 +2664,7 @@ function findPeerByPseudo(pseudo) {
 setClanPresenceProvider((userId) => {
   const pid = `u_${String(userId || "")}`;
   for (const [mapKey, room] of rooms) {
-    if (room.has(pid)) return { online: true, map: String(mapKey || "") };
+    if (room.has(pid)) return { online: true, map: mapOfKey(mapKey) };
   }
   const inst = instancePeers.get(pid);
   if (inst) return { online: true, map: String(inst.mapId || "") };
@@ -2699,7 +2700,7 @@ function describePeer(pid) {
   for (const [mkey, room] of rooms) {
     const e = room.get(id);
     if (e) {
-      entry = e; map = mkey;
+      entry = e; map = mapOfKey(mkey);
       break;
     }
   }
@@ -2769,7 +2770,11 @@ function sendFriendsSync(ws, accountId) {
 function ensureNpcSim(mapId) {
   const key = String(mapId || "1-1").toLowerCase();
   if (npcSims.has(key)) return npcSims.get(key);
-  const pending = ZoneNpcSim.create(key, savedNpcRespawns[key] || null).then((sim) => {
+  const instanced = key.includes("#");
+  const pending = ZoneNpcSim.create(mapOfKey(key), instanced ? null : (savedNpcRespawns[key] || null)).then((sim) => {
+    // Instance supprimée pendant le chargement : rien n'est gardé.
+    if (instanced && !rooms.has(key)) { npcSims.delete(key); return null; }
+    if (sim) sim.roomKey = key;
     if (sim) sim.onDeath = death => awardNpcDeaths(key, [death]);
     if (sim) sim.redirectShieldDamage = (victim, result, sourceId, at) => {
       const room = rooms.get(key);
@@ -2824,6 +2829,91 @@ function roomFor(mapId) {
   const key = String(mapId || "1-1").toLowerCase();
   if (!rooms.has(key)) rooms.set(key, new Map());
   return rooms.get(key);
+}
+
+// --- Raid Low : une instance par groupe --------------------------------
+// Clé de room "low#<n>" (room, simu NPC, box, raid propres) ; la map reste
+// "low" pour le client et les règles. mapOfKey("low#3") === "low".
+function mapOfKey(key) {
+  return String(key || "").toLowerCase().split("#")[0];
+}
+function isLowInstanceKey(key) {
+  return String(key || "").startsWith("low#");
+}
+const lowInstanceOwner = new Map(); // clé d'instance -> "g:<groupe>" | "p:<pid>"
+const lowInstanceEmptySince = new Map();
+const lowRegroupAt = new Map();
+let lowInstanceSeq = 0;
+function lowOwnerOf(pid) {
+  try {
+    const g = socialDescribeGroup(pid, { describe: (x) => describePeer(x) });
+    if (g && g.id) return `g:${g.id}`;
+  } catch {}
+  return `p:${pid}`;
+}
+// Instance encore ouverte de ce groupe (pas lancée ou en cours).
+function lowFindJoinable(owner, except = "") {
+  let best = null, bestSize = -1;
+  for (const [key, own] of lowInstanceOwner) {
+    if (own !== owner || key === except || !lowRaidJoinable(key)) continue;
+    const size = rooms.get(key)?.size || 0;
+    if (size > bestSize) { best = key; bestSize = size; }
+  }
+  return best;
+}
+function newLowInstance(owner) {
+  const key = `low#${++lowInstanceSeq}`;
+  lowInstanceOwner.set(key, owner);
+  return key;
+}
+// Entrée dans la Low : instance ouverte du groupe, sinon une nouvelle.
+function lowInstanceFor(pid) {
+  const owner = lowOwnerOf(pid);
+  return lowFindJoinable(owner) || newLowInstance(owner);
+}
+// Avant le lancement : un joueur entré seul (ou avant de grouper) rejoint
+// l'instance de son groupe. Même map, même position : seul le contenu
+// partagé (joueurs, NPC) change.
+function regroupLowInstance(key, room, now) {
+  lowInstanceEmptySince.delete(key);
+  if (now < Number(lowRegroupAt.get(key) || 0)) return;
+  lowRegroupAt.set(key, now + 1000);
+  if (!lowRaidIdle(key)) return;
+  for (const [pid, entry] of [...room]) {
+    const owner = lowOwnerOf(pid);
+    if (owner === lowInstanceOwner.get(key)) continue;
+    let target = lowFindJoinable(owner, key);
+    if (!target) {
+      if (room.size === 1) { lowInstanceOwner.set(key, owner); continue; }
+      target = newLowInstance(owner);
+    }
+    room.delete(pid);
+    try { broadcastRoom(room, JSON.stringify({ t: "leave", id: String(pid) }), pid); } catch {}
+    if (entry?.state) entry.state._lowKey = target;
+    roomFor(target).set(pid, entry);
+    ensureNpcSim(target);
+    try { sendBoxSync(entry.ws, target); } catch {}
+    try { if (entry.ws.readyState === 1) entry.ws.send(JSON.stringify(getLowRaidState(target))); } catch {}
+  }
+}
+// Instance vide depuis 10 s : tout son état est libéré.
+function reapLowInstance(key, now) {
+  const since = lowInstanceEmptySince.get(key);
+  if (!since) { lowInstanceEmptySince.set(key, now); return; }
+  if (now - since < 10000) return;
+  rooms.delete(key);
+  npcSims.delete(key);
+  npcSimRetryAt.delete(key);
+  boxRooms.delete(key);
+  boxRoomLoads.delete(key);
+  boxRespawns.delete(key);
+  pvpFeeds.delete(key);
+  mapMines.delete(key);
+  mapFireworks.delete(key);
+  lowInstanceOwner.delete(key);
+  lowInstanceEmptySince.delete(key);
+  lowRegroupAt.delete(key);
+  dropLowRaid(key);
 }
 
 // Depart immediat (portail / changement de map) : previent l'ancienne room
@@ -2897,7 +2987,8 @@ function npcRewardShares(killerId, mapId, death) {
   try {
     const group = socialDescribeGroup(killerId, { describe: (pid) => describePeer(pid) });
     const grouped = (group?.members || [])
-      .filter((m) => m?.online !== false && m?.instance !== true && String(m.map).toLowerCase() === String(mapId).toLowerCase())
+      .filter((m) => m?.online !== false && m?.instance !== true && String(m.map).toLowerCase() === mapOfKey(mapId)
+        && (!String(mapId).includes("#") || !!rooms.get(String(mapId))?.has(String(m.id))))
       .map((m) => String(m.id))
       .filter((pid) => pid.startsWith("u_"))
       .sort();
@@ -2998,7 +3089,7 @@ function rollStrikeBoxType() {
 function rollStrikeDrops(mapId, death) {
   const chance = Number(STRIKE_BOX_DROP_CHANCE[death?.type]) || 0;
   if (!(chance > 0)) return;
-  const map = String(mapId || "").toLowerCase();
+  const map = mapOfKey(mapId);
   let room = null;
   try { room = rooms.get(String(mapId)) || rooms.get(map); } catch {}
   const hitters = new Set();
@@ -3077,7 +3168,7 @@ function awardNpcDeaths(mapId, deaths) {
           }
           try {
             sendToPeer(pid, {
-              t: "sundayModule", map: String(mapId), uid: String(death.uid),
+              t: "sundayModule", map: mapOfKey(mapId), uid: String(death.uid),
               seq: Number(death.seq) || 0, win,
               prize, rarity: prizeRarity,
               module: prizeModule ? sanitizeSundayModule(prizeModule) : null,
@@ -3103,7 +3194,7 @@ function awardNpcDeaths(mapId, deaths) {
     // UFONIT : pas de box perso (loterie module dédiée plus bas).
     if (isSunBoss && sunType && !announcedNpcSuns.has(deathKey)) {
       announcedNpcSuns.set(deathKey, now);
-      const sunMsg = { t: "npcSun", map: String(mapId), uid: String(death.uid), seq: Number(death.seq) || 0,
+      const sunMsg = { t: "npcSun", map: mapOfKey(mapId), uid: String(death.uid), seq: Number(death.seq) || 0,
         sunType, x: Math.round(Number(death.x) || 0), y: Math.round(Number(death.y) || 0) };
       for (const pid of sunTopIds(death)) sendToPeer(pid, sunMsg);
     }
@@ -3126,7 +3217,7 @@ function awardNpcDeaths(mapId, deaths) {
       let reward = null;
       // Formation / config en jeu (pas la dernière sauvegarde du compte).
       const live = rewardState ? { formation: rewardState._declaredFormation || null, config: rewardState._config || null } : null;
-      try { reward = awardNpcKill(accountId, death.type, mapId, share.percent * botRewardFactor, share.pid === killerId, txKey, passivesEnabled, live); } catch {}
+      try { reward = awardNpcKill(accountId, death.type, mapOfKey(mapId), share.percent * botRewardFactor, share.pid === killerId, txKey, passivesEnabled, live); } catch {}
       if (!reward) {
         complete = false;
         console.error(`[multi:npc] échec attribution ${deathKey} à ${share.pid}`);
@@ -3138,8 +3229,8 @@ function awardNpcDeaths(mapId, deaths) {
         try { if (rewardState) audOf(rewardState).kills += 1; } catch {}
       }
       sendToPeer(share.pid, {
-        t: "npcReward", map: String(mapId), uid: String(death.uid), seq: Number(death.seq) || 0,
-        killer: killerId, killerPseudo, percent: share.percent, ...reward,
+        t: "npcReward", map: mapOfKey(mapId), uid: String(death.uid), seq: Number(death.seq) || 0,
+        killer: killerId, killerPseudo, percent: share.percent, ...reward, txKey,
         x: Math.round(Number(death.x) || 0), y: Math.round(Number(death.y) || 0),
         sun: isSunBoss && share.sun === true, sunType,
         sunX: isSunBoss ? Math.round(Number(death.x) || 0) : 0,
@@ -3356,10 +3447,16 @@ wss.on("connection", (ws) => {
   let authed = false;
   let accountId = null;
   let mapId = "1-1";
+  // Clé de room/simu : la map, sauf la Low (instance du groupe, "low#<n>").
+  const rk = () => {
+    if (mapId !== "low") return mapId;
+    if (!state._lowKey) state._lowKey = lowInstanceFor(id);
+    return state._lowKey;
+  };
   let state = { id, pseudo: "Pilote", shipId: "", x: 0, y: 0, angle: 0, dead: false, hpPct: 1, shPct: 1, atk: false, tx: 0, ty: 0, updatedAt: Date.now(), connectedAt: Date.now(),
     // PvP : PV autoritaires (init depuis la fiche vaisseau, sinon 1/1).
     hpMax: 1, shMax: 0, hp: 1, sh: 0, range: 800, pvpAt: 0, pvpFrom: null, npcAt: 0, npcFrom: null, pvpWin: 0, pvpWinT: 0 };
-  roomFor(mapId).set(id, { ws, state });
+  roomFor(rk()).set(id, { ws, state });
   allWs.add(ws);
   ws.send(JSON.stringify({ t: "welcome", id, authed: false, run: serverRunId }));
 
@@ -3372,7 +3469,7 @@ wss.on("connection", (ws) => {
     state._corrSeq = (Number(state._corrSeq) || 0) + 1;
     if (ws.readyState === 1) ws.send(JSON.stringify({ t: "stateCorrection", map: mapId, x: state.x, y: state.y, seq: state._corrSeq }));
   };
-  const movementTarget = key => rooms.get(mapId)?.get(String(key))?.state || npcSims.get(mapId)?.entries?.get(String(key)) || null;
+  const movementTarget = key => rooms.get(rk())?.get(String(key))?.state || npcSims.get(rk())?.entries?.get(String(key)) || null;
   // Téléportation admin en direct (sans reconnexion) : même arrivée validée
   // qu'un saut stellaire, puis une correction de position que le jeu
   // applique (changement de carte compris). Les positions encore en vol
@@ -3387,10 +3484,11 @@ wss.on("connection", (ws) => {
       serverMap: map, portalCdUntil: now + 5000, updatedAt: now, _rejPos: null });
     if (map !== mapId) {
       removeFromAllRooms(id);
+      if (map === "low") state._lowKey = lowInstanceFor(id);
       mapId = map;
-      roomFor(map).set(id, { ws, state });
-      ensureNpcSim(map);
-      sendBoxSync(ws, map);
+      roomFor(rk()).set(id, { ws, state });
+      ensureNpcSim(rk());
+      sendBoxSync(ws, rk());
     }
     state._correctionAt = now;
     state._corrSeq = (Number(state._corrSeq) || 0) + 1;
@@ -3410,6 +3508,12 @@ wss.on("connection", (ws) => {
       arrival = state._instanceReturn;
     } else {
       arrival = mapTransition(serverMaps, state, mapId, nextMap, state._account?.faction, now);
+      // Fin du raid Low : retour direct à la base mère de sa firme (X-1),
+      // réservé aux participants d'un run terminé.
+      if (!arrival && mapId === "low" && !instance && !(state.pvpDead === true || state.hp <= 0)
+        && nextMap === respawnMap(state._account?.faction, "low") && lowRaidHomeReturnOpen(rk(), id)) {
+        arrival = baseArrival(serverMaps, nextMap, state._account?.faction);
+      }
       // Reprise d'une instance sauvegardée : son économie reste locale.
       const savedMap = state._account?.hangars?.find(h => h?.active)?.lastMap;
       const eternalRun = ETERNAL_INFINITE_MODE && nextMap === "eternal"
@@ -3513,7 +3617,7 @@ wss.on("connection", (ws) => {
         const now = Date.now();
         if (now - Number(state._boxSyncAt || 0) < 2000) return;
         state._boxSyncAt = now;
-        sendBoxSync(ws, mapId);
+        sendBoxSync(ws, rk());
       } catch {}
       return;
     }
@@ -3521,11 +3625,11 @@ wss.on("connection", (ws) => {
       // Box ambiantes entierement autoritaires : le serveur genere, valide la
       // distance, tranche le premier collecteur et programme le respawn.
       try {
-        const room = rooms.get(mapId);
+        const room = rooms.get(rk());
         if (!room || !room.has(id)) return;
         if (msg.op === "collect" && typeof msg.uid === "string") {
           const uid = msg.uid.slice(0, 64);
-          const set = boxRooms.get(mapId);
+          const set = boxRooms.get(rk());
           const box = set?.get(uid) || null;
           const shipDist = box && state._posOk === true ? Math.hypot(Number(state.x) - box.x, Number(state.y) - box.y) : Infinity;
           const petDist = box && state.peta === 1 ? Math.hypot(Number(state.petx ?? state.x) - box.x, Number(state.pety ?? state.y) - box.y) : Infinity;
@@ -3580,8 +3684,8 @@ wss.on("connection", (ws) => {
             broadcastRoom(room, JSON.stringify({ t: "box", op: "collect", uid }), id);
             const cfg = COLLECTABLE_TYPES[box.type] || {};
             const delayMs = Math.max(250, Math.floor((Number(cfg.respawnDelaySec ?? 60) || 0) * 1000));
-            if (!boxRespawns.has(mapId)) boxRespawns.set(mapId, []);
-            boxRespawns.get(mapId).push({ uid, type: box.type, at: Date.now() + delayMs });
+            if (!boxRespawns.has(rk())) boxRespawns.set(rk(), []);
+            boxRespawns.get(rk()).push({ uid, type: box.type, at: Date.now() + delayMs });
           }
           // Le demandeur ne touche la recompense qu'apres cette confirmation.
           try { ws.send(JSON.stringify({ t: "box", op: "claim", uid, ok: accepted, box: !accepted && box ? { uid, type: box.type, x: box.x, y: box.y } : undefined, lot: bootyLot ?? undefined, grant: bootyGrant ?? undefined })); } catch {}
@@ -3713,10 +3817,10 @@ wss.on("connection", (ws) => {
       // Degats sur NPC partage : le serveur tranche (HP, mort, killer).
       try {
         if (!authed || !accountId) return;
-        const shooter = rooms.get(mapId)?.get(id)?.state;
+        const shooter = rooms.get(rk())?.get(id)?.state;
         if (!shooter || shooter.pvpDead === true || !(Number(shooter.hp) > 0)) return;
         if (msg.ability === "ability_hyperion_qa") {
-          const sim = npcSims.get(mapId);
+          const sim = npcSims.get(rk());
           if (hyperionSafeBlocked(shooter, sim?.entries?.get(String(msg.uid)), sim, false)) return;
         }
         const now = Date.now();
@@ -3725,8 +3829,8 @@ wss.on("connection", (ws) => {
         // (fenêtre CHS consommée, ou aura active) -> contourne l'enveloppe
         // du profil, marqué execOk pour la simu (plafond relevé). Seaux
         // anticheat conservés. Sinon validation standard.
-        const simTarget = npcSims.get(mapId)?.entries?.get(String(msg.uid));
-        if (msg.ability && hyperionSafeBlocked(shooter, simTarget, npcSims.get(mapId), false)) return;
+        const simTarget = npcSims.get(rk())?.entries?.get(String(msg.uid));
+        if (msg.ability && hyperionSafeBlocked(shooter, simTarget, npcSims.get(rk()), false)) return;
         // Incarnation visée (seq) : validateCombatHit reconstruit le message,
         // on la rattache pour que la simu ignore les impacts sur un NPC respawné.
         const hitSeq = Math.floor(Number(msg.seq) || 0);
@@ -3737,13 +3841,13 @@ wss.on("connection", (ws) => {
         // Critique tiré par le jeu (lasers hors aptitude) : contrôlé par la
         // simu NPC (jetons selon les chances du profil).
         if (typeof rawCrit === "boolean" && !msg.ability && !msg.rocket && msg.kind !== "sab") msg = { ...msg, crit: rawCrit };
-        broadcastChargedShot(rooms.get(mapId), shooter, msg, now);
+        broadcastChargedShot(rooms.get(rk()), shooter, msg, now);
         msg.unlimitedRange = unlimitedAbilityRange(msg.ability);
         try {
           const dd = casterDebuffOn(shooter, msg.uid, now);
           if (dd.weaken > 0) msg.weaken = Math.max(Number(msg.weaken) || 0, dd.weaken);
           let penBonus = dd.penBonus;
-          for (const { state: caster } of rooms.get(mapId)?.values() || []) {
+          for (const { state: caster } of rooms.get(rk())?.values() || []) {
             penBonus = Math.max(penBonus, casterDebuffOn(caster, msg.uid, now).penBonus);
           }
           if (penBonus > 0) msg.pen = Math.max(0, Math.min(1, (Number(msg.pen) || 0) + penBonus));
@@ -3765,9 +3869,9 @@ wss.on("connection", (ws) => {
           }
           return;
         }
-        const sim = npcSims.get(mapId);
+        const sim = npcSims.get(rk());
         if (sim && typeof sim.applyHit === "function") {
-          syncDisruptorEffects(rooms.get(mapId), sim, now);
+          syncDisruptorEffects(rooms.get(rk()), sim, now);
           if (laserDisrupted(shooter, msg, now)) return;
           const appliedHit = Number(sim.applyHit(id, msg)) || 0;
           // ZNA : attaquer un NPC retire la protection 5 s (parité client).
@@ -3775,7 +3879,7 @@ wss.on("connection", (ws) => {
           if (appliedHit > 0) { recordAbilityDamageDealt(shooter, appliedHit, now); try { audOf(shooter).dmg += appliedHit; } catch {} }
           if (msg.kind !== "sab" && !msg.rocket && !msg.ability && msg.pet !== true) {
             applyEnergyLeech(shooter, appliedHit, now,
-              event => emitAbilityEvent(rooms.get(mapId), event), sim.entries?.get(String(msg.uid)));
+              event => emitAbilityEvent(rooms.get(rk()), event), sim.entries?.get(String(msg.uid)));
           }
           // Diagnostic multi (console serveur) : hits recus par map.
           hitStats.count++;
@@ -3839,7 +3943,7 @@ wss.on("connection", (ws) => {
           if (extraSkill) noteExtraDrop(state, extraSkill, !authed || !accountId ? "non authentifié" : "état instance");
           return;
         }
-        const room = rooms.get(mapId);
+        const room = rooms.get(rk());
         if (!room || !room.has(id)) {
           if (extraSkill) noteExtraDrop(state, extraSkill, `hors room (${typeof mapId === "string" ? mapId : typeof mapId})`);
           return;
@@ -3986,7 +4090,7 @@ if (!payTechUse(ws, accountId, skill)) return;
         // ralentissement (c'est Frost Field). Recharge 300 s, posée au tir.
         if (skill === "ability_tech_chain_impulse" && msg.phase === "fire") {
           const now = Date.now();
-          const sim = npcSims.get(mapId);
+          const sim = npcSims.get(rk());
           const profile = refreshCombatProfile(state, accountId, mapId);
           const deny = (cooldown) => {
             if (ws.readyState === 1) ws.send(JSON.stringify({ t: "skillDenied", skill,
@@ -4044,7 +4148,7 @@ if (!payTechUse(ws, accountId, skill)) return;
         // dessiné 2 s). Recharge 300 s, posée au tir.
         if (skill === "ability_tech_frost_field" && msg.phase === "fire") {
           const now = Date.now();
-          const sim = npcSims.get(mapId);
+          const sim = npcSims.get(rk());
           const deny = (cooldown) => {
             if (ws.readyState === 1) ws.send(JSON.stringify({ t: "skillDenied", skill,
               cooldown: Math.max(0, Number(cooldown) || 0) }));
@@ -4097,7 +4201,7 @@ if (!payTechUse(ws, accountId, skill)) return;
         // Le CD de 300 s démarre après le 6e pulse (posé par le tick).
         if (skill === "ability_tech_npc_bomb" && msg.phase === "fire") {
           const now = Date.now();
-          const sim = npcSims.get(mapId);
+          const sim = npcSims.get(rk());
           const deny = (cooldown) => {
             if (ws.readyState === 1) ws.send(JSON.stringify({ t: "skillDenied", skill,
               cooldown: Math.max(0, Number(cooldown) || 0) }));
@@ -4152,13 +4256,13 @@ if (!payTechUse(ws, accountId, skill)) return;
           const movementAbility = isMovementAbilityKey(skill);
           const moveOk = movementAbility && useMovementAbility(state, profile, skill, msg.enabled !== false, nowFx, movementTarget(msg.target), String(msg.target || ""));
           if (!movementAbility || moveOk) {
-            const accepted = trackAbilityFx(state, profile, skill, msg, room, id, nowFx, npcSims.get(mapId));
+            const accepted = trackAbilityFx(state, profile, skill, msg, room, id, nowFx, npcSims.get(rk()));
             if (!accepted && msg.enabled !== false) {
               if (movementAbility) stopMovementAbility(state, profile, nowFx, skill);
               if (ws.readyState === 1) ws.send(JSON.stringify({ t: "skillDenied", skill,
                 cooldown: Math.max(0, (Number(state._abilityCds?.[skill]) - nowFx) / 1000 || 0) }));
             }
-            syncDisruptorEffects(room, npcSims.get(mapId), nowFx);
+            syncDisruptorEffects(room, npcSims.get(rk()), nowFx);
           }
           if (moveOk) {
             state.moveSpeed = movementSpeed(state, profile, Date.now());
@@ -4194,7 +4298,7 @@ if (!payTechUse(ws, accountId, skill)) return;
           state.slowPct = 0;
           state.slowUntil = 0;
           state.freezeUntil = 0;
-          const sim = npcSims.get(mapId);
+          const sim = npcSims.get(rk());
           if (sim && typeof sim.breakPlayerLocks === "function") sim.breakPlayerLocks(id, until);
         } else if (skill === "ish") {
           state.ishUntil = until;
@@ -4210,7 +4314,7 @@ if (!payTechUse(ws, accountId, skill)) return;
       // PvP : degats d'un joueur sur un autre, tranches ici.
       try {
         if (!authed || !accountId) return;
-        const room = rooms.get(mapId);
+        const room = rooms.get(rk());
         if (!room || !room.has(id)) return;
         let foe = room.get(String(msg.target));
         const me = room.get(id);
@@ -4265,7 +4369,7 @@ if (!payTechUse(ws, accountId, skill)) return;
         const dx = Number(foe.state.x) - Number(me.state.x);
         const dy = Number(foe.state.y) - Number(me.state.y);
         if (dx * dx + dy * dy > reach * reach && !unlimitedAbilityRange(msg.ability)) return;
-        syncDisruptorEffects(room, npcSims.get(mapId), now);
+        syncDisruptorEffects(room, npcSims.get(rk()), now);
         if (!execBypass && laserDisrupted(me.state, msg, now)) return;
         const statusFoe = foe;
         if (dmg > 0) {
@@ -4277,7 +4381,7 @@ if (!payTechUse(ws, accountId, skill)) return;
             if (foe.state.pvpDead === true || foe.state.dead === true || !(Number(foe.state.hp) > 0)) return;
           } else {
             const fx = foe.state._abilityFx?.ability_disruptor_redirect;
-            const sim = npcSims.get(mapId);
+            const sim = npcSims.get(rk());
             const npcTarget = fx && fx.until > now ? sim?.entries?.get(String(fx.target)) : null;
             if (npcTarget?.hp > 0) {
               sim.applyHit(id, { ...msg, uid: String(fx.target), critChance: 0, critMult: 1, execOk: true });
@@ -4332,7 +4436,7 @@ if (!payTechUse(ws, accountId, skill)) return;
           if (debDmgMult > 1 && dmg > 0) dmg = dmg * debDmgMult;
           let penEff = pen;
           if (debPenBonus > 0) penEff = Math.max(0, Math.min(1, penEff + debPenBonus));
-          const res = applyServerAbilityDamage(room, npcSims.get(mapId), foe.state, dmg, penEff, now, id, profile, debWeaken, false, execBypass);
+          const res = applyServerAbilityDamage(room, npcSims.get(rk()), foe.state, dmg, penEff, now, id, profile, debWeaken, false, execBypass);
           applied = Number(res?.total) || 0;
           foe.state.hp = Math.max(0, Number(foe.state.hp) || 0);
           foe.state.sh = Math.max(0, Number(foe.state.sh) || 0);
@@ -4369,8 +4473,8 @@ if (!payTechUse(ws, accountId, skill)) return;
           recordAbilityDamageDealt(me.state, applied, now);
           try { audOf(me.state).dmg += applied; } catch {}
           const fkey = `${foe.state.id}|${id}`;
-          let feed = pvpFeeds.get(mapId);
-          if (!feed) { feed = new Map(); pvpFeeds.set(mapId, feed); }
+          let feed = pvpFeeds.get(rk());
+          if (!feed) { feed = new Map(); pvpFeeds.set(rk(), feed); }
           const prev = feed.get(fkey);
           feed.set(fkey, { uid: String(foe.state.id), by: String(id), total: Math.round((prev?.total || 0) + applied), crit: prev?.crit === true || pvpCrit });
         }
@@ -4399,7 +4503,7 @@ if (!payTechUse(ws, accountId, skill)) return;
       // plafonné, cadence 800 ms par couple, bouclier cohérent.
       try {
         if (!authed || !accountId || state.instance === true) return;
-        const room = rooms.get(mapId);
+        const room = rooms.get(rk());
         if (!room || !room.has(id)) return;
         const ab = String(msg.ability || "").toLowerCase();
         const spec = healSpecFor(ab);
@@ -4464,7 +4568,7 @@ if (!payTechUse(ws, accountId, skill)) return;
       // le ramassage du tueur efface les copies (uid partage).
       try {
         if (!authed || !accountId) return;
-        const room = rooms.get(mapId);
+        const room = rooms.get(rk());
         if (!room || !room.has(id)) return;
         if (typeof msg.uid !== "string" || !msg.uid.startsWith("pvploot_")) return;
         if (msg.t === "pvpLootTake") {
@@ -4502,7 +4606,7 @@ if (!payTechUse(ws, accountId, skill)) return;
       // Pas de recompenses, pas d'anti-farm : juste destruction + toast.
       try {
         if (!authed || !accountId) return;
-        const room = rooms.get(mapId);
+        const room = rooms.get(rk());
         if (!room || !room.has(id)) return;
         const foe = room.get(String(msg.target));
         const me = room.get(id);
@@ -4561,8 +4665,8 @@ if (!payTechUse(ws, accountId, skill)) return;
         if (applied > 0) {
           try { audOf(me.state).dmg += applied; } catch {}
           const fkey = `${foe.state.id}|pet|${id}`;
-          let feed = pvpFeeds.get(mapId);
-          if (!feed) { feed = new Map(); pvpFeeds.set(mapId, feed); }
+          let feed = pvpFeeds.get(rk());
+          if (!feed) { feed = new Map(); pvpFeeds.set(rk(), feed); }
           const prev = feed.get(fkey);
           feed.set(fkey, { uid: `pet:${String(foe.state.id)}`, by: String(id), total: Math.round((prev?.total || 0) + applied) });
         }
@@ -4586,7 +4690,7 @@ if (!payTechUse(ws, accountId, skill)) return;
       // cadence bornée, coordonnées proches du tireur).
       if (state.instance === true || !authed) return;
       try {
-        const room = rooms.get(mapId);
+        const room = rooms.get(rk());
         if (!room || !room.has(id)) return;
         const profile = refreshCombatProfile(state, accountId, mapId);
         if (!Array.isArray(profile?.extras) || !profile.extras.includes("particle")) return;
@@ -4630,7 +4734,7 @@ if (!payTechUse(ws, accountId, skill)) return;
     if (msg.t === "shot" || msg.t === "rshot") {      // Tirs allies : retransmis tels quels a la room (aucun etat).
       if (state.instance === true) return; // gate : tirs 100 % locaux.
       try {
-        const room = rooms.get(mapId);
+        const room = rooms.get(rk());
         if (!room || !room.has(id)) return;
         const out = { t: msg.t, by: id, map: mapId };
         if (msg.t === "rshot" && authed) {
@@ -4688,7 +4792,7 @@ if (!payTechUse(ws, accountId, skill)) return;
             if (previousSocket && previousSocket !== ws) { try { previousSocket.close(4001, "Session replaced"); } catch {} }
             // Refresh : rattachement silencieux (pas de leave/join).
             if (cancelPeerGrace(stableId)) dropStaleEntry(stableId);
-            const room = rooms.get(mapId);
+            const room = rooms.get(rk());
             if (room) {
               if (room.has(id) && room.get(id)?.ws === ws) room.delete(id);
               const prev = room.get(stableId);
@@ -4748,7 +4852,7 @@ if (!payTechUse(ws, accountId, skill)) return;
             state.serverMap = mapId;
             removeFromAllRooms(id);
             if (state.instance === true) instancePeers.set(id, { ws, state, mapId });
-            else roomFor(mapId).set(id, { ws, state });
+            else roomFor(rk()).set(id, { ws, state });
             securityStates.set(id, state);
             audOf(state);
             state.pseudo = String(who.pseudo || "Pilote").slice(0, 20);
@@ -4840,19 +4944,21 @@ if (!payTechUse(ws, accountId, skill)) return;
       state.instance = false;
       instancePeers.delete(id);
       if (nextMap !== mapId) {
+        // Entrée dans la Low : instance ouverte du groupe, sinon une neuve.
+        if (nextMap === "low") state._lowKey = lowInstanceFor(id);
         removeFromAllRooms(id);
         mapId = nextMap;
-        roomFor(mapId).set(id, { ws, state });
-        ensureNpcSim(mapId);
+        roomFor(rk()).set(id, { ws, state });
+        ensureNpcSim(rk());
       } else {
-        ensureNpcSim(mapId);
+        ensureNpcSim(rk());
       }
       // Authentifie : pseudo du compte uniquement (declare ignore).
       if (!authed && typeof msg.pseudo === "string" && msg.pseudo.trim()) state.pseudo = String(msg.pseudo).slice(0, 20);
       if (!authed && typeof msg.shipId === "string" && msg.shipId) state.shipId = String(msg.shipId).slice(0, 64);
       state.updatedAt = Date.now();
       // Etat des box pour le nouveau venu.
-      sendBoxSync(ws, mapId);
+      sendBoxSync(ws, rk());
       // Historique du chat global pour le nouveau venu.
       try {
         ws.send(JSON.stringify({ t: "chatHistory", list: chatHistory }));
@@ -4867,7 +4973,7 @@ if (!payTechUse(ws, accountId, skill)) return;
       } catch {}
       // Raid Low : état courant pour le nouvel arrivant (vague en cours, etc.).
       if (nextMap === "low") {
-        try { ws.send(JSON.stringify(getLowRaidState())); } catch {}
+        try { ws.send(JSON.stringify(getLowRaidState(rk()))); } catch {}
       }
       // GG d'hiver : session en cours (attente, convoi, chrono).
       if (nextMap === "winter") {
@@ -5110,7 +5216,7 @@ if (!payTechUse(ws, accountId, skill)) return;
       return;
     }
     if (msg.t === 'hangarArrival') {
-      handleHangarArrivalRequest(ws, { id, state }, authed ? accountId : null, mapId,
+      handleHangarArrivalRequest(ws, { id, state }, authed ? accountId : null, rk(),
         String(msg.hangarId || '').slice(0, 64), next => { mapId = next; });
       return;
     }
@@ -5122,15 +5228,16 @@ if (!payTechUse(ws, accountId, skill)) return;
       const requestedMap = String(msg.map || mapId).toLowerCase();
       if (requestedMap !== mapId) {
         if (!changeMap(requestedMap)) { correctState(); return; }
+        if (requestedMap === "low") state._lowKey = lowInstanceFor(id);
         removeFromAllRooms(id);
         mapId = requestedMap;
         state._trail = null;
         // Changement de map : les auras posées ne traversent pas.
         // Techs (buffs perso) : conservées si encore valides.
         preserveTechAurasAcrossMapChange(state);
-        roomFor(mapId).set(id, { ws, state });
-        ensureNpcSim(mapId);
-        sendBoxSync(ws, mapId);
+        roomFor(rk()).set(id, { ws, state });
+        ensureNpcSim(rk());
+        sendBoxSync(ws, rk());
       }
       syncSwapFx(state, msg, Date.now());
       const profile = refreshCombatProfile(state, accountId, mapId, msg);
@@ -5267,7 +5374,7 @@ if (!payTechUse(ws, accountId, skill)) return;
       // Le client signale seulement sa présence dans un cercle protégé ; la
       // protection effective (state.safe, lue par tout le combat) est serveur.
       if (typeof msg.safe === "boolean") state.safeClaim = msg.safe;
-      state.safe = playerZna(state, npcSims.get(mapId), Date.now());
+      state.safe = playerZna(state, npcSims.get(rk()), Date.now());
       if (Number.isFinite(Number(msg.hpPct))) state.hpPct = Math.max(0, Math.min(1, Number(msg.hpPct)));
       if (Number.isFinite(Number(msg.shPct))) state.shPct = Math.max(0, Math.min(1, Number(msg.shPct)));
       if (typeof msg.collectUid === "string") state.collectUid = String(msg.collectUid).slice(0, 64);
@@ -5279,7 +5386,7 @@ if (!payTechUse(ws, accountId, skill)) return;
       if (typeof msg.targetName === "string") state.targetName = String(msg.targetName).slice(0, 64);
       if (typeof msg.lockedTarget === "string") {
         state.lockedTarget = msg.lockedTarget.slice(0, 64);
-        const room = rooms.get(mapId);
+        const room = rooms.get(rk());
         for (const skill of Object.keys(state._abilityFx || {})) {
           if (isLinkedRepair(skill) && state._abilityFx[skill]?.target
             && state._abilityFx[skill].target !== state.lockedTarget) {
@@ -5334,7 +5441,7 @@ if (!payTechUse(ws, accountId, skill)) return;
       //   loggees, sans kick (serveur prive : pas de faux positif).
       {
         const hm = profile.hpMax;
-        syncDisruptorEffects(rooms.get(mapId), npcSims.get(mapId), Date.now());
+        syncDisruptorEffects(rooms.get(rk()), npcSims.get(rk()), Date.now());
         const sm = state.shMax;
         // Télémétrie : pools absurdes (= hpMax forgé, dieu du PvP).
         if ((hm > 50e6 || sm > 50e6) && acStrike(state, "poolStrike", 10)) {
@@ -5398,9 +5505,9 @@ if (!payTechUse(ws, accountId, skill)) return;
         }
       }
       if (state.hp <= 1 && Date.now() < Number(state._tempestBackupRequestedUntil || 0)) {
-        triggerTempestBackup(state, rooms.get(mapId), Date.now(), true);
+        triggerTempestBackup(state, rooms.get(rk()), Date.now(), true);
       }
-      if (!(state.hp > 0) && !triggerPaladin(state, Date.now(), event => emitAbilityEvent(rooms.get(mapId), event)) && !triggerTempestBackup(state, rooms.get(mapId), Date.now())) { state.pvpDead = true; state.dead = true; }
+      if (!(state.hp > 0) && !triggerPaladin(state, Date.now(), event => emitAbilityEvent(rooms.get(rk()), event)) && !triggerTempestBackup(state, rooms.get(rk()), Date.now())) { state.pvpDead = true; state.dead = true; }
       // Mort annoncée par le jeu lui-même dans ce paquet : vaut confirmation
       // (la réparation suivante est acceptée sans attendre un 2e paquet).
       if (msg.dead === true && (state.pvpDead === true || !(state.hp > 0))) state._deathAck = true;
@@ -5822,7 +5929,8 @@ setInterval(() => {
     } catch {}
   }
   for (const [key, room] of rooms) {
-    if (!room.size) continue;
+    if (!room.size) { if (isLowInstanceKey(key)) reapLowInstance(key, now); continue; }
+    if (isLowInstanceKey(key)) { try { regroupLowInstance(key, room, now); } catch {} if (!room.size) continue; }
     for (const { state } of room.values()) {
       if (expireTempestBackup(state, now)) {
         clearAbilityFx(state);
@@ -6004,7 +6112,7 @@ setInterval(() => {
             for (const r of sim.drainRocketFx()) {
               if (!r) continue;
               try {
-                broadcastRoom(room, JSON.stringify({ t: "rshot", map: key, kind: String(r.kind || "r310").slice(0, 16),
+                broadcastRoom(room, JSON.stringify({ t: "rshot", map: mapOfKey(key), kind: String(r.kind || "r310").slice(0, 16),
                   by: String(r.by || ""), x: r.x, y: r.y, ang: r.ang, tx: r.tx, ty: r.ty, spd: r.spd,
                   arcDir: r.arcDir, arcScale: r.arcScale, arcBoost: r.arcBoost, prange: r.prange,
                   miss: r.miss === true, v: r.v }));
@@ -6019,7 +6127,7 @@ setInterval(() => {
             for (const s of sim.drainShotFx()) {
               if (!s) continue;
               try {
-                broadcastRoom(room, JSON.stringify({ t: "shot", map: key, by: String(s.by || ""),
+                broadcastRoom(room, JSON.stringify({ t: "shot", map: mapOfKey(key), by: String(s.by || ""),
                   x: Math.round(Number(s.x) || 0), y: Math.round(Number(s.y) || 0),
                   tx: Math.round(Number(s.tx) || 0), ty: Math.round(Number(s.ty) || 0),
                   key: String(s.key || "x4").slice(0, 16), n: Math.max(1, Math.min(2, Number(s.n) || 1)),
@@ -6063,11 +6171,11 @@ setInterval(() => {
     } catch {}
     // Raid Low : contrôleur de vagues en groupe (ralliement -> 5 s ->
     // vagues enchaînées -> Century Falcon -> récompense fixe).
-    if (key === "low") {
+    if (mapOfKey(key) === "low") {
       try {
         const lowSim = npcSims.get(key);
         if (lowSim && typeof lowSim.setRaidWave === "function") {
-          tickLowRaid(room, lowSim, {
+          tickLowRaid(key, room, lowSim, {
             describe: (pid) => describePeer(pid),
             sendTo: (pid, obj) => sendToPeer(pid, obj),
             broadcast: (obj) => broadcastRoom(room, JSON.stringify(obj)),
@@ -6272,7 +6380,7 @@ setInterval(() => {
       delete entry._staticSignature;
     }
     const npcForNetwork = selectNpcSnapshot(npc, players, snapshotTick, NPC_NEAR_PLAYER_RADIUS);
-    const payload = JSON.stringify({ t: "snapshot", map: key, at: now, players: playersForNetwork, npc: npcForNetwork, cbs: getCachedClanBaseBonuses(now), cbsOwn: getCachedStationOwners(now) });
+    const payload = JSON.stringify({ t: "snapshot", map: mapOfKey(key), at: now, players: playersForNetwork, npc: npcForNetwork, cbs: getCachedClanBaseBonuses(now), cbsOwn: getCachedStationOwners(now) });
     for (const [, entry] of room) {
       try {
         if (entry.ws.readyState === 1 && entry.ws.bufferedAmount < SNAPSHOT_BACKPRESSURE_LIMIT) entry.ws.send(payload);
