@@ -42800,6 +42800,12 @@ async function goToMapFast(targetMap, spawnId = null) {
   }
   return "failed";
 }
+// Réparation vers une autre map : la bascule se fait tout de suite, les
+// images de la destination finissent de charger en arrière-plan.
+async function goToMapFastNoWait(targetMap, spawnId = null) {
+  mapSwitchNoWait = true;
+  try { return await goToMapFast(targetMap, spawnId); } finally { mapSwitchNoWait = false; }
+}
 function respawnBaseGate() {
   // ✅ base haute (X-8) pour les maps marquées respawnBase upper (maudite, QZ),
   // sinon logique standard (gate → base mère).
@@ -42817,7 +42823,9 @@ function respawnBaseGate() {
 
     if (String(cur) !== String(targetMap)) {
       // ✅ switch interne sans écran de chargement ; fallback = reload classique.
-      const result = await goToMapFast(targetMap);
+      // Réparation : bascule immédiate, sans attendre les images (jamais
+      // de passage par la map de la mort sans vaisseau).
+      const result = await goToMapFastNoWait(targetMap);
       if (result === "switched" || result === "same") startRespawnInstaShield();
       return;
     }
@@ -42877,7 +42885,7 @@ function respawnBase() {
     if (String(cur) !== String(targetMap)) {
       // ✅ plus de rechargement complet du jeu : bascule interne,
       // avec rechargement classique uniquement en secours.
-      const result = await goToMapFast(targetMap);
+      const result = await goToMapFastNoWait(targetMap);
       if (result === "switched" || result === "same") startRespawnInstaShield();
       return;
     }
@@ -55572,6 +55580,8 @@ updateCurrentUserProgress({
 }
 
 const MAP_SWITCH_PRELOAD_MAX_MS = 3000;
+// Réparation (goToMapFastNoWait) : aucune attente de préchargement.
+let mapSwitchNoWait = false;
 async function switchMapConfig(nextConfig, { mapId, spawnId = null } = {}) {
   if (!nextConfig?.WORLD || !mapId) throw new Error("Configuration de destination invalide");
   mapSwitchInProgress = true;
@@ -55619,10 +55629,12 @@ async function switchMapConfig(nextConfig, { mapId, spawnId = null } = {}) {
   // réparation figés, vaisseau absent) ; une image qui ne répond jamais
   // bloquait même le saut indéfiniment. Au-delà, la carte s'ouvre et les
   // images manquantes finissent de charger en arrière-plan.
-  await Promise.race([
-    Promise.allSettled(jobs),
-    new Promise((resolve) => setTimeout(resolve, MAP_SWITCH_PRELOAD_MAX_MS)),
-  ]);
+  if (!mapSwitchNoWait) {
+    await Promise.race([
+      Promise.allSettled(jobs),
+      new Promise((resolve) => setTimeout(resolve, MAP_SWITCH_PRELOAD_MAX_MS)),
+    ]);
+  }
 
   saveStateImmediate();
   gateCompletionPending = false;
