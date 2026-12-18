@@ -197,7 +197,7 @@ import { renderSpeedGuard } from "./SPEED_GUARD_UI.js";
 import { sendPetLink, takePetLinkDenied, netPortalCooldownLeftMs, netServerMessageAge, netSimulationStep, netGameTimeMs, netSpeedGuardActive, queueGameLogForServer } from "./NETPLAY.js";
   import { pushNetplayLocal, sendNetplayBackgroundState, netplayLocalUpdateDue, getNetplayRemotes, tickNetplayRemotes, getNetNpcs, getNetDeaths, drainNetGone, getNetBoxes, drainNetBoxInbox, drainNetDmgInbox, drainNetHealInbox, drainNetShotEvents, drainNetSkillInbox, drainNetSkillDenied, clearNetShots, clearNetplayGameplay, sendShotEvent, sendSkillUse, sendHealAlly, sendPvpHit, sendPvpPetHit, getNetSelf, setNetInstanceMode, clearNetBoxes, claimNetBox, requestBoxSync, netBoxSyncAgeMs, netBoxSnapshotReady, netInInstance, sendNetHit, netMyId, netplayStatus, sendPing, netLatencyMs, netPongAge, netHelloAckAge, netServerVersion, netConnected, forceNetReconnect, ensureNetplayConnection, drainNetPvpKillInbox, drainNetPvpPetKillInbox, takeNetNpcReward, sendPvpLoot, sendPvpLootTake, drainNetPvpLootInbox,
   drainNetPvpLootTakeInbox, drainNetAdminKickInbox, drainNetAdminBoomInbox, drainNetBannedInbox, drainNetCheatInbox, netDisconnect, drainNetSunInbox, drainNetSundayInbox, drainNetStrikeInbox, sendStrikeClaim, requestStrikeSync, drainNetPcannonInbox, sendPcannonFx, drainNetDecloakInbox, sendExtraUse, drainNetExtraInbox, drainNetIemHitInbox, drainNetBossFxInbox, drainNetStationDmgInbox, getNetClanBases, getNetStationOwners,
-  getNetGroup, getNetLowRaid, takeNetLowRaidReward, getNetWinterGate, takeNetWinterGateReward, setNetNpcRewardHandler, getNetServerRestartAt, getNetRaidResume, consumeNetServerRestart, getMyClanTag, getClanRelation, setMyClanTag, setNetDiplo, netIsAuthed, sendStationInstall, sendStationUninstall, sendStationBuild, sendStationReplace, sendStationCancelReplace, sendStationRepair, sendStationDeflectToggle, requestStationSync, sendStationHit, requestStarJumpArrival, requestHangarArrival, finishHangarArrival } from "./NETPLAY.js";
+  getNetGroup, getNetLowRaid, takeNetLowRaidReward, getNetWinterGate, takeNetWinterGateReward, setNetNpcRewardHandler, getNetServerRestartAt, getNetRaidResume, consumeNetServerRestart, setNetRestartShield, getNetWelcomeAt, getMyClanTag, getClanRelation, setMyClanTag, setNetDiplo, netIsAuthed, sendStationInstall, sendStationUninstall, sendStationBuild, sendStationReplace, sendStationCancelReplace, sendStationRepair, sendStationDeflectToggle, requestStationSync, sendStationHit, requestStarJumpArrival, requestHangarArrival, finishHangarArrival } from "./NETPLAY.js";
 import {
   createGatePortalState,
   getGateReturnMap as resolveGateReturnMap,
@@ -24430,7 +24430,56 @@ function startRespawnInstaShield() {
   ensureInstaShieldLoaded();
 }
 
+// Bouclier de redémarrage : dès que le jeu sait qu'une mise à jour ou un
+// redémarrage serveur arrive (maintenance, nouveau serveur, nouvelle
+// version), le joueur passe sous ISH (animation en boucle, invincible)
+// jusqu'à son retour après le refresh : ~3 s après la reconnexion de la
+// page rechargée. Gardé en sessionStorage pour traverser le rechargement ;
+// le serveur fait de même de son côté (pos « rsh »).
+const RESTART_SHIELD_KEY = "orbit_restart_shield";
+const RESTART_SHIELD_MAX_MS = 4 * 60_000;
+const RESTART_SHIELD_AFTER_MS = 3000;
+const restartShieldPageAt = Date.now();
+let restartShieldSince = (() => {
+  try {
+    const v = Number(sessionStorage.getItem(RESTART_SHIELD_KEY)) || 0;
+    if (v > 0 && Date.now() - v < RESTART_SHIELD_MAX_MS) return v;
+    sessionStorage.removeItem(RESTART_SHIELD_KEY);
+  } catch {}
+  return 0;
+})();
+function armRestartShield() {
+  if (!restartShieldSince) {
+    restartShieldSince = Date.now();
+    try { sessionStorage.setItem(RESTART_SHIELD_KEY, String(restartShieldSince)); } catch {}
+  }
+  try { setNetRestartShield(true); } catch {}
+}
+function endRestartShield() {
+  restartShieldSince = 0;
+  try { sessionStorage.removeItem(RESTART_SHIELD_KEY); } catch {}
+  try { setNetRestartShield(false); } catch {}
+  player.invincibleT = Math.min(Number(player.invincibleT) || 0, 0.3);
+}
+function tickRestartShield() {
+  if (!restartShieldSince) return;
+  if (Date.now() - restartShieldSince > RESTART_SHIELD_MAX_MS) { endRestartShield(); return; }
+  // Fin : page rechargée, jeu lancé, reconnectée au serveur depuis ce
+  // chargement, aucun autre rechargement prévu, puis 3 s de marge.
+  const welcomeAt = Number(getNetWelcomeAt()) || 0;
+  if (started && !versionReloadArmed && welcomeAt >= restartShieldPageAt
+    && restartShieldSince < restartShieldPageAt && Date.now() - welcomeAt > RESTART_SHIELD_AFTER_MS) {
+    endRestartShield();
+    return;
+  }
+  if (player.dead) return;
+  // Animation ISH en boucle + invincibilité tant que le bouclier tient.
+  if (instaShieldT < 0) startRespawnInstaShield();
+  player.invincibleT = Math.max(Number(player.invincibleT) || 0, 1);
+}
+
 function tickInstaShield(dt) {
+  try { tickRestartShield(); } catch {}
   if (instaShieldT < 0) return;
   instaShieldT += dt;
   if (instaShieldT >= INSTA_SHIELD_PACK.dur) instaShieldT = -1;
@@ -24804,6 +24853,7 @@ function isNewerGameVersion(candidate, current) {
 function forceReloadAfterServerRestart() {
   if (versionReloadArmed || kickedReason != null) return;
   versionReloadArmed = true;
+  try { armRestartShield(); } catch {}
   try { showNotification("Serveur redémarré — actualisation automatique…", 3, "info"); } catch {}
   setTimeout(() => {
     try { saveStateImmediate(); } catch {}
@@ -24813,6 +24863,7 @@ function forceReloadAfterServerRestart() {
 }
 window.addEventListener("orbit:server-restarted", forceReloadAfterServerRestart);
 window.addEventListener("orbit:server-maintenance", () => {
+  try { armRestartShield(); } catch {}
   try { saveStateImmediate(); } catch {}
   try { saveProgressNow(); } catch {}
   try { showNotification("Maintenance — sauvegarde et reconnexion automatique…", 4, "info"); } catch {}
@@ -24835,6 +24886,7 @@ function armVersionReload(srv, mine) {
   // du processus serveur. Sa version plus ancienne ne justifie aucun reload.
   if (versionReloadArmed || !isNewerGameVersion(srv, mine)) return;
   versionReloadArmed = true;
+  try { armRestartShield(); } catch {}
   try { showNotification(`Mise à jour du jeu reçue (v${mine} → v${srv}) — actualisation dans 5 s…`, 5, "info"); } catch {}
   setTimeout(() => {
     try { saveStateImmediate(); } catch {}

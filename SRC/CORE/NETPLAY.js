@@ -746,6 +746,13 @@ export function getNetLowRaid() {
 // Run serveur (redémarrage détecté via welcome) : les joueurs sur la Low
 // sont exclus vers le portail extérieur.
 let netServerRun = "";
+// Bouclier de redémarrage (voir ORBIT_ENGINE) : annoncé au serveur dans le
+// hello et chaque pos. Lu au chargement : le refresh post-mise à jour le
+// garde (sessionStorage) dès la toute première connexion.
+let netRestartShield = (() => { try { return !!sessionStorage.getItem("orbit_restart_shield"); } catch { return false; } })();
+export function setNetRestartShield(on) { netRestartShield = on === true; }
+let netWelcomeAt = 0;
+export function getNetWelcomeAt() { return netWelcomeAt; }
 let netServerRestartAt = 0;
 // Génération de restart consommée par le moteur (purge des entités réseau).
 // Le seq serveur repart de zéro à chaque reboot : sans purge, un cadavre
@@ -1292,6 +1299,7 @@ export function ensureNetplayConnection() {
         pseudo: pendingLocal?.pseudo || "",
         shipId: pendingLocal?.shipId || "",
         token: netToken() || undefined,
+        rsh: netRestartShield ? true : undefined,
       }));
       lastMapSent = currentMapId();
       sendPing();
@@ -1393,6 +1401,7 @@ export function ensureNetplayConnection() {
     if (msg.t === "welcome") {
       myId = String(msg.id || "");
       netRaidResume = String(msg.raidResume || "").toLowerCase().slice(0, 16);
+      if (msg.authed === true) netWelcomeAt = Date.now();
       // Nouvelle connexion = nouvel etat serveur : numerotation repartie a 0.
       appliedCorrectionSeq = 0;
       if (msg.authed === true) netAuthed = true;
@@ -2582,6 +2591,7 @@ function sendNow(local, force = false) {
       lockedTarget: String(local.lockedTarget || "").slice(0, 64),
       shieldBuffSeq: Number(local.shieldBuffSeq) || 0,
       abilityHealSeq: Number(local.abilityHealSeq) || 0,
+      rsh: netRestartShield ? 1 : undefined,
       pvpSeen: Math.max(0, Number(local.pvpSeen) || 0),
       npcSeen: Math.max(0, Math.floor(Number(local.npcSeen) || 0)),
       range: Math.max(200, Math.min(5000, Number(local.range) || 800)),

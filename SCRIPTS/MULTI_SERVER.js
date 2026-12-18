@@ -2267,6 +2267,24 @@ const PEER_GRACE_MS = 12_000;
 // (instance vidée puis supprimée) avant même d'avoir fini de charger.
 const SERVER_STARTED_AT = Date.now();
 const RESTART_WINDOW_MS = 5 * 60_000;
+// Bouclier de redémarrage : le jeu signale (hello / pos « rsh ») qu'il
+// revient d'une mise à jour ou d'un redémarrage. Tant qu'il le signale, et
+// seulement dans les 5 min qui suivent le démarrage du serveur, le joueur
+// est sous ISH (aucun dégât, bulle visible par tous). Il tombe au premier
+// tir du joueur ou dès que le jeu cesse de le demander (fin du refresh).
+const RESTART_SHIELD_HOLD_MS = 4000;
+function grantRestartShield(state, now, holdMs = RESTART_SHIELD_HOLD_MS) {
+  if (!state || state._rshDone === true) return;
+  if (now - SERVER_STARTED_AT >= RESTART_WINDOW_MS) return;
+  state._rshOn = true;
+  state.ishUntil = Math.max(Number(state.ishUntil) || 0, now + holdMs);
+}
+function endRestartShield(state, now) {
+  if (!state || state._rshOn !== true) return;
+  state._rshOn = false;
+  state._rshDone = true;
+  state.ishUntil = Math.min(Number(state.ishUntil) || 0, now);
+}
 const RESTART_PEER_GRACE_MS = 120_000;
 function peerGraceMs(now = Date.now()) {
   return now - SERVER_STARTED_AT < RESTART_WINDOW_MS ? RESTART_PEER_GRACE_MS : PEER_GRACE_MS;
@@ -3956,6 +3974,10 @@ wss.on("connection", (ws) => {
       } catch {}
       return;
     }
+    // Le joueur protégé par le bouclier de redémarrage qui attaque le perd.
+    if (state._rshOn === true && (msg.t === "hit" || msg.t === "pvpHit" || msg.t === "pvpPetHit" || msg.t === "stationHit")) {
+      endRestartShield(state, Date.now());
+    }
     if (msg.t === "hit") {
       // Degats sur NPC partage : le serveur tranche (HP, mort, killer).
       try {
@@ -5012,6 +5034,9 @@ if (!payTechUse(ws, accountId, skill)) return;
             state.pseudo = String(who.pseudo || "Pilote").slice(0, 20);
             refreshClanTag(state, accountId);
             state._corrSeq = 0; // le client repart a 0 a chaque welcome
+            // Retour de mise à jour / redémarrage : protégé dès l'arrivée
+            // (le jeu se recharge encore), prolongé par ses pos « rsh ».
+            if (msg.rsh === true) grantRestartShield(state, Date.now(), 20000);
             try { ws.send(JSON.stringify({ t: "welcome", id, authed: true, run: serverRunId, at: Date.now(), clockBlocked: state._clockGuard?.blocked === true, raidResume: state._raidRejoin ? String(state._raidRejoin) : "" })); } catch {}
           }
         } catch {}
@@ -5408,6 +5433,8 @@ if (!payTechUse(ws, accountId, skill)) return;
         ensureNpcSim(rk());
         sendBoxSync(ws, rk());
       }
+      if (msg.rsh === 1) grantRestartShield(state, Date.now());
+      else if (state._rshOn === true) endRestartShield(state, Date.now());
       syncSwapFx(state, msg, Date.now());
       const profile = refreshCombatProfile(state, accountId, mapId, msg);
       if (!profile) return;
@@ -6617,6 +6644,12 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
     // Maintenance ordonnée : demande d'abord aux navigateurs de sauvegarder,
     // puis ferme toutes les sockets avec le code standard "service restart".
     try { broadcastAll(JSON.stringify({ t: "maintenance", reason: "deploy", retryMs: 3000 })); } catch {}
+    // Plus aucun dégât jusqu'à l'arrêt : les sauvegardes finales gardent
+    // la vie qu'avaient les joueurs à l'annonce de la mise à jour.
+    try {
+      const shieldUntil = Date.now() + 60_000;
+      for (const [, room] of rooms) for (const [, entry] of room) if (entry?.state) entry.state.ishUntil = Math.max(Number(entry.state.ishUntil) || 0, shieldUntil);
+    } catch {}
     try { saveNpcRespawns(); } catch {}
     try { minesDirty = true; saveMines(); } catch {}
     try { flushNpcRewards(); } catch {}
