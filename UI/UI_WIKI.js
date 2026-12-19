@@ -328,7 +328,7 @@ function pageEquipement() {
       "Une case par exemplaire : tu choisis lequel améliorer, un par un (double-clic = amélioration directe).",
       "Les exemplaires équipés s'améliorent aussi, directement là où ils sont montés (vaisseau, drones, P.E.T).",
       "Coût en crédits : 5 % du prix boutique pour le 1er niveau, puis ×2 à chaque niveau.",
-      "Ou, à droite (après le séparateur) : Huiles indoctrines (autant que le niveau actuel), Traceurs Blacklight (2 × le niveau actuel) et 10 % du coût en crédits (min. 1 000).",
+      "Ou, sur la 2e ligne (sous le séparateur) : Huiles indoctrines (autant que le niveau actuel), Traceurs Blacklight (2 × le niveau actuel) et 10 % du coût en crédits (min. 1 000).",
       "Le niveau s'affiche sur l'objet (carte LVL, verte au niveau max) dans le hangar et l'inventaire à partir de lvl.2.",
     ]) + table(["Niveau", "Bonus", "Coût (% du prix)", "Exemple LF-4"], upgradeRows), { span: true }),
     card(`Extras CPU (${extras.length})`, table(["", "Extra", "Effet", "Prix"], extras),

@@ -29016,26 +29016,36 @@ display: flex;
 }
 /* Amélioration alternative (huile + traceurs + crédits) : séparateur repris
    de la fenêtre État du vaisseau (.vitalsControls border-top). */
+/* Colonne de droite (à côté des stats) : une ligne par façon d'améliorer
+   (coût + bouton sur la même ligne), séparateur horizontal entre les deux. */
 #upgradeWindow .upgPayRow {
-  flex:1 1 100% !important;
-  display:flex !important;
-  align-items:stretch !important;
-  gap:14px !important;
-}
-#upgradeWindow .upgPay {
-  flex:1 1 0 !important;
+  flex:1 1 480px !important;
   min-width:0 !important;
   display:flex !important;
   flex-direction:column !important;
+  justify-content:center !important;
+  gap:10px !important;
+}
+#upgradeWindow .upgPay {
+  display:flex !important;
+  flex-direction:row !important;
   align-items:center !important;
-  justify-content:space-between !important;
-  gap:8px !important;
+  justify-content:flex-end !important;
+  gap:14px !important;
+}
+#upgradeWindow .upgPay .upgCostLine {
+  flex:1 1 auto !important;
+  text-align:right !important;
+  justify-content:flex-end !important;
+}
+#upgradeWindow .upgPay .upgGoBtn {
+  flex:0 0 200px !important;
+  width:200px !important;
 }
 #upgradeWindow .upgAltSep {
-  flex:0 0 0 !important;
   align-self:stretch !important;
-  width:0 !important;
-  border-left:1px solid rgba(124,240,255,.13) !important;
+  height:0 !important;
+  border-top:1px solid rgba(124,240,255,.13) !important;
 }
 #upgradeWindow .upgAltLine {
   display:flex !important;
@@ -29050,8 +29060,8 @@ display: flex;
   gap:4px !important;
 }
 #upgradeWindow .upgAltRes img {
-  width:20px !important;
-  height:20px !important;
+  width:30px !important;
+  height:30px !important;
   object-fit:contain !important;
 }
 #upgradeWindow .upgAltRes.short .upgCostTotal {

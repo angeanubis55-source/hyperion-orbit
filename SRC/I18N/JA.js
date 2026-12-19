@@ -12,7 +12,7 @@ export default {
     "Low et QZ : aucune bonus box, booty box ni box d'event (Noël...) ; seules les cargo-box des NPC tombent. Le Gygerim n'en lâche pas.": "Low と QZ：ボーナスボックス、ブーティボックス、イベントボックス（クリスマスなど）は出ません。NPC のカーゴボックスのみ。ギゲリムは何も落としません。",
     "Les roquettes spéciales (30 s) ont chacune leur propre recharge : en utiliser une ne bloque pas les autres. En vol, toutes les roquettes et le lance-roquettes ont la forme et la taille de la PLT-2021, aux couleurs de l'originale.": "特殊ロケット（30 秒）はそれぞれ独自のクールダウンを持ち、1 つ使っても他はブロックされません。飛行中のロケットとロケットランチャーはすべて PLT-2021 の形とサイズで、色は元のままです。",
     "Coût en crédits : 5 % du prix boutique pour le 1er niveau, puis ×2 à chaque niveau.": "クレジットでのコスト：最初のレベルはショップ価格の 5 %、以降レベルごとに ×2。",
-    "Ou, à droite (après le séparateur) : Huiles indoctrines (autant que le niveau actuel), Traceurs Blacklight (2 × le niveau actuel) et 10 % du coût en crédits (min. 1 000).": "または右側（区切り線の後）：インドクトリンオイル（現在のレベルと同数）、ブラックライト・トレーサー（現在のレベル × 2）、クレジットコストの 10 %（最低 1,000）。",
+    "Ou, sur la 2e ligne (sous le séparateur) : Huiles indoctrines (autant que le niveau actuel), Traceurs Blacklight (2 × le niveau actuel) et 10 % du coût en crédits (min. 1 000).": "または 2 行目（区切り線の下）：インドクトリンオイル（現在のレベルと同数）、ブラックライト・トレーサー（現在のレベル × 2）、クレジットコストの 10 %（最低 1,000）。",
     "Ou avec": "または",
     "Huile indoctrine insuffisante.": "インドクトリンオイルが足りません。",
     "Traceurs Blacklight insuffisants.": "ブラックライト・トレーサーが足りません。",
