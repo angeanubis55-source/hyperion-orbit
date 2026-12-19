@@ -43288,6 +43288,13 @@ function minimapAllies() {
         // comprise (maps normales : portée radar comme avant).
         alwaysShow: raidMap,
       });
+      // P.E.T actif de ce joueur : même point (taille et couleur du joueur).
+      if (rr.peta === 1) {
+        const px = Number(rr.petrx ?? rr.petx), py = Number(rr.petry ?? rr.pety);
+        if (Number.isFinite(px) && Number.isFinite(py)) {
+          dots.push({ x: px, y: py, hp: 1, r: 18, _net: true, _netPetOf: String(rr.id), color, alwaysShow: raidMap });
+        }
+      }
     }
     return dots.length ? escortShips.concat(dots) : escortShips;
   } catch { return escortShips; }
