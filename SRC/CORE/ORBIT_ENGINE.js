@@ -216,6 +216,8 @@ import {
 import { buildQuestJournalView, buildQuestTerminalView, getQuestTerminalStatus } from "../../QUEST/QUEST_PRESENTATION.js";
 import { loadNpcLocationIndex, loadPortalIndex } from "../../QUEST/QUEST_LOCATIONS.js";
 import {
+  BOSS_BAR_TOP,
+  BOSS_BAR_TYPES,
   drawMoveTargetMarker,
   drawNpcStatus,
   drawPlayerStatus as drawPlayerStatusRaw,
@@ -31844,6 +31846,8 @@ function combatFloatStart(target) {
   } catch {}
   const ox = FLOAT_LANES[lane] * k + (Math.random() - 0.5) * 8 * k;
   if (target === player || target?._netPlayer != null) return { ox, oy: -(r + 72) - 20 * k };
+  // Boss à grosse barre (Gygerim) : au-dessus des PV « X / X ».
+  if (BOSS_BAR_TYPES.has(target?.type)) return { ox, oy: -r - (BOSS_BAR_TOP + 14) * k };
   return { ox, oy: -r - 39 * k - 14 * k };
 }
 

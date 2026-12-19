@@ -2,6 +2,47 @@
 
 import { clamp } from "../SRC/CORE/COLLISION.js";
 import { hpHueColor } from "../SRC/CORE/RENDERING.js";
+import { formatInteger } from "../SRC/CORE/NUMBER_FORMAT.js";
+
+// Boss à grosse barre (même barre que le convoi du Père Noël : 220 x 7,
+// fond sombre, couleur selon la vie, contour blanc léger), TOUJOURS affichée
+// (sélection et option des barres NPC ignorées).
+// PV « X / X » centrés au-dessus, bouclier collé dessous, « X / X » centré
+// sous le bouclier. Hauteur du bloc au-dessus du NPC : BOSS_BAR_TOP (écran).
+export const BOSS_BAR_TYPES = new Set(["npc_Gygerim_Overlord"]);
+export const BOSS_BAR_TOP = 70;
+function drawBossBars(context, npc) {
+  const bw = 220, bh = 7, bx = -bw / 2, by = -44;
+  const hpPct = clamp(npc.hp / Math.max(1, npc.hpMax), 0, 1);
+  const hasSh = (npc.shMax || 0) > 0;
+  const shPct = hasSh ? clamp(npc.sh / npc.shMax, 0, 1) : 0;
+  context.save();
+  context.globalAlpha = 0.95;
+  context.fillStyle = "rgba(0,0,0,0.45)";
+  context.fillRect(bx, by, bw, bh * (hasSh ? 2 : 1));
+  context.fillStyle = hpHueColor(hpPct, 0.98);
+  context.fillRect(bx, by, bw * hpPct, bh);
+  if (hasSh) {
+    context.fillStyle = "rgba(124,240,255,0.90)";
+    context.fillRect(bx, by + bh, bw * shPct, bh);
+  }
+  context.lineWidth = 1.5;
+  context.strokeStyle = "rgba(255,255,255,0.22)";
+  context.strokeRect(bx - 0.5, by - 0.5, bw + 1, bh + 1);
+  if (hasSh) context.strokeRect(bx - 0.5, by + bh - 0.5, bw + 1, bh + 1);
+  context.globalAlpha = 1;
+  context.font = "700 14px system-ui";
+  context.textAlign = "center";
+  context.fillStyle = "#eaffea";
+  context.textBaseline = "bottom";
+  context.fillText(`${formatInteger(Math.ceil(npc.hp))} / ${formatInteger(Math.ceil(npc.hpMax))}`, 0, by - 4);
+  if (hasSh) {
+    context.fillStyle = "#c8f6ff";
+    context.textBaseline = "top";
+    context.fillText(`${formatInteger(Math.ceil(Math.max(0, npc.sh)))} / ${formatInteger(Math.ceil(npc.shMax))}`, 0, by + bh * 2 + 4);
+  }
+  context.restore();
+}
 
 export function drawToastMessage(context, toast, viewportWidth, viewportHeight) {
   if (!context || !toast) return;
@@ -315,7 +356,13 @@ export function drawPlayerStatus(context, player, playerName, x, y, rankImage = 
 export function drawNpcStatus(context, npc, label, showBars, uiScale = 1) {
   if (!context || !npc || npc.hp <= 0) return;
   const k = Number(uiScale) > 0 ? Number(uiScale) : 1;
-  if (showBars) {
+  if (BOSS_BAR_TYPES.has(npc.type)) {
+    context.save();
+    context.translate(0, -npc.r);
+    if (k !== 1) context.scale(k, k);
+    drawBossBars(context, npc);
+    context.restore();
+  } else if (showBars) {
     context.save();
     context.translate(0, -npc.r);
     if (k !== 1) context.scale(k, k);
