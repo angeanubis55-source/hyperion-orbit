@@ -9,8 +9,13 @@ import { formatInteger } from "../SRC/CORE/NUMBER_FORMAT.js";
 // (sélection et option des barres NPC ignorées).
 // PV « X / X » centrés au-dessus, bouclier collé dessous, « X / X » centré
 // sous le bouclier. Hauteur du bloc au-dessus du NPC : BOSS_BAR_TOP (écran).
-export const BOSS_BAR_TYPES = new Set(["npc_Gygerim_Overlord"]);
+// Valeur = ancrage monde au-dessus du centre (sommet visible du sprite + marge) :
+// le rayon de collision (r = 18) est bien plus petit que le sprite (572).
+export const BOSS_BAR_TYPES = new Map([["npc_Gygerim_Overlord", 255]]);
 export const BOSS_BAR_TOP = 70;
+export function bossBarAnchor(npc) {
+  return BOSS_BAR_TYPES.get(npc?.type) ?? (Number(npc?.r) || 18);
+}
 function drawBossBars(context, npc) {
   const bw = 220, bh = 7, bx = -bw / 2, by = -44;
   const hpPct = clamp(npc.hp / Math.max(1, npc.hpMax), 0, 1);
@@ -358,7 +363,7 @@ export function drawNpcStatus(context, npc, label, showBars, uiScale = 1) {
   const k = Number(uiScale) > 0 ? Number(uiScale) : 1;
   if (BOSS_BAR_TYPES.has(npc.type)) {
     context.save();
-    context.translate(0, -npc.r);
+    context.translate(0, -bossBarAnchor(npc));
     if (k !== 1) context.scale(k, k);
     drawBossBars(context, npc);
     context.restore();
