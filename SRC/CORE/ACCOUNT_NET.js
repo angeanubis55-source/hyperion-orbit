@@ -953,7 +953,7 @@ export async function apiShopBuyItem(itemId, quantity = 1, options = {}) {
 export async function apiItemUpgrade(itemId, quantity = 1, options = {}) {
   if (!netActive()) return { ok: false, error: "Session serveur inactive." };
   const busy = accountWriteNotice();
-  const operationKey = `upgrade:${String(itemId)}:${Math.max(1, Math.floor(Number(quantity) || 1))}`;
+  const operationKey = `upgrade:${String(itemId)}:${Math.max(1, Math.floor(Number(quantity) || 1))}:${options?.method === "alt" ? "alt" : "cr"}`;
   if (!beginAuthoritativeOperation(operationKey)) return busy;
   const token = memToken;
   const userId = memUser.id;
@@ -968,7 +968,7 @@ export async function apiItemUpgrade(itemId, quantity = 1, options = {}) {
     writer = authoritativeWriter ? await waitForAuthoritativeWriter() : createAuthoritativeWriter();
     if (!netActive() || memToken !== token || memUser.id !== userId) return { ok: false, ignored: true };
     clearTimeout(saveTimer); saveTimer = null;
-    const out = await api("/api/upgrade", { method: "POST", body: { itemId, quantity, equipped: options?.equipped === true }, token });
+    const out = await api("/api/upgrade", { method: "POST", body: { itemId, quantity, equipped: options?.equipped === true, method: options?.method === "alt" ? "alt" : "credits" }, token });
     if (!netActive() || memToken !== token || memUser.id !== userId) return { ok: false, ignored: true };
     if (out?.ok && out.user) {
       adoptServerUser(out.user, { reason: "upgrade" });

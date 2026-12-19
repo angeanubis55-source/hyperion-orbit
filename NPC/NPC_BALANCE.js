@@ -87,7 +87,7 @@ export const NPC_REWARDS = Object.freeze({
   npc_Low_Relay: { credits: 0, exp: 0, honor: 0, petExp: 0 },
   npc_Low_Raid_Cache: { credits: 35355000 + 35400 * 30, exp: 7002000, honor: 26400 },
   // Cache de fin de QZ (raid de groupe) : récompense complète par participant
-  // (ancienne récompense QZ solo) + 1 à 3 huiles indoctrinées (NPC_ASSEMBLY).
+  // (ancienne récompense QZ solo) + box de fin (NPC/QZ_REWARD.js).
   npc_Qz_Raid_Cache: { credits: 2000000, exp: 2000000, honor: 50000 },
   // GG Omicron : rien au kill (les NPC lâchent des box de ressources).
   npc_Lordakia_omicron: { credits: 0, exp: 0, honor: 0 },
@@ -193,7 +193,8 @@ export const NPC_REWARDS = Object.freeze({
   npc_Lanatum: { credits: 70000, exp: 4000, honor: 90 },
   npc_Viral_Kristallon: { credits: 500000, exp: 65000, honor: 300 },
   npc_Viral_Gygerthrall: { credits: 18800, exp: 9400, honor: 45 },
-  npc_Gygerim_Overlord: { credits: 0, exp: 0, honor: 0 },
+  // Gygerim Overlord (boss QZ) : + 0 à 1 huile indoctrinée (NPC_ASSEMBLY).
+  npc_Gygerim_Overlord: { credits: 1000000, exp: 440000, honor: 44000 },
   npc_Explosif: { credits: 0, exp: 0, honor: 0 },
   npc_Annihilator: { credits: 375000, exp: 45000, honor: 128 },
   npc_Saboteur: { credits: 187500, exp: 33750, honor: 72 },

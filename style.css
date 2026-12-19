@@ -29014,6 +29014,49 @@ display: flex;
 #upgradeWindow .upgCostLine.short .upgCostTotal {
   color:#ff6b7a !important;
 }
+/* Amélioration alternative (huile + traceurs + crédits) : séparateur repris
+   de la fenêtre État du vaisseau (.vitalsControls border-top). */
+#upgradeWindow .upgPayRow {
+  flex:1 1 100% !important;
+  display:flex !important;
+  align-items:stretch !important;
+  gap:14px !important;
+}
+#upgradeWindow .upgPay {
+  flex:1 1 0 !important;
+  min-width:0 !important;
+  display:flex !important;
+  flex-direction:column !important;
+  align-items:center !important;
+  justify-content:space-between !important;
+  gap:8px !important;
+}
+#upgradeWindow .upgAltSep {
+  flex:0 0 0 !important;
+  align-self:stretch !important;
+  width:0 !important;
+  border-left:1px solid rgba(124,240,255,.13) !important;
+}
+#upgradeWindow .upgAltLine {
+  display:flex !important;
+  flex-wrap:wrap !important;
+  align-items:center !important;
+  justify-content:center !important;
+  gap:4px 6px !important;
+}
+#upgradeWindow .upgAltRes {
+  display:inline-flex !important;
+  align-items:center !important;
+  gap:4px !important;
+}
+#upgradeWindow .upgAltRes img {
+  width:20px !important;
+  height:20px !important;
+  object-fit:contain !important;
+}
+#upgradeWindow .upgAltRes.short .upgCostTotal {
+  color:#ff6b7a !important;
+}
 
 /* Amélioration : barre du haut = .shopToolbar de la boutique (onglets à
    gauche, crédits à droite), coût = .shopAmmoCost (mots 11 px). */

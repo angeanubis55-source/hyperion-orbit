@@ -5,6 +5,18 @@
 
 export default {
   texts: {
+    "Boss tué : chaque membre du groupe présent dans la QZ reçoit 2 000 000 crédits, 2 000 000 XP, 50 000 honneur et la récompense de la QZ, puis retourne en X-8. Un joueur mort qui n'est pas revenu avant la fin ne touche rien.": "Bossen dödad: varje gruppmedlem som är i QZ får 2 000 000 krediter, 2 000 000 XP, 50 000 heder och QZ-belöningen och återvänder sedan till X-8. En död spelare som inte kommit tillbaka före slutet får ingenting.",
+    "Récompense de la QZ, créditée directement (pas de boîte) : 500 Seprom dans la soute (même pleine), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin et 1 à 20 Huiles indoctrines (1 sûre, +2 à 59 %, +2 à 20 %, +10 à 15 à 0,1 %).": "QZ-belöning, krediteras direkt (ingen låda): 500 Seprom i lastrummet (även om det är fullt), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin och 1 till 20 indoktrineringsoljor (1 säker, +2 vid 59 %, +2 vid 20 %, +10 till 15 vid 0,1 %).",
+    "Plus une munition au hasard : 40 000 MCB-50 (50 %), 300 UBR-100 (35 %), 15 000 UCB-100 (13 %) ou 5 000 RSB-75 (2 %), et 5 % de chance d'avoir un laser LF-4.": "Plus slumpmässig ammunition: 40 000 MCB-50 (50 %), 300 UBR-100 (35 %), 15 000 UCB-100 (13 %) eller 5 000 RSB-75 (2 %), och 5 % chans till en LF-4-laser.",
+    "Destruction du Gygerim : chaque joueur présent dans la QZ reçoit, sans partage, 1 000 000 crédits, 440 000 XP, 44 000 honneur et 0 à 1 Huile indoctrine, sans cargo-box.": "Gygerim förstörd: varje spelare i QZ får, utan delning, 1 000 000 krediter, 440 000 XP, 44 000 heder och 0 till 1 indoktrineringsolja, ingen lastlåda.",
+    "Low et QZ : aucune bonus box, booty box ni box d'event (Noël...) ; seules les cargo-box des NPC tombent. Le Gygerim n'en lâche pas.": "Low och QZ: inga bonuslådor, bytelådor eller eventlådor (jul...); bara NPC:ernas lastlådor faller. Gygerim släpper ingen.",
+    "Les roquettes spéciales (30 s) ont chacune leur propre recharge : en utiliser une ne bloque pas les autres. En vol, toutes les roquettes et le lance-roquettes ont la forme et la taille de la PLT-2021, aux couleurs de l'originale.": "Specialraketer (30 s) har var sin nedkylning: att använda en blockerar inte de andra. I flykten har alla raketer och raketkastaren PLT-2021:s form och storlek, i originalets färger.",
+    "Coût en crédits : 5 % du prix boutique pour le 1er niveau, puis ×2 à chaque niveau.": "Kostnad i krediter: 5 % av butikspriset för nivå 1, sedan ×2 för varje nivå.",
+    "Ou, à droite (après le séparateur) : Huiles indoctrines (autant que le niveau actuel), Traceurs Blacklight (2 × le niveau actuel) et 10 % du coût en crédits (min. 1 000).": "Eller, till höger (efter avskiljaren): indoktrineringsoljor (lika många som nuvarande nivå), Blacklight-spårare (2 × nuvarande nivå) och 10 % av kreditkostnaden (minst 1 000).",
+    "Ou avec": "Eller med",
+    "Huile indoctrine insuffisante.": "Inte tillräckligt med indoktrineringsolja.",
+    "Traceurs Blacklight insuffisants.": "Inte tillräckligt med Blacklight-spårare.",
+    "Vous avez reçu un laser LF-4 !": "Du fick en LF-4-laser!",
     "25 % de chance à chaque tir laser de tirer un rayon Aurum\n(85 000 dégâts à la cible),\npuis la cible brûle pendant 1 s (30 000 dégâts).\nEmplacement Canon à particules (1 par vaisseau).\nObtenable uniquement à l'assemblage.": "25 % chans vid varje laserskott att avfyra en Aurum-stråle\n(85 000 skada på målet),\nsedan brinner målet i 1 s (30 000 skada).\nPartikelkanonplats (1 per skepp).\nKan endast fås genom montering.",
     "Rayon Aurum (85 000 dégâts) puis brûlure dorée d'1 s sur la cible.": "Aurum-stråle (85 000 skada) och sedan en gyllene brand i 1 s på målet.",
     "Les designs de drones (drops de Galaxy Gates) se placent dans la case <b>Effet</b> et ajoutent un bonus.": "Drönardesigner (Galaxy Gate-drops) placeras i <b>Effekt</b>-platsen och ger en bonus.",
@@ -4741,6 +4753,8 @@ export default {
     "Ignore les NPC déjà attaqués par un autre joueur ou un bot (lock gris : pas de récompense pour toi).": "Ignorerar NPC som redan attackeras av en annan spelare eller bot (grå låsning: ingen belöning för dig).",
   },
   patterns: {
+    "Vous avez reçu {0} roquettes {1}": "Du fick {0} {1}-raketer",
+    "Soute pleine : {0} Seprom perdus": "Lastrummet fullt: {0} Seprom förlorade",
     "Designs Neon ({0})": "Neon-designer ({0})",
     "Design Neon du {0}.": "Neon-design för {0}.",
     "Mine {0} posée": "Mina {0} lagd",

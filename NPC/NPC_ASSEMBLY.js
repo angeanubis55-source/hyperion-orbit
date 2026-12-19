@@ -85,8 +85,9 @@ const BOX_QTY = Object.freeze({ regular: [1, 1], boss: [1, 2], uber: [2, 3] });
 
 // Direct inventaire : { ressource, NPC -> quantité [min, max] }, drop 100 %.
 export const ASSEMBLY_DIRECT_TABLE = Object.freeze([
-  // Fin de QZ (cache de raid) : huile indoctrinée.
-  Object.freeze({ resource: "indoctrinated_oil", drops: Object.freeze({ npc_Qz_Raid_Cache: [1, 3] }) }),
+  // Huile indoctrinée : 0 à 1 au tueur du Gygerim Overlord. (La box de fin
+  // de QZ a son propre tirage : NPC/QZ_REWARD.js.)
+  Object.freeze({ resource: "indoctrinated_oil", drops: Object.freeze({ npc_Gygerim_Overlord: [0, 1] }) }),
   Object.freeze({
     resource: "rinusk",
     drops: Object.freeze({

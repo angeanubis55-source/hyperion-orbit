@@ -11,6 +11,7 @@ import { upgradeEquipmentItem } from "../SRC/CORE/ACCOUNT.js";
 import { rarityForCatalogItem } from "../SRC/DATA/CRAFTING.js";
 import { formatInteger } from "../SRC/CORE/NUMBER_FORMAT.js";
 import { escapeHtml } from "./UI_DOM.js";
+import { getResourceIcon, getResourceName } from "../SRC/DATA/RESOURCES.js";
 import {
   UPGRADE_MAX_LEVEL,
   isUpgradableItem,
@@ -19,6 +20,7 @@ import {
   reservedEquippedCopies,
   upgradeBonusPct,
   upgradeCost,
+  upgradeCostAlt,
   upgradedStatLines,
 } from "../SRC/DATA/UPGRADES.js";
 
@@ -27,6 +29,8 @@ let filter = "all";
 // Case choisie : "<id>|<1 = équipé, 0 = libre>|<n° d'exemplaire>".
 let selectedKey = null;
 let busy = false;
+// Mode du paiement en cours ("credits" ou "alt") : libellé du bon bouton.
+let busyMethod = null;
 
 // Ordre d'affichage : lasers, puis boucliers avant vitesse dans Générateurs.
 const TYPE_ORDER = { laser: 0, shield: 1, speed: 2 };
@@ -123,9 +127,28 @@ function detailHtml(u, s) {
   const cost = upgradeCost(s.item, s.level).credits;
   const cr = credits(u);
   const canUpgrade = !busy && cr >= cost;
+  // Alternative : Huile indoctrine + Traceurs Blacklight + peu de crédits.
+  const alt = upgradeCostAlt(s.item, s.level);
+  const res = u?.inventory?.resources || {};
+  const have = (id) => Math.max(0, Math.floor(Number(res[id]) || 0));
+  const altResShort = Object.entries(alt.resources).some(([id, n]) => have(id) < n);
+  const altCrShort = cr < alt.credits;
+  const canAlt = !busy && !altResShort && !altCrShort;
+  const altParts = Object.entries(alt.resources).map(([id, n]) =>
+    `<span class="upgAltRes${have(id) < n ? " short" : ""}" title="${escapeHtml(getResourceName(id, n))} : ${formatInteger(have(id))} / ${formatInteger(n)}">`
+    + `<img src="${escapeHtml(getResourceIcon(id) || "")}" alt="" draggable="false" />`
+    + `<span class="upgCostTotal">${formatInteger(n)}</span></span>`).join(`<span class="upgCostWord">+</span>`);
+  const altLabel = busy && busyMethod === "alt" ? "Amélioration…"
+    : altResShort ? "Ressources insuffisantes" : altCrShort ? "Crédits insuffisants" : "Améliorer";
+  // Deux colonnes : crédits à gauche, alternative à droite (séparateur entre).
   return icon + info
+    + `<div class="upgPayRow"><div class="upgPay">`
     + `<p class="upgCostLine${cr < cost ? " short" : ""}"><span class="upgCostWord">Coût d'amélioration pour</span> <span class="upgCostGold">lvl.${next}</span> <span class="upgCostWord">:</span> <span class="upgCostTotal">${formatInteger(cost)}</span> <span class="upgCostWord">Crédits</span></p>`
-    + `<button type="button" class="tdmTab upgGoBtn" data-upg-go${canUpgrade ? "" : " disabled"}>${busy ? "Amélioration…" : cr < cost ? "Crédits insuffisants" : "Améliorer"}</button>`;
+    + `<button type="button" class="tdmTab upgGoBtn" data-upg-go${canUpgrade ? "" : " disabled"}>${busy && busyMethod !== "alt" ? "Amélioration…" : cr < cost ? "Crédits insuffisants" : "Améliorer"}</button>`
+    + `</div><div class="upgAltSep" role="separator"></div><div class="upgPay">`
+    + `<p class="upgCostLine upgAltLine${altCrShort ? " short" : ""}"><span class="upgCostWord">Ou avec</span> ${altParts} <span class="upgCostWord">+</span> <span class="upgCostTotal">${formatInteger(alt.credits)}</span> <span class="upgCostWord">Crédits</span></p>`
+    + `<button type="button" class="tdmTab upgGoBtn upgAltBtn" data-upg-go-alt${canAlt ? "" : " disabled"}>${altLabel}</button>`
+    + `</div></div>`;
 }
 
 export function renderUpgradeWindow() {
@@ -157,21 +180,23 @@ export function renderUpgradeWindow() {
   }
 }
 
-async function doUpgrade() {
+async function doUpgrade(method = "credits") {
   if (busy || !selectedKey) return;
   const s = copies(user()).find((x) => x.key === selectedKey);
   if (!s || s.level >= UPGRADE_MAX_LEVEL) return;
   const qty = 1;
   busy = true;
+  busyMethod = method;
   renderUpgradeWindow();
   let res = null;
   try {
     try { ctx?.beforeAction?.(); } catch {}
-    res = await upgradeEquipmentItem(s.id, qty, { equipped: s.copyEquipped });
+    res = await upgradeEquipmentItem(s.id, qty, { equipped: s.copyEquipped, method });
   } catch (e) {
     res = { ok: false, error: String(e?.message || e) };
   } finally {
     busy = false;
+    busyMethod = null;
   }
   if (res?.ignored) { renderUpgradeWindow(); return; }
   if (!res?.ok) {
@@ -198,6 +223,7 @@ function onClick(event) {
   if (f) { filter = f.dataset.upgFilter; selectedKey = null; renderUpgradeWindow(); return; }
   const slot = t.closest("[data-upg-key]");
   if (slot) { selectedKey = slot.dataset.upgKey; renderUpgradeWindow(); return; }
+  if (t.closest("[data-upg-go-alt]")) { doUpgrade("alt"); return; }
   if (t.closest("[data-upg-go]")) doUpgrade();
 }
 

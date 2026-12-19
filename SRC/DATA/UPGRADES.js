@@ -99,6 +99,17 @@ export function upgradeCost(item, fromLevel) {
   return { credits, resources: {} };
 }
 
+// Coût alternatif (2e ligne de la fenêtre Amélioration) : Huile indoctrine +
+// Traceurs Blacklight + un peu de crédits (10 % du coût normal, min 1 000).
+// Huile = niveau de départ (1 -> 15), traceurs = 2 x niveau (2 -> 30).
+export const UPGRADE_ALT_CREDIT_RATIO = 0.1;
+export function upgradeCostAlt(item, fromLevel) {
+  const level = Math.max(1, Math.min(UPGRADE_MAX_LEVEL - 1, Math.floor(Number(fromLevel) || 1)));
+  const base = upgradeCost(item, level).credits;
+  const credits = Math.max(1000, Math.round(base * UPGRADE_ALT_CREDIT_RATIO / 1000) * 1000);
+  return { credits, resources: { indoctrinated_oil: level, blacklight_trace: level * 2 } };
+}
+
 // Exemplaires d'un ID réservés par les équipements : même règle que le
 // serveur (reservedCatalogCopies) = max, par hangar et configuration, des
 // copies montées sur le vaisseau + drones + P.E.T.
@@ -179,11 +190,15 @@ export function applyItemUpgrade(data, itemId, quantity, findItem, options = {})
   data.inventory.resources ||= {};
   const owned = Math.max(0, Math.floor(Number(data.inventory.counts[id]) || 0));
   if (owned < qty) return { error: "Pas assez d'exemplaires." };
-  const unit = upgradeCost(item, level);
+  // options.method === "alt" : paiement huile + traceurs + peu de crédits.
+  const alt = options?.method === "alt";
+  const unit = alt ? upgradeCostAlt(item, level) : upgradeCost(item, level);
   const credits = unit.credits * qty;
   if (Math.max(0, Math.floor(Number(data.credits) || 0)) < credits) return { error: "Crédits insuffisants." };
   for (const [res, amount] of Object.entries(unit.resources)) {
-    if (Math.max(0, Math.floor(Number(data.inventory.resources[res]) || 0)) < amount * qty) return { error: `Ressource insuffisante : ${res}.` };
+    if (Math.max(0, Math.floor(Number(data.inventory.resources[res]) || 0)) < amount * qty) {
+      return { error: res === "indoctrinated_oil" ? "Huile indoctrine insuffisante." : res === "blacklight_trace" ? "Traceurs Blacklight insuffisants." : `Ressource insuffisante : ${res}.` };
+    }
   }
   data.credits = Math.max(0, Math.floor(Number(data.credits) || 0)) - credits;
   for (const [res, amount] of Object.entries(unit.resources)) {
@@ -203,5 +218,5 @@ export function applyItemUpgrade(data, itemId, quantity, findItem, options = {})
     ? Math.max(0, Math.min(owned - qty, reserved - qty))
     : owned - qty;
   const promoted = promoteEquippedCopies(data, id, next, threshold);
-  return { ok: true, from: id, to: next, quantity: qty, promoted, cost: { credits, resources: Object.fromEntries(Object.entries(unit.resources).map(([k, v]) => [k, v * qty])) } };
+  return { ok: true, from: id, to: next, quantity: qty, promoted, method: alt ? "alt" : "credits", cost: { credits, resources: Object.fromEntries(Object.entries(unit.resources).map(([k, v]) => [k, v * qty])) } };
 }

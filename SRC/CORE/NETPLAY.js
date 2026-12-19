@@ -1767,6 +1767,19 @@ export function ensureNetplayConnection() {
           }))
           .filter((entry) => entry.resource && entry.qty > 0)
           .slice(0, 8) : [],
+        // Box de fin de QZ : munitions / roquettes, laser, soute (le reste
+        // passe par direct).
+        qzBox: msg.qzBox && typeof msg.qzBox === "object" ? {
+          ammo: msg.qzBox.ammo && typeof msg.qzBox.ammo === "object" ? {
+            kind: msg.qzBox.ammo.kind === "rockets" ? "rockets" : "ammo",
+            id: String(msg.qzBox.ammo.id || "").slice(0, 16),
+            label: String(msg.qzBox.ammo.label || "").slice(0, 24),
+            qty: Math.max(0, Math.floor(Number(msg.qzBox.ammo.qty) || 0)),
+          } : null,
+          laser: typeof msg.qzBox.laser === "string" ? String(msg.qzBox.laser).slice(0, 40) : null,
+          oil: Math.max(0, Math.floor(Number(msg.qzBox.oil) || 0)),
+          sepromBlocked: Math.max(0, Math.floor(Number(msg.qzBox.cargo?.seprom?.blocked) || 0)),
+        } : null,
         // Soleil personnel Invoke / Mindfire (top 10 dégâts).
         sun: msg.sun === true,
         sunType: typeof msg.sunType === "string" ? String(msg.sunType).slice(0, 40) : null,

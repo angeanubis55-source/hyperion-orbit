@@ -5,6 +5,18 @@
 
 export default {
   texts: {
+    "Boss tué : chaque membre du groupe présent dans la QZ reçoit 2 000 000 crédits, 2 000 000 XP, 50 000 honneur et la récompense de la QZ, puis retourne en X-8. Un joueur mort qui n'est pas revenu avant la fin ne touche rien.": "Jefe destruido: cada miembro del grupo presente en la QZ recibe 2.000.000 créditos, 2.000.000 XP, 50.000 de honor y la recompensa de la QZ, y luego vuelve a X-8. Un jugador muerto que no haya vuelto antes del final no recibe nada.",
+    "Récompense de la QZ, créditée directement (pas de boîte) : 500 Seprom dans la soute (même pleine), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin et 1 à 20 Huiles indoctrines (1 sûre, +2 à 59 %, +2 à 20 %, +10 à 15 à 0,1 %).": "Recompensa de la QZ, acreditada directamente (sin caja): 500 de Seprom en la bodega (aunque esté llena), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin y de 1 a 20 aceites de adoctrinamiento (1 seguro, +2 al 59 %, +2 al 20 %, +10 a 15 al 0,1 %).",
+    "Plus une munition au hasard : 40 000 MCB-50 (50 %), 300 UBR-100 (35 %), 15 000 UCB-100 (13 %) ou 5 000 RSB-75 (2 %), et 5 % de chance d'avoir un laser LF-4.": "Más munición al azar: 40.000 MCB-50 (50 %), 300 UBR-100 (35 %), 15.000 UCB-100 (13 %) o 5.000 RSB-75 (2 %), y un 5 % de probabilidad de un láser LF-4.",
+    "Destruction du Gygerim : chaque joueur présent dans la QZ reçoit, sans partage, 1 000 000 crédits, 440 000 XP, 44 000 honneur et 0 à 1 Huile indoctrine, sans cargo-box.": "Gygerim destruido: cada jugador presente en la QZ recibe, sin reparto, 1.000.000 créditos, 440.000 XP, 44.000 de honor y de 0 a 1 aceite de adoctrinamiento, sin caja de carga.",
+    "Low et QZ : aucune bonus box, booty box ni box d'event (Noël...) ; seules les cargo-box des NPC tombent. Le Gygerim n'en lâche pas.": "Low y QZ: ninguna caja de bonificación, caja de botín ni caja de evento (Navidad...); solo caen las cajas de carga de los NPC. El Gygerim no suelta ninguna.",
+    "Les roquettes spéciales (30 s) ont chacune leur propre recharge : en utiliser une ne bloque pas les autres. En vol, toutes les roquettes et le lance-roquettes ont la forme et la taille de la PLT-2021, aux couleurs de l'originale.": "Los cohetes especiales (30 s) tienen cada uno su propia recarga: usar uno no bloquea los demás. En vuelo, todos los cohetes y el lanzacohetes tienen la forma y el tamaño del PLT-2021, con los colores del original.",
+    "Coût en crédits : 5 % du prix boutique pour le 1er niveau, puis ×2 à chaque niveau.": "Coste en créditos: 5 % del precio de la tienda para el 1.er nivel, luego ×2 en cada nivel.",
+    "Ou, à droite (après le séparateur) : Huiles indoctrines (autant que le niveau actuel), Traceurs Blacklight (2 × le niveau actuel) et 10 % du coût en crédits (min. 1 000).": "O, a la derecha (tras el separador): aceites de adoctrinamiento (tantos como el nivel actual), trazadores Blacklight (2 × el nivel actual) y el 10 % del coste en créditos (mín. 1.000).",
+    "Ou avec": "O con",
+    "Huile indoctrine insuffisante.": "No hay suficiente aceite de adoctrinamiento.",
+    "Traceurs Blacklight insuffisants.": "No hay suficientes trazadores Blacklight.",
+    "Vous avez reçu un laser LF-4 !": "¡Has recibido un láser LF-4!",
     "25 % de chance à chaque tir laser de tirer un rayon Aurum\n(85 000 dégâts à la cible),\npuis la cible brûle pendant 1 s (30 000 dégâts).\nEmplacement Canon à particules (1 par vaisseau).\nObtenable uniquement à l'assemblage.": "25 % de probabilidad en cada disparo láser de lanzar un rayo Aurum\n(85 000 de daño al objetivo),\nluego el objetivo arde durante 1 s (30 000 de daño).\nRanura de cañón de partículas (1 por nave).\nSolo se obtiene en el ensamblaje.",
     "Rayon Aurum (85 000 dégâts) puis brûlure dorée d'1 s sur la cible.": "Rayo Aurum (85 000 de daño) y luego una quemadura dorada de 1 s en el objetivo.",
     "Les designs de drones (drops de Galaxy Gates) se placent dans la case <b>Effet</b> et ajoutent un bonus.": "Los diseños de drones (botín de Galaxy Gates) van en la ranura <b>Efecto</b> y añaden una bonificación.",
@@ -4741,6 +4753,8 @@ export default {
     "Ignore les NPC déjà attaqués par un autre joueur ou un bot (lock gris : pas de récompense pour toi).": "Ignora los NPC ya atacados por otro jugador o un bot (fijación gris: sin recompensa para ti).",
   },
   patterns: {
+    "Vous avez reçu {0} roquettes {1}": "Has recibido {0} cohetes {1}",
+    "Soute pleine : {0} Seprom perdus": "Bodega llena: {0} de Seprom perdidos",
     "Designs Neon ({0})": "Diseños Neon ({0})",
     "Design Neon du {0}.": "Diseño Neon del {0}.",
     "Mine {0} posée": "Mina {0} colocada",

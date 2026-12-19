@@ -21,6 +21,7 @@ import { createPet, getPetHullPrice, getPetLevel, PET_FUEL_MAX, PET_HULL_MAX_BUY
 import { PET_DESIGNS } from "../PET/PET_DESIGNS.js";
 import { npcMapCreditMultiplier, resolveNpcReward } from "../NPC/NPC_BALANCE.js";
 import { rollNpcAssemblyDirect } from "../NPC/NPC_ASSEMBLY.js";
+import { rollQzRaidBox } from "../NPC/QZ_REWARD.js";
 import { MODULE_ALL_STATS, MODULE_DAILY_ROLL_LIMIT, MODULE_DMG_STATS, MODULE_PCT_BAN, MODULE_ROLL_COST, MODULE_SELL_PRICES, MODULE_SPC_STATS, MODULE_STAT_FAMILY, MODULE_TIER_MALUS, getModuleRarity, getStatMaxPct } from "../SRC/DATA/MODULE_DROPS.js";
 import { generateShipModule } from "../SRC/DATA/MODULE_GEN.js";
 import { RETIRED_LIKE_PATTERNS, accountHasRetiredShip, retireShipModule, retireShipsInAccount } from "./RETIRED_SHIPS.js";
@@ -1135,6 +1136,45 @@ export function awardNpcKill(accountId, npcType, mapId, rewardPercent, ownsKill,
         }
       } catch {}
     }
+    // Récompense de fin de QZ (NPC/QZ_REWARD.js), créditée directement (pas
+    // de boîte au sol) : Seprom en soute MÊME si elle est pleine, ressources d'atelier, huile, munitions / roquettes, LF-4.
+    let qzBox = null;
+    if (type === "npc_Qz_Raid_Cache") {
+      try {
+        const box = rollQzRaidBox();
+        data.inventory ||= {};
+        data.inventory.resources ||= {};
+        const res = data.inventory.resources;
+        const addRes = (id, qty) => {
+          const n = Math.max(0, Math.floor(Number(qty) || 0));
+          if (!n) return;
+          res[id] = Math.max(0, Math.floor(Number(res[id]) || 0)) + n;
+          direct.push({ resource: id, qty: n });
+        };
+        const cargo = {};
+        for (const [id, qty] of Object.entries(box.cargo)) {
+          const added = Math.max(0, Math.floor(Number(qty) || 0));
+          addRes(id, added);
+          cargo[id] = { added, blocked: 0 };
+        }
+        for (const [id, qty] of Object.entries(box.resources)) addRes(id, qty);
+        addRes("indoctrinated_oil", box.oil);
+        const ammo = box.ammo;
+        if (ammo.kind === "rockets") {
+          data.rockets ||= {};
+          data.rockets[ammo.id] = Math.max(0, Math.floor(Number(data.rockets[ammo.id]) || 0)) + ammo.qty;
+        } else {
+          data.ammo ||= {};
+          data.ammo[ammo.id] = Math.max(0, Math.floor(Number(data.ammo[ammo.id]) || 0)) + ammo.qty;
+        }
+        if (box.laser) {
+          addInventoryCount(data, box.laser, 1);
+          data.inventory.modules ||= [];
+          if (!data.inventory.modules.includes(box.laser)) data.inventory.modules.push(box.laser);
+        }
+        qzBox = { cargo, oil: box.oil, ammo: { kind: ammo.kind, id: ammo.id, label: ammo.label, qty: ammo.qty }, laser: box.laser };
+      } catch { qzBox = null; }
+    }
     data.stats.rankPoints = calculateRankPoints(data.stats);
     for (const drone of data.drones?.items || []) {
       drone.exp = Math.max(0, Number(drone.exp) || 0) + exp * DRONE_XP_SHARE;
@@ -1157,7 +1197,7 @@ export function awardNpcKill(accountId, npcType, mapId, rewardPercent, ownsKill,
     entry.txKeys.set(key, now);
     entry.dirtySince ||= now;
     return {
-      credits, exp, honor, baseExp, baseHonor, petExp, revision, direct,
+      credits, exp, honor, baseExp, baseHonor, petExp, revision, direct, qzBox,
       totalCredits: Math.max(0, Math.floor(Number(data.credits) || 0)),
       totalExp: Math.max(0, Math.floor(Number(data.stats?.exp) || 0)),
       totalHonor: Math.floor(Number(data.stats?.honor) || 0),
@@ -5470,7 +5510,7 @@ export function handleAccountApi(req, res) {
         const row = db.prepare("SELECT * FROM users WHERE id = ?").get(me.id);
         if (!row) throw new Error("Compte introuvable");
         const data = rowToPublic(row);
-        const result = applyItemUpgrade(data, itemId, quantity, findCatalogItem, { equipped: body?.equipped === true });
+        const result = applyItemUpgrade(data, itemId, quantity, findCatalogItem, { equipped: body?.equipped === true, method: body?.method === "alt" ? "alt" : "credits" });
         if (result.error) {
           db.exec("ROLLBACK"); inTx = false;
           return json(res, 409, { ok: false, error: result.error, user: rowToPublic(row) });

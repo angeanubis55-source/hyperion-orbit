@@ -5,6 +5,18 @@
 
 export default {
   texts: {
+    "Boss tué : chaque membre du groupe présent dans la QZ reçoit 2 000 000 crédits, 2 000 000 XP, 50 000 honneur et la récompense de la QZ, puis retourne en X-8. Un joueur mort qui n'est pas revenu avant la fin ne touche rien.": "ボス撃破：QZ内にいるグループメンバー全員が 2,000,000 クレジット、2,000,000 XP、50,000 名誉、QZ報酬を受け取り、X-8 に戻ります。終了までに戻らなかった死亡プレイヤーは何も受け取りません。",
+    "Récompense de la QZ, créditée directement (pas de boîte) : 500 Seprom dans la soute (même pleine), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin et 1 à 20 Huiles indoctrines (1 sûre, +2 à 59 %, +2 à 20 %, +10 à 15 à 0,1 %).": "QZ報酬は直接付与（ボックスなし）：積荷に セプロム 500（満杯でも）、ビフェノン 5、キハロン 5、テトラスリン 5、インドクトリンオイル 1〜20（1 確定、59 % で +2、20 % で +2、0.1 % で +10〜15）。",
+    "Plus une munition au hasard : 40 000 MCB-50 (50 %), 300 UBR-100 (35 %), 15 000 UCB-100 (13 %) ou 5 000 RSB-75 (2 %), et 5 % de chance d'avoir un laser LF-4.": "さらにランダムな弾薬：MCB-50 40,000（50 %）、UBR-100 300（35 %）、UCB-100 15,000（13 %）、RSB-75 5,000（2 %）。5 % の確率で LF-4 レーザー。",
+    "Destruction du Gygerim : chaque joueur présent dans la QZ reçoit, sans partage, 1 000 000 crédits, 440 000 XP, 44 000 honneur et 0 à 1 Huile indoctrine, sans cargo-box.": "ギゲリム撃破：QZ内の全プレイヤーが分配なしで 1,000,000 クレジット、440,000 XP、44,000 名誉、インドクトリンオイル 0〜1 を受け取ります。カーゴボックスなし。",
+    "Low et QZ : aucune bonus box, booty box ni box d'event (Noël...) ; seules les cargo-box des NPC tombent. Le Gygerim n'en lâche pas.": "Low と QZ：ボーナスボックス、ブーティボックス、イベントボックス（クリスマスなど）は出ません。NPC のカーゴボックスのみ。ギゲリムは何も落としません。",
+    "Les roquettes spéciales (30 s) ont chacune leur propre recharge : en utiliser une ne bloque pas les autres. En vol, toutes les roquettes et le lance-roquettes ont la forme et la taille de la PLT-2021, aux couleurs de l'originale.": "特殊ロケット（30 秒）はそれぞれ独自のクールダウンを持ち、1 つ使っても他はブロックされません。飛行中のロケットとロケットランチャーはすべて PLT-2021 の形とサイズで、色は元のままです。",
+    "Coût en crédits : 5 % du prix boutique pour le 1er niveau, puis ×2 à chaque niveau.": "クレジットでのコスト：最初のレベルはショップ価格の 5 %、以降レベルごとに ×2。",
+    "Ou, à droite (après le séparateur) : Huiles indoctrines (autant que le niveau actuel), Traceurs Blacklight (2 × le niveau actuel) et 10 % du coût en crédits (min. 1 000).": "または右側（区切り線の後）：インドクトリンオイル（現在のレベルと同数）、ブラックライト・トレーサー（現在のレベル × 2）、クレジットコストの 10 %（最低 1,000）。",
+    "Ou avec": "または",
+    "Huile indoctrine insuffisante.": "インドクトリンオイルが足りません。",
+    "Traceurs Blacklight insuffisants.": "ブラックライト・トレーサーが足りません。",
+    "Vous avez reçu un laser LF-4 !": "LF-4 レーザーを受け取りました！",
     "25 % de chance à chaque tir laser de tirer un rayon Aurum\n(85 000 dégâts à la cible),\npuis la cible brûle pendant 1 s (30 000 dégâts).\nEmplacement Canon à particules (1 par vaisseau).\nObtenable uniquement à l'assemblage.": "レーザー射撃ごとに25%の確率でオーラムビームを発射\n（ターゲットに85,000ダメージ）、\nその後ターゲットは1秒間燃焼（30,000ダメージ）。\n粒子砲スロット（艦船ごとに1つ）。\n組み立てでのみ入手可能。",
     "Rayon Aurum (85 000 dégâts) puis brûlure dorée d'1 s sur la cible.": "オーラムビーム（85,000ダメージ）の後、ターゲットに1秒間の黄金の燃焼。",
     "Les designs de drones (drops de Galaxy Gates) se placent dans la case <b>Effet</b> et ajoutent un bonus.": "ドローンデザイン（ギャラクシーゲートのドロップ）は<b>効果</b>スロットに装備し、ボーナスを追加します。",
@@ -4741,6 +4753,8 @@ export default {
     "Ignore les NPC déjà attaqués par un autre joueur ou un bot (lock gris : pas de récompense pour toi).": "他のプレイヤーやボットが攻撃中のNPCを無視します（グレーのロック：報酬なし）。",
   },
   patterns: {
+    "Vous avez reçu {0} roquettes {1}": "{1} ロケットを {0} 受け取りました",
+    "Soute pleine : {0} Seprom perdus": "積荷が満杯：セプロム {0} を失いました",
     "Designs Neon ({0})": "Neonデザイン（{0}）",
     "Design Neon du {0}.": "{0}のNeonデザイン。",
     "Mine {0} posée": "機雷 {0} を設置しました",

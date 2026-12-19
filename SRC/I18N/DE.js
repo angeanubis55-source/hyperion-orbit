@@ -5,6 +5,18 @@
 
 export default {
   texts: {
+    "Boss tué : chaque membre du groupe présent dans la QZ reçoit 2 000 000 crédits, 2 000 000 XP, 50 000 honneur et la récompense de la QZ, puis retourne en X-8. Un joueur mort qui n'est pas revenu avant la fin ne touche rien.": "Boss besiegt: Jedes in der QZ anwesende Gruppenmitglied erhält 2.000.000 Credits, 2.000.000 EP, 50.000 Ehre und die QZ-Belohnung und kehrt dann nach X-8 zurück. Ein toter Spieler, der vor dem Ende nicht zurückgekehrt ist, erhält nichts.",
+    "Récompense de la QZ, créditée directement (pas de boîte) : 500 Seprom dans la soute (même pleine), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin et 1 à 20 Huiles indoctrines (1 sûre, +2 à 59 %, +2 à 20 %, +10 à 15 à 0,1 %).": "QZ-Belohnung, direkt gutgeschrieben (keine Box): 500 Seprom in den Frachtraum (auch wenn er voll ist), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin und 1 bis 20 Indoktrinationsöle (1 sicher, +2 zu 59 %, +2 zu 20 %, +10 bis 15 zu 0,1 %).",
+    "Plus une munition au hasard : 40 000 MCB-50 (50 %), 300 UBR-100 (35 %), 15 000 UCB-100 (13 %) ou 5 000 RSB-75 (2 %), et 5 % de chance d'avoir un laser LF-4.": "Dazu zufällige Munition: 40.000 MCB-50 (50 %), 300 UBR-100 (35 %), 15.000 UCB-100 (13 %) oder 5.000 RSB-75 (2 %), und zu 5 % einen LF-4-Laser.",
+    "Destruction du Gygerim : chaque joueur présent dans la QZ reçoit, sans partage, 1 000 000 crédits, 440 000 XP, 44 000 honneur et 0 à 1 Huile indoctrine, sans cargo-box.": "Gygerim zerstört: Jeder in der QZ anwesende Spieler erhält ungeteilt 1.000.000 Credits, 440.000 EP, 44.000 Ehre und 0 bis 1 Indoktrinationsöl, keine Cargo-Box.",
+    "Low et QZ : aucune bonus box, booty box ni box d'event (Noël...) ; seules les cargo-box des NPC tombent. Le Gygerim n'en lâche pas.": "Low und QZ: keine Bonusbox, Booty-Box oder Event-Box (Weihnachten...); nur die Cargo-Boxen der NPCs fallen. Der Gygerim lässt keine fallen.",
+    "Les roquettes spéciales (30 s) ont chacune leur propre recharge : en utiliser une ne bloque pas les autres. En vol, toutes les roquettes et le lance-roquettes ont la forme et la taille de la PLT-2021, aux couleurs de l'originale.": "Spezialraketen (30 s) haben jeweils eine eigene Abklingzeit: eine zu benutzen blockiert die anderen nicht. Im Flug haben alle Raketen und der Raketenwerfer Form und Größe der PLT-2021, in den Farben des Originals.",
+    "Coût en crédits : 5 % du prix boutique pour le 1er niveau, puis ×2 à chaque niveau.": "Kosten in Credits: 5 % des Shoppreises für die 1. Stufe, dann ×2 pro Stufe.",
+    "Ou, à droite (après le séparateur) : Huiles indoctrines (autant que le niveau actuel), Traceurs Blacklight (2 × le niveau actuel) et 10 % du coût en crédits (min. 1 000).": "Oder rechts (nach dem Trenner): Indoktrinationsöle (so viele wie die aktuelle Stufe), Blacklight-Tracer (2 × die aktuelle Stufe) und 10 % der Credit-Kosten (mind. 1.000).",
+    "Ou avec": "Oder mit",
+    "Huile indoctrine insuffisante.": "Nicht genug Indoktrinationsöl.",
+    "Traceurs Blacklight insuffisants.": "Nicht genug Blacklight-Tracer.",
+    "Vous avez reçu un laser LF-4 !": "Du hast einen LF-4-Laser erhalten!",
     "25 % de chance à chaque tir laser de tirer un rayon Aurum\n(85 000 dégâts à la cible),\npuis la cible brûle pendant 1 s (30 000 dégâts).\nEmplacement Canon à particules (1 par vaisseau).\nObtenable uniquement à l'assemblage.": "25 % Chance bei jedem Laserschuss, einen Aurum-Strahl abzufeuern\n(85.000 Schaden am Ziel),\ndanach brennt das Ziel 1 s lang (30.000 Schaden).\nTeilchenkanonen-Slot (1 pro Schiff).\nNur durch Zusammenbau erhältlich.",
     "Rayon Aurum (85 000 dégâts) puis brûlure dorée d'1 s sur la cible.": "Aurum-Strahl (85.000 Schaden), danach 1 s goldener Brand am Ziel.",
     "Les designs de drones (drops de Galaxy Gates) se placent dans la case <b>Effet</b> et ajoutent un bonus.": "Drohnendesigns (Galaxy-Gate-Drops) kommen in den <b>Effekt</b>-Platz und geben einen Bonus.",
@@ -4741,6 +4753,8 @@ export default {
     "Ignore les NPC déjà attaqués par un autre joueur ou un bot (lock gris : pas de récompense pour toi).": "Ignoriert NPC, die bereits von einem anderen Spieler oder Bot angegriffen werden (graues Ziel: keine Belohnung für dich).",
   },
   patterns: {
+    "Vous avez reçu {0} roquettes {1}": "Du hast {0} {1}-Raketen erhalten",
+    "Soute pleine : {0} Seprom perdus": "Frachtraum voll: {0} Seprom verloren",
     "Designs Neon ({0})": "Neon-Designs ({0})",
     "Design Neon du {0}.": "Neon-Design der {0}.",
     "Mine {0} posée": "Mine {0} gelegt",

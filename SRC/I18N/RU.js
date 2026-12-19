@@ -5,6 +5,18 @@
 
 export default {
   texts: {
+    "Boss tué : chaque membre du groupe présent dans la QZ reçoit 2 000 000 crédits, 2 000 000 XP, 50 000 honneur et la récompense de la QZ, puis retourne en X-8. Un joueur mort qui n'est pas revenu avant la fin ne touche rien.": "Босс убит: каждый участник группы в QZ получает 2 000 000 кредитов, 2 000 000 опыта, 50 000 чести и награду QZ, затем возвращается на X-8. Погибший игрок, не вернувшийся до конца, ничего не получает.",
+    "Récompense de la QZ, créditée directement (pas de boîte) : 500 Seprom dans la soute (même pleine), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin et 1 à 20 Huiles indoctrines (1 sûre, +2 à 59 %, +2 à 20 %, +10 à 15 à 0,1 %).": "Награда QZ зачисляется сразу (без коробки): 500 Сепрома в трюм (даже если он полон), 5 Бифенона, 5 Кихалона, 5 Тетратрина и от 1 до 20 масел индоктринации (1 гарантировано, +2 с шансом 59 %, +2 с шансом 20 %, +10–15 с шансом 0,1 %).",
+    "Plus une munition au hasard : 40 000 MCB-50 (50 %), 300 UBR-100 (35 %), 15 000 UCB-100 (13 %) ou 5 000 RSB-75 (2 %), et 5 % de chance d'avoir un laser LF-4.": "Плюс случайные боеприпасы: 40 000 MCB-50 (50 %), 300 UBR-100 (35 %), 15 000 UCB-100 (13 %) или 5 000 RSB-75 (2 %), и с шансом 5 % лазер LF-4.",
+    "Destruction du Gygerim : chaque joueur présent dans la QZ reçoit, sans partage, 1 000 000 crédits, 440 000 XP, 44 000 honneur et 0 à 1 Huile indoctrine, sans cargo-box.": "Гигерим уничтожен: каждый игрок в QZ получает без деления 1 000 000 кредитов, 440 000 опыта, 44 000 чести и 0–1 масло индоктринации, без грузового ящика.",
+    "Low et QZ : aucune bonus box, booty box ni box d'event (Noël...) ; seules les cargo-box des NPC tombent. Le Gygerim n'en lâche pas.": "Low и QZ: никаких бонус-боксов, бути-боксов и ивентовых коробок (Рождество...); выпадают только грузовые ящики NPC. Гигерим ничего не оставляет.",
+    "Les roquettes spéciales (30 s) ont chacune leur propre recharge : en utiliser une ne bloque pas les autres. En vol, toutes les roquettes et le lance-roquettes ont la forme et la taille de la PLT-2021, aux couleurs de l'originale.": "У особых ракет (30 с) своя перезарядка у каждой: использование одной не блокирует другие. В полёте все ракеты и ракетомёт имеют форму и размер PLT-2021, в цветах оригинала.",
+    "Coût en crédits : 5 % du prix boutique pour le 1er niveau, puis ×2 à chaque niveau.": "Стоимость в кредитах: 5 % цены в магазине за 1-й уровень, затем ×2 за каждый уровень.",
+    "Ou, à droite (après le séparateur) : Huiles indoctrines (autant que le niveau actuel), Traceurs Blacklight (2 × le niveau actuel) et 10 % du coût en crédits (min. 1 000).": "Или справа (после разделителя): масла индоктринации (столько же, сколько текущий уровень), трассеры Blacklight (2 × текущий уровень) и 10 % стоимости в кредитах (мин. 1 000).",
+    "Ou avec": "Или за",
+    "Huile indoctrine insuffisante.": "Недостаточно масла индоктринации.",
+    "Traceurs Blacklight insuffisants.": "Недостаточно трассеров Blacklight.",
+    "Vous avez reçu un laser LF-4 !": "Вы получили лазер LF-4!",
     "25 % de chance à chaque tir laser de tirer un rayon Aurum\n(85 000 dégâts à la cible),\npuis la cible brûle pendant 1 s (30 000 dégâts).\nEmplacement Canon à particules (1 par vaisseau).\nObtenable uniquement à l'assemblage.": "25 % шанс при каждом выстреле лазера выпустить луч Аурум\n(85 000 урона по цели),\nзатем цель горит 1 с (30 000 урона).\nСлот пушки частиц (1 на корабль).\nМожно получить только сборкой.",
     "Rayon Aurum (85 000 dégâts) puis brûlure dorée d'1 s sur la cible.": "Луч Аурум (85 000 урона), затем золотое горение цели в течение 1 с.",
     "Les designs de drones (drops de Galaxy Gates) se placent dans la case <b>Effet</b> et ajoutent un bonus.": "Дизайны дронов (добыча Galaxy Gates) ставятся в слот <b>Эффект</b> и дают бонус.",
@@ -4741,6 +4753,8 @@ export default {
     "Ignore les NPC déjà attaqués par un autre joueur ou un bot (lock gris : pas de récompense pour toi).": "Игнорирует NPC, уже атакованных другим игроком или ботом (серый захват: награды не будет).",
   },
   patterns: {
+    "Vous avez reçu {0} roquettes {1}": "Вы получили {0} ракет {1}",
+    "Soute pleine : {0} Seprom perdus": "Трюм полон: {0} Сепрома потеряно",
     "Designs Neon ({0})": "Дизайны Neon ({0})",
     "Design Neon du {0}.": "Дизайн Neon для {0}.",
     "Mine {0} posée": "Мина {0} установлена",

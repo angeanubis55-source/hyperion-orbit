@@ -5,6 +5,18 @@
 
 export default {
   texts: {
+    "Boss tué : chaque membre du groupe présent dans la QZ reçoit 2 000 000 crédits, 2 000 000 XP, 50 000 honneur et la récompense de la QZ, puis retourne en X-8. Un joueur mort qui n'est pas revenu avant la fin ne touche rien.": "Boss killed: every group member present in the QZ receives 2,000,000 credits, 2,000,000 XP, 50,000 honor and the QZ reward, then returns to X-8. A dead player who has not come back before the end gets nothing.",
+    "Récompense de la QZ, créditée directement (pas de boîte) : 500 Seprom dans la soute (même pleine), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin et 1 à 20 Huiles indoctrines (1 sûre, +2 à 59 %, +2 à 20 %, +10 à 15 à 0,1 %).": "QZ reward, credited directly (no box): 500 Seprom in the cargo (even if full), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin and 1 to 20 Indoctrine oils (1 guaranteed, +2 at 59 %, +2 at 20 %, +10 to 15 at 0.1 %).",
+    "Plus une munition au hasard : 40 000 MCB-50 (50 %), 300 UBR-100 (35 %), 15 000 UCB-100 (13 %) ou 5 000 RSB-75 (2 %), et 5 % de chance d'avoir un laser LF-4.": "Plus random ammo: 40,000 MCB-50 (50 %), 300 UBR-100 (35 %), 15,000 UCB-100 (13 %) or 5,000 RSB-75 (2 %), and a 5 % chance of an LF-4 laser.",
+    "Destruction du Gygerim : chaque joueur présent dans la QZ reçoit, sans partage, 1 000 000 crédits, 440 000 XP, 44 000 honneur et 0 à 1 Huile indoctrine, sans cargo-box.": "Gygerim destroyed: every player present in the QZ receives, unshared, 1,000,000 credits, 440,000 XP, 44,000 honor and 0 to 1 Indoctrine oil, no cargo box.",
+    "Low et QZ : aucune bonus box, booty box ni box d'event (Noël...) ; seules les cargo-box des NPC tombent. Le Gygerim n'en lâche pas.": "Low and QZ: no bonus box, booty box or event box (Christmas...); only NPC cargo boxes drop. The Gygerim drops none.",
+    "Les roquettes spéciales (30 s) ont chacune leur propre recharge : en utiliser une ne bloque pas les autres. En vol, toutes les roquettes et le lance-roquettes ont la forme et la taille de la PLT-2021, aux couleurs de l'originale.": "Special rockets (30 s) each have their own cooldown: using one doesn't block the others. In flight, all rockets and the rocket launcher have the shape and size of the PLT-2021, in the original's colors.",
+    "Coût en crédits : 5 % du prix boutique pour le 1er niveau, puis ×2 à chaque niveau.": "Cost in credits: 5 % of the shop price for the 1st level, then ×2 every level.",
+    "Ou, à droite (après le séparateur) : Huiles indoctrines (autant que le niveau actuel), Traceurs Blacklight (2 × le niveau actuel) et 10 % du coût en crédits (min. 1 000).": "Or, on the right (after the separator): Indoctrine oils (as many as the current level), Blacklight tracers (2 × the current level) and 10 % of the credit cost (min. 1,000).",
+    "Ou avec": "Or with",
+    "Huile indoctrine insuffisante.": "Not enough Indoctrine oil.",
+    "Traceurs Blacklight insuffisants.": "Not enough Blacklight tracers.",
+    "Vous avez reçu un laser LF-4 !": "You received an LF-4 laser!",
     "25 % de chance à chaque tir laser de tirer un rayon Aurum\n(85 000 dégâts à la cible),\npuis la cible brûle pendant 1 s (30 000 dégâts).\nEmplacement Canon à particules (1 par vaisseau).\nObtenable uniquement à l'assemblage.": "25% chance on each laser shot to fire an Aurum beam\n(85,000 damage to the target),\nthen the target burns for 1 s (30,000 damage).\nParticle cannon slot (1 per ship).\nOnly obtainable through assembly.",
     "Rayon Aurum (85 000 dégâts) puis brûlure dorée d'1 s sur la cible.": "Aurum beam (85,000 damage) then a 1 s golden burn on the target.",
     "Les designs de drones (drops de Galaxy Gates) se placent dans la case <b>Effet</b> et ajoutent un bonus.": "Drone designs (Galaxy Gate drops) go in the <b>Effect</b> slot and add a bonus.",
@@ -4742,6 +4754,8 @@ export default {
     "Ignore les NPC déjà attaqués par un autre joueur ou un bot (lock gris : pas de récompense pour toi).": "Ignores NPCs already attacked by another player or a bot (grey lock: no reward for you).",
   },
   patterns: {
+    "Vous avez reçu {0} roquettes {1}": "You received {0} {1} rockets",
+    "Soute pleine : {0} Seprom perdus": "Cargo full: {0} Seprom lost",
     "Designs Neon ({0})": "Neon designs ({0})",
     "Design Neon du {0}.": "Neon design of the {0}.",
     "Mine {0} posée": "{0} mine laid",

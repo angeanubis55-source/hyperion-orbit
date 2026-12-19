@@ -5,18 +5,20 @@
 // (boutique, NPC, gates, minerais...) : ils suivent tout seuls les
 // changements d'équilibrage. Seuls les guides sont rédigés à la main.
 //
-// WIKI_SYNC — dernier passage complet sur le wiki : version 0.783 (19/12/2026).
+// WIKI_SYNC — dernier passage complet sur le wiki : version 0.785 (19/12/2026).
 // Couvre les patch notes jusqu'à la Version 783 : Low restructurée et
 // instanciée par groupe, QZ de groupe (Gygerim), reprise des raids et des
 // groupes après redémarrage, condition bot « Allié du groupe sous »,
 // presets 2 configs, cosmétiques de drones par vaisseau, luminosité du fond ;
 // 776-783 : QZ rééquilibrée (garde 50, vagues, Gygerim Special 1 sans miss),
 // drops Low/QZ = cargo seul, bot QZ en arc, protection ISH aux mises à jour,
-// flammes derrière la coque + fumées officielles, premier plan local.
-// Prochaine grosse mise à jour : repartir des changements APRÈS 0.783
+// flammes derrière la coque + fumées officielles, premier plan local ;
+// 784-785 : aucune box en Low/QZ, boîte de fin de QZ, gains du Gygerim,
+// roquettes au gabarit PLT-2021, amélioration huile + traceurs.
+// Prochaine grosse mise à jour : repartir des changements APRÈS 0.785
 // (git log / diff depuis le commit qui contient ce marqueur), puis
 // remonter ce numéro. Les textes ajoutés sont aussi à traduire (SRC/I18N).
-export const WIKI_SYNC_VERSION = "0.783";
+export const WIKI_SYNC_VERSION = "0.785";
 
 import { CATALOG } from "../SRC/CORE/CATALOG.js";
 import { SHIP_PACKS, getShipDesignBaseId, getShipDesignIds, isRemovedShipPack } from "../SHIP/SHIP_PACKS.js";
@@ -325,7 +327,8 @@ function pageEquipement() {
       `Fenêtre <b>Amélioration</b> (dock) : lasers, générateurs de bouclier et de vitesse, ${gold(`+${UPGRADE_PCT_PER_LEVEL} %`)} de la stat de l'objet par niveau.`,
       "Une case par exemplaire : tu choisis lequel améliorer, un par un (double-clic = amélioration directe).",
       "Les exemplaires équipés s'améliorent aussi, directement là où ils sont montés (vaisseau, drones, P.E.T).",
-      "Coût en crédits uniquement : 5 % du prix boutique pour le 1er niveau, puis ×2 à chaque niveau.",
+      "Coût en crédits : 5 % du prix boutique pour le 1er niveau, puis ×2 à chaque niveau.",
+      "Ou, à droite (après le séparateur) : Huiles indoctrines (autant que le niveau actuel), Traceurs Blacklight (2 × le niveau actuel) et 10 % du coût en crédits (min. 1 000).",
       "Le niveau s'affiche sur l'objet (carte LVL, verte au niveau max) dans le hangar et l'inventaire à partir de lvl.2.",
     ]) + table(["Niveau", "Bonus", "Coût (% du prix)", "Exemple LF-4"], upgradeRows), { span: true }),
     card(`Extras CPU (${extras.length})`, table(["", "Extra", "Effet", "Prix"], extras),
@@ -354,7 +357,7 @@ function pageMunitions() {
     card("Munitions laser", table(["", "Munition", "Mult.", "Effet", "Recharge", "Prix / 1 000"], ammoRows),
       { span: true, note: "Le multiplicateur s'applique aux dégâts de tes lasers. RSB-75 et RCB-140 partagent la même recharge." }),
     card("Roquettes", table(["", "Roquette", "Dégâts", "Effet", "Recharge", "Tir", "Prix / 1 000"], rockets),
-      { span: true, note: "Les roquettes spéciales (30 s) ont chacune leur propre recharge : en utiliser une ne bloque pas les autres." }),
+      { span: true, note: "Les roquettes spéciales (30 s) ont chacune leur propre recharge : en utiliser une ne bloque pas les autres. En vol, toutes les roquettes et le lance-roquettes ont la forme et la taille de la PLT-2021, aux couleurs de l'originale." }),
     card("Quelle munition utiliser ?", list([
       `<b>Petits NPC :</b> X1 (infinie) ou X2.`,
       `<b>Gros NPC :</b> X3 / X4, ou ${gold("JOB-100")} (×3,5 contre NPC).`,
@@ -425,6 +428,7 @@ function pageNpc() {
       "Chaque NPC laisse une cargo-box (minerais) réservée au tueur.",
       "Les NPC d'assemblage lâchent des ressources d'atelier (Scrap, Mucosum, Plasmide...).",
       "Low et QZ : seulement la cargo-box, aucune ressource d'atelier.",
+      "Low et QZ : aucune bonus box, booty box ni box d'event (Noël...) ; seules les cargo-box des NPC tombent. Le Gygerim n'en lâche pas.",
       "GG Omicron : aucun cargo, les ressources d'atelier arrivent directement dans l'inventaire.",
       "Les objectifs de quête et les titres comptent tes kills personnels.",
     ])),
@@ -796,7 +800,10 @@ function pageRaids() {
       "Le Gygerim tire dans toute la map avec la munition Special 1 : 1 tir de 40 000 toutes les 2 s, jamais raté, sur un joueur au hasard, jamais le même deux fois de suite. Pas de PvP en QZ.",
       "Mort : réparation en X-8 de ta firme. Pour revenir, il faut repasser par le portail QZ de la X-7 et repayer 30 alliages hybrides. Le bot le fait tout seul et rejoint la QZ en cours de son groupe.",
       "Garde assez d'alliages hybrides pour plusieurs entrées. Si plus aucun membre du groupe n'est en vie dans la QZ, elle est perdue.",
-      "Boss tué : chaque membre du groupe présent dans la QZ reçoit 2 000 000 crédits, 2 000 000 XP, 50 000 honneur et 1 à 3 Huiles indoctrines, puis retourne en X-8. Un joueur mort qui n'est pas revenu avant la fin ne touche rien.",
+      "Boss tué : chaque membre du groupe présent dans la QZ reçoit 2 000 000 crédits, 2 000 000 XP, 50 000 honneur et la récompense de la QZ, puis retourne en X-8. Un joueur mort qui n'est pas revenu avant la fin ne touche rien.",
+      "Récompense de la QZ, créditée directement (pas de boîte) : 500 Seprom dans la soute (même pleine), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin et 1 à 20 Huiles indoctrines (1 sûre, +2 à 59 %, +2 à 20 %, +10 à 15 à 0,1 %).",
+      "Plus une munition au hasard : 40 000 MCB-50 (50 %), 300 UBR-100 (35 %), 15 000 UCB-100 (13 %) ou 5 000 RSB-75 (2 %), et 5 % de chance d'avoir un laser LF-4.",
+      "Destruction du Gygerim : chaque joueur présent dans la QZ reçoit, sans partage, 1 000 000 crédits, 440 000 XP, 44 000 honneur et 0 à 1 Huile indoctrine, sans cargo-box.",
     ]), { span: true }),
     card("Vaisseaux conseillés", list([
       "Option 1 : Orcus avec un peu de bouclier, en tirant à la SAB pour recharger son bouclier.",

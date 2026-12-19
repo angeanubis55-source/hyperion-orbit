@@ -28507,6 +28507,7 @@ function purgeGateCollectables(gateId) {
       if (String(c.map || currentMapId()).trim().toLowerCase() !== id) continue;
       if (collectableTargetId === c.id) collectableTargetId = null;
       collectables.splice(i, 1);
+      try { indexCollectableRemoved(c); } catch {}
       removed++;
     }
   } catch {}
@@ -28557,14 +28558,20 @@ function invalidateCollectableSpatialIndex() {
   collectableSpatialDirty = true;
 }
 
+// Mise à jour incrémentale de l'index : seulement s'il était exactement
+// synchro avant l'opération (sinon reconstruction complète). Un retrait
+// oublié suivi d'un ajout laissait une box FANTÔME dans l'index : dessinée,
+// cliquable, jamais expirée (« cargo qui reste après le décompte »).
 function indexCollectableAdded(c) {
   if (collectableSpatialDirty || !c) return;
+  if (collectableSpatialLength !== collectables.length - 1) { collectableSpatialDirty = true; return; }
   collectableSpatialIndex.add(c);
   collectableSpatialLength = collectables.length;
 }
 
 function indexCollectableRemoved(c) {
   if (collectableSpatialDirty || !c) return;
+  if (collectableSpatialLength !== collectables.length + 1) { collectableSpatialDirty = true; return; }
   collectableSpatialIndex.delete(c);
   collectableSpatialLength = collectables.length;
 }
@@ -29934,7 +29941,8 @@ function collectPetBox(box, st = petState) {
   SFX.play("collect", { cut: true });
   takeCollectableInstance(box);
   const idx = collectables.indexOf(box);
-  if (idx >= 0) collectables.splice(idx, 1);
+  if (idx >= 0) { collectables.splice(idx, 1); try { indexCollectableRemoved(box); } catch {} }
+  else invalidateCollectableSpatialIndex();
   st.pickCd = PET_GEAR_PICK_DELAY;
 }
 
@@ -32364,7 +32372,9 @@ function currentCargo() {
 
 function collectableAllowedOnCurrentMap(cfg, mapId = currentMapId()) {
   const cur = String(mapId);
-  const curLow = cur.trim().toLowerCase();
+  const curLow = cur.trim().toLowerCase().split("#")[0];
+  // Low / QZ : uniquement les Cargo Box des NPC.
+  if ((curLow === "low" || curLow === "qz") && cfg !== COLLECTABLE_DEFS.Cargo_Box) return false;
 
   // Exclusion explicite : aucune box ambiente sur les GG / Low / QZ,
   // mais les drops NPC (cargo + ressources) restent autorisés car
@@ -33556,7 +33566,8 @@ function removeLocalNetBox(uid, fromNet = false) {
     try { takeCollectableInstance(c, { fromNet: true }); } catch {}
   }
   const index = collectables.indexOf(c);
-  if (index >= 0) collectables.splice(index, 1);
+  if (index >= 0) { collectables.splice(index, 1); try { indexCollectableRemoved(c); } catch {} }
+  else invalidateCollectableSpatialIndex();
   if (collectableTickPlayerTarget === c) { collectableTickPlayerTarget = null; collectableTickPlayerTargetId = null; }
   if (collectableTickPetTarget === c) { collectableTickPetTarget = null; collectableTickPetTargetId = null; }
   localNetBoxesByUid.delete(key);
@@ -33871,7 +33882,9 @@ function tickCollectables(dt) {
   }
   const removeTickCollectable = (c) => {
     const index = collectables.indexOf(c);
-    if (index < 0) return;
+    // Fantôme (déjà hors de la liste mais resté dans l'index) : on purge
+    // l'index au lieu de le laisser affiché pour toujours.
+    if (index < 0) { invalidateCollectableSpatialIndex(); return; }
     collectables.splice(index, 1);
     if (collectableTickPlayerTarget === c) { collectableTickPlayerTarget = null; collectableTickPlayerTargetId = null; }
     if (collectableTickPetTarget === c) { collectableTickPetTarget = null; collectableTickPetTargetId = null; }
@@ -37712,6 +37725,8 @@ if (
   !e.noRewards &&
   e.type !== "npc_Protegit" &&
   e.type !== "npc_Barrage_Seeker_Rocket" &&
+  // Gygerim Overlord (boss QZ) : aucune cargo box (récompense serveur).
+  e.type !== "npc_Gygerim_Overlord" &&
   // Hitac / Minion Givré : aucun cargo, seulement la chance de Box Strike.
   e.type !== HITAC_SNOW_TYPE &&
   e.type !== HITAC_SNOW_MINION_DRAW_TYPE &&
@@ -38327,6 +38342,34 @@ function applyLowRaidReward(reward) {
       account.user.inventory.resources[resource] = Math.max(0, Math.floor(Number(account.user.inventory.resources[resource]) || 0)) + qty;
       directLines.push(`Vous avez reçu ${formatInteger(qty)} ${getResourceName(resource, qty)}`);
       try { trackResourceGain(resource, qty); } catch {}
+    }
+    // Box de fin de QZ (déjà écrite côté serveur) : munitions ou roquettes,
+    // laser LF-4 (5 %), Seprom refusé si la soute est pleine.
+    const box = reward.qzBox;
+    if (box) {
+      const add = (obj, key, n) => { obj[key] = Math.max(0, Math.floor(Number(obj[key]) || 0)) + n; };
+      const a = box.ammo;
+      if (a && a.id && a.qty > 0) {
+        if (a.kind === "rockets") {
+          player.rockets ||= {}; add(player.rockets, a.id, a.qty);
+          account.user.rockets ||= {}; add(account.user.rockets, a.id, a.qty);
+          directLines.push(`Vous avez reçu ${formatInteger(a.qty)} roquettes ${a.label || a.id.toUpperCase()}`);
+        } else {
+          player.ammo ||= {}; add(player.ammo, a.id, a.qty);
+          account.user.ammo ||= {}; add(account.user.ammo, a.id, a.qty);
+          directLines.push(`Vous avez reçu ${formatInteger(a.qty)} munitions ${a.label || a.id.toUpperCase()}`);
+        }
+        try { updateAmmoUI(); } catch {}
+      }
+      if (box.laser) {
+        account.user.inventory ||= {};
+        account.user.inventory.counts ||= {};
+        add(account.user.inventory.counts, box.laser, 1);
+        account.user.inventory.modules ||= [];
+        if (!account.user.inventory.modules.includes(box.laser)) account.user.inventory.modules.push(box.laser);
+        directLines.push("Vous avez reçu un laser LF-4 !");
+      }
+      if (box.sepromBlocked > 0) directLines.push(`Soute pleine : ${formatInteger(box.sepromBlocked)} Seprom perdus`);
     }
     account.user.credits = Math.max(0, Math.floor(Number(account.user.credits) || 0)) + credits;
     account.user.stats ||= { honor: 0, exp: 0, rankPoints: 0, lifetimeKills: 0 };
@@ -41838,8 +41881,10 @@ function syncNetNpcs(dt) {
     for (const uid of drainNetPvpLootTakeInbox()) {
       const i = collectables.findIndex((c) => c && c.id === uid);
       if (i < 0) continue;
-      try { takeCollectableInstance(collectables[i], { fromNet: true }); } catch {}
+      const gone = collectables[i];
+      try { takeCollectableInstance(gone, { fromNet: true }); } catch {}
       collectables.splice(i, 1);
+      try { indexCollectableRemoved(gone); } catch {}
     }
   } catch {}
   // Kick admin : explosion visible par tous + message a la victime.

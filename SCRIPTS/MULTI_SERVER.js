@@ -2451,9 +2451,13 @@ function collectableAllowedOnMap(cfg, mapId) {
   // Event (ex : Pumpkin Box hors Halloween, Gift Box hors hiver) : jamais,
   // même si maps/deny OK.
   if (!collectableEventOn(cfg)) return false;
-  const id = String(mapId || "").toLowerCase();
+  // Clé d'instance (« qz#3 », « low#1 ») ramenée au nom de la map.
+  const id = String(mapId || "").toLowerCase().split("#")[0];
   // GG d'hiver : aucune box ni ressource à ramasser.
   if (id === "winter") return false;
+  // Low / QZ : uniquement les Cargo Box des NPC (ni bonus, ni booty, ni
+  // box d'event, ni ressources).
+  if ((id === "low" || id === "qz") && cfg !== COLLECTABLE_TYPES.Cargo_Box) return false;
   const deny = cfg?.denyMaps ?? cfg?.blockedMaps ?? cfg?.disabledMaps ?? cfg?.excludeMaps;
   for (const value of (Array.isArray(deny) ? deny : deny != null ? [deny] : [])) {
     const denied = String(value || "").toLowerCase();
@@ -3115,6 +3119,17 @@ function npcRewardShares(killerId, mapId, death) {
   if (death?.type === "npc_Strokelight_Barrage") {
     return [{ pid: String(killerId), percent: 100 }];
   }
+  // Gygerim Overlord (QZ) : pas de partage. Chaque joueur présent dans
+  // l'instance QZ reçoit la récompense complète (100 %), groupe ou non.
+  if (death?.type === "npc_Gygerim_Overlord") {
+    const out = [];
+    try {
+      const room = rooms.get(String(mapId));
+      if (room) for (const pid of room.keys()) if (String(pid).startsWith("u_")) out.push({ pid: String(pid), percent: 100 });
+    } catch {}
+    if (!out.some((s) => s.pid === String(killerId))) out.push({ pid: String(killerId), percent: 100 });
+    return out;
+  }
   // Invoke / Mindfire / Boss Halloween / UFONIT : pas de partage de groupe.
   // - Destruction (credits/EXP/honneur) : TOUS les tapeurs présents sur la
   //   map, au prorata exact des dégâts, y compris une part inférieure à 1 %.
@@ -3364,7 +3379,8 @@ function awardNpcDeaths(mapId, deaths) {
     // ce NPC (bot coupé avant la fin) : même réduction.
     const killerUsedBot = findPeerState(killerId)?.bot === true
       || (Array.isArray(death.botBy) && death.botBy.includes(String(killerId)));
-    const botRewardFactor = killerUsedBot ? 0.25 : 1;
+    // Gygerim : même récompense complète pour tous (bot compris).
+    const botRewardFactor = killerUsedBot && death.type !== "npc_Gygerim_Overlord" ? 0.25 : 1;
     for (const share of npcRewardShares(killerId, mapId, death)) {
       if (!(share.percent > 0)) continue;
       const accountId = share.pid.slice(2);
@@ -5897,7 +5913,7 @@ setInterval(() => {
         const has = [...set.values()].some((b) => b && b.type === type);
         const room = rooms.get(mapId);
         if (active && !has) {
-          if (!collectableAllowedOnMap(cfg, mapId)) continue;
+          if (!collectableAllowedOnMap(cfg, mapOfKey(mapId))) continue;
           const sim = npcSims.get(mapId);
           const qty = Math.max(0, Math.floor(Number(cfg.qty) || 0));
           for (let index = 0; index < qty; index++) {
@@ -5908,7 +5924,9 @@ setInterval(() => {
             set.set(uid, box);
             if (room?.size) broadcastRoom(room, JSON.stringify({ t: "box", op: "spawn", box: { uid, ...box } }));
           }
-        } else if (!active && has) {
+        } else if (has && (!active || !collectableAllowedOnMap(cfg, mapOfKey(mapId)))) {
+          // Event fini, ou box interdite sur cette map (ex : instance Low /
+          // QZ qui en avait reçu à tort) : retirée en direct.
           const gone = [];
           for (const [uid, b] of set) {
             if (b && b.type === type) { set.delete(uid); gone.push(uid); }
