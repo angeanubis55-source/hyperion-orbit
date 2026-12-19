@@ -642,7 +642,7 @@ function applyRadiation(dt) {
     if (pet.hp <= 0) {
       pet.hp = 0;
       try { spawnExplosion(petState.x, petState.y, 1.0); } catch {}
-      try { SFX.play("npcDeath", { cooldown: 0 }); } catch {}
+      playWorldSound("npcDeath", petState.x, { cooldown: 0 });
       onPetDestroyed();
       showToast("P.E.T detruit par les radiations.", 1.8);
       if (petLink.until > 0) endHplLink("destroyed");
@@ -1920,12 +1920,60 @@ function activateSol() {
   if (healPct >= SOLACE_PCT) showNotification(`Nano-réparateur : +${Math.round(healPct * 100)} % HP, groupe +${Math.round(SOLACE_GROUP_PCT * 100)} %`, 2, "info");
   else showNotification(`Nano-réparateur : +${Math.round(healPct * 100)} % HP`, 2, "info");
 }
+// ============================================================
+// Sons des capacités (abilitySounds / driveSounds / combatSounds officiels).
+// Aegis, Citadel, Spearhead, Lightning, Hyperion. null = pas de son.
+// ============================================================
+function abilitySoundFor(abilityId, opts = {}) {
+  const key = String(abilityId || "").toLowerCase();
+  const phase = String(opts?.phase || "");
+  const off = opts?.enabled === false;
+  if (phase === "heal" || phase === "unlink") return null;
+  if (/_fortify$/.test(key) && key.includes("citadel")) return off ? "citadelFortifyStop" : "citadelFortifyStart";
+  if (off) return null;
+  if (key.startsWith("ability_aegis")) {
+    if (key.endsWith("_hp-repair")) return "aegisHpRepair";
+    if (key.endsWith("_shield-repair")) return "aegisShieldRecharge";
+    if (key.endsWith("_repair-pod")) return "aegisHealingPod";
+    return null;
+  }
+  if (key.startsWith("ability_citadel")) {
+    if (key.endsWith("_draw-fire")) return "citadelDrawFire";
+    if (key.endsWith("_protection")) return "citadelProtect";
+    if (key.endsWith("_travel")) return "citadelTravel";
+    return null;
+  }
+  if (key.startsWith("ability_spearhead") || key === "ability_admin-ultimate-cloaking") {
+    if (key.endsWith("ultimate-cloak") || key === "ability_admin-ultimate-cloaking") return "spearheadCloak";
+    if (key.endsWith("_jam-x") || key.endsWith("_jamx-creed")) return "spearheadJamx";
+    if (key.endsWith("-marker")) return "spearheadMark";
+    if (key.endsWith("_double-minimap") || key.endsWith("_recon")) return "spearheadMinimap";
+    return null;
+  }
+  if (key === "ability_lightning") return "lightningStart";
+  if (key === "ability_hyperion_ga") return phase ? null : "hyperionStart";
+  if (key === "ability_hyperion_qa") return phase === "fire" ? "hyperionEnd" : phase ? null : "hyperionStart";
+  return null;
+}
+function playLocalAbilitySound(abilityId, opts = {}) {
+  const name = abilitySoundFor(abilityId, opts);
+  if (!name) return;
+  try { SFX.play(name, { cooldown: 0.3 }); } catch {}
+}
+function playRemoteAbilitySound(ev, remote) {
+  if (!ev || !remote) return;
+  const name = abilitySoundFor(ev.skill, { enabled: ev.enabled, phase: ev.phase });
+  if (!name) return;
+  playNetSpatialSound(name, Number(remote.rx ?? remote.x), Number(remote.ry ?? remote.y), { cooldown: 0.1, maxVoices: 4 });
+}
+
 function reportMovementAbility(skill, enabled = true, target = null) {
   if (player._suppressAbilityReports) return;
   // Les variantes Citadel partagent le meme code d'activation.
   const key = skill === "travel"
     ? currentAbilityShipMatch()?.ids?.find(id => id.endsWith("_travel")) : skill;
   if (!key) return;
+  playLocalAbilitySound(key, { enabled });
   try { sendSkillUse(key, { enabled, target: target?._netPlayer || target?._netUid || "" }); } catch {}
 }
 // Tech Speed Burst (onglet TECH / slots) : vitesse 900 pendant 2 s,
@@ -2448,6 +2496,7 @@ function reportAbilityCast(abilityId, enabled = true, details = {}) {  try {
     if (player._suppressAbilityReports) return;
     const key = String(abilityId || "").toLowerCase();
     if (!key.startsWith("ability_")) return;
+    playLocalAbilitySound(key, { enabled, ...details });
     if (key === "ability_admin-ultimate-cloaking"
       || key === "ability_spearhead_ultimate-cloak"
       || key === "ability_spearhead-plus_ultimate-cloak") return;
@@ -4481,7 +4530,7 @@ function tbrCloneFire(c) {
       tx: Math.round(tgt.x), ty: Math.round(tgt.y), spd: Math.round(speed),
       miss: missRolls.some(Boolean), v: volleyId });
   } catch {}
-  playEscortShot(ammoKey);
+  playEscortShot(ammoKey, c.x);
   const salvoShots = typeof salvoShotCount === "function" ? salvoShotCount(ammoKey) : (isRsbLike(ammoKey) ? 12 : 6);
   const salvoInterval = isRsbLike(ammoKey) ? 1 / 12 : 0.2;
   for (let i = 1; i < salvoShots; i++) {
@@ -4593,6 +4642,7 @@ function activateJamx() {
     return;
   }
   const n = applyJamxToEnemies(JAMX_RADIUS, JAMX_DURATION, false);
+  playLocalAbilitySound("ability_spearhead_jam-x");
   try { sendSkillUse("ability_spearhead_jam-x"); } catch {}
   jamxHalo(JAMX_RADIUS);
   startJamxCooldown();
@@ -4610,6 +4660,7 @@ function activateCreed() {
     return;
   }
   const n = applyJamxToEnemies(CREED_RADIUS, CREED_DURATION, true);
+  playLocalAbilitySound("ability_spearhead-plus_jamx-creed");
   try { sendSkillUse("ability_spearhead-plus_jamx-creed"); } catch {}
   jamxHalo(CREED_RADIUS);
   startCreedCooldown();
@@ -4655,6 +4706,7 @@ function activateMark(abilityId = "ability_spearhead_target-marker") {
   }
   t.markT = MARK_DURATION;
   try { applyMarkSlow(t, MARK_SLOW); } catch {}
+  playLocalAbilitySound(abilityId);
   try { sendSkillUse(abilityId, { target: t._netPlayer || t._netUid || "" }); } catch {}
   player.markTgtObj = t;
   persistCdUntil("markFx", MARK_DURATION);
@@ -5088,6 +5140,7 @@ function activateGa() {
   player.gaT = GA_DURATION;
   player.gaX0 = player.x;
   player.gaY0 = player.y;
+  playLocalAbilitySound("ability_hyperion_ga");
   try { sendSkillUse("ability_hyperion_ga", { target: t._netPlayer || t._netUid || "" }); } catch {}
   // Slow posé dès l'activation pour couvrir les 10 s (décroît naturellement).
   try {
@@ -5131,6 +5184,7 @@ function activateQa() {
   player.qaChargeTarget = t;
   player.qaChargeDur = qaChargeDuration();
   player.qaChargeT = player.qaChargeDur;
+  playLocalAbilitySound("ability_hyperion_qa");
   try { sendSkillUse("ability_hyperion_qa", { target: t._netPlayer || t._netUid || "", chargeSec: player.qaChargeDur }); } catch {}
   player.angle = Math.atan2(t.y - player.y, t.x - player.x);
   try { SFX.play("pShotX0Charge", { cooldown: 0.05, cut: true }); } catch {}
@@ -5148,6 +5202,7 @@ function fireQaSalvo(t) {
   const d2 = dist2(player.x, player.y, t.x, t.y);
   if (d2 > playerRange * playerRange) return false;
   player.angle = Math.atan2(t.y - player.y, t.x - player.x);
+  playLocalAbilitySound("ability_hyperion_qa", { phase: "fire" });
   try { sendSkillUse("ability_hyperion_qa", { phase: "fire", target: t._netPlayer || t._netUid || "" }); } catch {}
   const burstId = volleySeq++;
   const firstPair = !!player.altShot;
@@ -6973,6 +7028,7 @@ function activateHpRepair() {
   player.healHpT = HP_REPAIR_DURATION;
   player.healHpAcc = 0;
   player.healHpTarget = captureRepairTarget("ability_aegis_hp-repair");
+  playLocalAbilitySound("ability_aegis_hp-repair");
   sendSkillUse("ability_aegis_hp-repair", { target: player.healHpTarget?._netPlayer || "" });
   // Pas de recharge à l'activation : elle démarre à la fin ou à la coupure.
   persistCdUntil("hpRepFx", HP_REPAIR_DURATION);
@@ -6989,6 +7045,7 @@ function activateShieldRepair() {
   player.healShT = SH_REPAIR_DURATION;
   player.healShAcc = 0;
   player.healShTarget = captureRepairTarget("ability_aegis_shield-repair");
+  playLocalAbilitySound("ability_aegis_shield-repair");
   sendSkillUse("ability_aegis_shield-repair", { target: player.healShTarget?._netPlayer || "" });
   persistCdUntil("shRepFx", SH_REPAIR_DURATION);
   showNotification("Réparation bouclier active (5 s)", 2, "info");
@@ -8109,6 +8166,7 @@ function activatePoliceCloak() {
   }
   if (isPlayerCloaked()) return;
   player.cloakT = POLICE_CLOAK_DURATION;
+  playLocalAbilitySound("ability_spearhead_ultimate-cloak");
   // Recharge posée dès l'activation mais figée : le voile reste plein
   // pendant l'effet, il ne descend qu'à la fin ou à la coupure.
   player.cloakCd = POLICE_CLOAK_DURATION + POLICE_CLOAK_COOLDOWN;
@@ -10567,6 +10625,21 @@ const DEFAULT_SFX_VOLUMES = Object.freeze({
   selectNew: 15, selectAgain: 15, shieldSelected: 15, shieldShimmer: 15,
   outOfRange: 30,
   escortX1: 5, escortX2: 5, escortX3: 5, escortX4: 5, escortX6: 5, escortSab: 5,
+  pcannonShot: 30,
+  petActivation: 30, petDeactivation: 30, petDestruction: 30, petLevelUp: 30, petHealing: 30, petCommand: 30, petError: 30,
+  petBeep1: 30, petBeep2: 30, petBeep3: 30, petBeep4: 30, petBeep5: 30, petBeep6: 30, petBeep7: 30, petBeep8: 30,
+  npcShotX1: 30, npcShotX2: 30, npcShotX3: 30, npcShotX4: 30, npcShotJob: 30,
+  npcShotNettel: 30, npcShotProtegit: 30, npcShotCrystal: 30, npcShotSaimon: 30, npcShotDevolarium: 30, npcShotHitac: 30,
+  playerLevelUp: 30,
+  ambience: 20,
+  shieldRecharge: 25,
+  questFinished: 30, questStep: 30, questWindow: 30, achievement: 30,
+  aegisHpRepair: 30, aegisShieldRecharge: 30, aegisHealingPod: 30,
+  citadelDrawFire: 30, citadelFortifyStart: 30, citadelFortifyStop: 30, citadelProtect: 30, citadelTravel: 30,
+  spearheadCloak: 30, spearheadJamx: 30, spearheadMark: 30, spearheadMinimap: 30,
+  lightningStart: 30, hyperionStart: 30, hyperionEnd: 30,
+  pirateKamikaze: 30, pirateHeal: 30, pirateInvincibility: 30, pirateSpawn: 30,
+  hitacEngine: 30, hitacCall: 30, hitacRelease: 30,
 });
 
 // Zoom du jeu (Paramètres > Disposition, boutons - / +) : dézoome uniquement le
@@ -10650,6 +10723,16 @@ const SFX_ROWS = [
   { id: "laser", label: "Tirs laser", members: ["pShotX1", "pShotX2", "pShotX3", "pShotX4", "pShotX6", "pShotSab"] },
   { id: "escort", label: "Sons des escortes", members: ["escortX1", "escortX2", "escortX3", "escortX4", "escortX6", "escortSab"] },
   { id: "sfx_shot_roquettes", label: "Tir de roquettes", members: ["sfx_shot_roquettes"] },
+  { id: "pcannon", label: "Canon à particules", members: ["pcannonShot"] },
+  { id: "petSounds", label: "Sons du P.E.T", members: ["petActivation", "petDeactivation", "petDestruction", "petLevelUp", "petHealing", "petCommand", "petError",
+    "petBeep1", "petBeep2", "petBeep3", "petBeep4", "petBeep5", "petBeep6", "petBeep7", "petBeep8"] },
+  { id: "npcShots", label: "Tirs des NPC", members: ["npcShotX1", "npcShotX2", "npcShotX3", "npcShotX4", "npcShotJob",
+    "npcShotNettel", "npcShotProtegit", "npcShotCrystal", "npcShotSaimon", "npcShotDevolarium", "npcShotHitac"] },
+  { id: "abilities", label: "Capacités des vaisseaux", members: ["aegisHpRepair", "aegisShieldRecharge", "aegisHealingPod",
+    "citadelDrawFire", "citadelFortifyStart", "citadelFortifyStop", "citadelProtect", "citadelTravel",
+    "spearheadCloak", "spearheadJamx", "spearheadMark", "spearheadMinimap", "lightningStart", "hyperionStart", "hyperionEnd"] },
+  { id: "pirates", label: "Pirates", members: ["pirateKamikaze", "pirateHeal", "pirateInvincibility", "pirateSpawn"] },
+  { id: "hitac", label: "Vaisseau-mère Hitac", members: ["hitacEngine", "hitacCall", "hitacRelease"] },
   { id: "launcher", label: "Lance-roquettes", members: ["sfx_shot_lance_roquettes", "rocketLoad", "rocketsLoadStart", "rocketsLoaded"] },
   { id: "pulseIsh", label: "IEM / ISH / SMB", members: ["pulseIEM", "ishShield", "smbBomb"] },
   { id: "fireworks", label: "Feux d'artifice", members: ["fireworkBoom0", "fireworkBoom1", "fireworkBoom2"] },
@@ -10661,11 +10744,26 @@ const SFX_ROWS = [
   { id: "jumps", label: "Sauts", members: ["swReady", "swJump", "swDone", "swDeny"] },
   { id: "shipMove", label: "Déplacement du vaisseau", members: ["shipMove"] },
   { id: "npcDeath", label: "Mort des NPC", members: ["npcDeath"] },
+  { id: "playerLevelUp", label: "Montée de niveau", members: ["playerLevelUp"] },
+  { id: "quests", label: "Quêtes / Succès", members: ["questFinished", "questStep", "questWindow", "achievement"] },
+  { id: "shieldRecharge", label: "Recharge du bouclier", members: ["shieldRecharge"] },
+  { id: "ambience", label: "Ambiance spatiale", members: ["ambience"] },
   { id: "collect", label: "Récolte", members: ["collect"] },
   { id: "hits", label: "Impacts laser", members: ["laserHit1", "laserHit2", "laserHit3"] },
   { id: "range", label: "Portée / Hors de portée", members: ["outOfRange"] },
   { id: "menuSelect", label: "Sélection des menus", members: ["selectNew", "selectAgain", "shieldSelected"] },
   { id: "shieldShimmer", label: "Bouclier (reflet)", members: ["shieldShimmer"] },
+];
+
+// Catégories de l'onglet Son (titres pleine largeur, lignes en 2 colonnes).
+// "music" = la ligne Musique codée en dur dans le HTML.
+const SFX_CATEGORIES = [
+  { id: "weapons", label: "Tirs et armes", rows: ["laser", "sfx_shot_roquettes", "launcher", "pcannon", "pulseIsh", "mines", "hits", "escort"] },
+  { id: "ship", label: "Vaisseau", rows: ["shipMove", "jumps", "repair", "shieldRecharge", "shieldShimmer", "abilities", "playerLevelUp", "radiationLoop", "death", "respawnPlayer"] },
+  { id: "pet", label: "P.E.T", rows: ["petSounds"] },
+  { id: "enemies", label: "Ennemis", rows: ["npcShots", "npcDeath", "pirates", "hitac"] },
+  { id: "ui", label: "Interface et progression", rows: ["menuSelect", "range", "collect", "quests", "fireworks"] },
+  { id: "music", label: "Musique et ambiance", rows: ["ambience", "music"] },
 ];
 
 function getSfxRow(id) {
@@ -11269,9 +11367,11 @@ function buildSfxRows() {
   const list = document.getElementById("sfxList");
   if (!list || list.dataset.built === "1") return;
   list.dataset.built = "1";
-  // La ligne musique (codée en dur dans le HTML) est conservée et replacée en fin de liste.
+  // La ligne musique (codée en dur dans le HTML) est conservée et replacée
+  // dans sa catégorie "Musique et ambiance".
   const musicRow = list.querySelector(":scope > [data-music-row]");
-  list.querySelectorAll(":scope > [data-sfx-row]").forEach((el) => el.remove());
+  list.querySelectorAll(":scope > [data-sfx-row], :scope > .sfxCategory").forEach((el) => el.remove());
+  const rowEls = new Map();
   for (const row of SFX_ROWS) {
     const el = document.createElement("label");
     el.className = "sfxRow";
@@ -11302,9 +11402,24 @@ function buildSfxRows() {
     value.dataset.sfxValue = row.id;
 
     el.append(mute, title, slider, value);
-    list.appendChild(el);
+    rowEls.set(row.id, el);
   }
-  if (musicRow) list.appendChild(musicRow);
+  if (musicRow) rowEls.set("music", musicRow);
+  const addCategory = (label, ids) => {
+    const els = ids.map((id) => rowEls.get(id)).filter(Boolean);
+    if (!els.length) return;
+    const head = document.createElement("div");
+    head.className = "settingsSectionSub sfxCategory";
+    head.textContent = label;
+    list.appendChild(head);
+    for (const el of els) {
+      list.appendChild(el);
+      rowEls.delete(el.dataset.sfxRow || (el === musicRow ? "music" : ""));
+    }
+  };
+  for (const cat of SFX_CATEGORIES) addCategory(cat.label, cat.rows);
+  // Filet : une ligne ajoutée sans catégorie reste visible, en fin de liste.
+  if (rowEls.size) addCategory("Autres sons", Array.from(rowEls.keys()));
   renderSfxRows();
 }
 
@@ -18079,7 +18194,7 @@ function wirePetWindow() {
       return showToast(`+${formatInteger(out.quantity)} essence (${formatInteger(out.totalPrice)} crédits) — appuie sur play.`, 2);
     }
     const out = setPetActive(!pet.active);
-    if (!out?.ok) return showToast(out?.error || "Impossible.", 1.5);
+    if (!out?.ok) { playPetSound("petError"); return showToast(out?.error || "Impossible.", 1.5); }
     loadAccountUser();
     showToast(out.active ? "P.E.T activé" : "P.E.T désactivé", 1.2);
   });
@@ -18288,8 +18403,31 @@ function setTechCooldown(id, seconds) {
   try { persistCdUntil(`tech:${key}`, s, "global"); } catch {}
 }
 
-// Un seul comportement à la fois : Passif, Mode combat ou un gear équipé.
+// Choix d'un comportement du P.E.T (menu, 30 slots, raccourci, bot) : son
+// « commande » s'il est actif après coup, « erreur » s'il a été refusé.
+function petModeSnapshot() {
+  const pet = account.user?.pet;
+  let s = `${pet?.mode || ""}|${pet?.activeGear || ""}`;
+  try { s += `|${kkRunActive() ? 1 : 0}${traWindowActive() ? 1 : 0}${buoySessionActive() ? 1 : 0}${hplLinkActive() ? 1 : 0}`; } catch {}
+  return s;
+}
+function petModeCurrentValue() {
+  const pet = account.user?.pet;
+  return pet?.activeGear ? `gear:${String(pet.activeGear).toLowerCase()}` : String(pet?.mode || "passive");
+}
 function applyPetModeValue(v) {
+  const before = petModeSnapshot();
+  let r;
+  try { r = applyPetModeValueCore(v); } finally {
+    const ok = petModeSnapshot() !== before || String(v || "passive").toLowerCase() === petModeCurrentValue().toLowerCase();
+    if (ok) playPetSound("petCommand");
+    else { try { SFX.play("petError", { cooldown: 1 }); } catch {} }
+  }
+  return r;
+}
+
+// Un seul comportement à la fois : Passif, Mode combat ou un gear équipé.
+function applyPetModeValueCore(v) {
     const pet = account.user?.pet?.owned === true ? account.user.pet : null;
     if (!pet) return showToast("P.E.T non possédé.", 1.5);
     v = String(v || "passive");
@@ -21635,6 +21773,7 @@ loadPortalIndex().then(index => {
 
 function openQuestTerminal() {
   if (!hasQuestTerminalAccess()) return;
+  try { SFX.play("questWindow", { cooldown: 0.3 }); } catch {}
   renderQuestTerminal();
   window.GameWindowManager?.restore("questOfferWindow");
   requestAnimationFrame(revealSelectedQuestOffer);
@@ -21975,7 +22114,20 @@ function questChallengeContext(e, ownsKill = true) {
   };
 }
 
+// Nombre d'objectifs déjà remplis d'une quête active (son "étape terminée").
+function questObjectivesDoneCount(quest) {
+  const progress = questState?.active?.[quest?.id];
+  if (!quest || !progress) return 0;
+  try { return getQuestObjectives(quest).filter((o) => Number(progress[o.id] || 0) >= o.amount).length; } catch { return 0; }
+}
+
 function advanceQuestProgress(kind, type, amount = 1, context = null) {
+  const doneBefore = {};
+  try {
+    for (const id of Object.keys(questState?.active || {})) {
+      doneBefore[id] = questObjectivesDoneCount(findQuestDefinition(id, questState));
+    }
+  } catch {}
   const advanced = recordQuestProgress(questState, kind, type, amount, {
     map: String(context?.map ?? window.__CURRENT_MAP_ID__ ?? "").toLowerCase(),
     challenge: context?.challenge || null,
@@ -21990,7 +22142,11 @@ function advanceQuestProgress(kind, type, amount = 1, context = null) {
 
   for (const id of advanced) {
     const quest = findQuestDefinition(id, questState);
+    if (quest && !isQuestComplete(questState, quest) && questObjectivesDoneCount(quest) > (doneBefore[id] || 0)) {
+      try { SFX.play("questStep", { cooldown: 0.3 }); } catch {}
+    }
     if (quest && isQuestComplete(questState, quest)) {
+      try { SFX.play("questFinished", { cooldown: 0.3 }); } catch {}
       showToast(`Mission accomplie : ${quest.title}`, 2);
       // Validation automatique : la récompense part sans bouton Récupérer.
       claimQuestReward(id);
@@ -22022,6 +22178,9 @@ function advanceBattlepassProgress(kind, type, amount = 1) {
   const live = netList()[0];
   if (live && live.id === u.id && live !== u) live.battlepass = mergeBattlepassProgress(u.battlepass, live.battlepass);
   markProgressDirty();
+  // Pas de système de succès : le son officiel new_achievement accompagne
+  // un objectif du passe de combat rempli.
+  if (res.completed.length) { try { SFX.play("achievement", { cooldown: 0.5 }); } catch {} }
   for (const id of res.completed) {
     const def = getBattlepassObjective(id);
     try { showToast(`Passe de combat : ${def?.label || id} — clé(s) à récupérer`, 3); } catch {}
@@ -23600,7 +23759,22 @@ const MUSIC_TRACKS = Object.freeze({
   eic: "AUDIO/MUSIQUE/EIC.mp3",
   vru: "AUDIO/MUSIQUE/VRU.mp3",
   general: "AUDIO/MUSIQUE/GENERAL.mp3",
+  // Pistes officielles par type de map (maps-config : music 4/5/10) + combat.
+  battle: "AUDIO/MUSIQUE/BATTLEMAP.mp3",
+  pirate: "AUDIO/MUSIQUE/PIRATE.mp3",
+  bl: "AUDIO/MUSIQUE/BL.mp3",
+  combat: "AUDIO/MUSIQUE/COMBAT.mp3",
 });
+
+// Musique de la map : Blacklight (x-BL), pirates (5-x), bataille (4-x),
+// sinon firme → général comme avant.
+function getMusicMapContext(mapId = currentMapId()) {
+  const id = String(mapId || "").trim().toLowerCase();
+  if (isBlacklightMap(id)) return "bl";
+  if (/^5-\d+$/.test(id)) return "pirate";
+  if (/^4-\d+$/.test(id)) return "battle";
+  return null;
+}
 
 const MUSIC_STATE = {
   audio: null,
@@ -23608,6 +23782,11 @@ const MUSIC_STATE = {
   index: 0,
   faction: null,
   started: false,
+  // Piste de combat : 2e lecteur en fondu croisé par-dessus la musique de map.
+  combatAudio: null,
+  combatMix: 0,
+  combatLinger: 0,
+  lastTick: 0,
 };
 
 function getMusicFactionId() {
@@ -23620,6 +23799,8 @@ function getMusicFactionId() {
 }
 
 function buildMusicPlaylist(factionId) {
+  const mapCtx = getMusicMapContext();
+  if (mapCtx && MUSIC_TRACKS[mapCtx]) return [MUSIC_TRACKS[mapCtx]];
   const faction = normalizeFactionId(factionId);
   const factionTrack = MUSIC_TRACKS[faction] || MUSIC_TRACKS.mmo;
   return [factionTrack, MUSIC_TRACKS.general];
@@ -23629,9 +23810,70 @@ function applyMusicVolume() {
   const el = MUSIC_STATE.audio;
   if (!el) return;
   const vol = clamp(Number(GAME_SETTINGS.musicVolume ?? 1) || 0, 0, 100) / 100;
+  const mix = clamp(Number(MUSIC_STATE.combatMix) || 0, 0, 1);
   try {
-    el.volume = vol;
+    el.volume = vol * (1 - mix);
   } catch {}
+  try {
+    if (MUSIC_STATE.combatAudio) MUSIC_STATE.combatAudio.volume = vol * mix;
+  } catch {}
+}
+
+// En combat : je tire sur une cible vivante, ou on m'a touché récemment
+// (attackedT, 10 s après le dernier coup reçu).
+function musicCombatActive() {
+  if (!started || player.dead) return false;
+  if ((Number(player.attackedT) || 0) > 0) return true;
+  try {
+    const t = Target.get();
+    if (attackActive === true && t && Number(t.hp) > 0) return true;
+  } catch {}
+  return false;
+}
+
+// Appelé à chaque frame : piste de map (changement de map) + fondu combat
+// (entrée 0,5 s comme le client d'origine, sortie 2 s après 3 s de calme).
+function tickMusic() {
+  const now = performance.now();
+  const dt = MUSIC_STATE.lastTick ? Math.min(0.25, Math.max(0, (now - MUSIC_STATE.lastTick) / 1000)) : 0;
+  MUSIC_STATE.lastTick = now;
+  if (!MUSIC_STATE.audio) return;
+  const enabled = !!started && !!GAME_SETTINGS.music && !!GAME_SETTINGS.sound && (Number(GAME_SETTINGS.musicVolume ?? 0) > 0);
+  const key = `${getMusicMapContext() || ""}|${getMusicFactionId()}`;
+  if (enabled && MUSIC_STATE.faction !== key) updateMusicPlayback();
+  if (musicCombatActive()) MUSIC_STATE.combatLinger = 3;
+  else MUSIC_STATE.combatLinger = Math.max(0, MUSIC_STATE.combatLinger - dt);
+  const want = enabled && MUSIC_STATE.combatLinger > 0 ? 1 : 0;
+  const prev = MUSIC_STATE.combatMix;
+  const mix = want > prev ? Math.min(1, prev + dt / 0.5) : Math.max(0, prev - dt / 2);
+  MUSIC_STATE.combatMix = mix;
+  if (want === 1 && !MUSIC_STATE.combatAudio && typeof Audio !== "undefined") {
+    const c = new Audio();
+    c.preload = "auto";
+    c.loop = true;
+    c.src = MUSIC_TRACKS.combat;
+    c.volume = 0;
+    MUSIC_STATE.combatAudio = c;
+  }
+  const c = MUSIC_STATE.combatAudio;
+  const el = MUSIC_STATE.audio;
+  if (mix !== prev || (c && mix > 0 && c.paused)) {
+    applyMusicVolume();
+    if (c) {
+      if (mix > 0 && c.paused && enabled) {
+        if (prev <= 0) { try { c.currentTime = 0; } catch {} }
+        try { const p = c.play(); if (p && typeof p.catch === "function") p.catch(() => {}); } catch {}
+      } else if (mix <= 0 && !c.paused) {
+        try { c.pause(); } catch {}
+      }
+    }
+    // Musique de map en pause quand le combat la couvre, reprise au fondu.
+    if (enabled && el) {
+      if (mix >= 1 && !el.paused) { try { el.pause(); } catch {} }
+      else if (mix < 1 && el.paused) playMusicIndex();
+    }
+  }
+  if (!enabled && c && !c.paused) { try { c.pause(); } catch {} }
 }
 
 function playMusicIndex() {
@@ -23648,15 +23890,15 @@ function playMusicIndex() {
 }
 
 function refreshMusicPlaylistIfNeeded() {
-  const faction = getMusicFactionId();
+  const faction = `${getMusicMapContext() || ""}|${getMusicFactionId()}`;
   if (MUSIC_STATE.faction !== faction) {
     MUSIC_STATE.faction = faction;
-    MUSIC_STATE.playlist = buildMusicPlaylist(faction);
+    MUSIC_STATE.playlist = buildMusicPlaylist(getMusicFactionId());
     MUSIC_STATE.index = 0;
     return true;
   }
   if (!MUSIC_STATE.playlist.length) {
-    MUSIC_STATE.playlist = buildMusicPlaylist(faction);
+    MUSIC_STATE.playlist = buildMusicPlaylist(getMusicFactionId());
     MUSIC_STATE.index = 0;
     return true;
   }
@@ -23701,12 +23943,15 @@ function updateMusicPlayback() {
   const enabled = !!GAME_SETTINGS.music && !!GAME_SETTINGS.sound && (Number(GAME_SETTINGS.musicVolume ?? 0) > 0);
   if (!enabled) {
     try { el.pause(); } catch {}
+    try { MUSIC_STATE.combatAudio?.pause(); } catch {}
     return;
   }
   const switched = refreshMusicPlaylistIfNeeded();
   applyMusicVolume();
   try {
-    if (el.paused) playMusicIndex();
+    // Combat à plein : la musique de map reste en pause sous la piste combat.
+    if (MUSIC_STATE.combatMix >= 1) { if (switched) { try { el.src = MUSIC_STATE.playlist[0]; } catch {} } }
+    else if (el.paused) playMusicIndex();
     else if (switched) playMusicIndex();
   } catch {}
 }
@@ -27162,8 +27407,20 @@ function syncActionDockState() {
 }
 
 // Son de sélection du dock rapide : nouveau choix vs choix déjà actif.
+// Un nouveau choix est joué par tickSelectSounds (quel que soit le chemin :
+// clic, raccourci, bot) ; le clic sur le choix déjà actif joue ici.
 function playDockSelectSound(isNew) {
-  SFX.play(isNew ? "selectNew" : "selectAgain");
+  if (!isNew) SFX.play("selectAgain");
+}
+const selectSoundState = { key: null };
+function tickSelectSounds() {
+  let form = "";
+  try { form = String(getActiveDroneFormation(account.user)?.id || ""); } catch {}
+  const key = [player.ammo?.active, player.rocketActive, player.launcherActive, form].map((v) => String(v || "").toLowerCase());
+  const prev = selectSoundState.key;
+  selectSoundState.key = key;
+  if (!prev || !started || player.dead) return;
+  if (key.some((v, i) => v !== prev[i] && v && prev[i])) { try { SFX.play("selectNew", { cooldown: 0.05 }); } catch {} }
 }
 
 // (Câblage des munitions : générique sur les originaux, voir
@@ -27356,7 +27613,7 @@ function togglePetByKey() {
   const live = account.user?.pet?.owned === true ? account.user.pet : null;
   if (!live) return showToast("P.E.T non possédé.", 1.5);
   const out = setPetActive(!petFreshActive());
-  if (!out?.ok) return showToast(out?.error || "Impossible.", 1.5);
+  if (!out?.ok) { playPetSound("petError"); return showToast(out?.error || "Impossible.", 1.5); }
   loadAccountUser();
   showToast(out.active ? "P.E.T activé" : "P.E.T désactivé", 1.2);
 }
@@ -27608,8 +27865,9 @@ function isTradeModule(module) {
 // Bouclier : recharge passive par tick d'1 s (base + regen de formation),
 // drain de formation par tick aussi — aucun regen continu nulle part.
 let shieldTickT = 0;
+let shieldRechargeSoundOn = false;
 function tickShield(dt) {
-  if (player.dead || !(player.shMax > 0)) { shieldTickT = 0; return; }
+  if (player.dead || !(player.shMax > 0)) { shieldTickT = 0; shieldRechargeSoundOn = false; return; }
   shieldTickT += Math.max(0, Number(dt) || 0);
   if (shieldTickT < 1.0) return;
   shieldTickT -= 1.0;
@@ -27630,6 +27888,10 @@ function tickShield(dt) {
   const baseRegen = (!formationDrainsShield() && outOfCombat)
     ? player.shMax * REPAIR.ratePct * repairMult * sregMult
     : 0;
+  // Son de recharge : une fois, quand la régénération hors combat démarre.
+  const regenStarts = baseRegen > 0 && oldSh < player.shMax;
+  if (regenStarts && !shieldRechargeSoundOn) { try { SFX.play("shieldRecharge", { cooldown: 1 }); } catch {} }
+  shieldRechargeSoundOn = regenStarts;
   player.sh = Math.min(player.shMax, player.sh + baseRegen + perSecond);
   const drainPct = Number(effects.shieldDrainPct || 0);
   if (drainPct > 0) player.sh = Math.max(0, player.sh - player.shMax * drainPct / 100);
@@ -28863,7 +29125,7 @@ function damagePetFromPlayer(dmg) {
   if (pet.hp <= 0) {
     // Destruction par nos tirs : explosion + son comme un NPC.
     spawnExplosion(petState.x, petState.y, 1.0);
-    SFX.play("npcDeath", { cooldown: 0 });
+    playWorldSound("npcDeath", petState.x, { cooldown: 0 });
     onPetDestroyed();
     showToast("P.E.T détruit.", 1.8);
     if (petLink.until > 0) endHplLink("destroyed");
@@ -29027,7 +29289,7 @@ const isSab = ammoKey === "sab";
   // Comme dans DarkOrbit, les lasers du REX puisent dans la réserve choisie
   // par le joueur. Le X1 reste naturellement illimité.
   consumeAmmo(count);
-  playEscortShot(ammoKey);
+  playPetShot(ammoKey, petState.x);
   const salvoShots = typeof salvoShotCount === "function" ? salvoShotCount(ammoKey) : (isRsbLike(ammoKey) ? 12 : 6);
   const salvoInterval = isRsbLike(ammoKey) ? 1 / 12 : 0.2;
   for (let i = 1; i < salvoShots; i++) {
@@ -29514,7 +29776,7 @@ function kkCooldownLeftSec() {
 // Explosion normale (pas de sprite géant) et le REX meurt avec.
 // Seule sa destruction prématurée interrompt la course (sans explosion
 // ni cooldown). Le cooldown part à l'explosion.
-const petKamikaze = { active: false, level: 0, targetId: null, targetRef: null, lastX: 0, lastY: 0, stickT: 0, age: 0 };
+const petKamikaze = { active: false, level: 0, targetId: null, targetRef: null, lastX: 0, lastY: 0, stickT: 0, age: 0, beepT: 0, beepIdx: 0 };
 const PET_KK_CONTACT_DIST = 70;
 const PET_KK_STICK_SEC = 1.0;
 const PET_KK_TIMEOUT_SEC = 25;
@@ -29644,6 +29906,7 @@ function tickPetKamikaze(dt) {
   const dx = tx - petState.x;
   const dy = ty - petState.y;
   const dist = Math.hypot(dx, dy);
+  tickPetKamikazeBeeps(dt);
   if (live && dist <= PET_KK_CONTACT_DIST) {
     // Collé à la cible : converge en douceur vers elle (pas de snap),
     // puis suit sa position pendant 1 s avant d'exploser.
@@ -29675,6 +29938,26 @@ function tickPetKamikaze(dt) {
   return true;
 }
 
+// Bips officiels du P.E.T (beeping8 → beeping1) : un bip lent en approche,
+// puis le compte à rebours 8 → 1 pendant la seconde collée à la cible.
+function tickPetKamikazeBeeps(dt) {
+  const step = Math.max(0, Number(dt) || 0);
+  if (petKamikaze.stickT > 0) {
+    const idx = Math.min(8, Math.floor(petKamikaze.stickT / (PET_KK_STICK_SEC / 8)) + 1);
+    if (idx !== petKamikaze.beepIdx) {
+      petKamikaze.beepIdx = idx;
+      try { SFX.play(`petBeep${9 - idx}`, { cooldown: 0 }); } catch {}
+    }
+    return;
+  }
+  petKamikaze.beepIdx = 0;
+  petKamikaze.beepT = (Number(petKamikaze.beepT) || 0) - step;
+  if (petKamikaze.beepT <= 0) {
+    petKamikaze.beepT = 0.6;
+    try { SFX.play("petBeep8", { cooldown: 0.2 }); } catch {}
+  }
+}
+
 function detonatePetKamikaze() {
   const lvl = Math.floor(Number(petKamikaze.level) || 0);
   const ref = petKamikaze.targetRef;
@@ -29694,7 +29977,7 @@ function detonatePetKamikaze() {
     return showToast("Gear déséquipé.", 1.5);
   }
   spawnExplosion(cx, cy, 1.0);
-  try { SFX.play("npcDeath", { cooldown: 0 }); } catch {}
+  playWorldSound("npcDeath", cx, { cooldown: 0 });
   let hit = 0;
   const r2 = radius * radius;
   let pvpProxies = [];
@@ -29941,7 +30224,7 @@ function collectPetBox(box, st = petState) {
     st.pickCd = PET_GEAR_PICK_DELAY;
     return;
   }
-  SFX.play("collect", { cut: true });
+  playWorldSound("collect", box?.x, { cut: true });
   takeCollectableInstance(box);
   const idx = collectables.indexOf(box);
   if (idx >= 0) { collectables.splice(idx, 1); try { indexCollectableRemoved(box); } catch {} }
@@ -29982,6 +30265,34 @@ function tickPetLocator(gears, dt) {
     petLocator.manualType = null;
     petLocator.needsPick = true;
   }
+}
+
+// Sons du P.E.T (mon P.E.T seulement) : déduits des changements d'état, quel
+// que soit le chemin (bouton, raccourci, bot, serveur). Le premier passage ne
+// fait que mémoriser l'état (pas de son au chargement du compte).
+const petSoundState = { uid: null, owned: false, active: false, alive: false, level: 0 };
+function playPetSound(name) {
+  try { SFX.play(name, { cooldown: 0.25 }); } catch {}
+}
+function tickPetSounds() {
+  const u = account.user;
+  const pet = u?.pet;
+  const uid = u ? String(u.id ?? u.username ?? "") : null;
+  const owned = pet?.owned === true;
+  const active = owned && pet.active === true;
+  const alive = owned && Number(pet.hp) > 0;
+  const level = owned ? Math.max(0, Math.floor(Number(pet.level) || 0)) : 0;
+  const st = petSoundState;
+  if (st.uid !== uid || !owned || !st.owned) {
+    Object.assign(st, { uid, owned, active, alive, level });
+    return;
+  }
+  if (st.alive && !alive) playPetSound("petDestruction");
+  else if (!st.alive && alive) playPetSound("petHealing");
+  else if (!st.active && active && alive) playPetSound("petActivation");
+  else if (st.active && !active && alive) playPetSound("petDeactivation");
+  if (level > st.level && st.level > 0) playPetSound("petLevelUp");
+  Object.assign(st, { active, alive, level });
 }
 
 function tickPetPassiveGears(dt) {
@@ -33946,7 +34257,7 @@ const isSelected = collectableTargetId === c.id && c.armed === true;
       const rr = player.r + (c.pickupRadius || c.r || 32);
 
       if (dist2(player.x, player.y, c.x, c.y) <= rr * rr) {
-        SFX.play("collect", { cut: true });
+        playWorldSound("collect", c.x, { cut: true });
         const autoRes = applyCollectableReward(c);
         if (!autoRes?.kept) {
           takeCollectableInstance(c);
@@ -34003,7 +34314,7 @@ player.y = collectY;
 
     // Attente avant collecte (0,2 s, 5 s pour les booty box).
     if (c.collectT >= collectHoldFor(c)) {
-      SFX.play("collect", { cut: true });
+      playWorldSound("collect", c.x, { cut: true });
       const collectRes = applyCollectableReward(c);
 
       collectableTargetId = null;
@@ -36811,6 +37122,14 @@ function preloadRaygun() {
   preloadThermalSkill();
   preloadElectroSkill();
 }
+// Son du tir du canon à particules : plein volume pour le mien, sinon selon la
+// distance avec stéréo gauche/droite (autres joueurs).
+function playPcannonSound(name, x, y, local) {
+  try {
+    if (local) SFX.play(name, { cooldown: 0.05 });
+    else playNetSpatialSound(name, Number(x), Number(y), { cooldown: 0.05, stereo: true });
+  } catch {}
+}
 function tickRaygun() {
   if (hasShipExtra("particle")) preloadRaygun();
   // Canon à particules des autres joueurs : même animation, même endroit.
@@ -36822,6 +37141,7 @@ function tickRaygun() {
     preloadRaygun();
     raygunFx.push({ shot, t0: performance.now(), ax: Number(m.ax), ay: Number(m.ay), ar: 18, tx: Number(m.tx), ty: Number(m.ty) });
     if (raygunFx.length > 6) raygunFx.shift();
+    playPcannonSound("pcannonShot", m.ax, m.ay, false);
     // Aurum : la cible brûle 3 s chez tout le monde (visuel seulement ici).
     if (shot === PCANNON_SHOTS[PCANNON_AURUM_IDX]) {
       let tid = null;
@@ -36882,6 +37202,7 @@ function raygunOnLaserShot(t) {
   const electroTargets = shotIdx === PCANNON_ELECTRO_IDX ? pickElectroArcTargets(t) : [];
   // Direction figée au tir : du vaisseau vers la position du NPC à cet instant.
   raygunFx.push({ shot, t0: performance.now(), ax: player.x, ay: player.y, ar: player.r, tx: t.x, ty: t.y });
+  playPcannonSound("pcannonShot", player.x, player.y, true);
   try {
     sendPcannonFx({ s: shotIdx, ax: player.x, ay: player.y, tx: t.x, ty: t.y,
       tid: fixedIdx === PCANNON_CORROSIVE_IDX ? (t._netPlayer || t._netUid || "") : "",
@@ -37382,9 +37703,106 @@ function tickShipExtras() {
   }
 }
 
+// ============================================================
+// Sons du monde surveillés à chaque frame : montée de niveau, ambiance,
+// pirates (apparition, invincibilité), vaisseau-mère Hitac (moteur,
+// appel, largage de minions). Base posée au 1er passage / changement de
+// map pour ne rien jouer sur ce qui était déjà là.
+// ============================================================
+const PIRATE_NPC_RE = /Interceptor|Barracuda|Saboteur|Annihilator|Battleray|Century_Falcon|Hooligan|Corsair|Outcast|Marauder|Ravager|Convict|Vagrant|Demaner/i;
+function isHitacMothershipType(type) {
+  const t = String(type || "");
+  return /Hitac/i.test(t) && !/Minion|Underling|Underboss/i.test(t);
+}
+function isHitacMinionType(type) {
+  return /Hitac_(Minion|Underling)/i.test(String(type || ""));
+}
+const worldSoundState = { map: null, seen: new Set(), level: null, userId: null, exp: null, ish: new Map() };
+function tickWorldSounds() {
+  // Montée de niveau du joueur (quelle que soit l'origine de l'XP).
+  try {
+    const u = account?.user;
+    const uid = String(u?.id || "");
+    const exp = Number(u?.stats?.exp || 0);
+    if (uid !== worldSoundState.userId) {
+      worldSoundState.userId = uid;
+      worldSoundState.exp = exp;
+      worldSoundState.level = getLevelInfo(exp).level;
+    } else if (exp !== worldSoundState.exp) {
+      worldSoundState.exp = exp;
+      const lvl = getLevelInfo(exp).level;
+      if (worldSoundState.level != null && lvl > worldSoundState.level && started) {
+        try { SFX.play("playerLevelUp", { cooldown: 1 }); } catch {}
+      }
+      worldSoundState.level = lvl;
+    }
+  } catch {}
+
+  // Ambiance spatiale : boucle continue en jeu, coupée hors partie / son coupé.
+  try {
+    const wantAmbience = !!started && !!GAME_SETTINGS.sound;
+    const looping = SFX.isLooping?.("ambience");
+    if (wantAmbience && !looping) SFX.loop("ambience", { fadeIn: 2, crossfade: 1.5 });
+    else if (!wantAmbience && looping) SFX.stopLoop("ambience", { fadeOut: 0.8 });
+  } catch {}
+
+  // NPC : apparitions (pirates, Hitac) et bulles d'invincibilité.
+  const map = currentMapId();
+  const fresh = worldSoundState.map !== map;
+  if (fresh) {
+    worldSoundState.map = map;
+    worldSoundState.seen.clear();
+    worldSoundState.ish.clear();
+  }
+  const seen = worldSoundState.seen;
+  const alive = new Set();
+  let mother = null;
+  let motherVol = 0;
+  for (const e of enemies) {
+    if (!e || !(e.hp > 0) || e.isJpcBot === true) continue;
+    const id = e.id;
+    alive.add(id);
+    const isNew = !seen.has(id);
+    if (isNew) seen.add(id);
+    const type = String(e.type || "");
+    const isMother = isHitacMothershipType(type);
+    if (isMother) {
+      const v = netAudioVolume(e.x, e.y);
+      if (v > motherVol) { motherVol = v; mother = e; }
+    }
+    if (isNew && !fresh && started) {
+      if (isMother) playWorldSound("hitacCall", e.x, { cooldown: 2 });
+      else if (isHitacMinionType(type)) playNetSpatialSound("hitacRelease", e.x, e.y, { cooldown: 0.5 });
+      else if (PIRATE_NPC_RE.test(type)) playNetSpatialSound("pirateSpawn", e.x, e.y, { cooldown: 1.5 });
+    }
+    const ish = e.npcIsh === true;
+    const wasIsh = worldSoundState.ish.get(id) === true;
+    if (ish && !wasIsh && !isNew) playNetSpatialSound("pirateInvincibility", e.x, e.y, { cooldown: 0.5 });
+    worldSoundState.ish.set(id, ish);
+  }
+  if (seen.size > alive.size + 64) {
+    for (const id of Array.from(seen)) if (!alive.has(id)) seen.delete(id);
+    for (const id of Array.from(worldSoundState.ish.keys())) if (!alive.has(id)) worldSoundState.ish.delete(id);
+  }
+
+  // Moteur du vaisseau-mère Hitac : boucle selon la distance + stéréo.
+  try {
+    if (mother && motherVol > 0 && started && GAME_SETTINGS.sound) {
+      if (!SFX.isLooping?.("hitacEngine")) SFX.loop("hitacEngine", { fadeIn: 0.6, vol: 1 });
+      SFX.loopLevel?.("hitacEngine", motherVol, netAudioPan(mother.x));
+    } else if (SFX.isLooping?.("hitacEngine")) {
+      SFX.stopLoop("hitacEngine", { fadeOut: 0.8 });
+    }
+  } catch {}
+}
+
 function processDeaths() {
   try { tickShipExtras(); } catch {}
   try { tickRaygun(); } catch {}
+  try { tickPetSounds(); } catch {}
+  try { tickSelectSounds(); } catch {}
+  try { tickWorldSounds(); } catch {}
+  try { tickMusic(); } catch {}
   try { drainPendingPersonalSuns(); } catch {}
   try {
     if (strikeSyncPending && started && !player.dead && netConnected() && !netInInstance()) {
@@ -37619,7 +38037,7 @@ function playNpcDeathFxOnce(enemy) {
     SFX.fadeOut(sound, { dur: 0.25, to: 0.3 });
   }
   if (enemy._netUid) playNetSpatialSound("npcDeath", enemy.x, enemy.y, { cooldown: 0 });
-  else SFX.play("npcDeath", { cooldown: 0 });
+  else playWorldSound("npcDeath", enemy.x, { cooldown: 0 });
 }
 
 function processDeathsMeasured() {
@@ -37668,7 +38086,7 @@ function processDeathsMeasured() {
       SFX.fadeOut("pShotX6", { dur: 0.25, to: 0.3 });
       SFX.fadeOut("pShotSab", { dur: 0.25, to: 0.3 });
       if (e._netUid) playNetSpatialSound("npcDeath", e.x, e.y, { cooldown: 0 });
-      else SFX.play("npcDeath", { cooldown: 0 });
+      else playWorldSound("npcDeath", e.x, { cooldown: 0 });
       }
     }
 
@@ -39800,11 +40218,13 @@ const PLAYER_SHOT_SFX = {
   x6: "pShotX6",
   sab: "pShotSab",
   // Munitions spéciales : RCB = son RSB (comme son comportement) ;
-  // les autres n'ont aucun son dédié côté officiel → son X1.
+  // RB-214 = laser7 officiel ; JOB-100 = laser5 officiel (jaune) ;
+  // les autres utilisent le son laser0 (= X1)
+  // comme dans le game.xml d'origine (soundID 0).
   rcb: "pShotX6",
   cbo: "pShotSab",
-  job: "pShotX1",
-  rb: "pShotX1",
+  job: "pShotJob",
+  rb: "pShotRb",
   pib: "pShotX1",
   idb: "pShotX1",
   vb: "pShotX1",
@@ -39840,8 +40260,8 @@ const ESCORT_SHOT_SFX = {
   sab: "escortSab",
   rcb: "escortX6",
   cbo: "escortSab",
-  job: "escortX1",
-  rb: "escortX1",
+  job: "escortJob",
+  rb: "escortRb",
   pib: "escortX1",
   idb: "escortX1",
   vb: "escortX1",
@@ -39851,20 +40271,33 @@ const ESCORT_SHOT_SFX = {
   tent: "escortX1",
 };
 
-function playEscortShot(ammoKey) {
+// Tir de mon P.E.T : mêmes sons que mes tirs (ligne « Tirs laser »), en stéréo.
+const PET_SHOT_SFX = Object.freeze({ x1: "petShotX1", x2: "petShotX2", x3: "petShotX3", x4: "petShotX4", x6: "petShotX6",
+  sab: "petShotSab", rcb: "petShotX6", cbo: "petShotSab", job: "petShotJob", rb: "petShotRb" });
+function playPetShot(ammoKey, x) {
+  const id = PET_SHOT_SFX[ammoKey] || PET_SHOT_SFX.x1;
+  const RATE_VARIANTS = [0.9, 1.0, 1.1];
+  const rate = RATE_VARIANTS[Math.floor(Math.random() * RATE_VARIANTS.length)];
+  playWorldSound(id, x, { rate, cooldown: 0.05 });
+  if (ammoKey === "cbo") playWorldSound(PET_SHOT_SFX.x1, x, { rate, cooldown: 0.05 });
+}
+
+function playEscortShot(ammoKey, x) {
   const id = ESCORT_SHOT_SFX[ammoKey] || ESCORT_SHOT_SFX.x1;
   const RATE_VARIANTS = [0.9, 1.0, 1.1];
   const rate = RATE_VARIANTS[Math.floor(Math.random() * RATE_VARIANTS.length)];
-  SFX.play(id, { rate, cooldown: 0.05 });
+  playWorldSound(id, x, { rate, cooldown: 0.05 });
+  // CBO-100 : 1 absorber + 1 laser0, chacun tiré au hasard parmi ses 3 variantes.
+  if (ammoKey === "cbo") playWorldSound(ESCORT_SHOT_SFX.x1, x, { rate, cooldown: 0.05 });
 }
 
 // ✅ quand un vrai tir touche sa cible (dégâts, sans dégâts ou MISS),
 // on joue aléatoirement un des 3 sons "laser hit".
 const PLAYER_LASER_HIT_SFX = ["laserHit1", "laserHit2", "laserHit3"];
 
-function playPlayerLaserHit() {
+function playPlayerLaserHit(x) {
   const id = PLAYER_LASER_HIT_SFX[Math.floor(Math.random() * PLAYER_LASER_HIT_SFX.length)];
-  SFX.play(id, { cooldown: 0.04 });
+  playWorldSound(id, x, { cooldown: 0.04 });
 }
 
 // Impacts d'une même volée : 1er immédiat, suivants décalés de 100 ms.
@@ -39886,15 +40319,15 @@ function registerLauncherRocketImpact(b) {
   launcherVolleyImpactCount.set(key, count);
   return { final: false, count };
 }
-function playRocketImpactStaggered(volleyId) {
+function playRocketImpactStaggered(volleyId, x) {
   const n = rocketVolleyHitCount.get(volleyId) || 0;
   if (rocketVolleyHitCount.size > 500 && !rocketVolleyHitCount.has(volleyId)) {
     const oldest = rocketVolleyHitCount.keys().next().value;
     rocketVolleyHitCount.delete(oldest);
   }
   rocketVolleyHitCount.set(volleyId, n + 1);
-  if (n === 0) playPlayerLaserHit();
-  else window.setTimeout(() => playPlayerLaserHit(), n * 100);
+  if (n === 0) playPlayerLaserHit(x);
+  else window.setTimeout(() => playPlayerLaserHit(x), n * 100);
 }
 
 let fireCooldown = 0;
@@ -41036,6 +41469,54 @@ if (waveSpawns.remaining > 0 && (waveSpawns.queue || []).length > 0 && enemies.l
 const NET_AUDIO_RADIUS = 1200;
 const NET_AUDIO_FULL_RADIUS = 250;
 
+// ============================================================
+// Tirs des NPC : son officiel par famille (laserClassID → salvo → soundID
+// du game.xml d'origine). Sinon, d'après le sprite du tir (X1..X4, JOB) ;
+// par défaut laser0 (= X1), comme les NPC "vaisseaux" d'origine.
+// ============================================================
+const NPC_SHOT_SOUND_CACHE = new Map();
+function npcShotSoundFor(e) {
+  const type = String(e?.type || "");
+  if (NPC_SHOT_SOUND_CACHE.has(type)) return NPC_SHOT_SOUND_CACHE.get(type);
+  let sound = null;
+  const n = type.replace(/^npc_/i, "");
+  if (/Hitac/i.test(n)) sound = /Minion|Underling|Underboss/i.test(n) ? "npcShotX1" : "npcShotHitac";
+  else if (/Saimon/i.test(n)) sound = "npcShotSaimon";
+  else if (/Protegit|Kucurbium/i.test(n)) sound = "npcShotProtegit";
+  else if (/Devolarium|Sibelon(?!it)/i.test(n)) sound = "npcShotDevolarium";
+  else if (/Kristall|Skoll|Plague|Gygerthrall|Icy|Frozen|Viral|Blighted/i.test(n)) sound = "npcShotCrystal";
+  else if (/Lordakia|Lordakium|Sibelonit|Curcubitor|Mordon|Demon_drone/i.test(n)) sound = "npcShotNettel";
+  else if (/Demaner_Freighter/i.test(n)) sound = "npcShotJob";
+  else if (/Demaner|SaNeJiEwZ/i.test(n)) sound = "npcShotX4";
+  if (!sound) {
+    const cfg = NPC_TYPES[type] || {};
+    const src = String(e?.bulletSprite?.src || cfg.bulletSprite?.src || "").toUpperCase();
+    const ammo = String(e?.ammoKey || cfg.ammoKey || "").toLowerCase();
+    if (/\/KRISTALL/.test(src)) sound = "npcShotCrystal";
+    else if (/\/LORDAKIUM/.test(src)) sound = "npcShotNettel";
+    else if (/\/JOB\./.test(src) || ammo === "job") sound = "npcShotJob";
+    else if (/\/X4/.test(src) || ammo === "x4") sound = "npcShotX4";
+    else if (/\/X3\./.test(src) || ammo === "x3") sound = "npcShotX3";
+    else if (/\/X2\./.test(src) || ammo === "x2") sound = "npcShotX2";
+    else sound = "npcShotX1";
+  }
+  NPC_SHOT_SOUND_CACHE.set(type, sound);
+  return sound;
+}
+
+// Son d'un tir NPC (distance + stéréo, comme les autres sons du monde).
+// Les bots JPC tirent avec le son de leur munition joueur.
+function playNpcShotSound(e) {
+  if (!e || !Number.isFinite(Number(e.x))) return;
+  if (e.isJpcBot === true) {
+    if (e._netUid && isSharedZone()) return; // son déjà joué via l'évènement serveur
+    const name = PLAYER_SHOT_SFX[String(e.ammoKey || "x1").toLowerCase()] || PLAYER_SHOT_SFX.x1;
+    playNetSpatialSound(name, e.x, e.y, { cooldown: 0.03, maxVoices: 5 });
+    return;
+  }
+  playNetSpatialSound(npcShotSoundFor(e), e.x, e.y, { cooldown: 0.04, maxVoices: 6 });
+}
+
 function netAudioVolume(x, y) {
   const distance = Math.hypot(Number(x) - Number(player.x), Number(y) - Number(player.y));
   if (!Number.isFinite(distance) || distance >= NET_AUDIO_RADIUS) return 0;
@@ -41043,11 +41524,23 @@ function netAudioVolume(x, y) {
   return clamp(1 - (distance - NET_AUDIO_FULL_RADIUS) / (NET_AUDIO_RADIUS - NET_AUDIO_FULL_RADIUS), 0, 1);
 }
 
+// Stéréo comme le client d'origine : -(heros.x - x) / 500, borné à [-1, 1].
+function netAudioPan(x) {
+  const dx = Number(x) - Number(player.x);
+  return Number.isFinite(dx) ? clamp(dx / 500, -1, 1) : 0;
+}
+
+// Son local placé dans le monde : volume plein, stéréo selon la position.
+function playWorldSound(name, x, options = {}) {
+  try { SFX.play(name, { ...options, pan: Number.isFinite(Number(x)) ? netAudioPan(x) : 0 }); } catch {}
+}
+
 function playNetSpatialSound(name, x, y, options = {}) {
   const spatialVolume = netAudioVolume(x, y);
   if (!(spatialVolume > 0)) return false;
+  const { stereo, ...rest } = options;
   try {
-    SFX.play(name, { ...options, vol: spatialVolume * Math.max(0, Number(options.vol ?? 1)) });
+    SFX.play(name, { ...rest, pan: stereo === false ? 0 : netAudioPan(x), vol: spatialVolume * Math.max(0, Number(rest.vol ?? 1)) });
     return true;
   } catch { return false; }
 }
@@ -41055,6 +41548,7 @@ function playNetSpatialSound(name, x, y, options = {}) {
 function netBoomSelfDamage(c, cause, x, y) {
   if (cause !== "boom" || c._netBoomDone) return;
   c._netBoomDone = true;
+  playNetSpatialSound("pirateKamikaze", x, y, { cooldown: 0.1 });
   try {
     const cfg = NPC_TYPES[c.type] || {};
     const rr = Number(cfg.explodeRadius ?? 180);
@@ -41897,7 +42391,7 @@ function syncNetNpcs(dt) {
     for (const B of drainNetAdminBoomInbox()) {
       if (!B) continue;
       try { spawnExplosion(Number(B.x) || 0, Number(B.y) || 0, 1.4); } catch {}
-      try { SFX.play("npcDeath", { cooldown: 0 }); } catch {}
+      playWorldSound("npcDeath", Number(B.x), { cooldown: 0 });
     }
   } catch {}
   // Verrou fantôme : géré par Target.get() qui suit le jumeau snapshot
@@ -44062,6 +44556,7 @@ function spawnQzBossShotVisual(ev, from) {
   };
   if (!mine) shot._netFriend = tuid;
   addCappedProjectile(enemyBullets, shot, ENTITY_LIMITS.enemyBullets);
+  playNpcShotSound(from || { type: "npc_Gygerim_Overlord", x: sx0, y: sy0 });
 }
 
 function spawnNetShotVisual(ev) {
@@ -44080,6 +44575,7 @@ function spawnNetShotVisual(ev) {
     const muzzle = (Number(from?.r ?? cfg.r) || 18) + 12;
     const sprite = from?.bulletSprite || cfg.bulletSprite || null;
     if (sprite?.src) loadImage(sprite.src, { priority: true });
+    if (ev.jpcPart !== true) playNpcShotSound(from || { type: ev.npcType, x: sx0, y: sy0 });
     for (const off of Number(ev.n) === 2 ? [-14, 14] : [0]) {
       const sx = sx0 + fx * muzzle - fy * off;
       const sy = sy0 + fy * muzzle + fx * off;
@@ -44124,6 +44620,12 @@ function spawnNetShotVisual(ev) {
     const angle = Math.atan2(target.y - jpcShooter.y, target.x - jpcShooter.x);
     const fx = Math.cos(angle), fy = Math.sin(angle);
     const spd = 4000 + Math.hypot(target.x - jpcShooter.x, target.y - jpcShooter.y);
+    // Son du tir laser du JPC (comme un joueur : distance + stéréo).
+    const jpcSound = PLAYER_SHOT_SFX[jpcAmmo] || PLAYER_SHOT_SFX.x1;
+    if (shouldPlayNetVolleySound(ev)) {
+      playNetSpatialSound(jpcSound, jpcShooter.x, jpcShooter.y, { cooldown: 0.03, maxVoices: 5 });
+      if (jpcAmmo === "cbo") playNetSpatialSound(PLAYER_SHOT_SFX.x1, jpcShooter.x, jpcShooter.y, { cooldown: 0.03, maxVoices: 5 });
+    }
     for (const off of isPair ? [-SIDE_OFFSET, SIDE_OFFSET] : [0]) {
       const sx = jpcShooter.x + fx * ((jpcShooter.r || 20) + 10) - fy * off;
       const sy = jpcShooter.y + fy * ((jpcShooter.r || 20) + 10) + fx * off;
@@ -44170,7 +44672,9 @@ function spawnNetShotVisual(ev) {
   const sab = ev.sab === true;
   const shotSound = sab ? PLAYER_SHOT_SFX.sab : (PLAYER_SHOT_SFX[key] || PLAYER_SHOT_SFX.x1);
   if (shouldPlayNetVolleySound(ev)) {
-    playNetSpatialSound(shotSound, sx0, sy0, { cooldown: 0.03, maxVoices: 5 });
+    playNetSpatialSound(shotSound, sx0, sy0, { cooldown: 0.03, maxVoices: 5, stereo: true });
+    // CBO-100 : 1 absorber + 1 laser0 (variantes au hasard), comme en local.
+    if (key === "cbo") playNetSpatialSound(PLAYER_SHOT_SFX.x1, sx0, sy0, { cooldown: 0.03, maxVoices: 5, stereo: true });
   }
   // SAB inverse : part de la cible vers le vaisseau (comme en local),
   // en ligne droite (pas de homing vers nous).
@@ -44487,7 +44991,7 @@ function tickNetplayVisuals(dt) {
       const remote = getNetplayRemotes()?.get(String(ev.by));
       if (remote && ev.phase === "fire" && (ev.skill === "ability_retiarus_chs" || ev.skill === "ability_retiarus-plus_chsp")) {
         remote.afx = (remote.afx || []).filter(entry => Number(entry[0]) !== abilityFxCodeFor(ev.skill));
-        playNetSpatialSound("x4", Number(remote.rx ?? remote.x), Number(remote.ry ?? remote.y), { cooldown: 0.05 });
+        playNetSpatialSound(PLAYER_SHOT_SFX.x4, Number(remote.rx ?? remote.x), Number(remote.ry ?? remote.y), { cooldown: 0.05, stereo: true });
       }
       if (remote && ev.enabled !== false && (ev.skill === "ability_hyperion_ga" || ev.skill === "ability_hyperion_qa")) {
         const field = ev.skill === "ability_hyperion_ga" ? "gaFx" : "qaFx";
@@ -44502,6 +45006,7 @@ function tickNetplayVisuals(dt) {
       if (remote && ev.skill === "ability_tempest_voltage-link" && ev.chain?.length) {
         remote.voltLinkFx = { at: ev.at, startedAt: performance.now(), chain: ev.chain };
       }
+      if (remote && typeof ev.skill === "string" && ev.skill.startsWith("ability_")) playRemoteAbilitySound(ev, remote);
       if (ev.phase === "heal") {
         showRemoteAbilityHeal(ev, remote);
         continue;
@@ -48940,6 +49445,7 @@ function enemyShootAtJpc(e, dt, jpc) {
     return;
   }
   e.shootCd = (1 / Math.max(0.001, e.shootRate || 1)) * (0.85 + Math.random() * 0.3);
+  playNpcShotSound(e);
   const dmg = Math.max(1, Math.round(Number(e.bulletDmg ?? 10) * (0.95 + Math.random() * 0.1)));
   try { damageEnemy(jpc, dmg, undefined, undefined, { fromJpc: true, fixedDamage: true }); } catch {}
   // Chiffres de dégâts subis façon vrai joueur locké : affichés quand on
@@ -49053,6 +49559,7 @@ function enemyShoot(e, dt, combatTarget = player) {
 
   const baseCd = 1 / Math.max(0.001, e.shootRate || 1);
   e.shootCd = e.isJpcBot === true ? 1 : qzBossShot ? 2 : baseCd * (0.85 + Math.random() * 0.3);
+  playNpcShotSound(e);
 
   const ang0 = Math.atan2(combatTarget.y - e.y, combatTarget.x - e.x);
   // ✅ Pattern de tir joueur (ex. police Awakened) : volée réelle en paire
@@ -50446,7 +50953,7 @@ function update(dt) {
         if ((c.t || 0) <= 0) {
           // Fin de vie : explosion normale (visuel + son standard).
           try { spawnExplosion(Number(c.x || 0), Number(c.y || 0), 1.0); } catch {}
-          try { SFX.play("npcDeath", { cooldown: 0 }); } catch {}
+          playWorldSound("npcDeath", Number(c.x), { cooldown: 0 });
           escortShips.splice(i, 1);
         }
       }
@@ -50917,7 +51424,7 @@ if (movementLocked) {
         if (pet.hp <= 0 && !pet._netDeadDone) {
           pet._netDeadDone = true;
           try { spawnExplosion(petState.x, petState.y, 1.0); } catch {}
-          try { SFX.play("npcDeath", { cooldown: 0 }); } catch {}
+          playWorldSound("npcDeath", petState.x, { cooldown: 0 });
           try { onPetDestroyed(); } catch {}
           try { showToast("P.E.T détruit par un autre joueur.", 2.4); } catch {}
         }
@@ -51442,7 +51949,7 @@ for (let i = bullets.length - 1; i >= 0; i--) {
       launcherImpact = registerLauncherRocketImpact(b);
       if (!launcherImpact.final) {
         // ✅ MISS = silencieux (ni laser ni roquette).
-        if (!b.miss && !b.ownerEscortId) playRocketImpactStaggered(b.volleyId);
+        if (!b.miss && !b.ownerEscortId) playRocketImpactStaggered(b.volleyId, b.x);
         spawnExplosion(b.x, b.y, 0.2, "rocket");
         removeProjectile(bullets, i);
         cleanupPlayerMissVolley(b);
@@ -51488,7 +51995,7 @@ for (let i = bullets.length - 1; i >= 0; i--) {
       // Impact roquette sur le REX : explosion + son, comme un NPC.
       if (b.isRocket) {
         spawnExplosion(b.x, b.y, 0.25, "rocket");
-        if (Number(account.user?.pet?.hp) > 0) playRocketImpactStaggered(b.volleyId);
+        if (Number(account.user?.pet?.hp) > 0) playRocketImpactStaggered(b.volleyId, b.x);
       } else {
         spawnLaserDamage(b, t);
       }
@@ -51535,7 +52042,7 @@ for (let i = bullets.length - 1; i >= 0; i--) {
       // Son d'impact : lasers = silencieux ; roquettes = 1 son chacune,
       // décalés de 100 ms dans une salve (pas 5 en même temps).
       if (t.hp > 0 && b.isRocket && !b.ownerEscortId) {
-        playRocketImpactStaggered(b.volleyId);
+        playRocketImpactStaggered(b.volleyId, b.x);
       }
     }
 
@@ -51743,6 +52250,7 @@ for (let i = enemyBullets.length - 1; i >= 0; i--) {
     const radius2 = radius * radius;
     const amountPct = Number(config.healPulsePct ?? 0.1);
     healerPulses.push({ x: healer.x, y: healer.y, radius, t: 0, life: 0.8, follow: healer });
+    playNetSpatialSound("pirateHeal", healer.x, healer.y, { cooldown: 0.5, maxVoices: 3 });
     for (const ally of enemies) {
       if (!ally || ally === healer || ally.hp <= 0 || ally.type === "npc_Streuner_Aider") continue;
       // Boss BL : aucune régénération, même par un soigneur.
@@ -52457,6 +52965,7 @@ if ((e.type === "npc_Cubikon" || e.cubikonMinions) && e._animPhase) {
           const d2K = dist2(e.x, e.y, player.x, player.y);
           if (d2K <= rrK * rrK) {
             spawnExplosion(e.x, e.y, 1.4);
+            playWorldSound("pirateKamikaze", e.x, { cooldown: 0.1 });
             const dmgK = Number(cfgE.explodeDmg || 12000);
             hurtPlayer(dmgK, e);
             // Souffle de l'explosion : ralenti 3 s (joueur + P.E.T via
@@ -52554,6 +53063,7 @@ if ((e.type === "npc_Cubikon" || e.cubikonMinions) && e._animPhase) {
 
           if (hit) {
             spawnExplosion(e.x, e.y, 1.4);
+            playWorldSound("pirateKamikaze", e.x, { cooldown: 0.1 });
 
             const dmg = Number(cfgTouch.explodeDmg || 12000);
             hurtPlayer(dmg, e);

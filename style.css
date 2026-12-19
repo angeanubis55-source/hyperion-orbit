@@ -29798,3 +29798,67 @@ html body #botWindow.botCompact .botCompactTime {
   padding:0 !important;
   accent-color:#7cf0ff !important;
 }
+
+/* ============================================================
+   Onglet Son : liste groupée par catégories, défilante (scrollbar
+   fine cyan), lignes à hauteur fixe — même style qu'avant.
+   ============================================================ */
+#settingsWindow .settingsPage[data-settings-page="sound"].active {
+  overflow:hidden !important;
+}
+#settingsWindow .settingsPage[data-settings-page="sound"] .settingsAudioCard {
+  flex:1 1 auto !important;
+  min-height:0 !important;
+}
+#settingsWindow .settingsPage[data-settings-page="sound"] #sfxList {
+  display:grid !important;
+  grid-template-columns:repeat(2,minmax(0,1fr)) !important;
+  grid-auto-rows:auto !important;
+  align-content:start !important;
+  gap:5px !important;
+  flex:1 1 auto !important;
+  min-height:0 !important;
+  overflow-x:hidden !important;
+  overflow-y:auto !important;
+  padding:0 6px 2px 0 !important;
+  scrollbar-width:thin !important;
+  scrollbar-color:rgba(124,240,255,.45) transparent !important;
+}
+#settingsWindow .settingsPage[data-settings-page="sound"] #sfxList::-webkit-scrollbar {
+  display:block !important;
+  width:8px !important;
+}
+#settingsWindow .settingsPage[data-settings-page="sound"] #sfxList::-webkit-scrollbar-track {
+  background:rgba(255,255,255,.04) !important;
+  border-radius:4px !important;
+}
+#settingsWindow .settingsPage[data-settings-page="sound"] #sfxList::-webkit-scrollbar-thumb {
+  background:rgba(124,240,255,.35) !important;
+  border-radius:4px !important;
+}
+#settingsWindow .settingsPage[data-settings-page="sound"] #sfxList::-webkit-scrollbar-thumb:hover {
+  background:rgba(124,240,255,.6) !important;
+}
+#settingsWindow .settingsPage[data-settings-page="sound"] #sfxList > .sfxCategory {
+  grid-column:1 / -1 !important;
+  margin:8px 0 1px !important;
+  padding:0 2px 4px !important;
+  border-top:0 !important;
+  border-bottom:1px solid rgba(124,240,255,.10) !important;
+  color:rgba(124,240,255,.72) !important;
+  font-size:10px !important;
+  font-weight:800 !important;
+  letter-spacing:.04em !important;
+  text-transform:uppercase !important;
+}
+#settingsWindow .settingsPage[data-settings-page="sound"] #sfxList > .sfxCategory:first-child {
+  margin-top:0 !important;
+}
+#settingsWindow .settingsPage[data-settings-page="sound"] #sfxList > .sfxRow {
+  height:30px !important;
+  min-height:30px !important;
+  box-sizing:border-box !important;
+}
+@media (max-width:760px){
+  #settingsWindow .settingsPage[data-settings-page="sound"] #sfxList{ grid-template-columns:1fr !important; }
+}

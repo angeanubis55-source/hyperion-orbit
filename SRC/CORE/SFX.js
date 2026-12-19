@@ -55,6 +55,28 @@ export const SFX_SOUND_NAMES = Object.freeze([
   "mimesisLaugh",
   "retiarusCharge",
   "winterBossWave",
+  "pcannonShot",
+  "petActivation",
+  "petDeactivation",
+  "petDestruction",
+  "petLevelUp",
+  "petHealing",
+  "petCommand",
+  "petError",
+  "petBeep1", "petBeep2", "petBeep3", "petBeep4", "petBeep5", "petBeep6", "petBeep7", "petBeep8",
+  // Tirs des NPC (sons officiels par famille, comme salvo → soundID du client).
+  "npcShotX1", "npcShotX2", "npcShotX3", "npcShotX4", "npcShotJob",
+  "npcShotNettel", "npcShotProtegit", "npcShotCrystal", "npcShotSaimon", "npcShotDevolarium", "npcShotHitac",
+  "playerLevelUp",
+  "ambience",
+  "shieldRecharge",
+  "questFinished", "questStep", "questWindow", "achievement",
+  "aegisHpRepair", "aegisShieldRecharge", "aegisHealingPod",
+  "citadelDrawFire", "citadelFortifyStart", "citadelFortifyStop", "citadelProtect", "citadelTravel",
+  "spearheadCloak", "spearheadJamx", "spearheadMark", "spearheadMinimap",
+  "lightningStart", "hyperionStart", "hyperionEnd",
+  "pirateKamikaze", "pirateHeal", "pirateInvincibility", "pirateSpawn",
+  "hitacEngine", "hitacCall", "hitacRelease",
 ]);
 
 export function createSFX() {
@@ -62,6 +84,20 @@ export function createSFX() {
     ctx: null,
     master: null,
 buffers: Object.create(null),
+    // Variantes officielles d'un même son : une est tirée au hasard à
+    // chaque play() (comme AudioMultiPattern du client d'origine).
+    variants: Object.create(null),
+    // Sons sans réglage propre : ils suivent le volume/muet d'un autre son
+    // (RB-214 et JOB-100 suivent la ligne "Tirs laser" via pShotX1).
+    gainAlias: Object.freeze({ pShotRb: "pShotX1", escortRb: "escortX1", pShotJob: "pShotX1", escortJob: "escortX1",
+      petShotX1: "pShotX1", petShotX2: "pShotX2", petShotX3: "pShotX3", petShotX4: "pShotX4",
+      petShotX6: "pShotX6", petShotSab: "pShotSab", petShotRb: "pShotX1", petShotJob: "pShotX1" }),
+    // Tirs de mon P.E.T : mêmes fichiers que mes tirs (aucun rechargement),
+    // mais clés à part pour que mes tirs ne coupent pas les siens.
+    bufferAlias: Object.freeze({ petShotX1: "pShotX1", petShotX2: "pShotX2", petShotX3: "pShotX3", petShotX4: "pShotX4",
+      petShotX6: "pShotX6", petShotSab: "pShotSab", petShotRb: "pShotRb", petShotJob: "pShotJob",
+      // Tirs NPC standards : mêmes fichiers que les lasers joueur.
+      npcShotX1: "pShotX1", npcShotX2: "pShotX2", npcShotX3: "pShotX3", npcShotX4: "pShotX4", npcShotJob: "pShotJob" }),
     last: Object.create(null),
     active: Object.create(null),
     sources: Object.create(null),
@@ -132,6 +168,7 @@ enabled: true,
     // Nœud de gain dédié à un son (créé à la demande, branché sur le master).
     _soundGain(name) {
       if (!api.ctx || !api.master) return api.master;
+      name = api.gainAlias[name] || name;
       let g = api.soundGains[name];
       if (!g) {
         g = api.ctx.createGain();
@@ -193,6 +230,24 @@ enabled: true,
       }
     },
 
+    // Charge plusieurs fichiers pour une même clé ; play() en tire un au hasard.
+    async loadVariants(name, urls) {
+      if (!api.ctx) return;
+      const list = [];
+      for (const url of urls) {
+        try {
+          const res = await fetch(url);
+          if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+          list.push(await api.ctx.decodeAudioData(await res.arrayBuffer()));
+        } catch (err) {
+          console.warn(`[SFX] manquant: ${url}`, err?.message || err);
+        }
+      }
+      if (!list.length) return;
+      api.variants[name] = list;
+      api.buffers[name] = list[0];
+    },
+
     preload() {
       if (api._preloaded) return;
       // Tente le démarrage immédiatement. Il réussit sans interaction lorsque
@@ -205,8 +260,12 @@ enabled: true,
       if (!api._hasGesture()) api._armGesture();
 
       api.preloaded = Promise.all([
-        api.load("pShotX1", "AUDIO/SFX_SHOT_X1.mp3"),
-        api.load("pShotX2", "AUDIO/SFX_SHOT_X2.mp3"),
+        // Tirs laser : 3 variantes officielles (laser0_*, laser1_*, absorber*, laser7_*).
+        api.loadVariants("pShotX1", ["AUDIO/SFX_SHOT_X1.mp3", "AUDIO/SFX_SHOT_X1_2.mp3", "AUDIO/SFX_SHOT_X1_3.mp3"]),
+        api.loadVariants("pShotX2", ["AUDIO/SFX_SHOT_X2.mp3", "AUDIO/SFX_SHOT_X2_2.mp3", "AUDIO/SFX_SHOT_X2_3.mp3"]),
+        api.loadVariants("pShotRb", ["AUDIO/SFX_SHOT_RB_1.mp3", "AUDIO/SFX_SHOT_RB_2.mp3", "AUDIO/SFX_SHOT_RB_3.mp3"]),
+        // JOB-100 : laser5 officiel (laser jaune, inutilisé par les munitions d'origine).
+        api.loadVariants("pShotJob", ["AUDIO/SFX_SHOT_JOB_1.mp3", "AUDIO/SFX_SHOT_JOB_2.mp3", "AUDIO/SFX_SHOT_JOB_3.mp3"]),
         api.load("pShotX3", "AUDIO/SFX_SHOT_X3.mp3"),
         api.load("pShotX4", "AUDIO/SFX_SHOT_X4.mp3"),
         api.load("pShotX6", "AUDIO/SFX_SHOT_X6.mp3"),
@@ -217,12 +276,60 @@ enabled: true,
         api.load("retiarusCharge", "AUDIO/RETIARUS_CHARGE.mp3"),
         // GG d'hiver : début des vagues des Bonhomes Enneigées (40+).
         api.load("winterBossWave", "AUDIO/SF_SORCIERE_19.mp3"),
+        // Canon à particules : tir officiel (client Unity, son 144), le même pour tous.
+        api.load("pcannonShot", "AUDIO/PCANNON_SHOT.wav"),
+        // P.E.T : sons officiels (petSounds), seulement pour mon P.E.T.
+        api.load("petActivation", "AUDIO/PET_ACTIVATION.mp3"),
+        api.load("petDeactivation", "AUDIO/PET_DEACTIVATION.mp3"),
+        api.load("petDestruction", "AUDIO/PET_DESTRUCTION.mp3"),
+        api.load("petLevelUp", "AUDIO/PET_LEVELUP.mp3"),
+        api.load("petHealing", "AUDIO/PET_HEALING.mp3"),
+        api.load("petCommand", "AUDIO/PET_COMMAND.mp3"),
+        api.load("petError", "AUDIO/PET_ERROR.mp3"),
+        // P.E.T : bips officiels (beeping1..8), compte à rebours du G-KK.
+        ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => api.load(`petBeep${i}`, `AUDIO/PET_BEEP_${i}.mp3`)),
+        // Tirs des NPC par famille (nettel, protegit, crystal, saimon : 3 variantes).
+        api.loadVariants("npcShotNettel", ["AUDIO/NPC_SHOT_NETTEL_1.mp3", "AUDIO/NPC_SHOT_NETTEL_2.mp3", "AUDIO/NPC_SHOT_NETTEL_3.mp3"]),
+        api.loadVariants("npcShotProtegit", ["AUDIO/NPC_SHOT_PROTEGIT_1.mp3", "AUDIO/NPC_SHOT_PROTEGIT_2.mp3", "AUDIO/NPC_SHOT_PROTEGIT_3.mp3"]),
+        api.loadVariants("npcShotCrystal", ["AUDIO/NPC_SHOT_CRYSTAL_1.mp3", "AUDIO/NPC_SHOT_CRYSTAL_2.mp3", "AUDIO/NPC_SHOT_CRYSTAL_3.mp3"]),
+        api.loadVariants("npcShotSaimon", ["AUDIO/NPC_SHOT_SAIMON_1.mp3", "AUDIO/NPC_SHOT_SAIMON_2.mp3", "AUDIO/NPC_SHOT_SAIMON_3.mp3"]),
+        api.load("npcShotDevolarium", "AUDIO/NPC_SHOT_DEVOLARIUM.mp3"),
+        api.load("npcShotHitac", "AUDIO/HITAC_CANNON.mp3"),
+        api.load("playerLevelUp", "AUDIO/PLAYER_LEVELUP.mp3"),
+        api.load("ambience", "AUDIO/AMBIANCE_INFINI.mp3"),
+        api.load("shieldRecharge", "AUDIO/RECHARGEMENT_BOUCLIER.mp3"),
+        api.load("questFinished", "AUDIO/QUEST_FINISHED.mp3"),
+        api.load("questStep", "AUDIO/QUEST_STEP.mp3"),
+        api.load("questWindow", "AUDIO/QUEST_WINDOW.mp3"),
+        api.load("achievement", "AUDIO/ACHIEVEMENT.mp3"),
+        api.load("aegisHpRepair", "AUDIO/AEGIS_HP_REPAIR.mp3"),
+        api.load("aegisShieldRecharge", "AUDIO/AEGIS_SHIELD_RECHARGE.mp3"),
+        api.load("aegisHealingPod", "AUDIO/AEGIS_HEALING_POD.mp3"),
+        api.load("citadelDrawFire", "AUDIO/CITADEL_DRAW_FIRE.mp3"),
+        api.load("citadelFortifyStart", "AUDIO/CITADEL_FORTIFY_START.mp3"),
+        api.load("citadelFortifyStop", "AUDIO/CITADEL_FORTIFY_STOP.mp3"),
+        api.load("citadelProtect", "AUDIO/CITADEL_PROTECT.mp3"),
+        api.load("citadelTravel", "AUDIO/CITADEL_TRAVEL.mp3"),
+        api.load("spearheadCloak", "AUDIO/SPEARHEAD_CLOAK.mp3"),
+        api.load("spearheadJamx", "AUDIO/SPEARHEAD_JAMX.mp3"),
+        api.load("spearheadMark", "AUDIO/SPEARHEAD_MARK.mp3"),
+        api.load("spearheadMinimap", "AUDIO/SPEARHEAD_MINIMAP.mp3"),
+        api.load("lightningStart", "AUDIO/LIGHTNING_START.mp3"),
+        api.load("hyperionStart", "AUDIO/HYPERION_START.mp3"),
+        api.load("hyperionEnd", "AUDIO/HYPERION_END.mp3"),
+        api.load("pirateKamikaze", "AUDIO/PIRATE_KAMIKAZE.mp3"),
+        api.load("pirateHeal", "AUDIO/PIRATE_HEAL.mp3"),
+        api.load("pirateInvincibility", "AUDIO/PIRATE_INVINCIBILITY.mp3"),
+        api.load("pirateSpawn", "AUDIO/PIRATE_SPAWN.mp3"),
+        api.load("hitacEngine", "AUDIO/HITAC_ENGINE_LOOP.mp3"),
+        api.load("hitacCall", "AUDIO/HITAC_CALL.mp3"),
+        api.load("hitacRelease", "AUDIO/HITAC_RELEASE_MINION.mp3"),
         api.load("sfx_shot_roquettes", "AUDIO/SFX_SHOT_ROQUETTES.mp3"),
         api.load("sfx_shot_lance_roquettes", "AUDIO/SFX_SHOT_LANCE_ROQUETTES.mp3"),
         api.load("rocketsLoadStart", "AUDIO/ROCKETSLOADSTART.mp3"),
         api.load("rocketLoad", "AUDIO/ROCKETLOAD.mp3"),
         api.load("rocketsLoaded", "AUDIO/ROCKETSLOADED.mp3"),
-        api.load("pShotSab", "AUDIO/SFX_SHOT_SAB.mp3"),
+        api.loadVariants("pShotSab", ["AUDIO/SFX_SHOT_SAB.mp3", "AUDIO/SFX_SHOT_SAB_2.mp3", "AUDIO/SFX_SHOT_SAB_3.mp3"]),
         api.load("pulseIEM", "AUDIO/IEM_INSTANT.mp3"),
         api.load("ishShield", "AUDIO/BOUCLIER_INSTANT.mp3"),
         api.load("smbBomb", "AUDIO/BOMBE_INSTANT.mp3"),
@@ -251,21 +358,25 @@ enabled: true,
         api.load("shieldSelected", "AUDIO/SHIELD_SELECTED.mp3"),
         api.load("shieldShimmer", "AUDIO/SHIELD_SELECTED.mp3"),
         api.load("outOfRange", "AUDIO/OUT_OF_RANGE.mp3"),
-        api.load("escortX1", "AUDIO/SFX_SHOT_X1.mp3"),
-        api.load("escortX2", "AUDIO/SFX_SHOT_X2.mp3"),
+        api.loadVariants("escortX1", ["AUDIO/SFX_SHOT_X1.mp3", "AUDIO/SFX_SHOT_X1_2.mp3", "AUDIO/SFX_SHOT_X1_3.mp3"]),
+        api.loadVariants("escortX2", ["AUDIO/SFX_SHOT_X2.mp3", "AUDIO/SFX_SHOT_X2_2.mp3", "AUDIO/SFX_SHOT_X2_3.mp3"]),
+        api.loadVariants("escortRb", ["AUDIO/SFX_SHOT_RB_1.mp3", "AUDIO/SFX_SHOT_RB_2.mp3", "AUDIO/SFX_SHOT_RB_3.mp3"]),
+        api.loadVariants("escortJob", ["AUDIO/SFX_SHOT_JOB_1.mp3", "AUDIO/SFX_SHOT_JOB_2.mp3", "AUDIO/SFX_SHOT_JOB_3.mp3"]),
         api.load("escortX3", "AUDIO/SFX_SHOT_X3.mp3"),
         api.load("escortX4", "AUDIO/SFX_SHOT_X4.mp3"),
         api.load("escortX6", "AUDIO/SFX_SHOT_X6.mp3"),
-        api.load("escortSab", "AUDIO/SFX_SHOT_SAB.mp3"),
+        api.loadVariants("escortSab", ["AUDIO/SFX_SHOT_SAB.mp3", "AUDIO/SFX_SHOT_SAB_2.mp3", "AUDIO/SFX_SHOT_SAB_3.mp3"]),
       ]).catch(() => {});
     },
 
     play(name, opts = {}) {
       if (!api.enabled || !api.ctx) return;
-      const buf = api.buffers[name];
+      const bname = api.bufferAlias[name] || name;
+      const pool = api.variants[bname];
+      const buf = pool && pool.length > 1 ? pool[Math.floor(Math.random() * pool.length)] : api.buffers[bname];
       if (!buf) return;
 
-      const { vol = 1, rate = 1, detune = 0, cooldown = 0, maxVoices = Infinity, cut = false } = opts;
+      const { vol = 1, rate = 1, detune = 0, cooldown = 0, maxVoices = Infinity, cut = false, pan = 0 } = opts;
       const now = api.ctx.currentTime;
 
       const last = api.last[name] ?? -999;
@@ -289,7 +400,16 @@ enabled: true,
       g.gain.value = vol;
 
       src.connect(g);
-      g.connect(api._soundGain(name));
+      // Stéréo (-1 gauche .. 1 droite) pour les sons positionnés.
+      const p = Math.max(-1, Math.min(1, Number(pan) || 0));
+      if (p && typeof api.ctx.createStereoPanner === "function") {
+        const panner = api.ctx.createStereoPanner();
+        panner.pan.value = p;
+        g.connect(panner);
+        panner.connect(api._soundGain(name));
+      } else {
+        g.connect(api._soundGain(name));
+      }
 
       const node = { src, g };
       (api.sources[name] = api.sources[name] || []).push(node);
@@ -370,7 +490,21 @@ enabled: true,
         keeper: null,
         stopped: false,
         first: true,
+        bus: null,
+        panner: null,
       };
+      // Bus de la boucle : niveau / stéréo réglables en direct (loopLevel).
+      try {
+        state.bus = api.ctx.createGain();
+        state.bus.gain.value = 1;
+        if (typeof api.ctx.createStereoPanner === "function") {
+          state.panner = api.ctx.createStereoPanner();
+          state.bus.connect(state.panner);
+          state.panner.connect(api._soundGain(name));
+        } else {
+          state.bus.connect(api._soundGain(name));
+        }
+      } catch { state.bus = null; state.panner = null; }
 
       const spawn = (when) => {
         const src = api.ctx.createBufferSource();
@@ -387,7 +521,7 @@ enabled: true,
         g.gain.setValueAtTime(vol, when + dur - xfade);
         g.gain.linearRampToValueAtTime(0, when + dur);
         src.connect(g);
-        g.connect(api._soundGain(name));
+        g.connect(state.bus || api._soundGain(name));
         src.start(when);
         src.stop(when + dur + 0.02);
         const node = { src, g };
@@ -411,6 +545,22 @@ enabled: true,
         state.keeper = window.setTimeout(scheduleAhead, 1000);
       };
       scheduleAhead();
+    },
+
+    // Niveau (0..1) et stéréo (-1..1) d'une boucle en cours, en douceur.
+    loopLevel(name, level = 1, pan = 0) {
+      const l = api.loops[name];
+      if (!l || l.stopped || !l.bus || !api.ctx) return;
+      const now = api.ctx.currentTime;
+      try { l.bus.gain.setTargetAtTime(Math.max(0, Math.min(1, Number(level) || 0)), now, 0.08); } catch {}
+      if (l.panner) {
+        try { l.panner.pan.setTargetAtTime(Math.max(-1, Math.min(1, Number(pan) || 0)), now, 0.08); } catch {}
+      }
+    },
+
+    isLooping(name) {
+      const l = api.loops[name];
+      return !!(l && !l.stopped);
     },
 
     // Arrête une boucle, avec fondu de sortie si demandé (0 = coupure instantanée).
