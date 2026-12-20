@@ -16,7 +16,12 @@ const SUNDAY = Date.UTC(2026, 10, 1, 11);
 import { GALAXY_GATE_DRONE_DESIGN_DROPS } from '../SRC/CORE/GALAXY_GATES.js';
 import { CATALOG } from "../SRC/CORE/CATALOG.js";
 import { ORE_SELL_PRICES } from "../SRC/DATA/RESOURCES.js";
-import { normalizeBattlepassState } from "../QUEST/BATTLEPASS.js";
+import { battlepassObjectives, normalizeBattlepassState } from "../QUEST/BATTLEPASS.js";
+// Objectifs du passe de la saison en cours (Halloween ou Hiver Éternel) :
+// les tests de sauvegarde ne dépendent pas de la date du jour.
+const passKill = (n) => battlepassObjectives().find((o) => o.id.endsWith(`_kill_${n}`)).id;
+const K1 = passKill(1), K7 = passKill(7);
+
 
 for (const key of ["localStorage", "window", "CustomEvent"]) {
   Object.defineProperty(globalThis, key, { value: undefined, writable: true, configurable: true });
@@ -86,18 +91,18 @@ function session(t) {
 test("la sauvegarde réelle du moteur conserve le passe après remplacement du compte", t => {
   const { ctx } = session(t);
   ctx.account.user.battlepass = normalizeBattlepassState(null);
-  ctx.account.user.battlepass.progress.hw_kill_7 = 321;
-  ctx.account.user.battlepass.claimed.push("hw_kill_1");
+  ctx.account.user.battlepass.progress[K7] = 321;
+  ctx.account.user.battlepass.claimed.push(K1);
   ctx.saveProgressNowMeasured();
   const saved = getCurrentUserFull();
-  assert.equal(saved.battlepass.progress.hw_kill_7, 321);
-  assert.deepEqual(saved.battlepass.claimed, ["hw_kill_1"]);
+  assert.equal(saved.battlepass.progress[K7], 321);
+  assert.deepEqual(saved.battlepass.claimed, [K1]);
   // Un ancien patch ne doit pas faire reculer la progression persistée.
   const stale = normalizeBattlepassState(null);
-  stale.progress.hw_kill_7 = 20;
+  stale.progress[K7] = 20;
   const result = updateCurrentUserProgress({ credits: saved.credits, battlepass: stale });
-  assert.equal(result.user.battlepass.progress.hw_kill_7, 321);
-  assert.deepEqual(result.user.battlepass.claimed, ["hw_kill_1"]);
+  assert.equal(result.user.battlepass.progress[K7], 321);
+  assert.deepEqual(result.user.battlepass.claimed, [K1]);
 });
 
 test("achat d'essence : conserve gains, tirs, minerais et réparation PET avant l'autosave", t => {

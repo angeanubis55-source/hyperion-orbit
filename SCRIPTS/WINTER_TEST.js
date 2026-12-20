@@ -377,7 +377,7 @@ test("Hiver : Cargo Box en visuel box0, Bonus Box classiques sans filtre", async
     + "\n" + cut("const HALLOWEEN_BOX_TINT", "\nconst boxTintCache");
   const run = (winter, halloween) => {
     const ctx = vm.createContext({
-      isWinterEventActive: () => winter, isHalloweenEventActive: () => halloween,
+      isWinterEventActive: () => winter, isHalloweenEventActive: () => halloween, isHalloweenSeasonActive: () => halloween,
       COLLECTABLE_DEFS: { Bonus_Box: { sprite: { path: "BONUS/" } }, Green_Booty_Box: { sprite: { path: "GREEN/" } }, Cargo_Box: { sprite: { path: "CARGO/" } } },
     });
     vm.runInContext(code + "\nglobalThis.sprite = collectableSpriteFor; globalThis.tint = seasonalBoxTint;", ctx);
@@ -522,7 +522,7 @@ test("client : Winter Gift Box actives l'hiver seulement, retirées à la fin", 
   };
   const run = (winter, halloween) => {
     const ctx = vm.createContext({
-      isWinterEventActive: () => winter, isHalloweenEventActive: () => halloween,
+      isWinterEventActive: () => winter, isHalloweenEventActive: () => halloween, isHalloweenSeasonActive: () => halloween,
       collectables: [{ type: "Winter_Gift_Box" }, { type: "Pumpkin_Box" }, { type: "Bonus_Box" }],
       eventBoxSweepT: 0, collectableTargetId: null, collectableTickPlayerTarget: null, collectableTickPetTarget: null,
       indexCollectableRemoved: () => {},

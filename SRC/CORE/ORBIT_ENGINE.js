@@ -33182,15 +33182,18 @@ function rollValue(v, fallback = 0) {
   const n = Number(v);
   return Number.isFinite(n) ? n : fallback;
 }
-function pickExclusiveCollectableReward(entries) {
+// tierMult : palier de la map ; les lots `tierWeight` (ex. clé du passe)
+// voient leur chance réduite d'autant.
+function pickExclusiveCollectableReward(entries, tierMult = 1) {
   const pool = Array.isArray(entries)
     ? entries.filter(entry => Number(entry?.weight) > 0 && entry?.reward)
     : [];
   if (!pool.length) return null;
-  const total = pool.reduce((sum, entry) => sum + Number(entry.weight), 0);
+  const weightOf = (entry) => Number(entry.weight) * (entry.tierWeight === true ? Math.max(0, Number(tierMult) || 0) : 1);
+  const total = pool.reduce((sum, entry) => sum + weightOf(entry), 0);
   let roll = Math.random() * total;
   for (const entry of pool) {
-    roll -= Number(entry.weight);
+    roll -= weightOf(entry);
     if (roll <= 0) return entry.reward;
   }
   return pool.at(-1).reward;
@@ -33505,7 +33508,13 @@ function applyCollectableReward(c) {
     return {};
   }
 
-  const reward = c.rewardOverride || pickExclusiveCollectableReward(cfg.exclusiveRewards) || cfg.reward || cfg.rewards || {};
+  // Palier par map (Box de Snowborn / Coffre de Frostfather) : x-3 … x-8.
+  let tierMult = 1;
+  if (cfg.mapTierMult) {
+    const lvl = String(currentMapId() || "").match(/^[123]-([3-8])$/);
+    tierMult = lvl ? Math.max(0, Number(cfg.mapTierMult[lvl[1]]) || 0) : 1;
+  }
+  const reward = c.rewardOverride || pickExclusiveCollectableReward(cfg.exclusiveRewards, tierMult) || cfg.reward || cfg.rewards || {};
   const parts = [];
   const goldTerms = [];
   // Booster Bonus Box : contenu doublé.
@@ -33530,7 +33539,7 @@ function applyCollectableReward(c) {
     }
   }
   const botBoxMult = collectableBotRewardMultiplier(c?.type, Bot.active === true);
-  const boxMult = ((String(c?.type || "") === "Bonus_Box" || String(c?.type || "") === "Pumpkin_Box" || String(c?.type || "") === "Winter_Gift_Box" || String(c?.type || "") === "Thanksgiving_Box") ? playerBoosterMults().box * playerPilotMults().bonusLoot * playerPilotMults().luck : 1) * battleMult * salvageMult * x1Mult * botBoxMult;
+  const boxMult = ((String(c?.type || "") === "Bonus_Box" || String(c?.type || "") === "Pumpkin_Box" || String(c?.type || "") === "Winter_Gift_Box" || String(c?.type || "") === "Thanksgiving_Box") ? playerBoosterMults().box * playerPilotMults().bonusLoot * playerPilotMults().luck : 1) * battleMult * salvageMult * x1Mult * botBoxMult * tierMult;
 
   // X-1 + niveau 10 : box consommée mais vide (officiel).
   if (x1Mult <= 0 && String(c?.type || "") === "Bonus_Box") {

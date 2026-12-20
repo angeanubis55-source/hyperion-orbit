@@ -824,6 +824,9 @@ export const COLLECTABLE_TYPES = Object.freeze({
   // d'énergie GG. Reste au sol (pas de timer), jamais sur la map maudite.
   Snowborn_Box: {
     name: "Box de Snowborn",
+    // Palier par map (comme les NPC) : contenu x-8 = 100 %, réduit en
+    // dessous, pour éviter de farmer les petites maps.
+    mapTierMult: Object.freeze({ 3: 0.15, 4: 0.25, 5: 0.4, 6: 0.6, 7: 0.8, 8: 1 }),
     maps: "*",
     denyMaps: ["maudite"],
     qty: 0,
@@ -860,6 +863,9 @@ export const COLLECTABLE_TYPES = Object.freeze({
   // Frostfather tape fort au canon électrique) ; clé du passe rare.
   Frostfather_Chest: {
     name: "Coffre de Frostfather",
+    // Palier par map (comme les NPC) : contenu x-8 = 100 %, réduit en
+    // dessous, pour éviter de farmer les petites maps.
+    mapTierMult: Object.freeze({ 3: 0.15, 4: 0.25, 5: 0.4, 6: 0.6, 7: 0.8, 8: 1 }),
     maps: "*",
     denyMaps: ["maudite"],
     qty: 0,
@@ -888,8 +894,9 @@ export const COLLECTABLE_TYPES = Object.freeze({
       { weight: 200, reward: { ammo: { sab: [3000, 8000] } } },
       { weight: 180, reward: { ammo: { x3: [4000, 10000] } } },
       { weight: 150, reward: { galaxyEnergy: [200, 500] } },
-      // Clé du passe : 5 % (50 / 1000, jamais doublée par les boosters).
-      { weight: 50, reward: { resources: { battlepass_key: [1, 1] } } },
+      // Clé du passe : 5 % en x-8 (50 / 1000, jamais doublée par les
+      // boosters) ; chance réduite selon le palier de la map (tierWeight).
+      { weight: 50, tierWeight: true, reward: { resources: { battlepass_key: [1, 1] } } },
     ],
   },
 

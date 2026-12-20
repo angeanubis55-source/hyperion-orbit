@@ -2,7 +2,7 @@
 import { buyPassShopOfferOnline, claimBattlepassObjective, getCurrentUserFull, PASS_SHOP_OFFERS } from "../SRC/CORE/ACCOUNT.js";
 import { battlepassObjectives, normalizeBattlepassState } from "../QUEST/BATTLEPASS.js";
 import { ITEM_RARITIES } from "../SRC/DATA/ITEM_RARITIES.js";
-import { halloweenCountdown, isHalloweenEventActive } from "../NPC/NPC_HALLOWEEN.js";
+import { activeSeasonalEvent, halloweenCountdown, isHalloweenEventActive } from "../NPC/NPC_HALLOWEEN.js";
 import { escapeHtml } from "./UI_DOM.js";
 import { refreshTdmWindow } from "./UI_TDM.js";
 import { isWindowShown } from "../SRC/CORE/BACKGROUND_REFRESH.js";
@@ -21,7 +21,13 @@ function formatPassCountdown() {
 function tickPassCountdown() {
   try {
     const el = document.getElementById("passCountdown");
-    if (el) el.textContent = formatPassCountdown();
+    if (el) {
+      el.textContent = formatPassCountdown();
+      // Hiver Éternel : compte à rebours blanc / bleu glacé (comme l'atelier).
+      let xmas = false;
+      try { xmas = activeSeasonalEvent() === "xmas"; } catch {}
+      el.classList.toggle("isXmas", xmas);
+    }
   } catch {}
 }
 

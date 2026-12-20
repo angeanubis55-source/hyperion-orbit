@@ -7,7 +7,12 @@ import { normalizePilotSkills, canInvestPilotSkill, LOGDISK_PRICE, LOGDISK_PACK 
 import { planAutoUpgradeCharges, UPGRADE_SLOT_ORES, upgradeOreCapacity } from '../SRC/DATA/RESOURCES.js';
 import { CRAFTING_ENABLED, getCraftingRecipe } from '../SRC/DATA/CRAFTING.js';
 import { isOreResource } from '../SRC/DATA/RESOURCES.js';
-import { mergeBattlepassProgress, normalizeBattlepassState } from '../QUEST/BATTLEPASS.js';
+import { battlepassObjectives, mergeBattlepassProgress, normalizeBattlepassState } from '../QUEST/BATTLEPASS.js';
+// Objectifs du passe de la saison en cours (Halloween ou Hiver Éternel) :
+// les tests de sauvegarde ne dépendent pas de la date du jour.
+const passKill = (n) => battlepassObjectives().find((o) => o.id.endsWith(`_kill_${n}`)).id;
+const K1 = passKill(1), K7 = passKill(7);
+
 import { gunzipSync } from "node:zlib";
 
 const source = readFileSync(new URL("../SRC/CORE/ACCOUNT_NET.js", import.meta.url), "utf8").replace(/^import .*;\r?\n/gm, "").replace(/^export /gm, "");
@@ -312,20 +317,20 @@ test("journal des tirages : un recu d'une ancienne version est renvoye tel quel"
 test("le passe et les objectifs réclamés survivent aux conflits puis au rechargement", async () => {
   const c = client(), initial = user();
   initial.battlepass = normalizeBattlepassState(null);
-  initial.battlepass.progress.hw_kill_7 = 10;
+  initial.battlepass.progress[K7] = 10;
   c.api.enterNetMode("token", structuredClone(initial));
   c.mutate(u => {
-    u.battlepass.progress.hw_kill_7 = 321;
-    u.battlepass.claimed.push("hw_kill_1");
+    u.battlepass.progress[K7] = 321;
+    u.battlepass.claimed.push(K1);
   });
   await c.conflict({ ...initial, revision: 10 });
-  assert.equal(c.current().battlepass.progress.hw_kill_7, 321);
-  assert.deepEqual(plain(c.current().battlepass.claimed), ["hw_kill_1"]);
+  assert.equal(c.current().battlepass.progress[K7], 321);
+  assert.deepEqual(plain(c.current().battlepass.claimed), [K1]);
   await c.accept();
   const reloaded = client(new Map(c.storage));
   assert.equal(reloaded.api.bootNetFromCache(), true);
-  assert.equal(reloaded.current().battlepass.progress.hw_kill_7, 321);
-  assert.deepEqual(plain(reloaded.current().battlepass.claimed), ["hw_kill_1"]);
+  assert.equal(reloaded.current().battlepass.progress[K7], 321);
+  assert.deepEqual(plain(reloaded.current().battlepass.claimed), [K1]);
 });
 
 function wireLogout(c) {

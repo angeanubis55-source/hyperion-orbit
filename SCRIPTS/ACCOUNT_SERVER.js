@@ -1555,6 +1555,20 @@ function applyServerModuleOperation(data, body, uid, changes) {
     } else if (offer.kind === "ship") {
       data.inventory.ships.push(offer.shipId);
       addServerHangar(data, offer.shipId);
+    } else if (offer.kind === "give") {
+      // Lot : munitions, roquettes, ressources, techs et énergie GG.
+      const give = offer.give || {};
+      const add = (bag, id, amount) => { bag[id] = Math.max(0, Math.floor(Number(bag[id]) || 0)) + Math.max(0, Math.floor(Number(amount) || 0)); };
+      data.ammo ||= {}; data.rockets ||= {}; data.techs ||= {};
+      for (const [id, amount] of Object.entries(give.ammo || {})) if (id !== "x1") add(data.ammo, id, amount);
+      for (const [id, amount] of Object.entries(give.rockets || {})) add(data.rockets, id, amount);
+      for (const [id, amount] of Object.entries(give.resources || {})) add(data.inventory.resources, id, amount);
+      for (const [id, amount] of Object.entries(give.techs || {})) if (Object.hasOwn(TECH_TYPES, id)) add(data.techs, id, amount);
+      const energy = Math.max(0, Math.floor(Number(give.galaxyEnergy) || 0));
+      if (energy > 0) {
+        data.galaxyGates = normalizeGalaxyGateState(data.galaxyGates);
+        data.galaxyGates.energy = Math.max(0, Math.floor(Number(data.galaxyGates.energy) || 0)) + energy;
+      }
     }
     return { module, payment: { type: "keys", amount: offer.cost } };
   }

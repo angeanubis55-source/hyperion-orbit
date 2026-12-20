@@ -4107,6 +4107,17 @@ export function buyPassShopOffer(offerId) {
   } else if (offer.kind === "item") {
     if (!offer.itemId) return { ok: false, error: "Objet inconnu." };
     incCount(u, offer.itemId, 1);
+  } else if (offer.kind === "give") {
+    // Lot (hors ligne) : munitions, roquettes, ressources, techs, énergie GG.
+    const give = offer.give || {};
+    const add = (bag, id, amount) => { bag[id] = Math.max(0, Math.floor(Number(bag[id]) || 0)) + Math.max(0, Math.floor(Number(amount) || 0)); };
+    u.ammo ||= {}; u.rockets ||= {}; u.techs ||= {}; u.inventory.resources ||= {};
+    for (const [id, amount] of Object.entries(give.ammo || {})) if (id !== "x1") add(u.ammo, id, amount);
+    for (const [id, amount] of Object.entries(give.rockets || {})) add(u.rockets, id, amount);
+    for (const [id, amount] of Object.entries(give.resources || {})) add(u.inventory.resources, id, amount);
+    for (const [id, amount] of Object.entries(give.techs || {})) add(u.techs, id, amount);
+    const energy = Math.max(0, Math.floor(Number(give.galaxyEnergy) || 0));
+    if (energy > 0 && u.galaxyGates) u.galaxyGates.energy = Math.max(0, Math.floor(Number(u.galaxyGates.energy) || 0)) + energy;
   } else if (offer.kind === "ship") {
     u.inventory.ships ??= [];
     u.hangars ??= [];

@@ -102,7 +102,9 @@ test("fin de l'event : clés et progression effacées pour un compte hors ligne,
   // Les modules vivent dans la table ship_modules, jamais dans le JSON du compte.
   assert.equal(cleared.inventory.shipModules, undefined);
   assert.deepEqual(db.prepare("SELECT data FROM ship_modules WHERE user_id = 'hors-ligne'").all().map(r => JSON.parse(r.data)), [{ id: "m1" }]);
-  assert.equal(cleared.battlepass.progress.hw_kill_1, 0);
+  // Passe remis à zéro (objectifs de la saison suivante, tous à 0).
+  assert.ok(Object.values(cleared.battlepass.progress).every((v) => v === 0));
+  assert.equal(cleared.battlepass.progress.hw_kill_1, undefined);
   assert.deepEqual(cleared.battlepass.claimed, []);
   assert.equal(cleared.rev, 5);
   assert.equal(sweepExpiredBattlepass(after), 0, "une seule passe par fin d'event");
