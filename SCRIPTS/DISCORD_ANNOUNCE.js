@@ -5,7 +5,7 @@
 //   l'event de 20h30). Ne poste que si le serveur tourne à ce moment-là.
 // - Test manuel : DISCORD_UFONIT_WEBHOOK=<url> node SCRIPTS/DISCORD_ANNOUNCE.js --test
 //   (vérifie le webhook sans @everyone ; --test-ufonit poste la vraie annonce)
-import { HALLOWEEN_END, HALLOWEEN_START } from "../NPC/NPC_HALLOWEEN.js";
+import { HALLOWEEN_END, HALLOWEEN_START, XMAS_END, XMAS_START } from "../NPC/NPC_HALLOWEEN.js";
 import { HITAC_SNOW_END_AT, HITAC_SNOW_START_AT } from "../NPC/NPC_HITAC_SNOW.js";
 import { THANKSGIVING_END_AT } from "../SRC/DATA/THANKSGIVING.js";
 import { SUNDAY_END_MINUTES, SUNDAY_START_MINUTES, SUNDAY_WEEKDAY } from "../NPC/NPC_SUNDAY.js";
@@ -86,6 +86,39 @@ Les Curcubitors ont disparu. Merci à tous d'avoir participé !
 > Vos bonbons restants sont **conservés** pour l'an prochain
 
 :calendar: **Prochain rendez-vous : le ${pad(HALLOWEEN_START.day)}/${pad(HALLOWEEN_START.month + 1)} de l'année prochaine**`;
+
+export const XMAS_MESSAGE = `@everyone
+# :snowman2: ÉVÉNEMENT HIVER ÉTERNEL :snowman2:
+:clock3: **Du ${dayAt(XMAS_START)} au ${dayAt(XMAS_END)} (heure de Paris)**
+Les Snowborns envahissent les maps x-3 à x-8 !
+
+:snowman: **Les Snowborns et le Frostfather**
+> **16** Snowborns en continu par map, adaptés à chaque map
+> Tuez-en **50** et **3 Frostfathers** apparaissent
+> Le Frostfather tire au **canon à particules électrique** chaque seconde, sur un joueur au hasard autour de lui
+> Éliminez les 3 Frostfathers et le cycle recommence
+
+:package: **Les box**
+> **Box de Snowborn** sur chaque Snowborn : crédits, munitions x2 / x3, roquettes ou énergie GG
+> **Coffre de Frostfather** personnel : gros lot de crédits, x4, SAB, x3 ou énergie GG
+> **5 %** de chance d'y trouver une **clé du passe**
+
+:ticket: **Le passe de combat**
+> **42 objectifs** à paliers : Snowborns, Frostfathers (dont sur les maps x-8), box, coffres et dégâts
+> Gagnez des **clés du passe**
+> Boutique du passe : modules, ressources, laser Xénocide et le vaisseau **Orcus 1 Ans** (50 clés)
+
+:tools: **Assemblage (pendant l'événement)**
+> **Orcus 1 Ans Spécial Gold** : 150 M crédits, 5 000 Seprom et 50 Huiles indoctrines
+> Les deux Orcus 1 Ans jouent les effets **Smite et Elysium en même temps**
+
+Bonne chasse à tous ! :rocket:`;
+
+export const XMAS_END_MESSAGE = `@everyone
+# :snowman2: FIN DE L'ÉVÉNEMENT HIVER ÉTERNEL :snowman2:
+Les Snowborns ont fondu. Merci à tous d'avoir participé !
+> Les clés du passe non utilisées et la progression du passe sont remises à zéro
+> Vos **Orcus 1 Ans** sont conservés`;
 
 export const HITAC_SNOW_MESSAGE = `@everyone
 # :snowflake: ÉVÉNEMENT HITAC ENNEIGÉE :snowflake:
@@ -270,6 +303,9 @@ const SCHEDULES = [
   { key: "ufonit_end", ...weekly(SUNDAY_WEEKDAY, SUNDAY_END_MINUTES), message: () => UFONIT_END_MESSAGE, label: "fin UFONIT" },
   { key: "halloween_start", ...yearly(HALLOWEEN_START, -ANNOUNCE_LEAD_MINUTES), message: () => HALLOWEEN_MESSAGE, label: "Halloween" },
   { key: "halloween_end", ...yearly(HALLOWEEN_END), message: () => HALLOWEEN_END_MESSAGE, label: "fin Halloween" },
+  // Hiver Éternel 2026 (une seule fois, année fixée) : fin à la fermeture.
+  // Début : annonce postée à la main le 20/12/2026.
+  { key: "xmas_end", ...yearly({ ...XMAS_END, year: 2027 }), message: () => XMAS_END_MESSAGE, label: "fin Hiver Éternel" },
   // Hitac enneigée (une seule fois, année fixée) : début à l'ouverture, fin à la fermeture.
   // Début Hitac enneigée 2026 : annonce postée à la main le 22/11 à 23h15.
   { key: "hitac_snow_end", ...yearly(HITAC_SNOW_END_AT), message: () => HITAC_SNOW_END_MESSAGE, label: "fin Hitac enneigée" },
