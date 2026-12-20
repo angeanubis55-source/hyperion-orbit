@@ -1917,6 +1917,8 @@ export default {
     "Interface et progression": "Interface and progression",
     "Musique et ambiance": "Music and ambience",
     "Autres sons": "Other sounds",
+    "Clics de l'interface": "Interface clicks",
+    "Nouveau message (tchat)": "New chat message",
     "Tir de roquettes": "Rocket fire",
     "Mort du joueur": "Player death",
     "Réapparition": "Respawn",

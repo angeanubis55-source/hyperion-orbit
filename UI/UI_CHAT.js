@@ -151,7 +151,11 @@ export function initChatUI() {
       setOnline(!!st.connected);
       const received = drainNetChatInbox();
       for (const message of received) announceMessage(message);
-      if (!isWindowShown("chatWindow") && received.some((m) => !isMine(m) && Number(m.at || Date.now()) >= loadedAt - 60000)) setUnread(true);
+      if (!isWindowShown("chatWindow") && received.some((m) => !isMine(m) && Number(m.at || Date.now()) >= loadedAt - 60000)) {
+        setUnread(true);
+        // Bip officiel (variante au hasard) côté moteur.
+        try { window.dispatchEvent(new CustomEvent("orbit:chat-new")); } catch {}
+      }
       pendingMessages = pendingMessages.concat(received).slice(-MAX_SHOWN);
       if (shouldRefreshWindow("chatWindow") && pendingMessages.length) {
         const inbox = pendingMessages;

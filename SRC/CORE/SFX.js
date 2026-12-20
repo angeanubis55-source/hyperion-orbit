@@ -77,6 +77,8 @@ export const SFX_SOUND_NAMES = Object.freeze([
   "lightningStart", "hyperionStart", "hyperionEnd",
   "pirateKamikaze", "pirateHeal", "pirateInvincibility", "pirateSpawn",
   "hitacEngine", "hitacCall", "hitacRelease",
+  "slotMove", "cooldownExceeded", "chatSignal", "questGiverAppear",
+  "driveShotStart", "driveShotEnd", "questFailed",
 ]);
 
 export function createSFX() {
@@ -324,6 +326,13 @@ enabled: true,
         api.load("hitacEngine", "AUDIO/HITAC_ENGINE_LOOP.mp3"),
         api.load("hitacCall", "AUDIO/HITAC_CALL.mp3"),
         api.load("hitacRelease", "AUDIO/HITAC_RELEASE_MINION.mp3"),
+        api.load("slotMove", "AUDIO/UI_SLOT_MOVE.mp3"),
+        api.load("cooldownExceeded", "AUDIO/UI_COOLDOWN_EXCEEDED.mp3"),
+        api.loadVariants("chatSignal", ["AUDIO/CHAT_SIGNAL_1.mp3", "AUDIO/CHAT_SIGNAL_2.mp3", "AUDIO/CHAT_SIGNAL_3.mp3"]),
+        api.load("questGiverAppear", "AUDIO/QUEST_GIVER_APPEAR.mp3"),
+        api.load("driveShotStart", "AUDIO/DRIVE_SHOT_START.mp3"),
+        api.load("driveShotEnd", "AUDIO/DRIVE_SHOT_END.mp3"),
+        api.load("questFailed", "AUDIO/QUEST_FAILED.mp3"),
         api.load("sfx_shot_roquettes", "AUDIO/SFX_SHOT_ROQUETTES.mp3"),
         api.load("sfx_shot_lance_roquettes", "AUDIO/SFX_SHOT_LANCE_ROQUETTES.mp3"),
         api.load("rocketsLoadStart", "AUDIO/ROCKETSLOADSTART.mp3"),

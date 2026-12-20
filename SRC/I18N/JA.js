@@ -1917,6 +1917,8 @@ export default {
     "Interface et progression": "インターフェースと進行",
     "Musique et ambiance": "音楽と環境音",
     "Autres sons": "その他のサウンド",
+    "Clics de l'interface": "インターフェースのクリック",
+    "Nouveau message (tchat)": "チャットの新着メッセージ",
     "Tir de roquettes": "ロケット発射",
     "Mort du joueur": "プレイヤーの死亡",
     "Réapparition": "リスポーン",

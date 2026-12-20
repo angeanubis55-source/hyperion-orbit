@@ -1951,6 +1951,10 @@ function abilitySoundFor(abilityId, opts = {}) {
     return null;
   }
   if (key === "ability_lightning") return "lightningStart";
+  // Super boosts de vitesse : propulsion officielle (la fin est jouée
+  // localement par tickWorldSounds quand le boost retombe).
+  if (key === "ability_tartarus_speed-boost" || key === "ability_tartarus-plus_speed-boost-plus"
+    || key === "ability_yamato_travel" || key === "ability_tech_speed_burst") return "driveShotStart";
   if (key === "ability_hyperion_ga") return phase ? null : "hyperionStart";
   if (key === "ability_hyperion_qa") return phase === "fire" ? "hyperionEnd" : phase ? null : "hyperionStart";
   return null;
@@ -1990,6 +1994,7 @@ function triggerSpeedBurst() {
     player.speedBurstT = SPEED_BURST_DURATION;
     setTechCooldown("speed-burst", TECH_COOLDOWN);
     payTechIfInstance(SPEED_BURST_ID);
+    playLocalAbilitySound(SPEED_BURST_ID);
     try { sendSkillUse(SPEED_BURST_ID); } catch {}
     showToast("Speed Burst : 900 pendant 2 s", 1.5);
   } catch {}
@@ -8990,6 +8995,7 @@ function initializeCustomActionBar() {
       }
       persist();
       updateHudKeyHints();
+      try { SFX.play("slotMove", { cooldown: 0.05 }); } catch {}
     });
     slots.appendChild(slot);
   });
@@ -10530,6 +10536,7 @@ function initializeCustomActionBar() {
       }
       persist();
       updateHudKeyHints();
+      try { SFX.play("slotMove", { cooldown: 0.05 }); } catch {}
     });
     tertiarySlots.appendChild(slot);
   });
@@ -10634,6 +10641,8 @@ const DEFAULT_SFX_VOLUMES = Object.freeze({
   ambience: 20,
   shieldRecharge: 25,
   questFinished: 30, questStep: 30, questWindow: 30, achievement: 30,
+  slotMove: 30, cooldownExceeded: 30, chatSignal: 30, questGiverAppear: 30,
+  driveShotStart: 30, driveShotEnd: 30, questFailed: 30,
   aegisHpRepair: 30, aegisShieldRecharge: 30, aegisHealingPod: 30,
   citadelDrawFire: 30, citadelFortifyStart: 30, citadelFortifyStop: 30, citadelProtect: 30, citadelTravel: 30,
   spearheadCloak: 30, spearheadJamx: 30, spearheadMark: 30, spearheadMinimap: 30,
@@ -10730,7 +10739,7 @@ const SFX_ROWS = [
     "npcShotNettel", "npcShotProtegit", "npcShotCrystal", "npcShotSaimon", "npcShotDevolarium", "npcShotHitac"] },
   { id: "abilities", label: "Capacités des vaisseaux", members: ["aegisHpRepair", "aegisShieldRecharge", "aegisHealingPod",
     "citadelDrawFire", "citadelFortifyStart", "citadelFortifyStop", "citadelProtect", "citadelTravel",
-    "spearheadCloak", "spearheadJamx", "spearheadMark", "spearheadMinimap", "lightningStart", "hyperionStart", "hyperionEnd"] },
+    "spearheadCloak", "spearheadJamx", "spearheadMark", "spearheadMinimap", "lightningStart", "hyperionStart", "hyperionEnd", "driveShotStart", "driveShotEnd"] },
   { id: "pirates", label: "Pirates", members: ["pirateKamikaze", "pirateHeal", "pirateInvincibility", "pirateSpawn"] },
   { id: "hitac", label: "Vaisseau-mère Hitac", members: ["hitacEngine", "hitacCall", "hitacRelease"] },
   { id: "launcher", label: "Lance-roquettes", members: ["sfx_shot_lance_roquettes", "rocketLoad", "rocketsLoadStart", "rocketsLoaded"] },
@@ -10745,7 +10754,9 @@ const SFX_ROWS = [
   { id: "shipMove", label: "Déplacement du vaisseau", members: ["shipMove"] },
   { id: "npcDeath", label: "Mort des NPC", members: ["npcDeath"] },
   { id: "playerLevelUp", label: "Montée de niveau", members: ["playerLevelUp"] },
-  { id: "quests", label: "Quêtes / Succès", members: ["questFinished", "questStep", "questWindow", "achievement"] },
+  { id: "quests", label: "Quêtes / Succès", members: ["questFinished", "questStep", "questWindow", "questGiverAppear", "questFailed", "achievement"] },
+  { id: "uiClicks", label: "Clics de l'interface", members: ["slotMove", "cooldownExceeded"] },
+  { id: "chatSignal", label: "Nouveau message (tchat)", members: ["chatSignal"] },
   { id: "shieldRecharge", label: "Recharge du bouclier", members: ["shieldRecharge"] },
   { id: "ambience", label: "Ambiance spatiale", members: ["ambience"] },
   { id: "collect", label: "Récolte", members: ["collect"] },
@@ -10762,7 +10773,7 @@ const SFX_CATEGORIES = [
   { id: "ship", label: "Vaisseau", rows: ["shipMove", "jumps", "repair", "shieldRecharge", "shieldShimmer", "abilities", "playerLevelUp", "radiationLoop", "death", "respawnPlayer"] },
   { id: "pet", label: "P.E.T", rows: ["petSounds"] },
   { id: "enemies", label: "Ennemis", rows: ["npcShots", "npcDeath", "pirates", "hitac"] },
-  { id: "ui", label: "Interface et progression", rows: ["menuSelect", "range", "collect", "quests", "fireworks"] },
+  { id: "ui", label: "Interface et progression", rows: ["menuSelect", "uiClicks", "chatSignal", "range", "collect", "quests", "fireworks"] },
   { id: "music", label: "Musique et ambiance", rows: ["ambience", "music"] },
 ];
 
@@ -22347,6 +22358,7 @@ ui.questList?.addEventListener("click", event => {
       selectedQuestId = null;
       markProgressDirty();
       saveProgressNow();
+      try { SFX.play("questFailed", { cooldown: 0.5 }); } catch {}
       showToast("Mission abandonnée — progression perdue", 1.7);
     }
   }
@@ -22979,6 +22991,10 @@ let toast = null;
 // ("Zone de Non-Agression"), affichée juste au-dessus, 10 s.
 let adminBanner = null; // { text, t }
 try {
+  // Nouveau message reçu tchat fermé (pastille rouge) : bip aléatoire.
+  window.addEventListener("orbit:chat-new", () => {
+    try { SFX.play("chatSignal", { cooldown: 0.4 }); } catch {}
+  });
   window.addEventListener("orbit:admin-announce", (e) => {
     const text = String(e?.detail?.text || "").slice(0, 200);
     if (!text) return;
@@ -23336,6 +23352,8 @@ function showNotificationGroup(messages, type = "info", { goldTerms = [], whiteT
 function showNotification(text, dur = 2, type = "info", { log = true, goldTerms = [], minVisibleMs = 3800, stagger = true } = {}) {
   const value = i18nText(String(text ?? "").trim());
   if (!value) return;
+  // Compétence / objet encore en recharge : son officiel « refusé ».
+  if (/ : recharge \d|\ben recharge \(/.test(String(text ?? ""))) { try { SFX.play("cooldownExceeded", { cooldown: 0.25 }); } catch {} }
   if (log) addGameLog(value, type);
   if (!ui.orbitNotifications) return;
   const spec = { value, type, goldTerms, minVisibleMs, stagger, durationMs: Number(dur) * 1000 };
@@ -37754,6 +37772,22 @@ function tickWorldSounds() {
     worldSoundState.seen.clear();
     worldSoundState.ish.clear();
   }
+  // Fin d'un super boost de vitesse (Tartarus, Yamato, Speed Burst,
+  // Lightning, Voyage Citadel) : propulsion qui retombe. Pas à la mort.
+  try {
+    const boosting = !!(player.tartBoostOn || player.tartPlusBoostOn
+      || Number(player.yamatoT) > 0 || Number(player.speedBurstT) > 0
+      || Number(player.lightT) > 0 || Number(player.travelT) > 0);
+    if (!boosting && worldSoundState.boosting && started && !player.dead && !fresh) SFX.play("driveShotEnd", { cooldown: 0.5 });
+    worldSoundState.boosting = boosting;
+  } catch {}
+  // Arrivée près du bâtiment de quêtes (bouton monde accessible).
+  // TODO base : le rejouer aussi sur le terminal de quêtes de la base après sa refonte.
+  try {
+    const nearQuest = !!started && hasQuestTerminalAccess();
+    if (nearQuest && worldSoundState.nearQuest === false && !fresh) SFX.play("questGiverAppear", { cooldown: 2 });
+    worldSoundState.nearQuest = nearQuest;
+  } catch {}
   const seen = worldSoundState.seen;
   const alive = new Set();
   let mother = null;
@@ -40318,6 +40352,10 @@ function registerLauncherRocketImpact(b) {
   }
   launcherVolleyImpactCount.set(key, count);
   return { final: false, count };
+}
+function playEnemyRocketImpact(x, y) {
+  const id = PLAYER_LASER_HIT_SFX[Math.floor(Math.random() * PLAYER_LASER_HIT_SFX.length)];
+  playNetSpatialSound(id, x, y, { cooldown: 0.04, maxVoices: 6 });
 }
 function playRocketImpactStaggered(volleyId, x) {
   const n = rocketVolleyHitCount.get(volleyId) || 0;
@@ -44622,7 +44660,8 @@ function spawnNetShotVisual(ev) {
     const spd = 4000 + Math.hypot(target.x - jpcShooter.x, target.y - jpcShooter.y);
     // Son du tir laser du JPC (comme un joueur : distance + stéréo).
     const jpcSound = PLAYER_SHOT_SFX[jpcAmmo] || PLAYER_SHOT_SFX.x1;
-    if (shouldPlayNetVolleySound(ev)) {
+    // Uniquement le vrai tir : les éclairs de salve (jpcPart) restent muets.
+    if (ev.jpcPart !== true && shouldPlayNetVolleySound(ev)) {
       playNetSpatialSound(jpcSound, jpcShooter.x, jpcShooter.y, { cooldown: 0.03, maxVoices: 5 });
       if (jpcAmmo === "cbo") playNetSpatialSound(PLAYER_SHOT_SFX.x1, jpcShooter.x, jpcShooter.y, { cooldown: 0.03, maxVoices: 5 });
     }
@@ -49503,10 +49542,16 @@ function enemyShoot(e, dt, combatTarget = player) {
   // Redirect (Disruptor, officiel) : lasers de la cible désactivés 4 s.
   if ((e.redirectSilenceT || 0) > 0) return;
 
-  if (combatTarget === player && safeZoneActive && playerIsInSafeZone()) return;
+  // NPC partagé qui nous touche réellement (dégâts serveur < 2,5 s) : le
+  // serveur reste seul juge de la ZNA (délai de 5 s au portail), on garde
+  // donc ses tirs visuels et son son même si l'abri local dit le contraire.
+  const serverHitting = combatTarget === player && !!e._netUid && isSharedZone()
+    && performance.now() - Number(e._serverHitAt || 0) < 2500;
+
+  if (!serverHitting && combatTarget === player && safeZoneActive && playerIsInSafeZone()) return;
 
   // Portails : un NPC non engagé dans le rayon ne tire pas sur le joueur.
-  if (combatTarget === player && npcPortalCalm(e)) {
+  if (!serverHitting && combatTarget === player && npcPortalCalm(e)) {
     e.shootCd = 0.5 + Math.random() * 0.6;
     return;
   }
@@ -49515,7 +49560,7 @@ function enemyShoot(e, dt, combatTarget = player) {
   // tape) riposte. Tous les autres décrochent, même déjà tapés avant ou
   // provoqués (vagues de boss) : ils font leur vie même à portée de tir.
   // (typeof = harnais de test évaluant enemyShoot isolé.)
-  if (combatTarget === player && typeof playerProtectedSpot === "function" && playerProtectedSpot() && !npcShelterKeepsAggro(e)) {
+  if (!serverHitting && combatTarget === player && typeof playerProtectedSpot === "function" && playerProtectedSpot() && !npcShelterKeepsAggro(e)) {
     e.shootCd = 0.5 + Math.random() * 0.6;
     return;
   }
@@ -51382,6 +51427,7 @@ if (movementLocked) {
         const sourceUid = self.npcFrom != null ? String(self.npcFrom) : "";
         const source = sourceUid ? enemies.find((enemy) => String(enemy?._netUid || "") === sourceUid) : null;
         if (source) {
+          source._serverHitAt = performance.now();
           spawnShipDamage(source.x, source.y);
           notePetAttacker(source);
         }
@@ -52044,6 +52090,9 @@ for (let i = bullets.length - 1; i >= 0; i--) {
       if (t.hp > 0 && b.isRocket && !b.ownerEscortId) {
         playRocketImpactStaggered(b.volleyId, b.x);
       }
+    } else if (b.isRocket && b._jpcVisual && t.hp > 0) {
+      // Roquette d'un bot JPC (visuel réseau) : impact audible, distance + stéréo.
+      playEnemyRocketImpact(b.x, b.y);
     }
 
     if (out.total > 0) {
@@ -52184,6 +52233,9 @@ for (let i = enemyBullets.length - 1; i >= 0; i--) {
 
     if (segCircleHit(b._oldX, b._oldY, b.x, b.y, bulletTarget.x, bulletTarget.y, rr)) {
       removeProjectile(enemyBullets, i);
+      // Impact de roquette ennemie (JPC, NPC) : même son que les nôtres,
+      // distance + stéréo. Rien sur un MISS.
+      if (b.isRocket === true && !b.miss) playEnemyRocketImpact(bulletTarget.x, bulletTarget.y);
       // Visuels JPC<->NPC : l'étincelle s'éteint sur la cible, dégâts déjà
       // appliqués au tir (jamais de collision réelle ici).
       if (bulletTarget.isJpcBot === true || b.target === "npc" || (b.visual === true && b.dmg === 0)) continue;

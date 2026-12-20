@@ -1917,6 +1917,8 @@ export default {
     "Interface et progression": "Интерфейс и прогресс",
     "Musique et ambiance": "Музыка и эмбиент",
     "Autres sons": "Другие звуки",
+    "Clics de l'interface": "Клики интерфейса",
+    "Nouveau message (tchat)": "Новое сообщение в чате",
     "Tir de roquettes": "Пуск ракет",
     "Mort du joueur": "Смерть игрока",
     "Réapparition": "Возрождение",

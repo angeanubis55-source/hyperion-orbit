@@ -1917,6 +1917,8 @@ export default {
     "Interface et progression": "Interfaz y progresión",
     "Musique et ambiance": "Música y ambiente",
     "Autres sons": "Otros sonidos",
+    "Clics de l'interface": "Clics de la interfaz",
+    "Nouveau message (tchat)": "Nuevo mensaje del chat",
     "Tir de roquettes": "Disparo de cohetes",
     "Mort du joueur": "Muerte del jugador",
     "Réapparition": "Reaparición",

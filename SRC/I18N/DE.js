@@ -1917,6 +1917,8 @@ export default {
     "Interface et progression": "Oberfläche und Fortschritt",
     "Musique et ambiance": "Musik und Ambiente",
     "Autres sons": "Weitere Sounds",
+    "Clics de l'interface": "Interface-Klicks",
+    "Nouveau message (tchat)": "Neue Chat-Nachricht",
     "Tir de roquettes": "Raketenfeuer",
     "Mort du joueur": "Spielertod",
     "Réapparition": "Wiedereinstieg",

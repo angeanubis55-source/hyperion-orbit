@@ -544,6 +544,10 @@ export class ZoneNpcSim {
     if (!p || p.dead || p.safe !== true) return false;
     if (Number(nowMs || Date.now()) < Number(p.untargetableUntil || 0)) return false;
     if (String(e.lastHitBy || "") !== String(pid)) return false;
+    // Riposte = impacts frais seulement. Une fois la ZNA accordée (5 s
+    // sans attaquer), plus aucun NPC ne touche le joueur, même ceux dont
+    // l'aggro dure plus longtemps (boss, chasseurs, gates : 6 à 12 s).
+    if (Number(nowMs || Date.now()) - Number(e.lastHitAt || 0) > 5000) return false;
     return Number(nowMs || Date.now()) < Number(e.aggroUntil || 0);
   }
 

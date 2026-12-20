@@ -1917,6 +1917,8 @@ export default {
     "Interface et progression": "Gränssnitt och framsteg",
     "Musique et ambiance": "Musik och ambiens",
     "Autres sons": "Övriga ljud",
+    "Clics de l'interface": "Gränssnittsklick",
+    "Nouveau message (tchat)": "Nytt chattmeddelande",
     "Tir de roquettes": "Raketeld",
     "Mort du joueur": "Spelarens död",
     "Réapparition": "Återuppståndelse",
