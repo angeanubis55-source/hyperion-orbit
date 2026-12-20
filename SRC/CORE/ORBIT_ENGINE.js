@@ -41555,17 +41555,37 @@ function playNpcShotSound(e) {
   playNetSpatialSound(npcShotSoundFor(e), e.x, e.y, { cooldown: 0.04, maxVoices: 6 });
 }
 
+// Son spatial calé sur ce qu'on voit (écran / zoom) : l'auditeur est au
+// centre de la caméra. Distance normalisée par la demi-largeur / demi-
+// hauteur visibles : 0 = centre, 1 = bord de l'écran.
+// Volume : plein dans le tiers central, ~35 % au bord, coupé un peu hors champ.
+const NET_AUDIO_SCREEN_FULL = 0.3;
+const NET_AUDIO_SCREEN_CUT = 1.4;
+function netAudioListener() {
+  // (typeof : harnais de test qui évaluent ces fonctions isolées.)
+  const cam = typeof camera !== "undefined" ? camera : null;
+  const lx = Number.isFinite(cam?.x) ? cam.x : Number(player.x);
+  const ly = Number.isFinite(cam?.y) ? cam.y : Number(player.y);
+  const vw = typeof viewW !== "undefined" ? Number(viewW) : NaN;
+  const vh = typeof viewH !== "undefined" ? Number(viewH) : NaN;
+  const hw = Math.max(400, vw / 2 || NET_AUDIO_RADIUS);
+  const hh = Math.max(300, vh / 2 || NET_AUDIO_RADIUS);
+  return { lx, ly, hw, hh };
+}
 function netAudioVolume(x, y) {
-  const distance = Math.hypot(Number(x) - Number(player.x), Number(y) - Number(player.y));
-  if (!Number.isFinite(distance) || distance >= NET_AUDIO_RADIUS) return 0;
-  if (distance <= NET_AUDIO_FULL_RADIUS) return 1;
-  return clamp(1 - (distance - NET_AUDIO_FULL_RADIUS) / (NET_AUDIO_RADIUS - NET_AUDIO_FULL_RADIUS), 0, 1);
+  const { lx, ly, hw, hh } = netAudioListener();
+  const r = Math.hypot((Number(x) - lx) / hw, (Number(y) - ly) / hh);
+  if (!Number.isFinite(r) || r >= NET_AUDIO_SCREEN_CUT) return 0;
+  if (r <= NET_AUDIO_SCREEN_FULL) return 1;
+  return clamp(1 - (r - NET_AUDIO_SCREEN_FULL) / (NET_AUDIO_SCREEN_CUT - NET_AUDIO_SCREEN_FULL), 0, 1);
 }
 
-// Stéréo comme le client d'origine : -(heros.x - x) / 500, borné à [-1, 1].
+// Stéréo étalée sur la largeur visible : bord gauche = tout à gauche,
+// bord droit = tout à droite (suit le zoom).
 function netAudioPan(x) {
-  const dx = Number(x) - Number(player.x);
-  return Number.isFinite(dx) ? clamp(dx / 500, -1, 1) : 0;
+  const { lx, hw } = netAudioListener();
+  const dx = Number(x) - lx;
+  return Number.isFinite(dx) ? clamp(dx / hw, -1, 1) : 0;
 }
 
 // Son local placé dans le monde : volume plein, stéréo selon la position.
@@ -44660,8 +44680,10 @@ function spawnNetShotVisual(ev) {
     const spd = 4000 + Math.hypot(target.x - jpcShooter.x, target.y - jpcShooter.y);
     // Son du tir laser du JPC (comme un joueur : distance + stéréo).
     const jpcSound = PLAYER_SHOT_SFX[jpcAmmo] || PLAYER_SHOT_SFX.x1;
-    // Uniquement le vrai tir : les éclairs de salve (jpcPart) restent muets.
-    if (ev.jpcPart !== true && shouldPlayNetVolleySound(ev)) {
+    // Uniquement le vrai tir (1er éclair, jpcHead) : les autres éclairs de
+    // la salve restent muets. Ancien format sans jpcPart : chaque évènement
+    // est déjà un vrai tir.
+    if ((ev.jpcPart !== true || ev.jpcHead === true) && shouldPlayNetVolleySound(ev)) {
       playNetSpatialSound(jpcSound, jpcShooter.x, jpcShooter.y, { cooldown: 0.03, maxVoices: 5 });
       if (jpcAmmo === "cbo") playNetSpatialSound(PLAYER_SHOT_SFX.x1, jpcShooter.x, jpcShooter.y, { cooldown: 0.03, maxVoices: 5 });
     }
@@ -52004,8 +52026,10 @@ for (let i = bullets.length - 1; i >= 0; i--) {
     }
 
     if (b.miss) {
-      // ✅ MISS = silencieux (ni laser ni roquette).
+      // ✅ MISS = silencieux (ni laser ni roquette), sauf roquette de bot
+      // JPC : son explosion se voit, elle doit s'entendre.
       showPlayerMissOnce(b, t);
+      if (b.isRocket && b._jpcVisual) playEnemyRocketImpact(b.x, b.y);
 
       if (b.isRocket) spawnExplosion(b.x, b.y, 0.2, "rocket");
       removeProjectile(bullets, i);
@@ -52090,7 +52114,7 @@ for (let i = bullets.length - 1; i >= 0; i--) {
       if (t.hp > 0 && b.isRocket && !b.ownerEscortId) {
         playRocketImpactStaggered(b.volleyId, b.x);
       }
-    } else if (b.isRocket && b._jpcVisual && t.hp > 0) {
+    } else if (b.isRocket && b._jpcVisual) {
       // Roquette d'un bot JPC (visuel réseau) : impact audible, distance + stéréo.
       playEnemyRocketImpact(b.x, b.y);
     }

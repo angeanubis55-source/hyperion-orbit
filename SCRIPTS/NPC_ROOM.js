@@ -1445,7 +1445,7 @@ export class ZoneNpcSim {
 
   // Visuel de tir JPC<->NPC : seulement si un joueur peut le voir (2600).
   // miss : le MISS se voit sur la cible lockée (comme les tirs alliés).
-  pushNpcShotFx(fromX, fromY, toX, toY, by, key, n, npc, tuid = null, miss = false) {
+  pushNpcShotFx(fromX, fromY, toX, toY, by, key, n, npc, tuid = null, miss = false, head = false) {
     try {
       for (const [, p] of this.players) {
         if (!p || p.dead) continue;
@@ -1458,6 +1458,8 @@ export class ZoneNpcSim {
           npc: npc === true, tuid: tuid != null ? String(tuid) : null,
           miss: miss === true,
           jpcPart: npc !== true ? true : undefined,
+          // 1er éclair de la salve JPC = le vrai tir (seul à faire du bruit).
+          jpcHead: npc !== true && head === true ? true : undefined,
           npcType: npc === true ? String(this.entries.get(String(by))?.type || "") : undefined });
         return;
       }
@@ -1796,8 +1798,8 @@ export class ZoneNpcSim {
     const pair = e.jpcAltShot === true;
     e.jpcAltShot = !pair;
     const ammo = String(key || "x1").toLowerCase();
-    e.jpcVisualParts = [...(e.jpcVisualParts || []), ...jpcVolleyParts(pair).map(part => ({
-      at: nowMs + part.delay * 1000, n: part.offsets.length,
+    e.jpcVisualParts = [...(e.jpcVisualParts || []), ...jpcVolleyParts(pair).map((part, idx) => ({
+      at: nowMs + part.delay * 1000, n: part.offsets.length, head: idx === 0,
       targetId: String(targetId), playerTarget, seq: e.seq, key: ammo,
       miss: miss === true,
     }))];
@@ -1814,7 +1816,7 @@ export class ZoneNpcSim {
       // La munition suit le tir réel (x1 farm, x4/x6 riposte).
       if (!part.playerTarget && (e.jpcPreyUid !== part.targetId || e.jpcMode !== "farm")) return false;
       if (part.playerTarget && String(e.chaseId || "") !== part.targetId) return false;
-      this.pushNpcShotFx(e.x, e.y, target.x, target.y, e.uid, part.key || "x1", part.n, false, part.targetId, part.miss === true);
+      this.pushNpcShotFx(e.x, e.y, target.x, target.y, e.uid, part.key || "x1", part.n, false, part.targetId, part.miss === true, part.head === true);
       return false;
     });
   }

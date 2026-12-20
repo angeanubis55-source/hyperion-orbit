@@ -6356,6 +6356,7 @@ setInterval(() => {
                   npcShot: s.npc === true, tuid: s.tuid != null ? String(s.tuid) : null,
                   miss: s.miss === true,
                   jpcPart: s.jpcPart === true ? true : undefined,
+                  jpcHead: s.jpcHead === true ? true : undefined,
                   npcType: s.npc === true ? String(s.npcType || "") : undefined }));
               } catch {}
             }
