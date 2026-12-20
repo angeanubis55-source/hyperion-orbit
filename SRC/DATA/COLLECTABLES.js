@@ -819,6 +819,80 @@ export const COLLECTABLE_TYPES = Object.freeze({
     rewards: { resources: { candy: [4, 8], candy_golden: [2, 5] } },
   },
 
+  // Hiver Éternel (21/12 -> 03/01) : box lâchée par les Snowborns (100 %).
+  // Un seul lot au hasard : crédits, munitions x2/x3, roquettes ou un peu
+  // d'énergie GG. Reste au sol (pas de timer), jamais sur la map maudite.
+  Snowborn_Box: {
+    name: "Box de Snowborn",
+    maps: "*",
+    denyMaps: ["maudite"],
+    qty: 0,
+    spawnBatch: 1,
+    minSpacing: 100,
+    avoidPlayer: 0,
+    npcDespawnAfter: 0,
+    r: 30,
+    pickupRadius: 50,
+    bob: 5,
+    sprite: {
+      path: "ASSETS/COLLECTABLES/SNOWBORN_BOX/",
+      frames: 10,
+      firstNumber: 1,
+      ext: ".png",
+      fps: 20,
+      w: 107,
+      h: 80,
+      scale: 1,
+      randomStart: true,
+      glow: false,
+    },
+    exclusiveRewards: [
+      { weight: 250, reward: { credits: [10000, 25000] } },
+      { weight: 280, reward: { ammo: { x2: [100, 300] } } },
+      { weight: 200, reward: { ammo: { x3: [50, 150] } } },
+      { weight: 170, reward: { rockets: { plt2021: [10, 40] } } },
+      { weight: 100, reward: { galaxyEnergy: [3, 8] } },
+    ],
+  },
+
+  // Hiver Éternel : coffre PERSONNEL du Frostfather (top dégâts, comme la
+  // box des Boss Curcubitors). Un lot au hasard, plus gros (×10 : le
+  // Frostfather tape fort au canon électrique) ; clé du passe rare.
+  Frostfather_Chest: {
+    name: "Coffre de Frostfather",
+    maps: "*",
+    denyMaps: ["maudite"],
+    qty: 0,
+    spawnBatch: 1,
+    minSpacing: 100,
+    avoidPlayer: 0,
+    npcDespawnAfter: 0,
+    r: 34,
+    pickupRadius: 60,
+    bob: 5,
+    sprite: {
+      path: "ASSETS/COLLECTABLES/FROSTFATHER_CHEST/",
+      frames: 25,
+      firstNumber: 1,
+      ext: ".png",
+      fps: 20,
+      w: 140,
+      h: 140,
+      scale: 1,
+      randomStart: true,
+      glow: false,
+    },
+    exclusiveRewards: [
+      { weight: 220, reward: { credits: [1500000, 4000000] } },
+      { weight: 200, reward: { ammo: { x4: [1500, 4000] } } },
+      { weight: 200, reward: { ammo: { sab: [3000, 8000] } } },
+      { weight: 180, reward: { ammo: { x3: [4000, 10000] } } },
+      { weight: 150, reward: { galaxyEnergy: [200, 500] } },
+      // Clé du passe : 5 % (50 / 1000, jamais doublée par les boosters).
+      { weight: 50, reward: { resources: { battlepass_key: [1, 1] } } },
+    ],
+  },
+
   // Box lâchée par le Mindfire Behemoth à sa mort (jamais en ambient).
   // Officiel : Rinusk 100-120 + Trace 120-140 + Cerebrum 30-45 +
   // EXP 8.5-12.5M + Honneur 52.5-72.5k + Crédits 16.5-22.5M + Uridium 5400-5900.

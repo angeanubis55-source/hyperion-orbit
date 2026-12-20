@@ -1,17 +1,37 @@
 "use strict";
 
-// Passe de combat Halloween : 25 objectifs à paliers, récompenses en clés
-// (connectées plus tard). Pur (aucun DOM/Canvas/window) : le stockage vit
-// dans account.user.battlepass = { eventId, progress: {objId: n}, claimed: [] }.
+// Passe de combat des events saisonniers (Halloween / Hiver Éternel) :
+// objectifs à paliers, récompenses en clés. Pur (aucun DOM/Canvas/window) :
+// le stockage vit dans account.user.battlepass = { eventId, progress, claimed }.
+// La liste d'objectifs et l'id d'event suivent la saison en cours (hors
+// event : la saison la plus proche, Hiver Éternel de novembre à janvier).
 
-import { halloweenRoleOf } from "../NPC/NPC_HALLOWEEN.js";
+import { activeSeasonalEvent, parseHalloweenVariant } from "../NPC/NPC_HALLOWEEN.js";
 
-export const BATTLEPASS_EVENT_ID = "hw2026";
+export function battlepassSeason(now = new Date()) {
+  const t = now instanceof Date ? now : new Date(now);
+  try {
+    const active = activeSeasonalEvent(t);
+    if (active) return active;
+  } catch {}
+  const m = t.getUTCMonth();
+  return m >= 10 || m === 0 ? "xmas" : "halloween";
+}
+
+// Id de l'event (change chaque année : progression remise à zéro).
+export function battlepassEventId(now = new Date()) {
+  const t = now instanceof Date ? now : new Date(now);
+  const season = battlepassSeason(t);
+  const y = t.getUTCFullYear();
+  if (season === "xmas") return `xmas${t.getUTCMonth() === 0 ? y - 1 : y}`;
+  return `hw${y}`;
+}
 
 const obj = (id, label, kind, match, amount, keys) => Object.freeze({
   id, label, kind, match: Object.freeze(Array.isArray(match) ? match : [match]), amount, keys,
 });
 
+// Halloween.
 export const BATTLEPASS_OBJECTIVES = Object.freeze([
   obj("hw_kill_1", "Éliminer 25 Curcubitors", "kill", "npc_Curcubitor", 25, 1),
   obj("hw_kill_2", "Éliminer 100 Curcubitors", "kill", "npc_Curcubitor", 100, 2),
@@ -62,45 +82,107 @@ export const BATTLEPASS_OBJECTIVES = Object.freeze([
   obj("hw_dmg_6", "Infliger 10 000 000 000 de dégâts aux NPC", "dmg", "npc", 10000000000, 60),
 ]);
 
+// Hiver Éternel : pas de bonbons ; paliers plus durs en plus.
+const XMAS_BOX = "Snowborn_Box";
+const XMAS_CHEST = "Frostfather_Chest";
+export const XMAS_BATTLEPASS_OBJECTIVES = Object.freeze([
+  obj("xm_kill_1", "Éliminer 25 Snowborns", "kill", "npc_Snowborn", 25, 1),
+  obj("xm_kill_2", "Éliminer 100 Snowborns", "kill", "npc_Snowborn", 100, 2),
+  obj("xm_kill_3", "Éliminer 250 Snowborns", "kill", "npc_Snowborn", 250, 3),
+  obj("xm_kill_4", "Éliminer 500 Snowborns", "kill", "npc_Snowborn", 500, 5),
+  obj("xm_kill_5", "Éliminer 1000 Snowborns", "kill", "npc_Snowborn", 1000, 8),
+  obj("xm_kill_6", "Éliminer 2500 Snowborns", "kill", "npc_Snowborn", 2500, 12),
+  obj("xm_kill_7", "Éliminer 10000 Snowborns", "kill", "npc_Snowborn", 10000, 20),
+  obj("xm_kill_8", "Éliminer 25000 Snowborns", "kill", "npc_Snowborn", 25000, 30),
+  obj("xm_kill_9", "Éliminer 50000 Snowborns", "kill", "npc_Snowborn", 50000, 45),
+  obj("xm_boss_1", "Éliminer 1 Frostfather", "kill", "npc_Boss_Frostfather", 1, 3),
+  obj("xm_boss_2", "Éliminer 3 Frostfathers", "kill", "npc_Boss_Frostfather", 3, 8),
+  obj("xm_boss_3", "Éliminer 9 Frostfathers", "kill", "npc_Boss_Frostfather", 9, 15),
+  obj("xm_boss_4", "Éliminer 25 Frostfathers", "kill", "npc_Boss_Frostfather", 25, 25),
+  obj("xm_boss_5", "Éliminer 50 Frostfathers", "kill", "npc_Boss_Frostfather", 50, 40),
+  obj("xm_boss_6", "Éliminer 100 Frostfathers", "kill", "npc_Boss_Frostfather", 100, 60),
+  obj("xm_boss_7", "Éliminer 250 Frostfathers", "kill", "npc_Boss_Frostfather", 250, 90),
+  obj("xm_boss_8", "Éliminer 500 Frostfathers", "kill", "npc_Boss_Frostfather", 500, 120),
+  obj("xm_boss_9", "Éliminer 1000 Frostfathers", "kill", "npc_Boss_Frostfather", 1000, 150),
+  obj("xm_boss_10", "Éliminer 2500 Frostfathers", "kill", "npc_Boss_Frostfather", 2500, 200),
+  obj("xm_x8_1", "Éliminer 10 Frostfathers sur les maps x-8", "kill", "npc_Boss_Frostfather_x8", 10, 20),
+  obj("xm_x8_2", "Éliminer 50 Frostfathers sur les maps x-8", "kill", "npc_Boss_Frostfather_x8", 50, 50),
+  obj("xm_x8_3", "Éliminer 200 Frostfathers sur les maps x-8", "kill", "npc_Boss_Frostfather_x8", 200, 100),
+  obj("xm_box_1", "Ramasser 10 Box de Snowborn", "collect", XMAS_BOX, 10, 2),
+  obj("xm_box_2", "Ramasser 50 Box de Snowborn", "collect", XMAS_BOX, 50, 6),
+  obj("xm_box_3", "Ramasser 150 Box de Snowborn", "collect", XMAS_BOX, 150, 12),
+  obj("xm_box_4", "Ramasser 500 Box de Snowborn", "collect", XMAS_BOX, 500, 20),
+  obj("xm_box_5", "Ramasser 1500 Box de Snowborn", "collect", XMAS_BOX, 1500, 35),
+  obj("xm_box_6", "Ramasser 5000 Box de Snowborn", "collect", XMAS_BOX, 5000, 50),
+  obj("xm_box_7", "Ramasser 15000 Box de Snowborn", "collect", XMAS_BOX, 15000, 75),
+  obj("xm_chest_1", "Ramasser 5 Coffres de Frostfather", "collect", XMAS_CHEST, 5, 5),
+  obj("xm_chest_2", "Ramasser 25 Coffres de Frostfather", "collect", XMAS_CHEST, 25, 15),
+  obj("xm_chest_3", "Ramasser 100 Coffres de Frostfather", "collect", XMAS_CHEST, 100, 35),
+  obj("xm_chest_4", "Ramasser 300 Coffres de Frostfather", "collect", XMAS_CHEST, 300, 60),
+  obj("xm_chest_5", "Ramasser 1000 Coffres de Frostfather", "collect", XMAS_CHEST, 1000, 100),
+  obj("xm_dmg_1", "Infliger 1 000 000 de dégâts aux NPC", "dmg", "npc", 1000000, 3),
+  obj("xm_dmg_2", "Infliger 10 000 000 de dégâts aux NPC", "dmg", "npc", 10000000, 6),
+  obj("xm_dmg_3", "Infliger 100 000 000 de dégâts aux NPC", "dmg", "npc", 100000000, 12),
+  obj("xm_dmg_4", "Infliger 500 000 000 de dégâts aux NPC", "dmg", "npc", 500000000, 25),
+  obj("xm_dmg_5", "Infliger 1 000 000 000 de dégâts aux NPC", "dmg", "npc", 1000000000, 40),
+  obj("xm_dmg_6", "Infliger 10 000 000 000 de dégâts aux NPC", "dmg", "npc", 10000000000, 60),
+  obj("xm_dmg_7", "Infliger 50 000 000 000 de dégâts aux NPC", "dmg", "npc", 50000000000, 80),
+  obj("xm_dmg_8", "Infliger 100 000 000 000 de dégâts aux NPC", "dmg", "npc", 100000000000, 100),
+]);
+
+// Objectifs de la saison en cours.
+export function battlepassObjectives(now = new Date()) {
+  return battlepassSeason(now) === "xmas" ? XMAS_BATTLEPASS_OBJECTIVES : BATTLEPASS_OBJECTIVES;
+}
+
 export function getBattlepassObjective(objId) {
-  return BATTLEPASS_OBJECTIVES.find((o) => o.id === objId) || null;
+  const id = String(objId || "");
+  return BATTLEPASS_OBJECTIVES.find((o) => o.id === id) || XMAS_BATTLEPASS_OBJECTIVES.find((o) => o.id === id) || null;
 }
 
 export function normalizeBattlepassState(raw) {
   const obj = raw && typeof raw === "object" ? raw : {};
+  const eventId = battlepassEventId();
+  const objectives = battlepassObjectives();
+  const inSeason = new Set(objectives.map((o) => o.id));
   const fresh = () => {
     const progress = {};
-    for (const def of BATTLEPASS_OBJECTIVES) progress[def.id] = 0;
-    return { eventId: BATTLEPASS_EVENT_ID, progress, claimed: [] };
+    for (const def of objectives) progress[def.id] = 0;
+    return { eventId, progress, claimed: [] };
   };
   // Nouvel event : on repart de zéro.
-  if (obj.eventId != null && obj.eventId !== BATTLEPASS_EVENT_ID) return fresh();
+  if (obj.eventId != null && obj.eventId !== eventId) return fresh();
   if (!obj.progress || typeof obj.progress !== "object") return fresh();
   const progress = {};
-  for (const def of BATTLEPASS_OBJECTIVES) {
+  for (const def of objectives) {
     progress[def.id] = Math.max(0, Math.min(def.amount, Math.floor(Number(obj.progress[def.id]) || 0)));
   }
   const claimed = Array.isArray(obj.claimed)
-    ? obj.claimed.map(String).filter((id) => getBattlepassObjective(id))
+    ? obj.claimed.map(String).filter((id) => inSeason.has(id))
     : [];
-  return { eventId: BATTLEPASS_EVENT_ID, progress, claimed };
+  return { eventId, progress, claimed };
 }
 
 export function mergeBattlepassProgress(local, persisted) {
   const a = normalizeBattlepassState(local), b = normalizeBattlepassState(persisted);
   const progress = {};
-  for (const def of BATTLEPASS_OBJECTIVES) progress[def.id] = Math.max(a.progress[def.id], b.progress[def.id]);
-  return { eventId: BATTLEPASS_EVENT_ID, progress, claimed: [...new Set([...a.claimed, ...b.claimed])] };
+  for (const def of battlepassObjectives()) progress[def.id] = Math.max(a.progress[def.id] || 0, b.progress[def.id] || 0);
+  return { eventId: a.eventId, progress, claimed: [...new Set([...a.claimed, ...b.claimed])] };
 }
 
-// Types alimentés par un événement (kind, type) : les variantes Halloween
-// comptent aussi pour leur générique (toutes maps, tous niveaux).
+// Types alimentés par un événement (kind, type) : les variantes d'event
+// comptent aussi pour leur générique (toutes maps, tous niveaux) ; un
+// Frostfather des maps x-8 compte en plus pour son objectif dédié.
 export function battlepassFeedTypes(kind, type) {
   const out = [String(type)];
   if (kind === "kill") {
-    const role = halloweenRoleOf(type);
-    if (role === "normal") out.push("npc_Curcubitor");
-    else if (role === "boss") out.push("npc_Boss_Curcubitor");
+    const v = parseHalloweenVariant(type);
+    if (v?.season === "xmas") {
+      out.push(v.role === "boss" ? "npc_Boss_Frostfather" : "npc_Snowborn");
+      if (v.role === "boss" && v.level === 8) out.push("npc_Boss_Frostfather_x8");
+    } else if (v) {
+      out.push(v.role === "boss" ? "npc_Boss_Curcubitor" : "npc_Curcubitor");
+    }
   }
   return out;
 }
@@ -114,7 +196,7 @@ export function recordBattlepassProgress(state, kind, type, amount = 1) {
   const qty = Math.max(0, Number(amount) || 0);
   if (!(qty > 0)) return { advanced, completed };
   const fed = battlepassFeedTypes(kind, type);
-  for (const def of BATTLEPASS_OBJECTIVES) {
+  for (const def of battlepassObjectives()) {
     if (def.kind !== kind) continue;
     if (!def.match.some((m) => fed.includes(String(m)))) continue;
     const before = Number(state.progress[def.id] || 0);

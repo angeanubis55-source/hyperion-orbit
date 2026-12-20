@@ -920,6 +920,19 @@ export const CRAFTING_RECIPES = Object.freeze([
     costs: { credits: 50000000, resources: { candy: 400, candy_golden: 80 } },
     output: { formations: { bat: 1 } },
   }),
+  // ---- Hiver Éternel (event uniquement : masquée hors event) ----
+  Object.freeze({
+    id: "craft_orcus_anniv_gold",
+    name: "Orcus 1 Ans Spécial Gold",
+    description: "Design anniversaire 1 an de l'Orcus, panneaux en or.",
+    rarity: "legendary",
+    event: "xmas",
+    costs: {
+      credits: 150000000,
+      resources: { seprom: 5000, indoctrinated_oil: 50 },
+    },
+    output: { ships: { orcus_anniv_gold: 1 } },
+  }),
   // ---- Feux d'artifice (SRC/DATA/FIREWORKS.js) ----
   ...FIREWORK_RECIPES,
   // ---- Techs (SRC/DATA/TECHS.js) : recette crédits + recette ressources ----

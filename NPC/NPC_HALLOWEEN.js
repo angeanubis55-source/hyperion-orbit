@@ -11,6 +11,16 @@
 //
 // Pur (aucun DOM/Canvas/window) : testable tel quel sous Node. Le stockage
 // localStorage est géré côté moteur.
+//
+// Même mécanique, deux saisons :
+//   - "halloween" : Curcubitors / Boss Curcubitors (16/10 -> 01/11) ;
+//   - "xmas" (Hiver Éternel) : Snowborn / Frostfather, du 21/12 00h00 au
+//     03/01 23h59:59 (fini quand le 4 commence), heure de Paris.
+// Mêmes maps, stats, compteurs, récompenses et passe de combat ; seuls
+// l'apparence, les noms, les box et le contenu du passe changent.
+// isHalloweenEventActive() = "une saison de l'event est active" (l'une ou
+// l'autre) ; isHalloweenSeasonActive() = Halloween seul (Pumpkin Box,
+// assemblage, fonds, Candy Box...).
 
 export const HALLOWEEN_NORMAL_COUNT = 16;
 export const HALLOWEEN_BOSS_COUNT = 3;
@@ -52,6 +62,41 @@ export const HALLOWEEN_DROP_NORMAL_RATE = 1;
 export const HALLOWEEN_TIME_ZONE = "Europe/Paris";
 export const HALLOWEEN_START = Object.freeze({ month: 9, day: 16, hour: 23, minute: 59 });
 export const HALLOWEEN_END = Object.freeze({ month: 10, day: 1, hour: 23, minute: 59 });
+// Hiver Éternel : 21/12 00h00 -> 03/01 23h59:59 (chevauche deux années).
+export const XMAS_START = Object.freeze({ month: 11, day: 21, hour: 0, minute: 0 });
+export const XMAS_END = Object.freeze({ month: 0, day: 3, hour: 23, minute: 59 });
+
+// Apparence / noms / box par saison (la mécanique reste commune).
+export const SEASONAL_EVENTS = Object.freeze({
+  halloween: Object.freeze({
+    id: "halloween",
+    label: "Halloween",
+    normalBase: "npc_Curcubitor",
+    bossBase: "npc_Boss_Curcubitor",
+    normalName: "-=[ Curcubitor ]=-",
+    bossName: "..::{ Boss Curcubitor }::..",
+    normalPlural: "Curcubitors",
+    bossPlural: "Boss Curcubitors",
+    normalBox: "Cucurbitor_Box",
+    bossBox: "Boss_Cucurbitor_Box",
+  }),
+  xmas: Object.freeze({
+    id: "xmas",
+    label: "Hiver Éternel",
+    normalBase: "npc_Snowborn",
+    bossBase: "npc_Boss_Frostfather",
+    normalName: "-=[ Snowborn ]=-",
+    bossName: "-=[ Frostfather ]=-",
+    normalPlural: "Snowborns",
+    bossPlural: "Frostfathers",
+    normalBox: "Snowborn_Box",
+    bossBox: "Frostfather_Chest",
+  }),
+});
+export const SEASONAL_EVENT_IDS = Object.freeze(Object.keys(SEASONAL_EVENTS));
+export function seasonalEventInfo(season) {
+  return SEASONAL_EVENTS[season] || SEASONAL_EVENTS.halloween;
+}
 
 const halloweenDateFormat = new Intl.DateTimeFormat("en-GB", {
   timeZone: HALLOWEEN_TIME_ZONE,
@@ -89,21 +134,55 @@ function halloweenEventWindow(date) {
       || timestamp >= halloweenWindowCache.yearEnd) {
     const { year } = halloweenDateParts(date);
     const start = HALLOWEEN_START, end = HALLOWEEN_END;
+    const xs = XMAS_START, xe = XMAS_END;
     halloweenWindowCache = {
       yearStart: halloweenParisTime(year, 0, 1),
       yearEnd: halloweenParisTime(year + 1, 0, 1),
       start: halloweenParisTime(year, start.month, start.day, start.hour, start.minute),
       end: halloweenParisTime(year, end.month, end.day, end.hour, end.minute, 59),
+      // Hiver Éternel : celle qui finit en janvier de l'année courante et
+      // celle qui commence en décembre de l'année courante.
+      xmas: [
+        [halloweenParisTime(year - 1, xs.month, xs.day, xs.hour, xs.minute), halloweenParisTime(year, xe.month, xe.day, xe.hour, xe.minute, 59)],
+        [halloweenParisTime(year, xs.month, xs.day, xs.hour, xs.minute), halloweenParisTime(year + 1, xe.month, xe.day, xe.hour, xe.minute, 59)],
+      ],
     };
   }
   return halloweenWindowCache;
 }
 
 const HALLOWEEN_MAP_RE = /^[123]-[3-8]$/;
-// Types de l'event : bases + variantes par map (npc_Curcubitor_1_3...).
-const HALLOWEEN_TYPE_RE = /^npc_(Boss_)?Curcubitor(_\d+_\d+)?$/;
+// Types de l'event : bases + variantes par map (npc_Curcubitor_1_3,
+// npc_Snowborn_1_3, npc_Boss_Frostfather_1_3...).
+const HALLOWEEN_TYPE_RE = /^npc_(Boss_)?(Curcubitor|Snowborn|Frostfather)(_\d+_\d+)?$/;
 // Variantes seules (jamais dans les defs de maps) : à purger hors event.
-const HALLOWEEN_VARIANT_RE = /^npc_(Boss_)?Curcubitor_\d+_\d+$/;
+const HALLOWEEN_VARIANT_RE = /^npc_(Boss_)?(Curcubitor|Snowborn|Frostfather)_\d+_\d+$/;
+
+// Saison d'un type de l'event ("halloween" | "xmas"), null sinon.
+export function seasonOfEventType(type) {
+  const m = String(type || "").match(HALLOWEEN_TYPE_RE);
+  if (!m) return null;
+  return m[2] === "Curcubitor" ? "halloween" : "xmas";
+}
+
+// Saison active ("halloween" | "xmas") ou null.
+export function activeSeasonalEvent(now = new Date()) {
+  const t = now instanceof Date ? now : new Date(now);
+  const window = halloweenEventWindow(t);
+  if (!window) return null;
+  const ms = t.getTime();
+  if (ms >= window.start && ms <= window.end) return "halloween";
+  if (window.xmas.some(([s, e]) => ms >= s && ms <= e)) return "xmas";
+  return null;
+}
+
+// Box lâchée par un NPC de l'event (selon sa saison), null sinon.
+export function seasonalEventBoxFor(type) {
+  const season = seasonOfEventType(type);
+  if (!season) return null;
+  const info = seasonalEventInfo(season);
+  return halloweenRoleOf(type) === "boss" ? info.bossBox : info.normalBox;
+}
 
 export function isHalloweenVariantType(type) {
   return HALLOWEEN_VARIANT_RE.test(String(type || ""));
@@ -129,17 +208,32 @@ export function halloweenMapLevel(mapId) {
   return m ? Number(m[0].split("-")[1]) : null;
 }
 
+// Une saison de l'event (Halloween ou Hiver Éternel) est active.
 export function isHalloweenEventActive(now = new Date()) {
-  const t = now instanceof Date ? now : new Date(now);
-  const window = halloweenEventWindow(t);
-  return !!window && t.getTime() >= window.start && t.getTime() <= window.end;
+  return activeSeasonalEvent(now) != null;
 }
 
-// Fin d'event (heure de Paris, chaque année) + compte à rebours.
+// Halloween seul (Pumpkin Box, assemblage, fonds, Candy Box...).
+export function isHalloweenSeasonActive(now = new Date()) {
+  return activeSeasonalEvent(now) === "halloween";
+}
+
+// Recette d'assemblage liée à un event ("halloween" / "xmas") : ouverte
+// seulement pendant sa saison. Sans event : toujours ouverte.
+export function seasonalCraftOpen(event, now = new Date()) {
+  if (!event) return true;
+  if (event === "halloween" || event === "xmas") return activeSeasonalEvent(now) === event;
+  return true;
+}
+
+// Fin de la saison en cours (ou d'Halloween hors event) + compte à rebours.
 export function halloweenEventEnd(now = new Date()) {
   const t = now instanceof Date ? now : new Date(now);
   const window = halloweenEventWindow(t);
-  return window ? new Date(window.end) : null;
+  if (!window) return null;
+  const ms = t.getTime();
+  const xmas = window.xmas.find(([s, e]) => ms >= s && ms <= e);
+  return new Date(xmas ? xmas[1] : window.end);
 }
 
 export function halloweenCountdown(now = new Date()) {
@@ -168,40 +262,45 @@ export function halloweenRoleOf(type) {
   return t.includes("Boss_") ? "boss" : "normal";
 }
 
-// "npc_Curcubitor_1_3" -> { role: "normal", level: 3 } ; null sinon.
-// Sert aussi aux récompenses serveur (sans NPC_TYPES sous la main).
+// "npc_Curcubitor_1_3" -> { role: "normal", level: 3, season: "halloween" } ;
+// null sinon. Sert aussi aux récompenses serveur (sans NPC_TYPES sous la main).
 export function parseHalloweenVariant(type) {
-  const m = String(type || "").match(/^npc_(Boss_)?Curcubitor_(\d+)_(\d+)$/);
+  const m = String(type || "").match(/^npc_(Boss_)?(Curcubitor|Snowborn|Frostfather)_(\d+)_(\d+)$/);
   if (!m) return null;
-  const level = Number(m[3]);
-  if (![1, 2, 3].includes(Number(m[2])) || !(level >= 3 && level <= 8)) return null;
-  return { role: m[1] ? "boss" : "normal", level };
+  const level = Number(m[4]);
+  if (![1, 2, 3].includes(Number(m[3])) || !(level >= 3 && level <= 8)) return null;
+  return { role: m[1] ? "boss" : "normal", level, season: m[2] === "Curcubitor" ? "halloween" : "xmas" };
 }
 
-// Nom déterministe de variante (+ les 36 specs x-3..x-8 × normal/boss).
-export function halloweenVariantKey(mapId, role) {
+// Nom déterministe de variante (+ les specs x-3..x-8 × normal/boss × saison).
+// Saison par défaut : celle en cours (Halloween hors event).
+export function halloweenVariantKey(mapId, role, season = null) {
   const id = normalizeHalloweenMapId(mapId);
   if (!isHalloweenMap(id) || (role !== "normal" && role !== "boss")) return null;
+  const info = seasonalEventInfo(season || activeSeasonalEvent() || "halloween");
   const tag = id.replace("-", "_");
-  return role === "boss" ? `npc_Boss_Curcubitor_${tag}` : `npc_Curcubitor_${tag}`;
+  return `${role === "boss" ? info.bossBase : info.normalBase}_${tag}`;
 }
 
 export const HALLOWEEN_VARIANT_SPECS = (() => {
   const out = [];
-  for (const company of [1, 2, 3]) {
-    for (let level = 3; level <= 8; level++) {
-      for (const role of ["normal", "boss"]) out.push({ mapId: `${company}-${level}`, role });
+  for (const season of SEASONAL_EVENT_IDS) {
+    for (const company of [1, 2, 3]) {
+      for (let level = 3; level <= 8; level++) {
+        for (const role of ["normal", "boss"]) out.push({ mapId: `${company}-${level}`, role, season });
+      }
     }
   }
   return Object.freeze(out);
 })();
 
-function buildHalloweenVariant(base, level, role) {
+function buildHalloweenVariant(base, level, role, season = "halloween") {
   const stats = halloweenMapStats(level, role);
   if (!stats) throw new Error(`Barème Halloween introuvable : ${role} x-${level}`);
   const cfg = JSON.parse(JSON.stringify(base));
-  // Convention d'affichage : "..::{ Boss X }::.." pour les boss.
-  cfg.name = role === "boss" ? "..::{ Boss Curcubitor }::.." : "-=[ Curcubitor ]=-";
+  const info = seasonalEventInfo(season);
+  // Convention d'affichage : "..::{ Boss X }::.." pour les boss Halloween.
+  cfg.name = role === "boss" ? info.bossName : info.normalName;
   cfg.hp = stats.hp;
   cfg.shield = stats.shield;
   cfg.bulletDmg = stats.bulletDmg;
@@ -220,12 +319,14 @@ export { buildHalloweenVariant };
 // Enregistre (une fois) la variante calibrée et retourne son nom de type.
 // (Enregistrement statique au chargement de NPC_TYPES : ici, simple lookup.)
 export function halloweenVariantFor(mapId, role, npcTypes) {
-  const key = halloweenVariantKey(mapId, role);
+  const season = activeSeasonalEvent() || "halloween";
+  const key = halloweenVariantKey(mapId, role, season);
   if (!key || !npcTypes || typeof npcTypes !== "object") return null;
   if (!npcTypes[key]) {
-    const base = npcTypes[role === "boss" ? "npc_Boss_Curcubitor" : "npc_Curcubitor"];
+    const info = seasonalEventInfo(season);
+    const base = npcTypes[role === "boss" ? info.bossBase : info.normalBase];
     if (!base) return null;
-    npcTypes[key] = buildHalloweenVariant(base, halloweenMapLevel(mapId), role);
+    npcTypes[key] = buildHalloweenVariant(base, halloweenMapLevel(mapId), role, season);
   }
   return key;
 }
@@ -343,8 +444,13 @@ export function halloweenCampBlocked(camp, hw) {
 
 // Après l'event, les slots persistés peuvent contenir des variantes :
 // les retirer pour qu'elles disparaissent vraiment.
+// Seules les variantes de la saison en cours restent.
 export function stripInactiveEventSlots(slots = [], now = new Date()) {
   if (!Array.isArray(slots)) return slots;
-  if (isHalloweenEventActive(now)) return slots;
-  return slots.filter((s) => !HALLOWEEN_VARIANT_RE.test(String(s?.type)));
+  const season = activeSeasonalEvent(now);
+  return slots.filter((s) => {
+    const t = String(s?.type);
+    if (!HALLOWEEN_VARIANT_RE.test(t)) return true;
+    return season != null && seasonOfEventType(t) === season;
+  });
 }

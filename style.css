@@ -1152,6 +1152,14 @@ body.phoneDockEditorOpen #ammoBar .phoneEditorSelected {
   color:#ffb066;
   text-shadow:0 0 10px rgba(255,150,50,.45);
 }
+/* Hiver Éternel : même compte à rebours, en blanc / bleu glacé. */
+.assemblyEventCountdown.isXmas {
+  color:#cfe6f5;
+}
+.assemblyEventCountdown.isXmas strong {
+  color:#f4faff;
+  text-shadow:0 0 10px rgba(150,205,255,.55);
+}
 .assemblyDetailHead h3 {
   margin:0;
   font-size:17px;

@@ -3434,6 +3434,37 @@ drainPlayerHits() {
           }
         }
       }
+      // Hiver Éternel : le Frostfather tire son canon à particules électrique
+      // 1×/s sur un joueur tiré au hasard (à portée, ou qui le tape), qu'il
+      // soit attaqué ou non. Remplace ses tirs normaux.
+      const ffCannon = NPC_TYPES[e.type]?.frostfatherCannon || null;
+      if (ffCannon) {
+        e.ffCannonCd = Math.max(0, Number(e.ffCannonCd || 0) - dt);
+        if (!frozen && e.ffCannonCd <= 0 && !(nowMs < Number(e._redirectSilenceUntil || 0))) {
+          const range = Math.max(1, Number(ffCannon.range) || 900);
+          const pool = [];
+          for (const [pid, p] of this.players) {
+            if (!p || p.dead) continue;
+            const d = Math.hypot(Number(p.x) - e.x, Number(p.y) - e.y);
+            const attacker = !!(e.dmgBy && e.dmgSeq === e.seq && e.dmgBy.has(String(pid))) && d <= range * 2;
+            const ok = this.validTarget(p) ? (d <= range || attacker) : this.retaliationOpen(e, pid, nowMs);
+            if (ok) pool.push({ id: String(pid), x: Number(p.x) || 0, y: Number(p.y) || 0 });
+          }
+          if (pool.length) {
+            const t = pool[(Math.random() * pool.length) | 0];
+            e.ffCannonCd = Math.max(0.25, Number(ffCannon.every) || 1);
+            this.playerHits.push({ playerId: t.id, npcUid: e.uid, damage: npcShotDamage(e), kind: "ffcannon" });
+            try {
+              if (this.shotFx.length > 48) this.shotFx.shift();
+              this.shotFx.push({ by: String(e.uid || ""), x: Math.round(e.x), y: Math.round(e.y),
+                tx: Math.round(t.x), ty: Math.round(t.y), key: "ffcannon", n: 1, npc: true,
+                tuid: t.id, miss: false, npcType: String(e.type || "") });
+            } catch {}
+          } else {
+            e.ffCannonCd = 0.25;
+          }
+        }
+      }
       // Boss QZ : garde la cible de son dernier tir entre deux tirs, et en
       // choisit une nouvelle (la plus loin) à chaque tir.
       if (e.qzBoss === true && !frozen) {
@@ -3452,7 +3483,7 @@ drainPlayerHits() {
       const chaseTargetOk = this.validTarget(chasePlayer) || this.retaliationOpen(e, chase ? chase.id : null, nowMs);
       // shootWithCreed (Hitac Givré) : tire aussi en plus de ses aptitudes.
       const creedBlocksShot = (creedCfg || blastCfg) && NPC_TYPES[e.type]?.shootWithCreed !== true;
-      if (!creedBlocksShot && !frozen && !(nowMs < Number(e._redirectSilenceUntil || 0)) && e.canShoot !== false && e.shootRate > 0 && chase && chaseTargetOk
+      if (!ffCannon && !creedBlocksShot && !frozen && !(nowMs < Number(e._redirectSilenceUntil || 0)) && e.canShoot !== false && e.shootRate > 0 && chase && chaseTargetOk
         && (!e.jpc || nowMs >= Number(e.jpcIshUntil || 0))) {
         const distance = Math.hypot(chase.x - e.x, chase.y - e.y);
         const shotRange = e.qzBoss === true ? this.qzBossRange(e) : e.shootRange;

@@ -287,7 +287,7 @@ import { STARMAP_NODES, STARMAP_UNIT, STARMAP_NODE, STARMAP_ART, STARMAP_JUMP_CH
 import { createStarMapLayout, findStarMapItinerary } from "./STARMAP_LAYOUT.js";
 import { getNpcCargoOres } from "../../NPC/NPC_CARGO.js";
 import { rollNpcAssemblyBox, rollNpcAssemblyDirect } from "../../NPC/NPC_ASSEMBLY.js";
-import { appendHalloweenCamps, applyHalloweenKill, halloweenCampBlocked, halloweenCountdown, halloweenPreloadTypes, halloweenRoleOf, isHalloweenBossVariant, isHalloweenEventActive, isHalloweenMap, isHalloweenMapActive, isHalloweenVariantType, normalizeHalloweenState, stripInactiveEventSlots, HALLOWEEN_DROP_NORMAL_RATE } from "../../NPC/NPC_HALLOWEEN.js";
+import { appendHalloweenCamps, applyHalloweenKill, halloweenCampBlocked, halloweenCountdown, halloweenPreloadTypes, halloweenRoleOf, isHalloweenBossVariant, isHalloweenEventActive, isHalloweenMap, isHalloweenMapActive, isHalloweenSeasonActive, isHalloweenVariantType, normalizeHalloweenState, seasonalCraftOpen, seasonalEventBoxFor, seasonalEventInfo, seasonOfEventType, activeSeasonalEvent, stripInactiveEventSlots, HALLOWEEN_DROP_NORMAL_RATE } from "../../NPC/NPC_HALLOWEEN.js";
 import { SUNDAY_DMG_MULT, SUNDAY_UFONIT_TYPE } from "../../NPC/NPC_SUNDAY.js";
 import { isMindfireType, isUltraNpcType, mindfireSunType, mindfireWaveFor, MINDFIRE_X_TYPE } from "../../NPC/NPC_MINDFIRE.js";
 import { LOCK_GOLD_SPR, LOCK_VIOLET_SPR } from "../../UI/UI_SPRITES.js";
@@ -4451,7 +4451,7 @@ function endTbrLinked(destroyFx) {
   const clones = Array.isArray(player.tbrClones) ? player.tbrClones : [];
   if (destroyFx) {
     for (const c of clones) {
-      try { spawnExplosion(Number(c.x || 0), Number(c.y || 0), 0.35); } catch {}
+      try { spawnExplosion(Number(c.x || 0), Number(c.y || 0), 1.0); } catch {}
     }
     try { SFX.play("npcDeath", { cooldown: 0 }); } catch {}
   }
@@ -19084,10 +19084,9 @@ function renderCraftingWindow(message = "") {
   const quantity = Math.max(1, Number(ui.craftingQuantity?.value || 1));
   const RARITY_RANK = { common: 0, rare: 1, epic: 2, legendary: 3 };
   // Event Halloween : recettes masquées hors event (items déjà craftés conservés).
-  let halloweenCraftActive = true;
-  try { halloweenCraftActive = isHalloweenEventActive(); } catch {}
+  const eventCraftOpen = (event) => { try { return seasonalCraftOpen(event); } catch { return false; } };
   const visibleRecipes = CRAFTING_RECIPES.filter(recipe => (RARITY_RANK[recipe.rarity] ?? 0) >= 1
-    && (recipe.event !== "halloween" || halloweenCraftActive));
+    && (!recipe.event || eventCraftOpen(recipe.event)));
   if (!visibleRecipes.some(entry => entry.id === selectedCraftingRecipeId)) {
     selectedCraftingRecipeId = visibleRecipes[0]?.id || CRAFTING_RECIPES[0]?.id || null;
   }
@@ -19141,7 +19140,7 @@ function renderCraftingWindow(message = "") {
     + `<div class="assemblyDetailHead">`
     + `<img class="assemblyMainIcon${Object.keys(recipe.output?.ships || {}).length ? " assemblyShip" : ""}" src="${escapeHtml(mainIcon)}" alt="" loading="lazy" draggable="false" onerror="this.onerror=null;this.src='${CRAFTING_FALLBACK_ICON}'">`
     + `<div class="assemblyTitleRow"><span class="assemblyRarity">${escapeHtml(rarity.name)}</span><h3>${escapeHtml(recipe.name)}</h3></div>`
-    + `<div class="assemblyDescCol"><p class="assemblyDescription" title="${escapeHtml(description)}">${escapeHtml(description).replace(/\n/g, "<br>")}${recipe.event === "halloween" ? `<br><span class="assemblyEventCountdown">Se termine dans <strong id="hwCountdown">${escapeHtml(formatHalloweenCountdown())}</strong></span>` : ``}</p>`
+    + `<div class="assemblyDescCol"><p class="assemblyDescription" title="${escapeHtml(description)}">${escapeHtml(description).replace(/\n/g, "<br>")}${recipe.event === "halloween" || recipe.event === "xmas" ? `<br><span class="assemblyEventCountdown${recipe.event === "xmas" ? " isXmas" : ""}">Se termine dans <strong id="hwCountdown">${escapeHtml(formatHalloweenCountdown())}</strong></span>` : ``}</p>`
     + (previewFirework ? `<button type="button" class="assemblyPreviewBtn" data-firework-preview="${escapeHtml(previewFirework.id)}" >${FIREWORK_PLAY_ICON}<span>Aperçu</span></button>` : ``)
     + `</div></div>`
     + `<div class="assemblyCols"><div class="assemblySubCard"><h4>Coût ×${formatInteger(quantity)}</h4><ul class="assemblyCosts">${costs}</ul></div>`
@@ -19152,7 +19151,7 @@ function renderCraftingWindow(message = "") {
   const ownershipBlock = getCraftingOwnershipBlock(user, recipe, quantity);
   if (ui.craftingBuildBtn) ui.craftingBuildBtn.disabled = !canAfford || Boolean(ownershipBlock);
   if (ui.craftingMessage) ui.craftingMessage.textContent = message || ownershipBlock || (!canAfford ? "Ressources insuffisantes." : "");
-  if (recipe?.event === "halloween") {
+  if (recipe?.event === "halloween" || recipe?.event === "xmas") {
     try { ensureHalloweenCountdownTick(); } catch {}
   }
 }
@@ -24286,7 +24285,18 @@ function shipEffectInfo() {
 function drawShipEffectOverlay(under = false, shipId = shipEffectFor) {
   const id = String(shipId || "");
   const info = ensureShipEffect(id);
-  if (!info || !!info.under !== !!under) return;
+  if (!info) return;
+  // Effets joués en plus (ex. Orcus 1 Ans : Smite + Elysium), chacun avec
+  // ses propres frames / taille / couche.
+  if (Array.isArray(info.also)) {
+    for (const extra of info.also) {
+      if (!extra || extra === id || Array.isArray(SHIP_EFFECTS[extra]?.also)) continue;
+      ctx.save();
+      try { drawShipEffectOverlay(under, extra); } catch {}
+      ctx.restore();
+    }
+  }
+  if (!!info.under !== !!under) return;
   const entry = shipEffectCache.get(id);
   if (!entry || !entry.ready) return;
   const shipEffectImgs = entry.imgs;
@@ -25088,7 +25098,7 @@ function tickLinkHeartbeat(realDt) {
   // Traiter aussi les fins de session quand linkDead gele la simulation.
   for (const K of drainNetAdminKickInbox()) {
     if (!K?.title) {
-      try { spawnExplosion(player.x, player.y, 1.4); } catch {}
+      try { spawnExplosion(player.x, player.y, 1.0); } catch {}
       try { SFX.play("npcDeath", { cooldown: 0 }); } catch {}
     }
     try { netDisconnect(); } catch {}
@@ -32749,7 +32759,7 @@ function collectableAllowedOnCurrentMap(cfg, mapId = currentMapId()) {
 
 function collectableEventActive(cfg) {
   if (cfg?.event === "halloween") {
-    try { return isHalloweenEventActive(); } catch { return false; }
+    try { return isHalloweenSeasonActive(); } catch { return false; }
   }
   if (cfg?.event === "winter") {
     try { return isWinterEventActive(); } catch { return false; }
@@ -33228,7 +33238,7 @@ const WINTER_BONUS_BOX_SPRITE = {
 function collectableSpriteFor(type) {
   const t = String(type || "");
   if (t === "Cargo_Box") {
-    try { if (isHalloweenEventActive()) return CANDY_BOX_SPRITE; } catch {}
+    try { if (isHalloweenSeasonActive()) return CANDY_BOX_SPRITE; } catch {}
   }
   if (t === "Bonus_Box") {
     try { if (isWinterEventActive()) return WINTER_BONUS_BOX_SPRITE; } catch {}
@@ -33306,7 +33316,7 @@ function grantPersonalSun(type, x, y, mapId) {
     const jy = (Number(y) || 0) + rand(-70, 70);
     return spawnCollectableAt(type, jx, jy, {
       armed: false,
-      fromNpc: type === "Mindfire_Sun_Box" ? "npc_Mindfire_Behemoth" : type === "Mindfire_X_Sun_Box" ? MINDFIRE_X_TYPE : type === "Boss_Cucurbitor_Box" ? "npc_Boss_Curcubitor" : "npc_Invoke_XVI",
+      fromNpc: type === "Mindfire_Sun_Box" ? "npc_Mindfire_Behemoth" : type === "Mindfire_X_Sun_Box" ? MINDFIRE_X_TYPE : type === "Boss_Cucurbitor_Box" ? "npc_Boss_Curcubitor" : type === "Frostfather_Chest" ? "npc_Boss_Frostfather" : "npc_Invoke_XVI",
       despawnAfter: 0,
       onlyBy: String(netMyId()),
     });
@@ -33845,7 +33855,7 @@ function applyCollectableReward(c) {
     // Box de boss (rares, gros contenu) : sauvegarde immédiate au lieu
     // d'attendre l'autosave de 15 s.
     // Booty box : la clé est déjà décomptée côté serveur, contenu sauvé aussitôt.
-    if (["Sun_Box", "Mindfire_Sun_Box", "Mindfire_X_Sun_Box", "Boss_Cucurbitor_Box"].includes(String(c?.type || "")) || bootyKeyForBox(c?.type)) {
+    if (["Sun_Box", "Mindfire_Sun_Box", "Mindfire_X_Sun_Box", "Boss_Cucurbitor_Box", "Frostfather_Chest"].includes(String(c?.type || "")) || bootyKeyForBox(c?.type)) {
       try { saveProgressNow(); } catch {}
       try { if (netActive()) flushNetUser().catch(() => {}); } catch {}
     }
@@ -33957,7 +33967,8 @@ function sweepExpiredEventBoxes(dt) {  eventBoxSweepT += Number(dt) || 0;
   for (let i = collectables.length - 1; i >= 0; i--) {
     const c = collectables[i];
     const t = String(c?.type || "");
-    const halloweenBox = t === "Pumpkin_Box" || t === "Cucurbitor_Box" || t === "Boss_Cucurbitor_Box";
+    const halloweenBox = t === "Pumpkin_Box" || t === "Cucurbitor_Box" || t === "Boss_Cucurbitor_Box"
+      || t === "Snowborn_Box" || t === "Frostfather_Chest";
     const winterBox = t === "Winter_Gift_Box";
     const thanksgivingBox = t === "Thanksgiving_Box";
     if (!(halloweenBox && !active) && !(winterBox && !winterActive) && !(thanksgivingBox && !thanksgivingActive)) continue;
@@ -34620,7 +34631,7 @@ function fxDensityCap(base) {
 const HALLOWEEN_BOX_TINT = "rgba(255,130,0,0.38)";
 function seasonalBoxTint(type) {
   if (String(type || "") !== "Bonus_Box") return null;
-  try { if (isHalloweenEventActive()) return HALLOWEEN_BOX_TINT; } catch {}
+  try { if (isHalloweenSeasonActive()) return HALLOWEEN_BOX_TINT; } catch {}
   return null;
 }
 const boxTintCache = new Map();
@@ -34755,11 +34766,10 @@ function drawActiveMines(ox, oy) {
         try { spawnPulseFx(x, y, 1, false); } catch {}
         try { playNetSpatialSound("pulseIEM", x, y); } catch {}
       } else {
-        // Autres mines : explosion de NPC à l'échelle de la mine (~3× sa
-        // taille, sprite 300 px) + son d'explosion de NPC. Type "player" :
+        // Autres mines : explosion de NPC (même taille x1 que partout) +
+        // son d'explosion de NPC. Type "player" :
         // toujours visible, même si les explosions de NPC sont coupées.
-        const size = Math.max(Number(type.frameW) || 0, Number(type.frameH) || 0, 24);
-        try { spawnExplosion(x, y, Math.max(0.25, (size * 3) / (EXPLOSION_PACK.w || 300)), "player"); } catch {}
+        try { spawnExplosion(x, y, 1.0, "player"); } catch {}
         // SLM-01 : son propre (sabshot pirate) ; les autres : explosion de NPC.
         // (cooldown 0.5 s sur le son SLM : si notre vaisseau est touché, le
         // son de ralenti joué au même moment ne fait pas doublon.)
@@ -36981,8 +36991,10 @@ function killRewards(e) {
       && (e.type === "npc_Invoke_XVI" || isMindfireType(e.type) || isHalloweenBossVariant(e.type))) {
       const sunType = (serverReward.sunType === "Mindfire_Sun_Box" || serverReward.sunType === "Mindfire_X_Sun_Box" || isMindfireType(e.type))
         ? mindfireSunType(e.type)
-        : (serverReward.sunType === "Boss_Cucurbitor_Box" || isHalloweenBossVariant(e.type))
-          ? "Boss_Cucurbitor_Box" : "Sun_Box";
+        : isHalloweenBossVariant(e.type)
+          ? (seasonalEventBoxFor(e.type) || "Boss_Cucurbitor_Box")
+          : (serverReward.sunType === "Boss_Cucurbitor_Box" || serverReward.sunType === "Frostfather_Chest")
+            ? serverReward.sunType : "Sun_Box";
       const sunKey = `${String(e._netUid || "")}:${Number(e._netSeq) || 0}`;
       if (!claimedSunKeys.has(sunKey)) {
         claimedSunKeys.add(sunKey);
@@ -37978,7 +37990,7 @@ function processDeaths() {
     try { sunEvs = drainNetSunInbox(); } catch { sunEvs = null; }
     if (sunEvs && sunEvs.length) {
       for (const s of sunEvs) {
-        if (!s || (s.sunType !== "Sun_Box" && s.sunType !== "Mindfire_Sun_Box" && s.sunType !== "Mindfire_X_Sun_Box" && s.sunType !== "Boss_Cucurbitor_Box")) continue;
+        if (!s || (s.sunType !== "Sun_Box" && s.sunType !== "Mindfire_Sun_Box" && s.sunType !== "Mindfire_X_Sun_Box" && s.sunType !== "Boss_Cucurbitor_Box" && s.sunType !== "Frostfather_Chest")) continue;
         const key = `${String(s.uid || "")}:${Number(s.seq) || 0}`;
         if (claimedSunKeys.has(key)) continue;
         claimedSunKeys.add(key);
@@ -38064,7 +38076,7 @@ function playNpcDeathFxOnce(enemy) {
   // Relais de la Low : chargé, pas détruit (il reste affiché activé).
   if (NPC_TYPES[enemy.type]?.noDeathExplosion === true) { enemy._deathFxPlayed = true; return; }
   enemy._deathFxPlayed = true;
-  spawnExplosion(enemy.x, enemy.y, enemy.isBoss ? 1.6 : 1.0);
+  spawnExplosion(enemy.x, enemy.y, 1.0); // même taille pour tous les NPC
   const audibleDeath = !enemy._netUid || netAudioVolume(enemy.x, enemy.y) > 0;
   if (!audibleDeath) return;
   for (const sound of ["pShotX1", "pShotX2", "pShotX3", "pShotX4", "pShotX6", "pShotSab"]) {
@@ -38109,7 +38121,7 @@ function processDeathsMeasured() {
     }
 
     if (!e.suppressDeathExplosion && e._deathFxPlayed !== true && NPC_TYPES[e.type]?.noDeathExplosion !== true) {
-      spawnExplosion(e.x, e.y, e.isBoss ? 1.6 : 1.0);
+      spawnExplosion(e.x, e.y, 1.0); // même taille pour tous les NPC
       const audibleDeath = !e._netUid || netAudioVolume(e.x, e.y) > 0;
       if (audibleDeath) {
       // Atténue les lasers avant le son de mort pour une destruction réelle.
@@ -38134,7 +38146,7 @@ function processDeathsMeasured() {
           if (!claimedSunKeys.has(sunKey)) {
             claimedSunKeys.add(sunKey);
             if (claimedSunKeys.size > 64) claimedSunKeys.delete(claimedSunKeys.keys().next().value);
-            grantPersonalSun(isMindfireType(e.type) ? mindfireSunType(e.type) : isHalloweenBossVariant(e.type) ? "Boss_Cucurbitor_Box" : "Sun_Box", e.x, e.y, String(window.__CURRENT_MAP_ID__ || ""));
+            grantPersonalSun(isMindfireType(e.type) ? mindfireSunType(e.type) : isHalloweenBossVariant(e.type) ? (seasonalEventBoxFor(e.type) || "Boss_Cucurbitor_Box") : "Sun_Box", e.x, e.y, String(window.__CURRENT_MAP_ID__ || ""));
           }
         }
       } catch {}
@@ -38167,14 +38179,12 @@ if (rules?.convoy === true) {
 const cargoOnlyDropMap = (() => { try { const m = currentMapId(); return m === "low" || m === "qz"; } catch { return false; } })();
 if (cargoOnlyDropMap) dropType = "Cargo_Box";
 
-// Event Halloween : les Curcubitors droppent des box à bonbons
-// (boss 100 %, normaux 45 %). Seul le propriétaire du loot la voit,
-// comme les cargos (ownsNpcLoot ci-dessous).
+// Events saisonniers : les NPC d'event droppent la box de leur saison
+// (Box de Cucurbitors / Box de Snowborn ; boss : box/coffre perso).
+// Seul le propriétaire du loot la voit, comme les cargos (ownsNpcLoot).
 const hwDropRole = isHalloweenVariantType(e.type) ? halloweenRoleOf(e.type) : null;
-if (hwDropRole === "boss") {
-  dropType = "Boss_Cucurbitor_Box";
-} else if (hwDropRole === "normal") {
-  dropType = "Cucurbitor_Box";
+if (hwDropRole) {
+  dropType = seasonalEventBoxFor(e.type) || (hwDropRole === "boss" ? "Boss_Cucurbitor_Box" : "Cucurbitor_Box");
 }
 
 if (
@@ -41523,7 +41533,7 @@ function npcShotSoundFor(e) {
   else if (/Protegit|Kucurbium/i.test(n)) sound = "npcShotProtegit";
   else if (/Devolarium|Sibelon(?!it)/i.test(n)) sound = "npcShotDevolarium";
   else if (/Kristall|Skoll|Plague|Gygerthrall|Icy|Frozen|Viral|Blighted/i.test(n)) sound = "npcShotCrystal";
-  else if (/Lordakia|Lordakium|Sibelonit|Curcubitor|Mordon|Demon_drone/i.test(n)) sound = "npcShotNettel";
+  else if (/Lordakia|Lordakium|Sibelonit|Curcubitor|Snowborn|Mordon|Demon_drone/i.test(n)) sound = "npcShotNettel";
   else if (/Demaner_Freighter/i.test(n)) sound = "npcShotJob";
   else if (/Demaner|SaNeJiEwZ/i.test(n)) sound = "npcShotX4";
   if (!sound) {
@@ -42448,7 +42458,7 @@ function syncNetNpcs(dt) {
   try {
     for (const B of drainNetAdminBoomInbox()) {
       if (!B) continue;
-      try { spawnExplosion(Number(B.x) || 0, Number(B.y) || 0, 1.4); } catch {}
+      try { spawnExplosion(Number(B.x) || 0, Number(B.y) || 0, 1.0); } catch {}
       playWorldSound("npcDeath", Number(B.x), { cooldown: 0 });
     }
   } catch {}
@@ -42534,9 +42544,15 @@ function onHalloweenNpcKilled(e) {
   saveHalloweenState(mapId, res.state);
   if (res.transition === "toBoss") {
     purgeHalloweenNormals();
-    try { showNotification("50 Curcubitors éliminés ! 3 Boss Curcubitors apparaissent !", 5, "info"); } catch {}
+    try {
+      if (seasonOfEventType(e?.type) === "xmas") showNotification("50 Snowborns éliminés ! 3 Frostfathers apparaissent !", 5, "info");
+      else showNotification("50 Curcubitors éliminés ! 3 Boss Curcubitors apparaissent !", 5, "info");
+    } catch {}
   } else if (res.transition === "toNormal") {
-    try { showNotification("Boss Curcubitors éliminés ! Les Curcubitors reviennent…", 5, "info"); } catch {}
+    try {
+      if (seasonOfEventType(e?.type) === "xmas") showNotification("Frostfathers éliminés ! Les Snowborns reviennent…", 5, "info");
+      else showNotification("Boss Curcubitors éliminés ! Les Curcubitors reviennent…", 5, "info");
+    } catch {}
   }
 }
 
@@ -42566,7 +42582,10 @@ function syncHalloweenLive(curMap) {
         if (r && typeof r.catch === "function") r.catch(() => {});
       } catch {}
     }
-    try { showNotification("Event Halloween : les Curcubitors envahissent la map !", 5, "info"); } catch {}
+    try {
+      if (activeSeasonalEvent() === "xmas") showNotification("Hiver Éternel : les Snowborns envahissent la map !", 5, "info");
+      else showNotification("Event Halloween : les Curcubitors envahissent la map !", 5, "info");
+    } catch {}
   } else if (!active && has) {
     // Fin d'event en direct : purge les instances et retire camps + slots.
     purgeHalloweenInstances(null);
@@ -44617,11 +44636,40 @@ function spawnQzBossShotVisual(ev, from) {
   playNpcShotSound(from || { type: "npc_Gygerim_Overlord", x: sx0, y: sy0 });
 }
 
+// Hiver Éternel : canon à particules électrique du Frostfather (même
+// animation et même son que le canon électrique des joueurs). Visuel seul :
+// les dégâts viennent du serveur (multi) ou de la balle locale (solo).
+function spawnFrostfatherCannonVisual(from, tx, ty) {
+  const sx = Number(from?.x), sy = Number(from?.y);
+  if (![sx, sy, tx, ty].every(Number.isFinite)) return;
+  preloadRaygun();
+  raygunFx.push({ shot: PCANNON_SHOTS[PCANNON_ELECTRO_IDX], t0: performance.now(), ax: sx, ay: sy,
+    ar: Number(from?.r) || 52, tx, ty });
+  if (raygunFx.length > 6) raygunFx.shift();
+  if (from) from.angle = Math.atan2(ty - sy, tx - sx);
+  playPcannonSound("pcannonShot", sx, sy, false);
+}
+function spawnNetFrostfatherShot(ev, from) {
+  const tuid = String(ev.tuid || "");
+  let tx = Number(ev.tx), ty = Number(ev.ty);
+  if (tuid === String(netMyId())) {
+    if (player.dead) return;
+    tx = player.x; ty = player.y;
+  } else {
+    try {
+      const fr = getNetplayRemotes().get(tuid);
+      if (fr && !fr.dead) { tx = Number(fr.rx ?? fr.x); ty = Number(fr.ry ?? fr.y); }
+    } catch {}
+  }
+  spawnFrostfatherCannonVisual(from || { x: Number(ev.x), y: Number(ev.y), r: 52 }, tx, ty);
+}
+
 function spawnNetShotVisual(ev) {
   // Tir NPC<->JPC partagé : streak rouge téléguidé (aucune collision).
   if (ev && ev.npcShot === true) {
     const from = enemies.find(e => e?.hp > 0 && e._netUid === String(ev.by || ""));
     if (String(ev.npcType || from?.type || "") === "npc_Gygerim_Overlord") { spawnQzBossShotVisual(ev, from); return; }
+    if (String(ev.key || "") === "ffcannon") { spawnNetFrostfatherShot(ev, from); return; }
     const target = enemies.find(e => e?.hp > 0 && e._netUid === String(ev.tuid || ""));
     if (!target) return;
     const cfg = NPC_TYPES[from?.type || ev.npcType] || {};
@@ -49607,6 +49655,10 @@ function enemyShoot(e, dt, combatTarget = player) {
   // Multi : ses tirs viennent du serveur (évènement "shot", spawnNetShotVisual),
   // même cible et même instant pour tous ; aucun tir local.
   if (qzBossShot && e._netUid && isSharedZone()) return;
+  // Frostfather (Hiver Éternel) : son canon vient du serveur en multi ;
+  // en solo, 1 tir/s sur le joueur à portée du canon (visuel du canon).
+  const ffCannon = NPC_TYPES[e.type]?.frostfatherCannon || null;
+  if (ffCannon && e._netUid && isSharedZone()) return;
 
   e.shootCd = (e.shootCd ?? 0) - dt;
   if (e.shootCd > 0) return;
@@ -49616,7 +49668,7 @@ function enemyShoot(e, dt, combatTarget = player) {
     return;
   }
 
-  const r = qzBossShot ? Infinity : (e.shootRange || 0);
+  const r = qzBossShot ? Infinity : ffCannon ? Math.max(e.shootRange || 0, Number(ffCannon.range) || 900) : (e.shootRange || 0);
   const d2p = dist2(e.x, e.y, combatTarget.x, combatTarget.y);
 
   if (d2p > r * r) {
@@ -49625,8 +49677,9 @@ function enemyShoot(e, dt, combatTarget = player) {
   }
 
   const baseCd = 1 / Math.max(0.001, e.shootRate || 1);
-  e.shootCd = e.isJpcBot === true ? 1 : qzBossShot ? 2 : baseCd * (0.85 + Math.random() * 0.3);
-  playNpcShotSound(e);
+  e.shootCd = e.isJpcBot === true ? 1 : qzBossShot ? 2 : ffCannon ? Math.max(0.25, Number(ffCannon.every) || 1) : baseCd * (0.85 + Math.random() * 0.3);
+  if (ffCannon) spawnFrostfatherCannonVisual(e, combatTarget.x, combatTarget.y);
+  else playNpcShotSound(e);
 
   const ang0 = Math.atan2(combatTarget.y - e.y, combatTarget.x - e.x);
   // ✅ Pattern de tir joueur (ex. police Awakened) : volée réelle en paire
@@ -53040,7 +53093,7 @@ if ((e.type === "npc_Cubikon" || e.cubikonMinions) && e._animPhase) {
           const rrK = (cfgE.explodeRadius || 180);
           const d2K = dist2(e.x, e.y, player.x, player.y);
           if (d2K <= rrK * rrK) {
-            spawnExplosion(e.x, e.y, 1.4);
+            spawnExplosion(e.x, e.y, 1.0); // même taille pour tous les NPC
             playWorldSound("pirateKamikaze", e.x, { cooldown: 0.1 });
             const dmgK = Number(cfgE.explodeDmg || 12000);
             hurtPlayer(dmgK, e);
@@ -53138,7 +53191,7 @@ if ((e.type === "npc_Cubikon" || e.cubikonMinions) && e._animPhase) {
       const hit = d2 <= rr * rr;
 
           if (hit) {
-            spawnExplosion(e.x, e.y, 1.4);
+            spawnExplosion(e.x, e.y, 1.0); // même taille pour tous les NPC
             playWorldSound("pirateKamikaze", e.x, { cooldown: 0.1 });
 
             const dmg = Number(cfgTouch.explodeDmg || 12000);
@@ -53304,7 +53357,7 @@ function currentMapBackgroundSrc() {
     }
   } catch {}
   try {
-    if (isHalloweenEventActive()) return currentHalloweenBackgroundSrc();
+    if (isHalloweenSeasonActive()) return currentHalloweenBackgroundSrc();
   } catch {}
   const mapId = String(window.__CURRENT_MAP_ID__ || "").toLowerCase();
   return MAP_BACKGROUND_BY_MAP[mapId] || MAP_BACKGROUND.src;
@@ -53312,7 +53365,7 @@ function currentMapBackgroundSrc() {
 
 loadImage(MAP_BACKGROUND.src, { priority: true });
 try {
-  if (isHalloweenEventActive()) loadImage(currentHalloweenBackgroundSrc(), { priority: true });
+  if (isHalloweenSeasonActive()) loadImage(currentHalloweenBackgroundSrc(), { priority: true });
 } catch {}
 // Précharge la variante adaptée si l'écran change (redim / drag inter-écrans).
 // Enregistré une seule fois : drawMapBackground() bascule tout seul
@@ -53324,7 +53377,7 @@ if (!window.__hwBgResizeHook) {
     clearTimeout(__bgResizeT);
     __bgResizeT = setTimeout(() => {
       try {
-        if (isHalloweenEventActive()) loadImage(currentHalloweenBackgroundSrc(), { priority: false });
+        if (isHalloweenSeasonActive()) loadImage(currentHalloweenBackgroundSrc(), { priority: false });
       } catch {}
     }, 250);
   });
@@ -53626,7 +53679,7 @@ function loadMapArrivalGeometry(mapId, portalId = null) {
 // - sinon : juste le téléchargement + décodage de l'image.
 async function prepareMapBackground(mapId, arrival = null, { all = false, priority = false } = {}) {
   try {
-    if (isHalloweenEventActive()) return false;
+    if (isHalloweenSeasonActive()) return false;
   } catch {}
   const src = mapBackgroundSrcFor(mapId);
   const img = await loadImage(src, { priority });

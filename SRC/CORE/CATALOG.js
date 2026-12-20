@@ -450,7 +450,8 @@ export const CATALOG = {
       price: balancedDesignPrice(p),
       design: { id: p.id, base: getShipDesignBaseId(p.id) },
       // Designs Neon : assemblage uniquement (SRC/DATA/CRAFTING.js).
-      ...(/_neon$/.test(String(p.id)) ? { shopHidden: true } : {}),
+      // Orcus 1 Ans : passe de combat / assemblage uniquement.
+      ...(/_neon$|^orcus_anniv/.test(String(p.id)) ? { shopHidden: true } : {}),
     })),
 };
 

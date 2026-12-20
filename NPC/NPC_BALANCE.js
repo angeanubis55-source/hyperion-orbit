@@ -226,6 +226,9 @@ export const NPC_REWARDS = Object.freeze({
   npc_Hitac_Minion_Frost: { credits: 25000000, exp: 25000000, honor: 25000 },
   npc_Boss_Curcubitor: { credits: 163841, exp: 20480, honor: 63 },
   npc_Curcubitor: { credits: 1001, exp: 800, honor: 4 },
+  // Hiver Éternel : bases identiques aux Curcubitors (variantes par map calibrées).
+  npc_Snowborn: { credits: 1001, exp: 800, honor: 4 },
+  npc_Boss_Frostfather: { credits: 163841, exp: 20480, honor: 63 },
   npc_Skoll: { credits: 1000000, exp: 25000, honor: 100 },
   npc_Skoll_280: { credits: 1000000, exp: 25000, honor: 100 },
   npc_Emperor_Streuner: { credits: 12000000, exp: 900000, honor: 4500 },

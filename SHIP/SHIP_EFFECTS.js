@@ -45,6 +45,10 @@ export const SHIP_EFFECTS = {
   "orcus_guardian": { path: "SHIP/SHIP_EFFECTS/SHIP_ORCUS-GUARDIAN_EFFET/", frames: 135, w: 256, h: 256 },
   "orcus_osiris": { path: "SHIP/SHIP_EFFECTS/SHIP_ORCUS-OSIRIS_EFFET/", frames: 55, w: 300, h: 244 },
   "orcus_smite": { path: "SHIP/SHIP_EFFECTS/SHIP_ORCUS-SMITE_EFFET/", frames: 53, w: 300, h: 244 },
+  // Orcus 1 Ans (Chrome / Spécial Gold) : effet Smite + effet Elysium en même
+  // temps (`also` : effets d'autres vaisseaux joués en plus, chacun le sien).
+  "orcus_anniv": { path: "SHIP/SHIP_EFFECTS/SHIP_ORCUS-SMITE_EFFET/", frames: 53, w: 300, h: 244, also: ["orcus_elysium"] },
+  "orcus_anniv_gold": { path: "SHIP/SHIP_EFFECTS/SHIP_ORCUS-SMITE_EFFET/", frames: 53, w: 300, h: 244, also: ["orcus_elysium"] },
   "paladin_empyrian": { path: "SHIP/SHIP_EFFECTS/SHIP_PALADIN-EMPYRIAN_EFFET/", frames: 94, w: 500, h: 500 },
   "paladin_guardian": { path: "SHIP/SHIP_EFFECTS/SHIP_PALADIN-GUARDIAN_EFFET/", frames: 135, w: 256, h: 256 },
   "pusat_plus_empyrian": { path: "SHIP/SHIP_EFFECTS/SHIP_PUSAT-PLUS-EMPYRIAN_EFFET/", frames: 94, w: 501, h: 501 },

@@ -1,6 +1,6 @@
 "use strict";
 import { buyPassShopOfferOnline, claimBattlepassObjective, getCurrentUserFull, PASS_SHOP_OFFERS } from "../SRC/CORE/ACCOUNT.js";
-import { BATTLEPASS_OBJECTIVES, normalizeBattlepassState } from "../QUEST/BATTLEPASS.js";
+import { battlepassObjectives, normalizeBattlepassState } from "../QUEST/BATTLEPASS.js";
 import { ITEM_RARITIES } from "../SRC/DATA/ITEM_RARITIES.js";
 import { halloweenCountdown, isHalloweenEventActive } from "../NPC/NPC_HALLOWEEN.js";
 import { escapeHtml } from "./UI_DOM.js";
@@ -52,7 +52,7 @@ export function initBattlepassUI() {
     const ownedKeys = Math.max(0, Math.floor(Number(user?.inventory?.resources?.battlepass_key) || 0));
     if (keys) keys.textContent = `Clés : ${ownedKeys}`;
     const done = st.claimed.length;
-    if (status) status.textContent = `${done}/${BATTLEPASS_OBJECTIVES.length} récompenses récupérées`;
+    if (status) status.textContent = `${done}/${battlepassObjectives().length} récompenses récupérées`;
   }
 
   function renderObjectives() {
@@ -60,7 +60,7 @@ export function initBattlepassUI() {
     const st = normalizeBattlepassState(user?.battlepass);
     renderHead(user, st);
     list.innerHTML = "";
-    for (const def of BATTLEPASS_OBJECTIVES) {
+    for (const def of battlepassObjectives()) {
       const progress = Math.max(0, Math.floor(Number(st.progress[def.id]) || 0));
       const complete = progress >= def.amount;
       const claimed = st.claimed.includes(def.id);
@@ -112,7 +112,7 @@ export function initBattlepassUI() {
     if (!active) {
       const empty = document.createElement("div");
       empty.className = "passShopEmpty";
-      empty.textContent = "Event Halloween terminé.";
+      empty.textContent = "Event terminé.";
       shop.appendChild(empty);
       return;
     }
@@ -134,8 +134,10 @@ export function initBattlepassUI() {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "passRoll";
-      btn.textContent = offer.kind === "module" ? `Tirer (${cost})` : `Acheter (${cost})`;
-      btn.disabled = ownedKeys < cost;
+      // Vaisseau : un seul par compte.
+      const ownedShip = offer.kind === "ship" && Array.isArray(user?.inventory?.ships) && user.inventory.ships.includes(offer.shipId);
+      btn.textContent = ownedShip ? "Possédé" : offer.kind === "module" ? `Tirer (${cost})` : `Acheter (${cost})`;
+      btn.disabled = ownedShip || ownedKeys < cost;
       btn.addEventListener("click", async () => {
         try {
           const res = await buyPassShopOfferOnline(offer.id);

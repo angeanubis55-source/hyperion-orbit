@@ -1,5 +1,5 @@
 import { NPC_REWARDS, resolveNpcReward } from "./NPC_BALANCE.js";
-import { HALLOWEEN_VARIANT_SPECS, buildHalloweenVariant, halloweenVariantKey } from "./NPC_HALLOWEEN.js";
+import { HALLOWEEN_VARIANT_SPECS, buildHalloweenVariant, halloweenVariantKey, seasonalEventInfo } from "./NPC_HALLOWEEN.js";
 
 export const NPC_TYPES = {
 
@@ -1659,6 +1659,32 @@ export const NPC_TYPES = {
     bulletSprite: { src: "COMBAT/MUNITIONS/JOB.png", w: 43, h: 12, glow: true, rotateOffset: Math.PI },
     ammoKey: "job",
     r: 18, hp: 10000, shield: 7500, speed: 250, bulletDmg: 100, bulletSpeed: 4500, shootRange: 550,
+  },
+  // Hiver Éternel (NPC_HALLOWEEN, saison "xmas") : même mécanique et mêmes
+  // stats par map que les Curcubitors (variantes calibrées ci-dessous).
+  // Snowborn = apparence du Bonhome de la GG d'hiver, tirs en boules de neige.
+  npc_Snowborn: {
+    name: "-=[ Snowborn ]=-",
+    sprite: { path: "NPC/NPC_SPRITES/SNOWMAN/", frames: 32, firstNumber: 1, ext: ".png", w: 113, h: 100, angleOffset: Math.PI, flipX: false, flipY: false },
+    playSprite: false,
+    passiveNative: false,
+    spriteSpeed: 0,
+    bulletSprite: { snowball: true, size: 15 },
+    r: 30, hp: 10000, shield: 7500, speed: 250, bulletDmg: 100, bulletSpeed: 1600, shootRange: 550,
+  },
+  // Frostfather = apparence du Santa-1100101 de la GG d'hiver. Pas de tir
+  // classique : 1 tir par seconde du canon à particules électrique sur un
+  // joueur au hasard parmi ceux à proximité ou qui l'attaquent
+  // (frostfatherCannon, tranché par le serveur : SCRIPTS/NPC_ROOM.js).
+  npc_Boss_Frostfather: {
+    name: "-=[ Frostfather ]=-",
+    sprite: { path: "NPC/NPC_SPRITES/SANTA_1100101/", frames: 32, firstNumber: 1, ext: ".png", w: 289, h: 256 },
+    playSprite: false,
+    passiveNative: false,
+    spriteSpeed: 0,
+    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    frostfatherCannon: Object.freeze({ every: 1, range: 900 }),
+    r: 52, hp: 200000, shield: 150000, speed: 250, bulletDmg: 1500, bulletSpeed: 4500, shootRange: 550,
   },
   npc_Skoll: {
     name: "-=[ Skoll ]=-",
@@ -3894,15 +3920,16 @@ for (const [type, npc] of Object.entries(NPC_TYPES)) {
   npc.honor = reward.honor;
 }
 
-// Event Halloween : 36 variantes calibrées par map (x-3..x-8 × normal/boss),
-// enregistrées d'office pour que client ET serveur les connaissent sans
-// timing (rendu multi, stats serveur, préchargements).
+// Event Halloween / Hiver Éternel : 36 variantes par saison calibrées par
+// map (x-3..x-8 × normal/boss), enregistrées d'office pour que client ET
+// serveur les connaissent sans timing (rendu multi, stats serveur, préchargements).
 for (const spec of HALLOWEEN_VARIANT_SPECS) {
-  const key = halloweenVariantKey(spec.mapId, spec.role);
+  const key = halloweenVariantKey(spec.mapId, spec.role, spec.season);
   if (!key || NPC_TYPES[key]) continue;
-  const base = NPC_TYPES[spec.role === "boss" ? "npc_Boss_Curcubitor" : "npc_Curcubitor"];
-  if (!base) throw new Error(`Base Halloween manquante pour ${key}`);
-  NPC_TYPES[key] = buildHalloweenVariant(base, Number(spec.mapId.split("-")[1]), spec.role);
+  const info = seasonalEventInfo(spec.season);
+  const base = NPC_TYPES[spec.role === "boss" ? info.bossBase : info.normalBase];
+  if (!base) throw new Error(`Base de l'event manquante pour ${key}`);
+  NPC_TYPES[key] = buildHalloweenVariant(base, Number(spec.mapId.split("-")[1]), spec.role, spec.season);
 }
 
 // GG d'hiver : attaquants du convoi du Père Noël. Variantes <=< Nom >=> :

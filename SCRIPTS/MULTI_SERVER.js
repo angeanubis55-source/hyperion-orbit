@@ -721,7 +721,7 @@ import { GAME_VERSION } from "../SRC/DATA/VERSION.js";
 import { COLLECTABLE_TYPES } from "../SRC/DATA/COLLECTABLES.js";
 import { bootyBoxActiveToday, bootyKeyForBox, BOOTY_KEY_TYPES } from "../SRC/DATA/BOOTY.js";
 import { EXTRA_TYPES } from "../SRC/DATA/EXTRAS.js";
-import { HALLOWEEN_END, HALLOWEEN_START, HALLOWEEN_TIME_ZONE, isHalloweenBossVariant, isHalloweenEventActive } from "../NPC/NPC_HALLOWEEN.js";
+import { HALLOWEEN_END, HALLOWEEN_START, HALLOWEEN_TIME_ZONE, activeSeasonalEvent, isHalloweenBossVariant, isHalloweenEventActive, isHalloweenSeasonActive, seasonalEventBoxFor } from "../NPC/NPC_HALLOWEEN.js";
 import { SUNDAY_MODULE_CHANCE, SUNDAY_RARE_CHANCE, SUNDAY_TICKET_CHANCE, SUNDAY_TICKET_QTY, SUNDAY_AMMO_CHANCE, SUNDAY_AMMO_TYPE, SUNDAY_AMMO_QTY, isSundayBossVariant } from "../NPC/NPC_SUNDAY.js";
 import { GROUP_BOOSTER_BONUS } from "../SRC/DATA/BOOSTERS.js";
 import { STARMAP_JUMP_REUSE_SEC } from "../SRC/DATA/STARMAP.js";
@@ -2438,7 +2438,7 @@ let nextId = 1;
 
 // Box d'event : actives seulement pendant leur event (Halloween / hiver).
 function collectableEventOn(cfg) {
-  if (cfg?.event === "halloween") return isHalloweenEventActive();
+  if (cfg?.event === "halloween") return isHalloweenSeasonActive();
   if (cfg?.event === "winter") return isWinterEventActive();
   if (cfg?.event === "thanksgiving") return isThanksgivingActive();
   // Booty box : une couleur par jour (heure de Paris), toute l'année.
@@ -3363,7 +3363,7 @@ function awardNpcDeaths(mapId, deaths) {
     const isSunBoss = death.type === "npc_Invoke_XVI" || isMindfireType(death.type) || isHalloweenBossVariant(death.type) || isSundayBossVariant(death.type);
     const sunType = isMindfireType(death.type) ? mindfireSunType(death.type)
       : death.type === "npc_Invoke_XVI" ? "Sun_Box"
-      : isHalloweenBossVariant(death.type) ? "Boss_Cucurbitor_Box" : null;
+      : isHalloweenBossVariant(death.type) ? (seasonalEventBoxFor(death.type) || "Boss_Cucurbitor_Box") : null;
     // UFONIT : pas de box perso (loterie module dédiée plus bas).
     if (isSunBoss && sunType && !announcedNpcSuns.has(deathKey)) {
       announcedNpcSuns.set(deathKey, now);
@@ -6253,8 +6253,8 @@ setInterval(() => {
             const scramble = activeAbility(s, "ability_mimesis_scramble", now);
             // JAMX Creed de NPC : impact de zone, jamais esquivé.
             // Bonhome Enneigée : boules de neige de salve et SMB, jamais esquivées.
-            // Boss QZ : jamais de MISS (pas d'esquive non plus).
-            if (hit?.kind !== "creed" && hit?.kind !== "snow" && hit?.kind !== "smb" && hit?.kind !== "qzboss" && Math.random() < Math.max(0, Math.min(0.9, (Number(s.evade) || 0) + (scramble ? 0.65 : 0)))) continue;
+            // Boss QZ / canon du Frostfather : jamais de MISS (pas d'esquive non plus).
+            if (hit?.kind !== "creed" && hit?.kind !== "snow" && hit?.kind !== "smb" && hit?.kind !== "qzboss" && hit?.kind !== "ffcannon" && Math.random() < Math.max(0, Math.min(0.9, (Number(s.evade) || 0) + (scramble ? 0.65 : 0)))) continue;
             const hitNow = Date.now();
             const damage = Math.max(0, Math.min(1e8, Number(hit?.damage) || 0));
             if (!(damage > 0)) continue;
@@ -6617,6 +6617,7 @@ server.listen(PORT, "0.0.0.0", () => {
   try {
     const hwActive = isHalloweenEventActive();
     const p2 = (v) => String(v).padStart(2, "0");
+    console.log(`[multi:event] saison active : ${activeSeasonalEvent() || "aucune"} (Hiver Éternel : 21/12 00h00 -> 03/01 23h59, ${HALLOWEEN_TIME_ZONE}).`);
     console.log(`[multi:halloween] event ${hwActive ? "ACTIF" : "inactif"} `
       + `(16/10 ${p2(HALLOWEEN_START.hour)}h${p2(HALLOWEEN_START.minute)} -> 01/11 ${p2(HALLOWEEN_END.hour)}h${p2(HALLOWEEN_END.minute)}, ${HALLOWEEN_TIME_ZONE}; maintenant ${new Date().toISOString()}).`);
   } catch {}

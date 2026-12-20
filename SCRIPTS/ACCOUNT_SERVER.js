@@ -38,7 +38,7 @@ import { MINE_TYPES } from "../SRC/DATA/MINES.js";
 import { EXTRA_TYPES } from "../SRC/DATA/EXTRAS.js";
 import { BOOTY_KEY_TYPES } from "../SRC/DATA/BOOTY.js";
 import { TECH_TYPES } from "../SRC/DATA/TECHS.js";
-import { isHalloweenEventActive } from "../NPC/NPC_HALLOWEEN.js";
+import { isHalloweenEventActive, seasonalCraftOpen } from "../NPC/NPC_HALLOWEEN.js";
 import { compareWinterStanding, winterFinalStandings, winterFrostPointsFor, winterPeriodFrostPoints, winterRankingPeriods } from "../SRC/CORE/WINTER_CONVOY.js";
 import { normalizeBattlepassState } from "../QUEST/BATTLEPASS.js";
 import { getPassShopOffer, PASS_MODULE_FORCED } from "../SRC/DATA/PASS_SHOP.js";
@@ -1532,10 +1532,12 @@ function applyServerModuleOperation(data, body, uid, changes) {
     return { module, payment };
   }
   if (action === "pass") {
-    if (!isHalloweenEventActive()) throw Object.assign(new Error("Event Halloween termine."), { client: true });
+    if (!isHalloweenEventActive()) throw Object.assign(new Error("Event termine."), { client: true });
     const offer = getPassShopOffer(body?.offerId);
     if (!offer) throw Object.assign(new Error("Offre inconnue."), { client: true });
     const keys = Math.max(0, Math.floor(Number(data.inventory.resources.battlepass_key) || 0));
+    data.inventory.ships ||= [];
+    if (offer.kind === "ship" && data.inventory.ships.includes(offer.shipId)) throw Object.assign(new Error("Vaisseau deja possede."), { client: true });
     if (keys < offer.cost) throw Object.assign(new Error(`Cles insuffisantes : ${keys} / ${offer.cost}.`), { client: true });
     data.inventory.resources.battlepass_key = keys - offer.cost;
     let module = null;
@@ -1550,6 +1552,9 @@ function applyServerModuleOperation(data, body, uid, changes) {
       for (const [id, amount] of Object.entries(offer.resources)) data.inventory.resources[id] = Math.max(0, Math.floor(Number(data.inventory.resources[id]) || 0)) + amount;
     } else if (offer.kind === "item") {
       data.inventory.counts[offer.itemId] = Math.max(0, Math.floor(Number(data.inventory.counts[offer.itemId]) || 0)) + 1;
+    } else if (offer.kind === "ship") {
+      data.inventory.ships.push(offer.shipId);
+      addServerHangar(data, offer.shipId);
     }
     return { module, payment: { type: "keys", amount: offer.cost } };
   }
@@ -1790,7 +1795,7 @@ function addServerHangar(data, shipId) {
 function applyServerCraft(data, recipe, requestedQuantity) {
   const quantity = Math.min(100, Math.max(1, Math.floor(Number(requestedQuantity) || 1)));
   if (!CRAFTING_ENABLED) return { error: "Assemblage desactive." };
-  if (recipe.event === "halloween" && !isHalloweenEventActive()) return { error: "Event Halloween termine." };
+  if (recipe.event && !seasonalCraftOpen(recipe.event)) return { error: "Event termine." };
   if (Object.keys(recipe.output?.ships || {}).length && quantity !== 1) return { error: "Un vaisseau se fabrique un par un." };
   if (Object.keys(recipe.output?.pet || {}).length && quantity !== 1) return { error: "Un P.E.T se fabrique un par un." };
   data.inventory ||= {}; data.inventory.resources ||= {}; data.inventory.counts ||= {}; data.inventory.modules ||= []; data.inventory.ships ||= [];

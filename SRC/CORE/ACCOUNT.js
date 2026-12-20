@@ -17,7 +17,7 @@ import { compactDroneEquipment, compactFitArray, compactFitDraft, compactPetFit 
 import { resizeShield } from "./EQUIPMENT_SYNC.js";
 import { clearGalaxyGateWaveKills, completeActiveGalaxyGate, consumeBuiltGalaxyGate, deployBuiltGalaxyGate, GALAXY_GATE_BUILD_LIMIT, GALAXY_GATE_DEFINITIONS, getGalaxyGateWaveKills, loseGalaxyGateLife, normalizeGalaxyGateState, normalizeGalaxyGateWave, palladiumExchangeForEnergy, PALLADIUM_PER_GALAXY_ENERGY, recordGalaxyGateWaveKill, resetGalaxyGateWaveKills, rollGalaxyGateResourceRewards, GALAXY_GATE_EQUIPMENT_DROPS, rollGalaxyGateEquipmentReward, setGalaxyGateMultiplierArmed, spinGalaxyGate } from "./GALAXY_GATES.js";
 import { getCraftingRecipe, CRAFTING_ENABLED } from "../DATA/CRAFTING.js";
-import { isHalloweenEventActive } from "../../NPC/NPC_HALLOWEEN.js";
+import { isHalloweenEventActive, seasonalCraftOpen } from "../../NPC/NPC_HALLOWEEN.js";
 import { getRefineryRecipe, refineOreOutput, isOreResource, ORE_SELL_PRICES, UPGRADE_SLOT_ORES, upgradeOreCapacity, planAutoUpgradeCharges, cargoAdd, cargoFree, CARGO_CAPACITY } from "../DATA/RESOURCES.js";
 import { getModuleRarity, MODULE_DAILY_ROLL_LIMIT, MODULE_ROLL_COST, MODULE_SELL_PRICES } from "../DATA/MODULE_DROPS.js";
 import { generateShipModule } from "../DATA/MODULE_GEN.js";
@@ -4071,12 +4071,15 @@ export function buyPassShopOffer(offerId) {
   if (!offer) return { ok: false, error: "Offre inconnue." };
   let active = false;
   try { active = isHalloweenEventActive(); } catch {}
-  if (!active) return { ok: false, error: "Event Halloween terminé." };
+  if (!active) return { ok: false, error: "Event terminé." };
   const u = getCurrentUserForMutation();
   if (!u) return { ok: false, error: "Non connecté." };
   ensureUserShape(u);
   const cost = Math.max(0, Math.floor(Number(offer.cost) || 0));
   const have = Math.max(0, Math.floor(Number(u.inventory?.resources?.battlepass_key) || 0));
+  if (offer.kind === "ship" && Array.isArray(u.inventory.ships) && u.inventory.ships.includes(offer.shipId)) {
+    return { ok: false, error: "Vaisseau déjà possédé.", user: u };
+  }
   if (have < cost) return { ok: false, error: `Clés insuffisantes : ${have} / ${cost}.`, user: u };
   u.inventory.resources.battlepass_key = have - cost;
   noteNetConsumption("ores", "battlepass_key", cost);
@@ -4104,6 +4107,11 @@ export function buyPassShopOffer(offerId) {
   } else if (offer.kind === "item") {
     if (!offer.itemId) return { ok: false, error: "Objet inconnu." };
     incCount(u, offer.itemId, 1);
+  } else if (offer.kind === "ship") {
+    u.inventory.ships ??= [];
+    u.hangars ??= [];
+    u.inventory.ships.push(offer.shipId);
+    if (!u.hangars.some(hangar => hangar?.shipId === offer.shipId)) u.hangars.push(makeHangar(offer.shipId, false, u.faction));
   } else {
     return { ok: false, error: "Offre inconnue." };
   }
@@ -4245,12 +4253,12 @@ export function craftCurrentUserRecipe(recipeId, requestedQuantity = 1) {
   if (!u) return { ok: false, error: "Aucun utilisateur connecté." };
   const recipe = getCraftingRecipe(recipeId);
   if (!recipe) return { ok: false, error: "Recette introuvable." };
-  // Event Halloween : recettes inaccessibles hors event (anti-bricolage),
+  // Recettes d'event : inaccessibles hors event (anti-bricolage),
   // même si l'atelier les affichait encore.
-  if (recipe.event === "halloween") {
+  if (recipe.event) {
     let active = false;
-    try { active = isHalloweenEventActive(); } catch {}
-    if (!active) return { ok: false, error: "Event Halloween terminé." };
+    try { active = seasonalCraftOpen(recipe.event); } catch {}
+    if (!active) return { ok: false, error: "Event terminé." };
   }
   const quantity = Math.min(100, Math.max(1, Math.floor(Number(requestedQuantity) || 1)));
   if (Object.keys(recipe.output?.ships || {}).length && quantity !== 1) {
@@ -4443,7 +4451,7 @@ export async function craftCurrentUserRecipeOnline(recipeId, requestedQuantity =
   return craftCurrentUserRecipe(recipeId, requestedQuantity);
 }
 
-// Passe de combat Halloween : récupère les clés d'un objectif terminé.
+// Passe de combat (events saisonniers) : récupère les clés d'un objectif terminé.
 // Les clés sont stockées en ressources (utilisables plus tard).
 export function claimBattlepassObjective(objId) {
   const u = getCurrentUserForMutation();

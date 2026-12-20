@@ -16,7 +16,7 @@ import {
   HALLOWEEN_VARIANT_SPECS,
   halloweenRoleOf,
   halloweenVariantKey,
-  isHalloweenEventActive,
+  activeSeasonalEvent,
 } from "../../NPC/NPC_HALLOWEEN.js";
 import {
   WINTER_MAPS,
@@ -29,24 +29,39 @@ import { WINTER_CONVOY_BOSS_MINION_TYPE, WINTER_CONVOY_BOSS_TYPE, WINTER_CONVOY_
 // Icy des (Super) Ice Meteoroid (variante <=< Icy >=>, minions façon Cubikon).
 export const WINTER_ICY_TYPE = "npc_Meteoroid_Icy";
 
+// Lignes d'un event saisonnier (Halloween / Hiver Éternel) : une par rôle.
+function seasonalRows(season, names) {
+  return names.map(({ role, name }) => {
+    const specs = HALLOWEEN_VARIANT_SPECS.filter((spec) => spec.role === role && (spec.season || "halloween") === season);
+    return {
+      key: `event:${season}:${role}`,
+      name,
+      types: specs.map((spec) => halloweenVariantKey(spec.mapId, role, season)).filter(Boolean),
+      maps: [...new Set(specs.map((spec) => spec.mapId))],
+    };
+  });
+}
+
 // Événements : chaque ligne regroupe toutes les variantes d'un même NPC.
 export const BOT_EVENT_NPCS = Object.freeze([
   Object.freeze({
     id: "halloween",
     label: "Halloween",
-    isActive: (now) => isHalloweenEventActive(now),
-    rows: () => [
+    isActive: (now) => activeSeasonalEvent(now) === "halloween",
+    rows: () => seasonalRows("halloween", [
       { role: "normal", name: "-=[ Curcubitor ]=-" },
       { role: "boss", name: "..::{ Boss Curcubitor }::.." },
-    ].map(({ role, name }) => {
-      const specs = HALLOWEEN_VARIANT_SPECS.filter((spec) => spec.role === role);
-      return {
-        key: `event:halloween:${role}`,
-        name,
-        types: specs.map((spec) => halloweenVariantKey(spec.mapId, role)).filter(Boolean),
-        maps: [...new Set(specs.map((spec) => spec.mapId))],
-      };
-    }),
+    ]),
+  }),
+  // Hiver Éternel (21/12 -> 03/01) : Snowborns / Frostfathers, mêmes maps.
+  Object.freeze({
+    id: "xmas",
+    label: "Hiver Éternel",
+    isActive: (now) => activeSeasonalEvent(now) === "xmas",
+    rows: () => seasonalRows("xmas", [
+      { role: "normal", name: "-=[ Snowborn ]=-" },
+      { role: "boss", name: "-=[ Frostfather ]=-" },
+    ]),
   }),
   // Saison d'hiver (02/11 -> 31/01) : Ice Meteoroid, Super Ice Meteoroid
   // et leurs Icy, sur les paires de maps de NPC_WINTER.
