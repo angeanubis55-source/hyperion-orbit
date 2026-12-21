@@ -12,7 +12,6 @@ import { createPhoneControls, pickPhoneAimTarget, drawPhoneAimCone } from "./PHO
 import { NpcEngine } from "../../NPC/NPC_ENGINE_RENDERER.js";
 import { ShipEngine, engineLayerMatch } from "../../SHIP/SHIP_ENGINE_RENDERER.js";
 import { PetEngine } from "../../PET/PET_ENGINE_RENDERER.js";
-import { LASER_CLASSES, LASER_SHIP_CLASS, LASER_NPC_CLASS, LASER_PET_CLASS, LASER_SHIP_MARKERS, LASER_NPC_MARKERS, LASER_PET_MARKERS } from "../../SHIP/LASER_CANNONS.js";
 import { getPetVitalLimits } from "../../PET/PET_VITALS.js";
 import {
   PET_BUOY_COOLDOWN_SEC,
@@ -5259,20 +5258,14 @@ function spawnQaSalvoPart(e) {
     miss: false, qaCrit: true,
     ability: "ability_hyperion_qa",
   }, ENTITY_LIMITS.playerBullets);
-  // Canons officiels : salve suivante du vaisseau (canons en plus : visuels).
-  const lzPts = playerLaserPoints();
-  const lzA = lzPts[0], lzB = lzPts[1 % lzPts.length];
   if (!e.pair) {
-    mkShot(lzA.x, lzA.y, e.dmg);
+    mkShot(muzzleX, muzzleY, e.dmg);
   } else {
+    const ox = px * SIDE_OFFSET, oy = py * SIDE_OFFSET;
     const half = Math.floor(e.dmg / 2);
-    mkShot(lzA.x, lzA.y, half);
-    mkShot(lzB.x, lzB.y, e.dmg - half);
+    mkShot(muzzleX + ox, muzzleY + oy, half);
+    mkShot(muzzleX - ox, muzzleY - oy, e.dmg - half);
   }
-  spawnLaserExtras(bullets, lzPts.slice(e.pair ? 2 : 1), t.x, t.y, {
-    r: 6.0, life, key: "x0", side: "player", targetId, homing: true, spd: speed,
-    volleyId, volleySize: e.pair ? 2 : 1,
-  }, ENTITY_LIMITS.playerBullets);
   try { sendShotEvent({ t: "shot", key: "x0", n: e.pair ? 2 : 1,
     x: Math.round(player.x), y: Math.round(player.y), ang,
     tx: Math.round(t.x), ty: Math.round(t.y), spd: Math.round(speed), miss: false, v: volleyId }); } catch {}
@@ -24197,118 +24190,6 @@ const shipEngine = new ShipEngine(loadImage);
 const npcEngine = new NpcEngine(loadImage);
 const petEngine = new PetEngine(loadImage, { drawWidth: 154, drawHeight: 137 });
 
-// ============================================================
-// Canons laser officiels (main.swf : SHIP/LASER_CANNONS.js). Chaque éclair
-// utilise la salve suivante du tireur (cycle officiel), un laser par canon.
-// Position du canon selon la rotation de la coque (Lasers2D) ; sans classe
-// officielle : repères « laser » officiels (replacementShips), sinon le centre.
-// Flash de tir officiel (laserFlash0) au départ de chaque laser.
-// ============================================================
-const LASER_FLASH_FRAMES = 4, LASER_FLASH_FPS = 30, LASER_FLASH_SIZE = 20;
-const laserFlashes = [];
-function spawnLaserFlash(x, y, npc = false) {
-  if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-  if (laserFlashes.length >= 200) laserFlashes.shift();
-  laserFlashes.push({ x, y, t0: performance.now(), npc });
-}
-function drawLaserFlashes(ox, oy) {
-  if (!laserFlashes.length) return;
-  const now = performance.now();
-  const npcOn = displayNpcShotsOn();
-  let keep = 0;
-  for (const f of laserFlashes) {
-    const frame = Math.floor((now - f.t0) / 1000 * LASER_FLASH_FPS);
-    if (frame >= LASER_FLASH_FRAMES) continue;
-    laserFlashes[keep++] = f;
-    if (f.npc && !npcOn) continue;
-    const x = f.x + ox, y = f.y + oy;
-    if (x < -40 || y < -40 || x > viewW + 40 || y > viewH + 40) continue;
-    const src = `ASSETS/LASERS/FLASH/${frame + 1}.png`;
-    const img = getCachedImage(src);
-    if (!isImgReady(img)) { try { loadImage(src, { priority: true }); } catch {} continue; }
-    ctx.drawImage(img, x - LASER_FLASH_SIZE / 2, y - LASER_FLASH_SIZE / 2, LASER_FLASH_SIZE, LASER_FLASH_SIZE);
-  }
-  laserFlashes.length = keep;
-}
-// Points (monde) de la salve suivante. spec : { cls, markers, sx, sy,
-// off (angleOffset du sprite), markerScale }.
-function officialLaserPoints(holder, spec, x, y, angle, npcFlash = false) {
-  const a = Number(angle) || 0;
-  let local = null;
-  const C = spec?.cls ? LASER_CLASSES[spec.cls] : null;
-  if (C?.s?.length) {
-    const i = (Number.isFinite(holder?._lzSalvo) ? holder._lzSalvo + 1 : 0) % C.s.length;
-    if (holder) holder._lzSalvo = i;
-    const deg = ((((a + (Number(spec.off) || 0)) * 180 / Math.PI) % 360) + 360) % 360;
-    local = [];
-    for (const name of C.s[i]) {
-      const list = C.c[name];
-      if (!list?.length) continue;
-      // Index de la frame affichée (32 orientations).
-      const p = list[Math.floor(deg * list.length / 360) % list.length];
-      if (p) local.push([p[0] * (spec.sx || 1), p[1] * (spec.sy || 1)]);
-    }
-  }
-  if (!local?.length) {
-    const m = spec?.markers;
-    if (m?.length) {
-      // Repères nez à l'ouest : tournés avec la coque (angle - π).
-      const r = a - Math.PI, c = Math.cos(r), s = Math.sin(r), k = spec.markerScale || 1;
-      local = m.map(([mx, my]) => [(mx * c - my * s) * k, (mx * s + my * c) * k]);
-    }
-  }
-  if (!local?.length) local = [[0, 0]];
-  const pts = local.map(([lx, ly]) => ({ x: x + lx, y: y + ly }));
-  for (const p of pts) spawnLaserFlash(p.x, p.y, npcFlash);
-  return pts;
-}
-function shipLaserSpec(pack) {
-  const img = pack?._imgs?.[0];
-  const sx = img?.naturalWidth && pack?.w ? pack.w / img.naturalWidth : 1;
-  const sy = img?.naturalHeight && pack?.h ? pack.h / img.naturalHeight : 1;
-  return { cls: LASER_SHIP_CLASS[pack?.id] || null, markers: LASER_SHIP_MARKERS[pack?.id] || null, sx, sy, off: Number(pack?.angleOffset) || 0 };
-}
-function playerLaserPoints() {
-  const pack = ACTIVE_SHIP || SHIP_PACKS[0];
-  return officialLaserPoints(player, shipLaserSpec(pack), player.x, player.y, player.angle);
-}
-function remoteLaserPoints(r, x, y) {
-  const pack = netplayPackFor(r?.shipId);
-  return officialLaserPoints(r, shipLaserSpec(pack), x, y, Number(r?.rangle ?? r?.angle) || 0);
-}
-function enemyLaserPoints(e) {
-  if (e?.isJpcBot === true) {
-    let pack = null;
-    try { pack = getShipPackByIdData(e.jpcShip) || null; } catch {}
-    return officialLaserPoints(e, shipLaserSpec(pack), e.x, e.y, e.angle);
-  }
-  const sprite = NPC_TYPES[e?.type]?.sprite || {};
-  const boss = e?.isBoss ? 1.05 : 1;
-  const img = sprite._imgs?.[0] || sprite._previewImg;
-  const w = Number(sprite.w ?? sprite.size), h = Number(sprite.h ?? sprite.size);
-  const sx = img?.naturalWidth && w ? w * boss / img.naturalWidth : boss;
-  const sy = img?.naturalHeight && h ? h * boss / img.naturalHeight : boss;
-  return officialLaserPoints(e, { cls: LASER_NPC_CLASS[e?.type] || null, markers: LASER_NPC_MARKERS[e?.type] || null, sx, sy, off: Number(sprite.angleOffset) || 0, markerScale: boss }, e.x, e.y, e.angle, true);
-}
-function petLaserPoints(holder, level, designId, x, y, angle) {
-  const design = designId ? getPetDesign(designId) : null;
-  const stage = Math.max(1, Math.min(5, getPetStage(level)));
-  const cls = design ? LASER_PET_CLASS[design.id] || null : LASER_PET_CLASS[`stage${stage}`] || null;
-  const markers = (design ? LASER_PET_MARKERS[design.id] : LASER_PET_MARKERS[`stage${stage}`]) || null;
-  return officialLaserPoints(holder, { cls, markers, sx: 1, sy: 1, off: Math.PI }, x, y, angle);
-}
-function ownPetLaserPoints() {
-  return petLaserPoints(petState, getPetLevel(account.user?.pet?.exp), activePetDesignId(), petState.x, petState.y, petState.angle);
-}
-// Lasers visuels des canons en plus (dégâts 0, jamais MISS), vers la cible.
-function spawnLaserExtras(list, pts, tx, ty, proto, limit) {
-  for (const p of pts) {
-    const dx = tx - p.x, dy = ty - p.y, len = Math.hypot(dx, dy) || 1;
-    const spd = Number(proto.spd) || 4000;
-    addCappedProjectile(list, { ...proto, x: p.x, y: p.y, vx: dx / len * spd, vy: dy / len * spd, dmg: 0, miss: false, visual: true }, limit);
-  }
-}
-
 function getPlayerSpriteFrame() {
   const pack = ACTIVE_SHIP || SHIP_PACKS[0];
   const frames = Math.max(1, Number(pack?.frames) || playerImgs.length || 1);
@@ -29443,16 +29324,9 @@ const isSab = ammoKey === "sab";
   // MISS tires a l'avance (1 roll par canon) : le 2e ecran affiche MISS
   // si au moins un canon rate (meme regle d'affichage unique par volley).
   const petMissRolls = shotOffsets.map(() => Math.random() < petMissChance(account.user?.pet, account.user));
-  // Canons officiels du P.E.T : salve suivante (canons en plus : visuels).
-  const lzPts = ownPetLaserPoints();
-  spawnLaserExtras(bullets, lzPts.slice(shotOffsets.length), target.x, target.y, {
-    r: 6, life, key: ammoKey, side: "player", targetId: target.id, homing: true, spd: speed,
-    isSab, ownerEscortId: "pet", volleyId, volleySize: shotOffsets.length,
-  }, ENTITY_LIMITS.playerBullets);
   shotOffsets.forEach((off, idx) => {
-    const lp = lzPts[idx % lzPts.length];
-    const sx = lp.x;
-    const sy = lp.y;
+    const sx = muzzleX + Math.cos(perp) * off;
+    const sy = muzzleY + Math.sin(perp) * off;
     const dx = target.x - sx;
     const dy = target.y - sy;
     const len = Math.hypot(dx, dy) || 1;
@@ -40768,12 +40642,10 @@ function spawnSalvoDecoy(e) {
   const px2 = -fy2, py2 = fx2;
   const muzzle2X = player.x + fx2 * (player.r + 10);
   const muzzle2Y = player.y + fy2 * (player.r + 10);
-  // Canons officiels : chaque éclair = salve suivante, un laser par canon.
-  const lzPts = playerLaserPoints();
   // Multi : faux tirs exacts pour les allies (jamais MISS, meme volley).
   try {
     sendShotEvent({
-      t: "shot", key, n: lzPts.length,
+      t: "shot", key, n: e.items.length,
       petTarget: t2.isPetTarget === true ? "owner" : (t2._netPet || undefined),
       stationTarget: t2._stationTarget || undefined,
       x: Math.round(player.x), y: Math.round(player.y), ang: ang2,
@@ -40781,13 +40653,12 @@ function spawnSalvoDecoy(e) {
       miss: false, v: e.volleyId,
     });
   } catch {}
-  for (const lp of lzPts) {
-    const ldx = t2.x - lp.x, ldy = t2.y - lp.y, ldl = Math.hypot(ldx, ldy) || 1;
+  for (const [off, aOff] of e.items) {
     addCappedProjectile(bullets, {
-      x: lp.x,
-      y: lp.y,
-      vx: ldx / ldl * e.speed,
-      vy: ldy / ldl * e.speed,
+      x: muzzle2X + px2 * off,
+      y: muzzle2Y + py2 * off,
+      vx: Math.cos(ang2 + aOff) * e.speed,
+      vy: Math.sin(ang2 + aOff) * e.speed,
       r: 6.0,
       life: e.life,
       dmg: 0,
@@ -40834,13 +40705,6 @@ function scheduleNpcFaux(delay, entry) {
     spawnPendingNpcFaux(entry);
     return;
   }
-  // Entrées d'un même éclair (paire programmée au même instant) : une seule
-  // salve officielle, avec autant de lasers à dégâts que d'entrées.
-  const last = pendingNpcFaux[pendingNpcFaux.length - 1];
-  if (last && last.t === delay && last.entry?.npcId === entry.npcId && last.entry.dmg === entry.dmg && last.entry.target === entry.target) {
-    last.entry.count = (last.entry.count || 1) + 1;
-    return;
-  }
   while (pendingNpcFaux.length >= PENDING_NPC_FAUX_MAX) pendingNpcFaux.shift();
   pendingNpcFaux.push({ t: delay, entry });
 }
@@ -40859,21 +40723,15 @@ function spawnPendingNpcFaux(entry) {
     const ang = Math.atan2(target.y - npc.y, target.x - npc.x);
     const fx = Math.cos(ang), fy = Math.sin(ang);
     const px = -fy, py = fx;
-    // Canons officiels : salve suivante ; `count` lasers à dégâts, les
-    // canons en plus sont visuels.
-    const lzPts = enemyLaserPoints(npc);
-    const lzDmgCount = Math.max(1, Number(entry.count) || 1);
-    const lzTotal = Math.max(lzDmgCount, lzPts.length);
-    for (let q = 0; q < lzTotal; q++) {
-    const lp = lzPts[q % lzPts.length];
-    const sx = lp.x;
-    const sy = lp.y;
+    const muzzle = (npc.r || 18) + (npc.isJpcBot ? 10 : 12);
+    const sx = npc.x + fx * muzzle + px * entry.off;
+    const sy = npc.y + fy * muzzle + py * entry.off;
     const dx = target.x - sx, dy = target.y - sy;
     const len = Math.hypot(dx, dy) || 1;
     const spd = entry.spd;
     // Visuels JPC purs (dégâts déjà appliqués au tir réel) : dmg 0,
     // téléguidés, sans collision. Sinon comportement police classique.
-    const visualOnly = entry.visualOnly === true || q >= lzDmgCount;
+    const visualOnly = entry.visualOnly === true;
     const willMiss = visualOnly ? false
       : Math.random() < Math.min(1, npcBaseMissChance(npc) + npcLaserAccuracyPenalty(npc));
     addCappedProjectile(enemyBullets, {
@@ -40894,7 +40752,6 @@ function spawnPendingNpcFaux(entry) {
       _jpcShot: npc.isJpcBot === true,
       hitRadiusBonus: entry.hitRadiusBonus,
     }, ENTITY_LIMITS.enemyBullets);
-    }
   } catch {}
 }
 
@@ -40963,18 +40820,12 @@ function spawnEscortSalvoDecoy(e) {
   const muzzle = isPet || isTbr ? 50 : (escort.pack?.r || 34) + 10;
   const muzzle2X = escort.x + fx2 * muzzle;
   const muzzle2Y = escort.y + fy2 * muzzle;
-  // Canons officiels du P.E.T (ou du vaisseau d'escorte) : salve suivante.
-  const lzPts = isPet ? ownPetLaserPoints()
-    : isTbr ? petLaserPoints(escort, getPetLevel(account.user?.pet?.exp), activePetDesignId(), escort.x, escort.y, Number.isFinite(escort.angle) ? escort.angle : ang2)
-    : escort.pack ? officialLaserPoints(escort, shipLaserSpec(escort.pack), escort.x, escort.y, Number.isFinite(escort.angle) ? escort.angle : ang2)
-    : e.items.map(([off]) => ({ x: muzzle2X + px2 * off, y: muzzle2Y + py2 * off }));
-  for (const lp of lzPts) {
-    const ldx = t2.x - lp.x, ldy = t2.y - lp.y, ldl = Math.hypot(ldx, ldy) || 1;
+  for (const [off, aOff] of e.items) {
     addCappedProjectile(bullets, {
-      x: lp.x,
-      y: lp.y,
-      vx: ldx / ldl * e.speed,
-      vy: ldy / ldl * e.speed,
+      x: muzzle2X + px2 * off,
+      y: muzzle2Y + py2 * off,
+      vx: Math.cos(ang2 + aOff) * e.speed,
+      vy: Math.sin(ang2 + aOff) * e.speed,
       r: 6.0,
       life: e.life,
       dmg: 0,
@@ -41212,11 +41063,6 @@ const shotHitBonusPct = Number(player.laserHitBonusPct || 0) + Number(shotBooste
 
   const muzzleX = player.x + fx * (player.r + 10);
   const muzzleY = player.y + fy * (player.r + 10);
-  // Canons officiels : salve suivante du vaisseau. Les tirs à dégâts gardent
-  // leur nombre (1 ou 2) ; les canons en plus tirent des lasers visuels.
-  const lzPts = isSabLike ? null : playerLaserPoints();
-  const lzA = lzPts ? lzPts[0] : { x: muzzleX, y: muzzleY };
-  const lzB = lzPts ? lzPts[1 % lzPts.length] : null;
 
   if (isSabLike) {
     // ✅ SAB/CBO inversé : UN seul laser central, tiré DE LA CIBLE VERS le vaisseau
@@ -41245,10 +41091,10 @@ const shotHitBonusPct = Number(player.laserHitBonusPct || 0) + Number(shotBooste
     }, ENTITY_LIMITS.playerBullets);
   } else if (!player.altShot) {
 addCappedProjectile(bullets, {
-  x: lzA.x,
-  y: lzA.y,
-  vx: (t.x - lzA.x) / (Math.hypot(t.x - lzA.x, t.y - lzA.y) || 1) * speed,
-  vy: (t.y - lzA.y) / (Math.hypot(t.x - lzA.x, t.y - lzA.y) || 1) * speed,
+  x: muzzleX,
+  y: muzzleY,
+  vx: fx * speed,
+  vy: fy * speed,
   r: 6.0,
   life,
   dmg: dmgShot,
@@ -41266,8 +41112,8 @@ addCappedProjectile(bullets, {
     const ox = px * SIDE_OFFSET;
     const oy = py * SIDE_OFFSET;
 
-    const leftX = lzB ? lzA.x : muzzleX + ox, leftY = lzB ? lzA.y : muzzleY + oy;
-    const rightX = lzB ? lzB.x : muzzleX - ox, rightY = lzB ? lzB.y : muzzleY - oy;
+    const leftX = muzzleX + ox, leftY = muzzleY + oy;
+    const rightX = muzzleX - ox, rightY = muzzleY - oy;
 
     const ldx0 = t.x - leftX, ldy0 = t.y - leftY;
     const rdx0 = t.x - rightX, rdy0 = t.y - rightY;
@@ -41315,13 +41161,6 @@ addCappedProjectile(bullets, {
     isSab,
   miss: shotMiss,
 }, ENTITY_LIMITS.playerBullets);
-  }
-
-  if (lzPts) {
-    spawnLaserExtras(bullets, lzPts.slice(player.altShot ? 2 : 1), t.x, t.y, {
-      r: 6.0, life, key: ammoKey, side: "player", targetId, homing: true, spd: speed,
-      volleyId, volleySize, isSab: false,
-    }, ENTITY_LIMITS.playerBullets);
   }
 
   if (ammoKey === "x6" || ammoKey === "rcb") { rsbCooldown = RSB_COOLDOWN; rcbCooldown = RCB_COOLDOWN; }
@@ -44759,25 +44598,6 @@ function netVisualTarget(tx, ty, range, ev = null) {
   } catch { return null; }
 }
 
-function netShotLaserPoints(ev, x, y) {
-  const by = String(ev?.by || "");
-  const npc = enemies.find(e => e?.hp > 0 && e._netUid === by);
-  if (npc) return enemyLaserPoints(npc);
-  const remote = getNetplayRemotes().get(by);
-  if (!remote) return null;
-  const plevel = Math.max(1, Number(remote.petl) || 1);
-  const pangle = Number(remote.petd ?? remote.angle) || 0;
-  if (ev?.petClone === 0 || ev?.petClone === 1) {
-    const clone = remote.tbrClones?.[ev.petClone];
-    return clone ? petLaserPoints(clone, plevel, remote.petdz, x, y, Number.isFinite(clone.angle) ? clone.angle : pangle) : null;
-  }
-  if (ev?.petSource === true) {
-    remote._lzPet = remote._lzPet || {};
-    return petLaserPoints(remote._lzPet, plevel, remote.petdz, x, y, pangle);
-  }
-  return remoteLaserPoints(remote, x, y);
-}
-
 function netVisualShotOrigin(ev) {
   const fallback = { x: Number(ev?.x), y: Number(ev?.y) };
   try {
@@ -44909,9 +44729,9 @@ function spawnNetShotVisual(ev) {
     const sprite = from?.bulletSprite || cfg.bulletSprite || null;
     if (sprite?.src) loadImage(sprite.src, { priority: true });
     if (ev.jpcPart !== true) playNpcShotSound(from || { type: ev.npcType, x: sx0, y: sy0 });
-    const lzPts = from ? enemyLaserPoints(from) : [{ x: sx0 + fx * muzzle, y: sy0 + fy * muzzle }];
-    for (const lp of lzPts) {
-      const sx = lp.x, sy = lp.y;
+    for (const off of Number(ev.n) === 2 ? [-14, 14] : [0]) {
+      const sx = sx0 + fx * muzzle - fy * off;
+      const sy = sy0 + fy * muzzle + fx * off;
       const dx = target.x - sx, dy = target.y - sy, distance = Math.hypot(dx, dy) || 1;
       addCappedProjectile(enemyBullets, {
         x: sx, y: sy, vx: dx / distance * spd, vy: dy / distance * spd, spd,
@@ -44962,9 +44782,9 @@ function spawnNetShotVisual(ev) {
       playNetSpatialSound(jpcSound, jpcShooter.x, jpcShooter.y, { cooldown: 0.03, maxVoices: 5 });
       if (jpcAmmo === "cbo") playNetSpatialSound(PLAYER_SHOT_SFX.x1, jpcShooter.x, jpcShooter.y, { cooldown: 0.03, maxVoices: 5 });
     }
-    // Canons officiels du vaisseau du JPC : salve suivante.
-    for (const lp of enemyLaserPoints(jpcShooter)) {
-      const sx = lp.x, sy = lp.y;
+    for (const off of isPair ? [-SIDE_OFFSET, SIDE_OFFSET] : [0]) {
+      const sx = jpcShooter.x + fx * ((jpcShooter.r || 20) + 10) - fy * off;
+      const sy = jpcShooter.y + fy * ((jpcShooter.r || 20) + 10) + fx * off;
       const dx = target.x - sx, dy = target.y - sy, distance = Math.hypot(dx, dy) || 1;
       addCappedProjectile(enemyBullets, {
         x: sx, y: sy, vx: dx / distance * spd, vy: dy / distance * spd, spd,
@@ -45019,17 +44839,10 @@ function spawnNetShotVisual(ev) {
   const ang = Math.atan2(ay - oy, ax - ox);
   const fx = Math.cos(ang), fy = Math.sin(ang);
   const px = -fy, py = fx;
-  let starts = n > 1
+  const starts = n > 1
     ? [[ox + fx * 28 + px * SIDE_OFFSET, oy + fy * 28 + py * SIDE_OFFSET],
        [ox + fx * 28 - px * SIDE_OFFSET, oy + fy * 28 - py * SIDE_OFFSET]]
     : [[ox + fx * 28, oy + fy * 28]];
-  // Canons officiels du tireur : salve suivante, un laser par canon.
-  if (!sab) {
-    try {
-      const lz = netShotLaserPoints(ev, sx0, sy0);
-      if (lz?.length) starts = lz.map(p => [p.x, p.y]);
-    } catch {}
-  }
   // MISS distant : meme texte que le tireur (volley namespace par expediteur
   // pour ne pas collisionner avec nos propres volleyId).
   const netMiss = ev.miss === true;
@@ -49747,13 +49560,9 @@ function spawnJpcFightShots(from, to, ammoKey = "x1", count = 3) {
     }
     const spd = Math.max(120, from.bulletSpeed || 900);
     const dist = Math.hypot(Number(to.x) - from.x, Number(to.y) - from.y) || 1;
-    // Canons officiels du NPC : salve suivante (au moins `count` lasers).
-    const lzPts = enemyLaserPoints(from);
-    const lzCount = Math.max(Math.max(1, count), lzPts.length);
-    for (let q = 0; q < lzCount; q++) {
-      const lp = lzPts[q % lzPts.length];
-      const sx = lp.x;
-      const sy = lp.y;
+    for (const off of all.slice(0, Math.max(1, count))) {
+      const sx = from.x + fx * muzzle + px * off;
+      const sy = from.y + fy * muzzle + py * off;
       const dx = Number(to.x) - sx, dy = Number(to.y) - sy;
       const len = Math.hypot(dx, dy) || 1;
       addCappedProjectile(enemyBullets, {
@@ -49935,9 +49744,9 @@ function enemyShoot(e, dt, combatTarget = player) {
     // ✅ dégâts fixes voulus (1000 partout : réels paire/single comme faux).
     // Pas de variance, pas de split, pas de bonus drones : le chiffre est exact.
     const dmgBase = Math.max(1, Math.round(Number(e.bulletDmg ?? 1000) * (isEntityJammed(e) ? 0.9 : 1)));
-    const spawnShot = (lp, dmg, visual) => {
-      const sx = lp.x;
-      const sy = lp.y;
+    const spawnShot = (off, dmg, visual) => {
+      const sx = e.x + fx * muzzleBase + px * off;
+      const sy = e.y + fy * muzzleBase + py * off;
       const dx = combatTarget.x - sx, dy = combatTarget.y - sy;
       const len = Math.hypot(dx, dy) || 1;
       addCappedProjectile(enemyBullets, {
@@ -49960,15 +49769,12 @@ function enemyShoot(e, dt, combatTarget = player) {
         hitRadiusBonus: NPC_SHOT_RULES.hitRadiusBonus,
       }, ENTITY_LIMITS.enemyBullets);
     };
-    // Canons officiels : salve suivante (canons en plus : visuels).
-    const lzPts = enemyLaserPoints(e);
     if (isPair) {
-      spawnShot(lzPts[0], e.isJpcBot ? dmgBase / 2 : dmgBase, false);
-      spawnShot(lzPts[1 % lzPts.length], e.isJpcBot ? dmgBase / 2 : dmgBase, false);
+      spawnShot(-SIDE_OFFSET, e.isJpcBot ? dmgBase / 2 : dmgBase, false);
+      spawnShot(SIDE_OFFSET, e.isJpcBot ? dmgBase / 2 : dmgBase, false);
     } else {
-      spawnShot(lzPts[0], dmgBase, false);
+      spawnShot(0, dmgBase, false);
     }
-    for (const lp of lzPts.slice(isPair ? 2 : 1)) spawnShot(lp, 0, true);
     // Faux étalés comme le joueur (paire/single inversés, 1 toutes les 0,2 s).
     // Eux aussi à 1000 (dégâts réels) : la position de départ sera recalculée
     // au moment de chaque tir, le MISS sera tiré au sort à ce moment-là.
@@ -49997,8 +49803,6 @@ function enemyShoot(e, dt, combatTarget = player) {
     return;
   }
   const burst = Math.max(1, e.burst || 1);
-  // Canons officiels du NPC : salve suivante (pas pour les tirs spéciaux).
-  const lzPts = (qzBossShot || ffCannon) ? null : enemyLaserPoints(e);
 
   for (let k = 0; k < burst; k++) {
     const accuracyPenalty = npcLaserAccuracyPenalty(e);
@@ -50019,13 +49823,11 @@ function enemyShoot(e, dt, combatTarget = player) {
     // Drones du NPC : bonus dégâts de leur design (ex. 10x ADMIN = x1.1).
     const shotDmg = Math.max(1, Math.round(vary(baseDmg, 0.05) * (isEntityJammed(e) ? 0.9 : 1) * npcDroneDamageMult(e)));
 
-    const lp = lzPts ? lzPts[k % lzPts.length] : { x: e.x + Math.cos(ang) * muzzle, y: e.y + Math.sin(ang) * muzzle };
-    const lpl = Math.hypot(combatTarget.x - lp.x, combatTarget.y - lp.y) || 1;
     addCappedProjectile(enemyBullets, {
-      x: lp.x,
-      y: lp.y,
-      vx: lzPts ? (combatTarget.x - lp.x) / lpl * spd : vx,
-      vy: lzPts ? (combatTarget.y - lp.y) / lpl * spd : vy,
+      x: e.x + Math.cos(ang) * muzzle,
+      y: e.y + Math.sin(ang) * muzzle,
+      vx,
+      vy,
       spd,
       r: e.bulletR ?? 7,
       life: Math.max(life, 2.5),
@@ -50042,16 +49844,6 @@ function enemyShoot(e, dt, combatTarget = player) {
       hitRadiusBonus: NPC_SHOT_RULES.hitRadiusBonus,
     }, ENTITY_LIMITS.enemyBullets);
     if (combatTarget === player) e._attackedPlayerRecently = true;
-  }
-  if (lzPts && lzPts.length > burst) {
-    const xspd = Math.max(120, e.bulletSpeed || 900);
-    spawnLaserExtras(enemyBullets, lzPts.slice(burst), combatTarget.x, combatTarget.y, {
-      spd: xspd, r: e.bulletR ?? 7, life: Math.max(bulletLifeForRange(e.shootRange, xspd), 2.5),
-      key: e.ammoKey || "x1", scale: e.bulletScale ?? 1.5, sprite: e.bulletSprite || null,
-      target: combatTarget === player ? "player" : "escort",
-      targetId: combatTarget === player ? null : combatTarget.id,
-      homing: NPC_SHOT_RULES.homing, ownerId: e.id, hitRadiusBonus: NPC_SHOT_RULES.hitRadiusBonus,
-    }, ENTITY_LIMITS.enemyBullets);
   }
 
   // ✅ Faux lasers façon joueur (ex. police Awakened) : visuels seuls
@@ -55167,8 +54959,6 @@ function draw() {
     const scale = b.scale ?? 1.5;
     drawBulletSprite(x, y, ang, b.key || "x1", b._jpcShot === true ? "player" : "npc", b._jpcShot === true ? 1.6 : scale, b.sprite || null);
   }
-  // Flash de tir officiel au départ des lasers (par-dessus les tirs).
-  try { drawLaserFlashes(ox, oy); } catch {}
 
   // ✅ impacts roquette/laser = sprites TOUCH_NPC / TOUCH_NPC2 :
   // on ne dessine plus les cercles jaunes, seule la fumée de traînée reste.
