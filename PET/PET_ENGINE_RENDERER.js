@@ -1,7 +1,22 @@
-import { PET_ENGINE_POSITIONS } from "./PET_ENGINE.js";
+import { PET_ENGINE_CLASSES, petEngineClassFor } from "./PET_ENGINE.js";
 import { markEngineLayers, engineLayerMatch } from "../SHIP/SHIP_ENGINE_RENDERER.js";
 
 const TAU = Math.PI * 2;
+
+// Design dessiné, retrouvé par le chemin de son image (PET/PET_DESIGNS/<id>/).
+// Sprite de base (ou canvas composé) : P.E.T normal.
+const designBySprite = new WeakMap();
+function spriteDesignId(image) {
+  if (!image || typeof image !== "object") return "";
+  let id = designBySprite.get(image);
+  if (id === undefined) {
+    const src = String(image.currentSrc || image.src || "");
+    const m = /PET_DESIGNS\/([^/]+)\//.exec(src);
+    id = m ? decodeURIComponent(m[1]) : "";
+    if (src) designBySprite.set(image, id);
+  }
+  return id;
+}
 
 export class PetEngine {
   constructor(loadImage, options = {}) {
@@ -29,13 +44,15 @@ export class PetEngine {
 
   emitters(entity, spriteImage, exactFrame) {
     const frame = ((Math.max(1, Number(exactFrame) || 1) - 1) % 32 + 32) % 32;
-    const sourceWidth = spriteImage?.naturalWidth || spriteImage?.width;
-    const sourceHeight = spriteImage?.naturalHeight || spriteImage?.height;
-    const scaleX = sourceWidth ? this.drawWidth / sourceWidth : 1;
-    const scaleY = sourceHeight ? this.drawHeight / sourceHeight : 1;
-    const list = Object.values(PET_ENGINE_POSITIONS).flatMap(points => {
-      const point = points[frame];
-      return point ? [{ x: point[0] * scaleX, y: point[1] * scaleY, calibrated: true }] : [];
+    // Classe officielle du design (null = pas de réacteur, ex. A-Elite).
+    const cls = petEngineClassFor(spriteDesignId(spriteImage));
+    const outputs = cls ? PET_ENGINE_CLASSES[cls] : null;
+    if (!outputs) return [];
+    // Sprite dessiné à sa taille réelle : positions en pixels, sans échelle.
+    // Liste plus courte que 32 : boucle comme l'officiel (frame % longueur).
+    const list = Object.values(outputs).flatMap(points => {
+      const point = points?.length ? points[frame % points.length] : null;
+      return point ? [{ x: point[0], y: point[1], calibrated: true }] : [];
     });
     // Même règle dessus / dessous la coque que les vaisseaux.
     return markEngineLayers(list, this.heading(exactFrame));

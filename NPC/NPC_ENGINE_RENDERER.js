@@ -1,4 +1,5 @@
 import { NPC_ENGINE_ASSIGNMENTS, NPC_ENGINE_POSITIONS } from "./NPC_ENGINE.js";
+import { markEngineLayers, engineLayerMatch } from "../SHIP/SHIP_ENGINE_RENDERER.js";
 
 const TAU = Math.PI * 2;
 
@@ -59,10 +60,12 @@ export class NpcEngine {
     const bossScale = entity.isBoss ? 1.05 : 1;
     const scaleX = image?.naturalWidth ? drawWidth * bossScale / image.naturalWidth : bossScale;
     const scaleY = image?.naturalHeight ? drawHeight * bossScale / image.naturalHeight : bossScale;
-    return Object.values(outputs).flatMap(points => {
+    const list = Object.values(outputs).flatMap(points => {
       const point = points[frame % points.length];
       return point ? [{ x: point[0] * scaleX, y: point[1] * scaleY }] : [];
     });
+    // Même règle dessus / dessous la coque que les vaisseaux et les P.E.T.
+    return markEngineLayers(list, this.heading(entity, config, frame));
   }
 
   update(entity, dt, enabled = true) {
@@ -80,12 +83,13 @@ export class NpcEngine {
       state.position + (moving ? -1 : 1) * this.fps * dt));
   }
 
-  draw(ctx, entity, config, imageReady, exactFrame = null) {
+  // layer : "under" (avant la coque), "over" (après), null = toutes.
+  draw(ctx, entity, config, imageReady, exactFrame = null, layer = null) {
     const state = this.states.get(entity);
     if (!this.ready || !state || state.position >= this.frames - 0.01) return;
     const image = this.images[Math.min(this.frames - 1, Math.floor(state.position))];
     if (!imageReady(image)) return;
-    const emitters = this.emitters(entity, config, exactFrame);
+    const emitters = this.emitters(entity, config, exactFrame).filter(e => engineLayerMatch(e, layer));
     if (!emitters.length) return;
     ctx.save();
     ctx.imageSmoothingEnabled = false;

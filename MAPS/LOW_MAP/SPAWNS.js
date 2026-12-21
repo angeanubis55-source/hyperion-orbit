@@ -22,6 +22,10 @@ export const LOW_GATE_WALLS = Object.freeze([
   Object.freeze({ x: 1010, y: 5500, w: 1700, h: 120, lowGate: true }),
 ]);
 
+// Carré d'attente (cuvette sous la barrière) : le bot y attend le départ du
+// raid à un point tiré au hasard (MAPS : bord gauche, barre, mur gauche, bas).
+export const LOW_WAIT_BOX = Object.freeze({ x1: 200, y1: 5560, x2: 1822, y2: 6800 });
+
 // Point 7 : base QG avec station de soin.
 export const LOW_HQ = Object.freeze({ x: 5235, y: 2703, r: 650 });
 
@@ -205,6 +209,7 @@ export function getZoneSafeModules(WORLD) {
 // Disposition transmise au client (rules.lowLayout) pour l'affichage.
 export const LOW_LAYOUT = Object.freeze({
   entry: LOW_ENTRY,
+  waitBox: LOW_WAIT_BOX,
   hq: LOW_HQ,
   healPct: LOW_HQ_HEAL_PCT,
   triggerR: LOW_TRIGGER_R,

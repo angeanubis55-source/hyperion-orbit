@@ -189,6 +189,7 @@ export const QZ_LAYOUT = Object.freeze({
   label: "QZ",
   entry: QZ_ENTRY_POINT,
   gateBox: QZ_GATE_BOX,
+  waitBox: QZ_GATE_BOX,
   boss: QZ_BOSS,
   bossType: QZ_BOSS_TYPE,
   bossName: "Gygerim Overlord",

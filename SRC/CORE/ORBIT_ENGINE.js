@@ -15597,12 +15597,35 @@ function botLowStopCombat() {
 }
 
 // Tick Low : attente dans la cuvette, puis réparation en grand rond.
+let botLowWait = null;
+function botLowWaitPoint() {
+  const L = lowLayout();
+  const entry = L?.entry;
+  if (!entry) return null;
+  const key = `${String(window.__CURRENT_MAP_ID__ || "").toLowerCase()}:${SESSION_HANGAR_ID || ""}`;
+  if (botLowWait && botLowWait.key === key) return botLowWait;
+  const box = L.waitBox;
+  let pt = null;
+  if (box) {
+    const m = 150;
+    for (let i = 0; i < 40 && !pt; i++) {
+      const x = box.x1 + m + Math.random() * (box.x2 - box.x1 - 2 * m);
+      const y = box.y1 + m + Math.random() * (box.y2 - box.y1 - 2 * m);
+      if (Math.hypot(x - entry.x, y - entry.y) >= 350) pt = { x, y };
+    }
+  }
+  if (!pt) pt = { x: entry.x + 300, y: entry.y - 250 };
+  botLowWait = { key, x: clamp(pt.x, 80, WORLD.w - 80), y: clamp(pt.y, 80, WORLD.h - 80) };
+  return botLowWait;
+}
+
 // true = le tick est consommé (rien d'autre à faire ce tour).
 function botTickLow(dt, hpPct) {
-  if (!isLowRaidMap()) { Bot.lowRepairing = false; return false; }
+  if (!isLowRaidMap()) { Bot.lowRepairing = false; botLowWait = null; return false; }
   const qz = isQzRaid();
   const st = getNetLowRaid();
   const phase = st?.phase || "idle";
+  if (phase === "run") botLowWait = null;
   if (phase !== "run") {
     Bot.lowRepairing = false;
     botLowStopCombat();
@@ -15614,10 +15637,11 @@ function botTickLow(dt, hpPct) {
       Bot.status = qz ? (phase === "countdown" ? "QZ — départ imminent" : "QZ — attente du groupe")
         : (phase === "countdown" ? "Low — départ imminent" : "Low — attente du groupe");
       Bot.target = `Membres présents : ${Number(st?.ready) || 0}/${Math.max(Number(st?.need) || 0, Number(st?.min) || 3)}`;
-      // Attente dans la cuvette, à côté du portail (sans se poser dessus).
-      const entry = lowLayout()?.entry;
-      if (entry) {
-        const wx = entry.x + 300, wy = entry.y - 250;
+      // Attente à un point tiré au hasard dans le carré d'attente (un par
+      // entrée), loin du portail : les bots ne s'empilent plus au même endroit.
+      const w = botLowWaitPoint();
+      if (w) {
+        const wx = w.x, wy = w.y;
         if (Math.hypot(player.x - wx, player.y - wy) > 120) {
           botApplyMoveProfile("explore");
           botOrderMove(wx, wy, "low-wait");
@@ -16252,10 +16276,7 @@ function botTickGalaxyEnter(dt) {
     Bot.target = `Retour base (${Math.round(Math.hypot(portalStep.x - player.x, portalStep.y - player.y))}m)`;
     if (attackActive) { try { stopAttack(); } catch {} }
     try { cancelCollectableTarget(); } catch {}
-    moveTarget.active = true;
-    moveTarget.x = clamp(portalStep.x, 80, WORLD.w - 80);
-    moveTarget.y = clamp(portalStep.y, 80, WORLD.h - 80);
-    if (isPlayerNearPortal(portalStep) && mapPortalLock <= 0 && !portalStep.jumping && Bot.ggJumpCd <= 0) {
+    if (botApproachPortal(portalStep) && mapPortalLock <= 0 && !portalStep.jumping && Bot.ggJumpCd <= 0) {
       Bot.ggJumpCd = 3;
       try { if (startZonePortalJump(portalStep)) botLog(`Galaxy : transit vers ${nextHop.toUpperCase()}`); } catch {}
     }
@@ -16277,10 +16298,7 @@ function botTickGalaxyEnter(dt) {
   if (attackActive) { try { stopAttack(); } catch {} }
   try { cancelCollectableTarget(); } catch {}
   try { if (Target.get()) Target.clear(); } catch {}
-  moveTarget.active = true;
-  moveTarget.x = clamp(ggPortal.x, 80, WORLD.w - 80);
-  moveTarget.y = clamp(ggPortal.y, 80, WORLD.h - 80);
-  if (isPlayerNearPortal(ggPortal) && mapPortalLock <= 0 && !ggPortal.jumping && Bot.ggJumpCd <= 0) {
+  if (botApproachPortal(ggPortal) && mapPortalLock <= 0 && !ggPortal.jumping && Bot.ggJumpCd <= 0) {
     Bot.ggJumpCd = 3;
     try {
       if (startZonePortalJump(ggPortal)) botLog(`Entrée GG ${gateId.toUpperCase()}…`);
@@ -17471,10 +17489,8 @@ function tickBotCore(dt) {
     if (performance.now() - Bot.manualT < 2500) { botRefreshHudThrottled(dt); return; }
     if (attackActive) { try { stopAttack(); } catch {} }
     try { cancelCollectableTarget(); } catch {}
-    moveTarget.active = true;
-    moveTarget.x = clamp(portal.x, 80, WORLD.w - 80);
-    moveTarget.y = clamp(portal.y, 80, WORLD.h - 80);
-    if (!winterClosed && isPlayerNearPortal(portal) && mapPortalLock <= 0 && !portal.jumping && Bot.jumpCd <= 0) {
+    const inPortalCore = botApproachPortal(portal);
+    if (!winterClosed && inPortalCore && mapPortalLock <= 0 && !portal.jumping && Bot.jumpCd <= 0) {
       Bot.jumpCd = 3;
       try {
         // QZ : le bot accepte le coût d'entrée (alliages hybrides).
@@ -17618,10 +17634,7 @@ function tickBotCore(dt) {
         Bot.status = "Galaxy Gates";
         const d = Math.round(Math.hypot(portal.x - player.x, portal.y - player.y));
         Bot.target = `Portail vague suivante (${d}m)`;
-        moveTarget.active = true;
-        moveTarget.x = clamp(portal.x, 80, WORLD.w - 80);
-        moveTarget.y = clamp(portal.y, 80, WORLD.h - 80);
-        if (isPlayerNearPortal(portal)) {
+        if (botApproachPortal(portal)) {
           try { startGatePortalJump(portal, "continue"); } catch {}
         }
         botRefreshHudThrottled(dt);
@@ -27806,6 +27819,31 @@ addEventListener("pointercancel", event => {
 // Click-to-move / Lock manuel
 canvas.style.touchAction = "none";
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+// Bot : au lieu de sauter dès le bord du rayon de saut (450), il vise un
+// point tiré au hasard dans le rond central du portail (nouveau point à
+// chaque portail) et ne saute qu'une fois arrivé dedans. Plus naturel.
+const BOT_PORTAL_INNER_R = 100;
+let botPortalAim = null;
+function botApproachPortal(ptl) {
+  if (!ptl) return false;
+  const key = `${Math.round(ptl.x)},${Math.round(ptl.y)},${getCurrentZoneMapId()}`;
+  if (!botPortalAim || botPortalAim.key !== key) {
+    const ang = Math.random() * Math.PI * 2;
+    const r = Math.sqrt(Math.random()) * BOT_PORTAL_INNER_R * 0.85;
+    botPortalAim = {
+      key,
+      x: clamp(ptl.x + Math.cos(ang) * r, 80, WORLD.w - 80),
+      y: clamp(ptl.y + Math.sin(ang) * r, 80, WORLD.h - 80),
+    };
+  }
+  moveTarget.active = true;
+  moveTarget.x = botPortalAim.x;
+  moveTarget.y = botPortalAim.y;
+  if (!isPlayerNearPortal(ptl)) return false;
+  return Math.hypot(player.x - botPortalAim.x, player.y - botPortalAim.y) <= 40
+    || Math.hypot(player.x - ptl.x, player.y - ptl.y) <= BOT_PORTAL_INNER_R;
+}
 
 function isPlayerNearPortal(ptl) {
   if (!ptl) return false;
@@ -41541,8 +41579,8 @@ function npcShotSoundFor(e) {
   else if (/Saimon/i.test(n)) sound = "npcShotSaimon";
   else if (/Protegit|Kucurbium/i.test(n)) sound = "npcShotProtegit";
   else if (/Devolarium|Sibelon(?!it)/i.test(n)) sound = "npcShotDevolarium";
-  else if (/Kristall|Skoll|Plague|Gygerthrall|Icy|Frozen|Viral|Blighted/i.test(n)) sound = "npcShotCrystal";
-  else if (/Lordakia|Lordakium|Sibelonit|Curcubitor|Snowborn|Mordon|Demon_drone/i.test(n)) sound = "npcShotNettel";
+  else if (/Kristall|Skoll|Plague|Gygerthrall|Icy|Frozen|Viral|Blighted|Snowborn|Frostfather/i.test(n)) sound = "npcShotCrystal";
+  else if (/Lordakia|Lordakium|Sibelonit|Curcubitor|Mordon|Demon_drone/i.test(n)) sound = "npcShotNettel";
   else if (/Demaner_Freighter/i.test(n)) sound = "npcShotJob";
   else if (/Demaner|SaNeJiEwZ/i.test(n)) sound = "npcShotX4";
   if (!sound) {
@@ -54581,12 +54619,14 @@ function draw() {
     const jpcEngineIdx = jpcEnginePack
       ? angleToFrameIndex(Number(e.angle || 0) + (jpcEnginePack.angleOffset || 0), Math.max(1, Number(jpcEnginePack.frames) || 32)) : 0;
     if (jpcEnginePack) { try { shipEngine.draw(ctx, e, jpcEnginePack, isImgReady, jpcEngineIdx, "under"); } catch {} }
+    // NPC : réacteurs dessous / dessus la coque selon l'orientation.
+    else if (e.isJpcBot !== true && GAME_SETTINGS.npcEngineEffects) { try { npcEngine.draw(ctx, e, enemyConfig, isImgReady, enemySpriteFrame, "under"); } catch {} }
     drawEnemyBody(e, enemySpriteFrame);
     if (e.isJpcBot === true) {
       if (jpcEnginePack) {
         try { shipEngine.draw(ctx, e, jpcEnginePack, isImgReady, jpcEngineIdx, "over"); } catch {}
       }
-    } else if (GAME_SETTINGS.npcEngineEffects) npcEngine.draw(ctx, e, enemyConfig, isImgReady, enemySpriteFrame);
+    } else if (GAME_SETTINGS.npcEngineEffects) npcEngine.draw(ctx, e, enemyConfig, isImgReady, enemySpriteFrame, "over");
     drawRocketDebuffEffect(e);
     // Affaiblissement (Diminisher) : sprite joué par-dessus le vaisseau
     // de la cible verrouillée, en boucle pendant l'effet.

@@ -18,14 +18,14 @@
 // Prochaine grosse mise à jour : repartir des changements APRÈS 0.785
 // (git log / diff depuis le commit qui contient ce marqueur), puis
 // remonter ce numéro. Les textes ajoutés sont aussi à traduire (SRC/I18N).
-export const WIKI_SYNC_VERSION = "0.785";
+export const WIKI_SYNC_VERSION = "0.797";
 
 import { CATALOG } from "../SRC/CORE/CATALOG.js";
 import { SHIP_PACKS, getShipDesignBaseId, getShipDesignIds, isRemovedShipPack } from "../SHIP/SHIP_PACKS.js";
 import { SHIP_THUMB_IDS, SHIP_THUMB_DIR } from "../SHIP/SHIP_THUMBS.js";
 import { NPC_TYPES } from "../NPC/NPC_TYPES.js";
 import { resolveNpcReward } from "../NPC/NPC_BALANCE.js";
-import { halloweenRoleOf, HALLOWEEN_START, HALLOWEEN_END } from "../NPC/NPC_HALLOWEEN.js";
+import { halloweenRoleOf, HALLOWEEN_START, HALLOWEEN_END, XMAS_START, XMAS_END } from "../NPC/NPC_HALLOWEEN.js";
 import { HITAC_SNOW_START_AT, HITAC_SNOW_END_AT, HITAC_SNOW_MAPS, HITAC_SNOW_TYPE, HITAC_SNOW_MINION_TYPE } from "../NPC/NPC_HITAC_SNOW.js";
 import { SUNDAY_START_MINUTES, SUNDAY_END_MINUTES, SUNDAY_MAPS, SUNDAY_DMG_MULT, SUNDAY_MODULE_CHANCE, SUNDAY_TICKET_CHANCE, SUNDAY_AMMO_CHANCE, SUNDAY_AMMO_QTY } from "../NPC/NPC_SUNDAY.js";
 import { WINTER_START, WINTER_END, WINTER_SPAWN_GROUPS } from "../NPC/NPC_WINTER.js";
@@ -661,6 +661,7 @@ function pageQuetes() {
       "Pendant un événement, le passe propose des objectifs (NPC, box...) à remplir.",
       "Chaque objectif terminé débloque ses récompenses dans la fenêtre Passe de combat.",
       "Les ressources d'événement (bonbons, clés) se gardent dans l'inventaire.",
+      "Les clés du passe Hiver Éternel s'achètent contre des lots et vaisseaux dans la boutique du passe.",
     ])),
     card("Titres", list([
       "Certaines quêtes, kills et exploits débloquent des titres.",
@@ -858,6 +859,18 @@ function pageEvenements() {
       "Curcubitors sur les maps, Boss Curcubitors, Pumpkin Box, bonbons pour l'assemblage et passe de combat.",
       "Les bonbons restants sont conservés d'une année sur l'autre.",
     ])),
+    card("Hiver Éternel", list([
+      `Du ${gold(dayAt(XMAS_START))} au ${gold(dayAt(XMAS_END))} chaque année (heure de Paris).`,
+      "Les Snowborns envahissent les maps X-3 à X-8 (16 par map). Tous les 50 Snowborns détruits, 3 Frostfathers apparaissent.",
+      "Mêmes statistiques et récompenses que les Curcubitors, adaptées à chaque map.",
+      "Le Frostfather tire au canon à particules électrique chaque seconde sur un joueur au hasard autour de lui (impossible à esquiver).",
+      "Box de Snowborn sur chaque Snowborn : crédits, munitions x2 / x3, roquettes PLT-2021 ou énergie GG.",
+      "Coffre de Frostfather personnel : gros lot de crédits, X4, SAB, x3 ou énergie GG, avec une chance de clé du passe (5 % en X-8, moins sur les maps plus basses).",
+      "Le contenu des box et coffres dépend de la map : 100 % en X-8, 80 % en X-7, 60 % en X-6, 40 % en X-5, 25 % en X-4, 15 % en X-3.",
+      "Passe de combat Hiver Éternel : 42 objectifs (Snowborns, Frostfathers, box, coffres, dégâts), des clés à chaque objectif.",
+      "Boutique du passe : lots de munitions, roquettes et ressources, extras CPU Générateur et CPU Laser (1 000 clés), Orcus 1 Ans et Orcus 1 Ans Spécial Gold (150 clés chacun, effets Smite + Elysium).",
+      "Pas de bonbons ni d'assemblage pendant l'Hiver Éternel.",
+    ]), { span: true }),
   ];
 }
 

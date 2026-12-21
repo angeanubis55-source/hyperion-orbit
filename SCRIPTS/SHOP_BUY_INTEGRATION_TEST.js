@@ -366,13 +366,13 @@ test("achat de munitions laser autoritaire côté serveur", { timeout: 20000 }, 
 
   const keyed = await api("/api/save", { token, body: {
     user: { ...canonical, revision: canonical.revision + 1, inventory: { ...canonical.inventory,
-      resources: { ...canonical.inventory.resources, battlepass_key: 3 } } },
+      resources: { ...canonical.inventory.resources, battlepass_key: 4 } } },
     baseRevision: canonical.revision, saveId: "stock-pass-shop",
   } });
   assert.equal(keyed.status, 200); canonical = keyed.user;
-  const scrapBefore = Number(canonical.inventory.resources.scrap || 0);
+  const pltBefore = Number(canonical.rockets?.plt3030 || 0);
   const passBought = await api("/api/modules", { token, body: {
-    action: "pass", offerId: "res_scrap", cost: 0, resources: { scrap: 999_999 },
+    action: "pass", offerId: "give_plt3030", cost: 0, give: { rockets: { plt3030: 999_999 } },
   } });
   if (!isHalloweenEventActive()) {
     assert.equal(passBought.status, 409, "le passe ferme avec l'event");
@@ -380,6 +380,6 @@ test("achat de munitions laser autoritaire côté serveur", { timeout: 20000 }, 
     return;
   }
   assert.equal(passBought.status, 200); canonical = passBought.user;
-  assert.equal(canonical.inventory.resources.battlepass_key, 2);
-  assert.equal(canonical.inventory.resources.scrap, scrapBefore + 25, "le gain Pass Shop fourni par le navigateur est ignore");
+  assert.equal(canonical.inventory.resources.battlepass_key, 1);
+  assert.equal(canonical.rockets.plt3030, pltBefore + 3000, "le gain Pass Shop fourni par le navigateur est ignore");
 });
