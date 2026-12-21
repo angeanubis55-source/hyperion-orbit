@@ -78,6 +78,7 @@ export const TITLE_DEFINITIONS = Object.freeze([
   Object.freeze({ id: "legende", name: "Légende vivante", desc: "Terminer « Légende vivante ».", color: TITLE_RARITIES.legendaire.color, rarity: "legendaire", req: Object.freeze({ type: "quest", questId: "galactic_legend" }) }),
   Object.freeze({ id: "seigneur_9_galaxies", name: "Seigneur des 9 Galaxies", desc: "Terminer les 9 Galaxy Gates (Alpha à Kronos, hors Awakened).", color: "#ff69b4", rarity: "legendaire", req: Object.freeze({ type: "quest", questId: "gate_couronne" }) }),
   Object.freeze({ id: "derniere_marche", name: "La dernière marche", desc: "Terminer « La dernière marche ».", color: "#5eead4", rarity: "legendaire", req: Object.freeze({ type: "quest", questId: "ultimate_all_missions" }) }),
+  Object.freeze({ id: "empereur_hades", name: "Empereur de Hades", desc: "Terminer la Galaxy Gate Hades.", color: "#b06cff", rarity: "legendaire", req: Object.freeze({ type: "gate", gateId: "hades" }) }),
 ]);
 
 const BY_ID = new Map(TITLE_DEFINITIONS.map(t => [t.id, t]));
@@ -232,6 +233,10 @@ export function isTitleUnlocked(user, titleId) {
   if (req.type === "level") return playerLevelOf(user) >= Math.max(1, Math.floor(Number(req.level) || 1));
   // Titre Beta : comptes créés pendant la bêta (privée ou publique).
   if (req.type === "beta") return createdAtOf(user) <= BETA_TITLE_END;
+  // Galaxy Gate terminée au moins une fois (compteur galaxyGates.completed).
+  if (req.type === "gate") {
+    try { return Math.floor(Number(user?.galaxyGates?.completed?.[String(req.gateId)]) || 0) >= 1; } catch { return false; }
+  }
   return false;
 }
 

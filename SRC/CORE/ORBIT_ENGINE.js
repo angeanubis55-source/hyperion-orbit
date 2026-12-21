@@ -195,7 +195,7 @@ import { pushBounded } from "./BOUNDED_COLLECTION.js";
 import { createRadiationSystem } from "./RADIATION_SYSTEM.js";
 import { renderSpeedGuard } from "./SPEED_GUARD_UI.js";
 import { sendPetLink, takePetLinkDenied, netPortalCooldownLeftMs, netServerMessageAge, netSimulationStep, netGameTimeMs, netSpeedGuardActive, queueGameLogForServer } from "./NETPLAY.js";
-  import { pushNetplayLocal, sendNetplayBackgroundState, netplayLocalUpdateDue, getNetplayRemotes, tickNetplayRemotes, getNetNpcs, getNetDeaths, drainNetGone, getNetBoxes, drainNetBoxInbox, drainNetDmgInbox, drainNetHealInbox, drainNetShotEvents, drainNetSkillInbox, drainNetSkillDenied, clearNetShots, clearNetplayGameplay, sendShotEvent, sendSkillUse, sendHealAlly, sendPvpHit, sendPvpPetHit, getNetSelf, setNetInstanceMode, clearNetBoxes, claimNetBox, requestBoxSync, netBoxSyncAgeMs, netBoxSnapshotReady, netInInstance, sendNetHit, netMyId, netplayStatus, sendPing, netLatencyMs, netPongAge, netHelloAckAge, netServerVersion, netConnected, forceNetReconnect, ensureNetplayConnection, drainNetPvpKillInbox, drainNetPvpPetKillInbox, takeNetNpcReward, sendPvpLoot, sendPvpLootTake, drainNetPvpLootInbox,
+  import { pushNetplayLocal, sendNetplayBackgroundState, netplayLocalUpdateDue, getNetplayRemotes, tickNetplayRemotes, getNetNpcs, getNetDeaths, drainNetGone, getNetBoxes, drainNetBoxInbox, drainNetDmgInbox, drainNetHealInbox, drainNetShotEvents, drainNetSkillInbox, drainNetSkillDenied, clearNetShots, clearNetplayGameplay, sendShotEvent, sendSkillUse, sendHealAlly, sendPvpHit, sendPvpPetHit, getNetSelf, setNetInstanceMode, clearNetBoxes, claimNetBox, requestBoxSync, netBoxSyncAgeMs, netBoxSnapshotReady, netInInstance, sendNetHit, netMyId, netplayStatus, sendPing, netLatencyMs, netPongAge, netHelloAckAge, netServerVersion, netConnected, forceNetReconnect, ensureNetplayConnection, drainNetPvpKillInbox, drainNetPvpPetKillInbox, takeNetNpcReward, sendPvpLoot, sendPvpLootTake, sendHadesContinue, drainNetPvpLootInbox,
   drainNetPvpLootTakeInbox, drainNetAdminKickInbox, drainNetAdminBoomInbox, drainNetBannedInbox, drainNetCheatInbox, netDisconnect, drainNetSunInbox, drainNetSundayInbox, drainNetStrikeInbox, sendStrikeClaim, requestStrikeSync, drainNetPcannonInbox, sendPcannonFx, drainNetDecloakInbox, sendExtraUse, drainNetExtraInbox, drainNetIemHitInbox, drainNetBossFxInbox, drainNetStationDmgInbox, getNetClanBases, getNetStationOwners,
   getNetGroup, getNetLowRaid, takeNetLowRaidReward, getNetWinterGate, takeNetWinterGateReward, setNetNpcRewardHandler, getNetServerRestartAt, getNetRaidResume, consumeNetServerRestart, setNetRestartShield, getNetWelcomeAt, getMyClanTag, getClanRelation, setMyClanTag, setNetDiplo, netIsAuthed, sendStationInstall, sendStationUninstall, sendStationBuild, sendStationReplace, sendStationCancelReplace, sendStationRepair, sendStationDeflectToggle, requestStationSync, sendStationHit, requestStarJumpArrival, requestHangarArrival, finishHangarArrival } from "./NETPLAY.js";
 import {
@@ -852,6 +852,16 @@ function isBaseOnlyRespawnMap() {
   return rules?.mode === "gate" || rules?.baseRespawnOnly === true;
 }
 
+// GG Hades : réparation sur place permise tant qu'il reste des vies à la
+// gate (la mort en a déjà retiré une). À 0 vie : retour base seulement.
+function hadesHereRespawnAllowed() {
+  try {
+    if (!isHadesRaid()) return false;
+    const st = (account.user || getCurrentUserFull())?.galaxyGates;
+    return st?.active === "hades" && Number(st?.lives?.hades) > 0;
+  } catch { return false; }
+}
+
 // ✅ Tarifs de réparation : base gratuite, portail 50k, sur place 75k.
 // CD anti-spam : démarrent dès qu'on utilise l'option payante une fois.
 const RESPAWN_PORTAL_COST = 50000;
@@ -989,8 +999,18 @@ function showRespawnOverlay(show, { gateOnly = null } = {}) {
   }
   // ✅ réparation unique à la base : Galaxy Gates + maps à respawn imposé
   // (ex : carte maudite via rules.baseRespawnOnly). Surchargeable explicitement.
-  const gateMode = gateOnly ?? isBaseOnlyRespawnMap();
-  if (show && gateMode) {
+  const hadesHere = show && gateOnly == null && hadesHereRespawnAllowed();
+  const gateMode = gateOnly ?? (isBaseOnlyRespawnMap() && !hadesHere);
+  if (show && hadesHere) {
+    // GG Hades : base ou sur place (une vie de la gate déjà retirée).
+    if (ui.respawnPortalBtn) ui.respawnPortalBtn.style.display = "none";
+    if (ui.respawnHereBtn) ui.respawnHereBtn.style.display = "";
+    if (ui.respawnBaseBtn) ui.respawnBaseBtn.style.display = "";
+    const grid = ui.respawnOverlay.querySelector(".grid");
+    if (grid) grid.style.gridTemplateColumns = "repeat(2, 1fr)";
+    const hint = ui.respawnOverlay.querySelector("#respawnHint");
+    if (hint) hint.textContent = "GG Hades : la mort a coûté une vie à ta gate. Répare sur place ou à la base.";
+  } else if (show && gateMode) {
     if (ui.respawnPortalBtn) ui.respawnPortalBtn.style.display = "none";
     if (ui.respawnHereBtn) ui.respawnHereBtn.style.display = "none";
     if (ui.respawnBaseBtn) ui.respawnBaseBtn.style.display = "";
@@ -8026,7 +8046,7 @@ function breakCpuCloak(reason) {
 // Camouflage interdit par carte : GG + QZ + Low + Maudite. Boutons grisés
 // et activations refusées sur place (le serveur tranche en autorité).
 const NO_CLOAK_MAPS = new Set(["alpha", "beta", "gamma", "delta", "epsilon",
-  "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "winter", "qz", "low", "maudite"]);
+  "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "winter", "qz", "low", "maudite", "hades"]);
 function cloakBlockedOnMap(mapId = null) {
   try {
     const id = String(mapId ?? window.__CURRENT_MAP_ID__ ?? currentMapId() ?? "").toLowerCase();
@@ -12314,8 +12334,8 @@ const BOT_MAPS = [
 function botMapLabel(id) {
   const k = String(id || "").toLowerCase();
   if (k === "winter") return "GG d'hiver";
-  if (k === "low") return "LOW (raid de groupe)";
-  if (k === "qz") return "QZ (raid de groupe)";
+  if (k === "low") return "LOW";
+  if (k === "qz") return "QZ";
   return String(id || "").toUpperCase();
 }
 // Munitions laser sélectionnables par NPC (vide = auto / ne pas changer).
@@ -15324,7 +15344,7 @@ function botFindRoute(from, to) {
   if (!from || !to) return null;
   if (from === to) return [to];
   // Depuis la Low : le portail de retour mène à la X-3 de SA firme.
-  if (from === "low" || from === "qz") {
+  if (from === "low" || from === "qz" || from === "hades") {
     const exit = String(factionReturnTarget().toMap).toLowerCase();
     const rest = botFindRoute(exit, to);
     return rest ? [from, ...rest] : null;
@@ -15498,6 +15518,11 @@ function botLowObjective() {
   try {
     const st = getNetLowRaid();
     if (!st || st.phase !== "run") return null;
+    // Hades : les vagues apparaissent au centre de l'arène.
+    if (isHadesRaid()) {
+      const A = lowLayout()?.arena;
+      return A ? { x: A.x - 900, y: A.y, label: "l'arène" } : null;
+    }
     // QZ : tout se passe autour du boss (garde devant, vagues autour).
     if (isQzRaid()) {
       const L = lowLayout();
@@ -15575,6 +15600,61 @@ function botQzPick() {
   return null;
 }
 
+// Visée Hades (prime sur la liste des NPC cochés) : toujours le NPC le plus
+// proche (vagues, spores, Emperor). Les faux Emperor Lordakium sont ignorés :
+// les tuer soigne le vrai, et ils meurent tous avec lui.
+const BOT_HADES_CLONE_TYPE = "npc_Emperor_Lordakium_Clone";
+function botHadesPick() {
+  let best = null, bestD = Infinity;
+  const pool = [];
+  for (const e of enemies) {
+    if (!e || !(Number(e.hp) > 0) || e.isPetTarget || e._netPlayer || e._netPet) continue;
+    if (e.type === BOT_HADES_CLONE_TYPE) continue;
+    try { if (isOwnPetTarget(e)) continue; } catch {}
+    if (botNpcInvulnerable(e)) continue;
+    pool.push(e);
+    const d = Math.hypot(e.x - player.x, e.y - player.y);
+    if (d < bestD) { bestD = d; best = e; }
+  }
+  if (!best) return null;
+  let cur = null;
+  try { const t = Target.get(); if (t && pool.includes(t)) cur = t; } catch { cur = null; }
+  if (cur && cur !== best) {
+    const dCur = Math.hypot(cur.x - player.x, cur.y - player.y);
+    let reach = 700;
+    try { reach = botEngageRange(); } catch {}
+    const muchCloser = bestD < dCur * 0.65 && dCur - bestD > 200;
+    if (dCur <= reach + 20 && !muchCloser) return { kind: "npc", ref: cur };
+  }
+  return { kind: "npc", ref: best };
+}
+
+// Hades : coupe le tir sur un faux Emperor Lordakium.
+function botHadesDropClone() {
+  try {
+    const t = Target.get();
+    if (!t || t.type !== BOT_HADES_CLONE_TYPE) return;
+    if (attackActive) { try { stopAttack(); } catch {} }
+    try { Target.clear(); } catch {}
+    Bot.combatTargetId = null;
+    Bot.lastNpcId = null;
+    Bot.lastNpcKey = null;
+  } catch {}
+}
+
+// Hades entre deux phases : portail de gauche (continuer) → retour au sas.
+function botHadesContinuePortal() {
+  try {
+    if (!isHadesRaid()) return null;
+    return (zonePortals || []).find((p) => p?.hadesContinue === true && isZonePortalAvailable(p)) || null;
+  } catch { return null; }
+}
+
+function botInHadesBox() {
+  const b = lowLayout()?.gateBox;
+  return !!b && player.x >= b.x1 && player.x <= b.x2 && player.y >= b.y1 && player.y <= b.y2;
+}
+
 // QZ : coupe le tir sur un boss qu'on ne doit pas (ou plus) viser.
 function botQzDropBoss() {
   try {
@@ -15622,7 +15702,10 @@ function botLowWaitPoint() {
 // true = le tick est consommé (rien d'autre à faire ce tour).
 function botTickLow(dt, hpPct) {
   if (!isLowRaidMap()) { Bot.lowRepairing = false; botLowWait = null; return false; }
-  const qz = isQzRaid();
+  const hades = isHadesRaid();
+  // Hades : même conduite que la QZ (pas de réparation, combat normal).
+  const qz = isQzRaid() || hades;
+  const tag = hades ? "Hades" : "QZ";
   const st = getNetLowRaid();
   const phase = st?.phase || "idle";
   if (phase === "run") botLowWait = null;
@@ -15630,11 +15713,29 @@ function botTickLow(dt, hpPct) {
     Bot.lowRepairing = false;
     botLowStopCombat();
     if (phase === "done" || phase === "failed") {
-      Bot.status = qz ? (phase === "done" ? "QZ — terminée" : "QZ — fermée") : (phase === "done" ? "Low — terminée" : "Low — fermée");
+      Bot.status = qz ? (phase === "done" ? `${tag} — terminée` : `${tag} — fermée`) : (phase === "done" ? "Low — terminée" : "Low — fermée");
       Bot.target = "Retour en cours…";
       moveTarget.active = false;
+    } else if (hades && phase === "idle" && Number(st?.step) > 0 && !botInHadesBox() && botHadesContinuePortal()) {
+      // Phase terminée : le bot prend le portail de gauche (continuer) pour
+      // revenir au sas, comme un joueur, puis attend le groupe.
+      const ptl = botHadesContinuePortal();
+      Bot.status = `Hades — phase ${Number(st.step)} / ${Number(st.totalSteps) || 3} terminée`;
+      Bot.target = "Portail de gauche — continuer";
+      botLowWait = null;
+      if (isPlayerNearPortal(ptl)) {
+        moveTarget.active = false;
+        const now = performance.now();
+        if (now - (Number(Bot.hadesJumpAt) || 0) > 2500) {
+          Bot.hadesJumpAt = now;
+          if (startZonePortalJump(ptl)) botLog("Hades — portail de gauche : retour au sas");
+        }
+      } else {
+        botApplyMoveProfile("explore");
+        botOrderMove(ptl.x, ptl.y, "hades-continue");
+      }
     } else {
-      Bot.status = qz ? (phase === "countdown" ? "QZ — départ imminent" : "QZ — attente du groupe")
+      Bot.status = qz ? (phase === "countdown" ? `${tag} — départ imminent` : `${tag} — attente du groupe`)
         : (phase === "countdown" ? "Low — départ imminent" : "Low — attente du groupe");
       Bot.target = `Membres présents : ${Number(st?.ready) || 0}/${Math.max(Number(st?.need) || 0, Number(st?.min) || 3)}`;
       // Attente à un point tiré au hasard dans le carré d'attente (un par
@@ -15848,8 +15949,8 @@ function botKiteCombatMove(npc, d, standD, dt) {
 }
 
 // Roues du spinner auto : Alpha · Beta · Gamma (une roue, "ensemble"),
-// Zeta et Kappa uniquement.
-const BOT_GG_SPIN_GROUPS = Object.freeze(["ensemble", "zeta", "kappa"]);
+// Zeta, Kappa et Hades uniquement.
+const BOT_GG_SPIN_GROUPS = Object.freeze(["ensemble", "zeta", "kappa", "hades"]);
 function botGgWheels() {
   const wheels = new Map();
   for (const gate of Object.values(GALAXY_GATE_DEFINITIONS)) {
@@ -16030,6 +16131,8 @@ function botGgNpcTypes(gateId) {
   if (!rows) return null;
   const types = new Set();
   for (const row of rows) if (row.groups.includes(`gg:${gateId}`)) for (const t of row.types) types.add(t);
+  // Hades : spores (mort des Lordakium) et faux Emperor, absents des camps.
+  if (gateId === "hades") for (const t of ["npc_Hades_Lordakium_Spore", BOT_HADES_CLONE_TYPE]) if (NPC_TYPES[t]) types.add(t);
   return [...types];
 }
 
@@ -16116,7 +16219,7 @@ function botGgUseExploreProfile() {
 // Run de Galaxy Gate marqué « bot utilisé » (persisté dans le compte,
 // synchronisé avec le serveur, survit au refresh et aux morts).
 function botMarkGgRun() {
-  if (rules?.mode !== "gate") return;
+  if (rules?.mode !== "gate" && !isHadesRaid()) return;
   const id = String(window.__CURRENT_MAP_ID__ || "").toLowerCase();
   if (!GALAXY_GATE_DEFINITIONS[id]) return;
   const gg = account.user?.galaxyGates;
@@ -16145,15 +16248,15 @@ function botReduceGgReward(reward) {
   const q = (v) => Math.max(0, Math.floor((Number(v) || 0) * 0.25));
   const qr = (v) => Array.isArray(v) ? v.map(q) : q(v);
   return { ...reward, exp: q(reward.exp), honor: q(reward.honor), credits: q(reward.credits), x4: q(reward.x4),
-    energy: q(reward.energy), xenomit: q(reward.xenomit),
+    energy: q(reward.energy), xenomit: q(reward.xenomit), logDisks: q(reward.logDisks),
     resources: Object.fromEntries(Object.entries(reward.resources || {}).map(([k, v]) => [k, qr(v)])),
     botReduced: true };
 }
 
-// Seules Galaxy Gates autorisées au bot : Alpha, Beta, Gamma, Eternal, Zeta, Kappa.
-// Dans toute autre GG, le bot se met en pause (voir tickBot).
+// Seules Galaxy Gates autorisées au bot : Alpha, Beta, Gamma, Eternal, Zeta, Kappa,
+// Hades (raid de groupe). Dans toute autre GG, le bot se met en pause (voir tickBot).
 function botGgGateIds() {
-  return ["alpha", "beta", "gamma", "eternal", "zeta", "kappa"].filter((id) => GALAXY_GATE_DEFINITIONS[id]);
+  return ["alpha", "beta", "gamma", "eternal", "zeta", "kappa", "hades"].filter((id) => GALAXY_GATE_DEFINITIONS[id]);
 }
 
 function botGgPrio(id) {
@@ -16227,6 +16330,8 @@ function botSyncGgModeUi() {
 function botTickGalaxyEnter(dt) {
   if (Bot.module !== "galaxy" || !Bot.ggAutoEnter) return false;
   if (rules?.mode === "gate") return false;
+  // Déjà dans la Hades : le raid est géré par botTickLow / la visée Hades.
+  if (isHadesRaid()) return false;
   if (Bot.selling || Bot.fleeing) return false;
   const gateId = botPickReadyGalaxyGate();
   let st = null;
@@ -16295,6 +16400,17 @@ function botTickGalaxyEnter(dt) {
   }
   Bot.status = `Galaxy Gates → ${gateId.toUpperCase()}`;
   Bot.target = `Portail GG (${Math.round(Math.hypot(ggPortal.x - player.x, ggPortal.y - player.y))}m)`;
+  // Hades = raid de groupe : 3 à 10 membres, sinon on attend sur la X-1.
+  if (GALAXY_GATE_DEFINITIONS[gateId]?.groupRaid === true) {
+    let groupSize = 0;
+    try { groupSize = Number(getNetGroup()?.members?.length) || 0; } catch { groupSize = 0; }
+    if (groupSize < 3 || groupSize > 10) {
+      Bot.target = `Hades — groupe de 3 à 10 requis (${groupSize})`;
+      moveTarget.active = false;
+      botRefreshHudThrottled(dt);
+      return true;
+    }
+  }
   if (attackActive) { try { stopAttack(); } catch {} }
   try { cancelCollectableTarget(); } catch {}
   try { if (Target.get()) Target.clear(); } catch {}
@@ -17129,7 +17245,17 @@ function tickBotCore(dt) {
         if (Bot.repairT >= Math.max(0, Bot.reviveWait)) {
           Bot.repairT = 0;
           try {
-            if (Bot.respawn === "portal") { respawnNearestPortal(); botLog("Réparation auto au portail"); }
+            // GG Hades : sur place tant que la gate a des vies (le bot reste
+            // dans le raid), sinon base (gate perdue).
+            if (isHadesRaid()) {
+              let hereOk = hadesHereRespawnAllowed();
+              // Sur place en recharge ou crédits insuffisants : base (sinon
+              // le bot resterait mort indéfiniment).
+              try { if (getRespawnCdLeft("here") > 0 || Number(player.credits) < RESPAWN_HERE_COST) hereOk = false; } catch {}
+              if (hereOk) { respawnHere(); botLog("Hades — réparation sur place (1 vie)"); }
+              else { respawnBase(); botLog("Hades — plus de vie : retour base"); }
+            }
+            else if (Bot.respawn === "portal") { respawnNearestPortal(); botLog("Réparation auto au portail"); }
             else if (Bot.respawn === "here") { respawnHere(); botLog("Réparation auto sur place"); }
             else { respawnBase(); botLog("Réparation auto à la base"); }
           } catch {}
@@ -17258,7 +17384,7 @@ function tickBotCore(dt) {
   // (Map de travail ailleurs + raid pas lancé : le bot repart par le portail.)
   const raidMapHere = String(window.__CURRENT_MAP_ID__ || "").toLowerCase();
   const lowWanted = !Bot.travelOverride && (!Bot.targetMap || String(Bot.targetMap).toLowerCase() === raidMapHere);
-  const lowHere = isLowRaidMap() && (lowWanted || isLowRaidRunning());
+  const lowHere = isLowRaidMap() && (lowWanted || isLowRaidRunning() || (Bot.module === "galaxy" && isHadesRaid()));
   if (lowHere) {
     Bot.fleeing = false;
     if (botTickLow(dt, hpPct)) return;
@@ -17563,7 +17689,7 @@ function tickBotCore(dt) {
   if (wantKill && Bot.lowNearest && Bot.module !== "galaxy" && isLowMapOnly()) {
     // Low : toujours le NPC le plus proche (onglet Low).
     pick = botLowNearestPick();
-  } else if (Bot.module === "galaxy") {
+  } else if (Bot.module === "galaxy" && !isHadesRaid()) {
     if (!gateMode) {
       // Hors gate : spinner auto puis entrée auto dans la gate construite.
       botTickGalaxySpin(dt).catch(() => {});
@@ -17749,6 +17875,13 @@ function tickBotCore(dt) {
     }
   }
 
+  // Hades en cours : le plus proche, jamais un faux Emperor Lordakium.
+  if (wantKill && isHadesRaid() && isLowRaidRunning()) {
+    const hadesPick = botHadesPick();
+    if (hadesPick) pick = hadesPick;
+    if (!pick || pick.ref?.type !== BOT_HADES_CLONE_TYPE) botHadesDropClone();
+  }
+
   // QZ en cours : visée dédiée, au-dessus des priorités / immédiats / NPC
   // cochés (boss toujours en dernier, lâché dès qu'il redevient protégé).
   if (wantKill && Bot.module !== "galaxy" && isQzRaid() && isLowRaidRunning()) {
@@ -17852,7 +17985,7 @@ function tickBotCore(dt) {
     }
     Bot.status = Bot.mode === "collect" ? "Collecte — patrouille" : Bot.mode === "kill" ? "Chasse — patrouille" : "Farm — patrouille";
     Bot.target = "Recherche de cible…";
-    if (lowGoal) Bot.target = isQzRaid() ? `QZ — vers ${lowGoal.label}` : `Low — vers ${lowGoal.label}`;
+    if (lowGoal) Bot.target = isHadesRaid() ? `Hades — vers ${lowGoal.label}` : isQzRaid() ? `QZ — vers ${lowGoal.label}` : `Low — vers ${lowGoal.label}`;
     else if (blTarget) Bot.target = `Recherche : ${NPC_TYPES[blTarget.type]?.name || blTarget.type}`;
     else if (convoyEsc) Bot.target = "Repli autour du Père Noël";
     if (Bot.module === "quest") {
@@ -20009,6 +20142,7 @@ function renderGalaxyGateWindow(message = "") {
   const lambdaTabs = Object.values(GALAXY_GATE_DEFINITIONS).filter(item => (item.group || item.id) === "lambda").map(ggTabButton).join("");
   const omicronTabs = Object.values(GALAXY_GATE_DEFINITIONS).filter(item => (item.group || item.id) === "omicron").map(ggTabButton).join("");
   const awakenedTabs = Object.values(GALAXY_GATE_DEFINITIONS).filter(item => (item.group || item.id) === "awakened").map(ggTabButton).join("");
+  const hadesTabs = Object.values(GALAXY_GATE_DEFINITIONS).filter(item => (item.group || item.id) === "hades").map(ggTabButton).join("");
   const kronosTabs = Object.values(GALAXY_GATE_DEFINITIONS).filter(item => item.id === "kronos").map(ggTabButton).join("");
   ui.ggTabs.innerHTML = `<div class="ggTabsGroup" data-gg-group="ensemble"><div class="ggTabsButtons">${ensembleTabs}</div></div>`
     + (eternalTabs ? `<div class="ggTabsGroup" data-gg-group="eternal"><div class="ggTabsButtons">${eternalTabs}</div></div>` : "")
@@ -20019,6 +20153,7 @@ function renderGalaxyGateWindow(message = "") {
     + `<div class="ggTabsGroup" data-gg-group="lambda"><div class="ggTabsButtons">${lambdaTabs}</div></div>`
     + `<div class="ggTabsGroup" data-gg-group="omicron"><div class="ggTabsButtons">${omicronTabs}</div></div>`
     + `<div class="ggTabsGroup" data-gg-group="awakened"><div class="ggTabsButtons">${awakenedTabs}</div></div>`
+    + (hadesTabs ? `<div class="ggTabsGroup" data-gg-group="hades"><div class="ggTabsButtons">${hadesTabs}</div></div>` : "")
     + `<div class="ggTabsGroup" data-gg-group="kronos"><div class="ggTabsButtons">${kronosTabs}</div></div>`;
   document.querySelectorAll("[data-gg-cat]").forEach((button) => {
     button.classList.toggle("active", button.dataset.ggCat === "classic");
@@ -20310,13 +20445,13 @@ ui.ggMultiplierBtn?.addEventListener("click", async () => {
   renderGalaxyGateWindow(armed ? "Multiplicateur désactivé." : "Multiplicateur activé pour le prochain spin.");
 });
 
-// ✅ Mode Frénésie (préférence du pilote, toutes les GG sauf Kronos et
-// Eternal) : NPC deux fois plus rapides et vagues enchaînées sans passer
+// ✅ Mode Frénésie (préférence du pilote, toutes les GG sauf Kronos,
+// Awakened, Hades — raid de groupe — et Eternal) : NPC deux fois plus rapides et vagues enchaînées sans passer
 // par les portails du milieu (voir makeEnemy / onWaveCleared).
 var ggFrenzyPref = (() => { try { return localStorage.getItem("orbit_gg_frenzy") === "1"; } catch { return false; } })();
 function isGalaxyGateFrenzyGate(gateId) {
   const id = String(gateId || "").toLowerCase();
-  return !!GALAXY_GATE_DEFINITIONS[id] && !["kronos", "awakened"].includes(id) && !(ETERNAL_INFINITE_MODE && id === "eternal");
+  return !!GALAXY_GATE_DEFINITIONS[id] && !["kronos", "awakened", "hades"].includes(id) && !(ETERNAL_INFINITE_MODE && id === "eternal");
 }
 function isGalaxyGateFrenzyActive() {
   return ggFrenzyPref === true && rules?.mode === "gate"
@@ -21096,6 +21231,15 @@ function startZonePortalJump(ptl, entryConfirmed = false) {
     showToast("Approche-toi du portail", 1.2);
     return false;
   }
+  // GG Hades : portail de gauche (continuer) → retour au sas, validé par le
+  // serveur (correction de position), pas de changement de map.
+  if (ptl.hadesContinue === true) {
+    if (!isZonePortalAvailable(ptl)) return false;
+    try { sendHadesContinue(); } catch {}
+    try { SFX.play("swJump"); } catch {}
+    showToast("Retour au sas — attente du groupe", 1.6);
+    return true;
+  }
 
   if ((player.portalLockT || 0) > 0) {
     SFX.play("swDeny");
@@ -21154,19 +21298,20 @@ function startZonePortalJump(ptl, entryConfirmed = false) {
     }
   }
 
-  // Raid Low / QZ : groupe de 3 à 10 exigé.
-  if (targetMapId === "low" || targetMapId === "qz") {
+  // Raid Low / QZ / GG Hades : groupe de 3 à 10 exigé.
+  if (targetMapId === "low" || targetMapId === "qz" || targetMapId === "hades") {
     const qzEntry = targetMapId === "qz";
+    const hadesEntry = targetMapId === "hades";
     let groupSize = 0;
     try { groupSize = Number(getNetGroup()?.members?.length) || 0; } catch { groupSize = 0; }
     if (groupSize < 3) {
       SFX.play("swDeny");
-      showToast(qzEntry ? "QZ — groupe de 3 joueurs minimum requis" : "Raid Low — groupe de 3 joueurs minimum requis", 2.4);
+      showToast(hadesEntry ? "Hades — groupe de 3 joueurs minimum requis" : qzEntry ? "QZ — groupe de 3 joueurs minimum requis" : "Raid Low — groupe de 3 joueurs minimum requis", 2.4);
       return false;
     }
     if (groupSize > 10) {
       SFX.play("swDeny");
-      showToast(qzEntry ? "QZ — groupe de 10 joueurs maximum" : "Raid Low — groupe de 10 joueurs maximum", 2.4);
+      showToast(hadesEntry ? "Hades — groupe de 10 joueurs maximum" : qzEntry ? "QZ — groupe de 10 joueurs maximum" : "Raid Low — groupe de 10 joueurs maximum", 2.4);
       return false;
     }
   }
@@ -22975,6 +23120,14 @@ function getInteractivePortals() {
 }
 
 function isZonePortalAvailable(ptl) {
+  // GG Hades : portails de fin de phase (gauche continuer / droite base),
+  // seulement entre deux phases.
+  if (ptl?.hadesStage === true) {
+    try {
+      const st = getNetLowRaid();
+      return isHadesRaid() && st?.phase === "idle" && Number(st.step) > 0 && Number(st.step) < Number(st.totalSteps || 3);
+    } catch { return false; }
+  }
   const gateId = String(ptl?.toMap || "").toLowerCase();
   // ✅ GG d'hiver : portail central des X-3, visible pendant les classements Winter seulement.
   if (gateId === "winter") return isWinterGateActive();
@@ -32756,7 +32909,7 @@ function collectableAllowedOnCurrentMap(cfg, mapId = currentMapId()) {
   const cur = String(mapId);
   const curLow = cur.trim().toLowerCase().split("#")[0];
   // Low / QZ : uniquement les Cargo Box des NPC.
-  if ((curLow === "low" || curLow === "qz") && cfg !== COLLECTABLE_DEFS.Cargo_Box) return false;
+  if ((curLow === "low" || curLow === "qz" || curLow === "hades") && cfg !== COLLECTABLE_DEFS.Cargo_Box) return false;
 
   // Exclusion explicite : aucune box ambiente sur les GG / Low / QZ,
   // mais les drops NPC (cargo + ressources) restent autorisés car
@@ -38223,7 +38376,7 @@ if (rules?.convoy === true) {
 }
 
 // Low / QZ : les NPC ne lâchent que leur Cargo Box (aucune autre box).
-const cargoOnlyDropMap = (() => { try { const m = currentMapId(); return m === "low" || m === "qz"; } catch { return false; } })();
+const cargoOnlyDropMap = (() => { try { const m = currentMapId(); return m === "low" || m === "qz" || m === "hades"; } catch { return false; } })();
 if (cargoOnlyDropMap) dropType = "Cargo_Box";
 
 // Events saisonniers : les NPC d'event droppent la box de leur saison
@@ -38517,6 +38670,11 @@ function grantGalaxyGateCompletionReward(gateId, completion) {
     const credits = Math.max(0, Math.floor(Number(baseReward.credits) || 0));
     const x4 = Math.max(0, Math.floor(Number(baseReward.x4) || 0));
     const energy = Math.max(0, Math.floor(Number(baseReward.energy) || 0));
+    const logDisks = account.user ? Math.max(0, Math.floor(Number(baseReward.logDisks) || 0)) : 0;
+    if (logDisks > 0) {
+      account.user.pilotSkills ||= {};
+      account.user.pilotSkills.disks = Math.max(0, Math.floor(Number(account.user.pilotSkills.disks) || 0)) + logDisks;
+    }
     if (account.user && energy > 0) {
       account.user.galaxyGates = normalizeGalaxyGateState(account.user.galaxyGates);
       account.user.galaxyGates.energy += energy;
@@ -38553,6 +38711,7 @@ function grantGalaxyGateCompletionReward(gateId, completion) {
       credits,
       x4,
       energy,
+      logDisks,
       xenomit,
       resources,
       droneDesign,
@@ -38574,6 +38733,7 @@ function grantGalaxyGateCompletionReward(gateId, completion) {
     ...(Number(reward.credits) > 0 ? [`Vous avez reçu ${formatInteger(reward.credits)} crédits`] : []),
     ...(Number(reward.x4) > 0 ? [`Vous avez reçu ${formatInteger(reward.x4)} UCB-100`] : []),
     ...(Number(reward.energy) > 0 ? [`Vous avez reçu ${formatInteger(reward.energy)} énergies Galaxy`] : []),
+    ...(Number(reward.logDisks) > 0 ? [`Vous avez reçu ${formatInteger(reward.logDisks)} disques de log`] : []),
     ...(Number(reward.xenomit) > 0 ? [`Vous avez reçu ${formatInteger(reward.xenomit)} Xénomit`] : []),
     ...Object.entries(reward.resources || {}).filter(([, amount]) => amount > 0)
       .map(([id, amount]) => `Vous avez reçu ${formatInteger(amount)} ${getResourceName(id, amount)}`),
@@ -38748,10 +38908,10 @@ function markLowDiscoveredNpcs(st) {
   }
 }
 
-// Maps de raid de groupe (même moteur) : la Low et la QZ.
+// Maps de raid de groupe (même moteur) : la Low, la QZ et la GG Hades.
 function isLowRaidMap() {
   const id = String(window.__CURRENT_MAP_ID__ || "").toLowerCase();
-  return (id === "low" || id === "qz") && rules?.raidLow === true;
+  return (id === "low" || id === "qz" || id === "hades") && rules?.raidLow === true;
 }
 
 // Raid QZ (disposition kind "qz") : textes et paliers propres.
@@ -38759,9 +38919,14 @@ function isQzRaid() {
   return isLowRaidMap() && lowLayout()?.kind === "qz";
 }
 
+// GG Hades (disposition kind "hades") : 12 vagues, vies et fin de GG.
+function isHadesRaid() {
+  return isLowRaidMap() && lowLayout()?.kind === "hades";
+}
+
 // Bot : la logique Low (zones, relais, Century) seulement dans la Low.
 function isLowMapOnly() {
-  return isLowRaidMap() && !isQzRaid();
+  return isLowRaidMap() && !isQzRaid() && !isHadesRaid();
 }
 
 function lowLayout() {
@@ -38821,7 +38986,7 @@ function leaveLowToOrigin(reason) {
   const { toMap, toPortal } = factionReturnTarget();
   if (reason) {
     try { showNotification(reason, 3, "info"); } catch {}
-    try { addGameLog(isQzRaid() ? `QZ — ${reason}` : `Raid Low — ${reason}`, "info"); } catch {}
+    try { addGameLog(isHadesRaid() ? `Hades — ${reason}` : isQzRaid() ? `QZ — ${reason}` : `Raid Low — ${reason}`, "info"); } catch {}
   }
   if (typeof window.__SWITCH_MAP__ === "function") {
     window.__SWITCH_MAP__(toMap, toPortal).catch(() => window.__GO_TO_MAP__?.(toMap, toPortal));
@@ -39049,6 +39214,12 @@ function tickLowRaidClient() {
   if (!st) return;
   // Fin du raid : déclenchée dès que la phase « done » est vue (une seule
   // fois par run), même si un message intermédiaire a été manqué.
+  if (st.phase === "done" && lowRaidClient.endFor !== st.endsAt && isHadesRaid()) {
+    // GG Hades : fin façon GG classique (validation de SA gate + récompense).
+    lowRaidClient.endFor = st.endsAt;
+    lowRaidClient.doneSeenAt = Date.now();
+    try { completeHadesGate(); } catch (error) { console.error("Fin Hades :", error); }
+  }
   if (st.phase === "done" && lowRaidClient.endFor !== st.endsAt) {
     lowRaidClient.endFor = st.endsAt;
     lowRaidClient.doneSeenAt = Date.now();
@@ -39058,7 +39229,7 @@ function tickLowRaidClient() {
   // Secours : instance refermée (retour en attente) alors qu'on y est encore
   // après la fin → renvoi immédiat à la map mère.
   if (lowRaidClient.doneSeenAt && st.phase !== "done" && Date.now() - lowRaidClient.doneSeenAt > 9500
-    && !lowRaidClient.homeSent) {
+    && !lowRaidClient.homeSent && !gateCompletionPending) {
     lowRaidClient.doneSeenAt = 0;
     lowRaidGoHome();
   }
@@ -39074,6 +39245,7 @@ function tickLowRaidClient() {
     if (st.phase === "run" && st.wipeEndsAt > 0 && !lowRaidClient.wipeAnnounced) {
       lowRaidClient.wipeAnnounced = true;
       showNotification("Groupe détruit !", 3, "info");
+      if (isHadesRaid()) addGameLog("Hades — groupe détruit : revenez par le portail Hades de votre X-1 dans les 2 minutes, sinon la gate est fermée.", "info");
     } else if (st.wipeEndsAt <= 0) {
       lowRaidClient.wipeAnnounced = false;
     }
@@ -39088,7 +39260,9 @@ function tickLowRaidClient() {
   if (st.phase === "countdown") {
     const token = ++lowRaidClient.countdownToken;
     const remaining = Math.max(1, Math.min(5, Math.ceil((Number(st.endsAt) - Date.now()) / 1000)));
-    addGameLog(isQzRaid()
+    addGameLog(isHadesRaid()
+      ? `Hades — départ dans ${remaining} seconde${remaining > 1 ? "s" : ""} !`
+      : isQzRaid()
       ? `QZ — départ dans ${remaining} seconde${remaining > 1 ? "s" : ""} !`
       : `Raid Low — départ dans ${remaining} seconde${remaining > 1 ? "s" : ""} !`, "info");
     for (let s = remaining; s >= 1; s--) {
@@ -39104,6 +39278,10 @@ function tickLowRaidClient() {
   if (st.phase === "run" && isQzRaid()) {
     tickQzRaidNotices(st, prevPhase, prevSubKey);
     return;
+  }
+  if (isHadesRaid() && (st.phase === "run" || st.phase === "idle")) {
+    tickHadesRaidNotices(st, prevPhase, prevStep, prevSubKey);
+    if (st.phase === "run") return;
   }
   if (st.phase === "run") {
     if (st.relaysDone > prevRelays && prevPhase === "run") {
@@ -39133,7 +39311,10 @@ function tickLowRaidClient() {
   if (st.phase === "done") {
     // (géré plus haut : endFor)
   } else if (st.phase === "failed") {
-    if (isQzRaid()) {
+    if (isHadesRaid()) {
+      showNotification("Hades perdue", 3, "info");
+      addGameLog("Hades — plus aucun membre du groupe en vie : l'instance est fermée. Votre gate garde ses vies restantes.", "info");
+    } else if (isQzRaid()) {
       showNotification("QZ perdue", 3, "info");
       addGameLog("QZ — plus aucun membre du groupe en vie : la QZ est fermée.", "info");
     } else {
@@ -39141,7 +39322,7 @@ function tickLowRaidClient() {
       addGameLog("Raid Low — plus aucun membre du groupe en vie : la Low est fermée.", "info");
     }
   } else if (st.phase === "idle" && prevPhase === "countdown") {
-    addGameLog(isQzRaid() ? "QZ — départ annulé (groupe incomplet)." : "Raid Low — départ annulé (groupe incomplet).", "info");
+    addGameLog(isHadesRaid() ? "Hades — départ annulé (groupe incomplet)." : isQzRaid() ? "QZ — départ annulé (groupe incomplet)." : "Raid Low — départ annulé (groupe incomplet).", "info");
   }
 }
 
@@ -39167,6 +39348,76 @@ function tickQzRaidNotices(st, prevPhase, prevSubKey) {
   } else if (st.sub === "boss" && subKey !== prevSubKey) {
     showNotification(`Défense du ${bossName} désactivée — le combat reprend`, 3, "info");
   }
+}
+
+// GG Hades : annonces des phases (vague, Emperor, éclatement, fin de phase).
+function tickHadesRaidNotices(st, prevPhase, prevStep, prevSubKey) {
+  const stages = lowLayout()?.stages || [];
+  const total = Math.max(1, Number(st.totalSteps) || stages.length || 3);
+  const n = Math.max(1, Number(st.group) || 1);
+  const stage = stages[n - 1] || null;
+  if (st.phase === "run" && prevPhase !== "run") {
+    const count = Math.max(0, Number(lowLayout()?.waveSize) || 70);
+    showNotification(`Phase ${n} / ${total} — ${count} ennemis`, 4, "info");
+    addGameLog(`Hades — phase ${n} / ${total} : ${stage?.alien || ""}`, "info");
+    return;
+  }
+  const subKey = `${st.sub}:${st.relay}`;
+  if (st.phase === "run" && subKey !== prevSubKey) {
+    const emp = NPC_TYPES[stage?.emperor]?.name || "Emperor";
+    if (st.sub === "emperor" && !String(prevSubKey || "").startsWith("emperor")) {
+      showNotification(`Hades — ${emp}`, 3, "reward");
+      addGameLog(`Hades — ${emp}`, "reward");
+    } else if (st.sub === "emperor" && Number(st.relay) > 0) {
+      showNotification("L'Emperor Lordakium se divise !", 3, "info");
+      addGameLog("Hades — l'Emperor Lordakium se divise : 1 vrai et 2 faux. Chaque faux détruit lui rend 10 % de ses PV.", "info");
+    }
+    return;
+  }
+  if (st.phase === "idle" && st.step > prevStep && st.step < total) {
+    showNotification(`PHASE ${st.step} / ${total} TERMINÉE`, 3, "reward");
+    addGameLog("Hades — portail de gauche : continuer (retour au sas, la phase suivante démarre quand tout le groupe y est). Portail de droite : retour à la base.", "info");
+  }
+}
+
+// GG Hades terminée : valide la gate du joueur (récompense de fin, comme une
+// GG classique) puis retour à sa X-1. Sans gate active (perdue), retour seul.
+function completeHadesGate() {
+  const gateId = "hades";
+  if (account.user) account.user.credits = Math.max(0, Math.floor(Number(player.credits) || 0));
+  let botTainted = Bot.active === true;
+  try { botTainted = botTainted || botGgRunTainted(gateId, account.user, getCurrentUserFull()); } catch {}
+  try {
+    const canonical = getCurrentUserFull();
+    if (account.user && canonical && String(canonical.id) === String(account.user.id) && canonical.galaxyGates) {
+      account.user.galaxyGates = canonical.galaxyGates;
+    }
+  } catch {}
+  const completion = account.user?.galaxyGates?.active === gateId
+    ? completeCurrentUserGalaxyGate(gateId, account.user, { deferReward: true })
+    : { ok: false };
+  if (!completion.ok) {
+    addGameLog("Hades terminée — aucune gate Hades active sur votre compte, pas de récompense.", "info");
+    scheduleLowRaidEnd();
+    return;
+  }
+  if (botTainted) completion.reward = botReduceGgReward(completion.reward);
+  advanceQuestProgress("gate", gateId);
+  account.user = completion.user;
+  try {
+    if (completion.reward) {
+      account.user.ggPendingReward = { gateId, name: GALAXY_GATE_DEFINITIONS[gateId]?.name || gateId, reward: completion.reward, at: Date.now() };
+    }
+  } catch {}
+  player.credits = completion.user.credits;
+  player.ammo.x4 = completion.user.ammo.x4;
+  updateAmmoUI();
+  markProgressDirty();
+  saveProgressNow();
+  flushNetUser().catch(() => {});
+  const autoMsg = completion.autoDeployed ? ` — stock replacé sur la map` : "";
+  renderGalaxyGateWindow(`${GALAXY_GATE_DEFINITIONS[gateId].name} terminée${autoMsg}`);
+  scheduleGalaxyGateCompletion(gateId, completion);
 }
 
 function lowOnScreen(x, y, m) {
@@ -39227,7 +39478,9 @@ function drawLowRaidZone(ox, oy) {
       ctx.textAlign = "center";
       ctx.fillStyle = "#eaffff";
       ctx.font = "900 22px system-ui";
-      ctx.fillText(isQzRaid()
+      ctx.fillText(isHadesRaid()
+        ? (st.phase === "countdown" ? "HADES — DÉPART IMMINENT" : "HADES — EN ATTENTE DU GROUPE")
+        : isQzRaid()
         ? (st.phase === "countdown" ? "QZ — DÉPART IMMINENT" : "QZ — EN ATTENTE DU GROUPE")
         : (st.phase === "countdown" ? "RAID LOW — DÉPART IMMINENT" : "RAID LOW — EN ATTENTE DU GROUPE"), ex, ey);
       ctx.font = "800 18px system-ui";
@@ -41259,7 +41512,7 @@ function portalProvidesSafety(portal, forJpc = false) {
   const playerSector = getFaction((account.user || getCurrentUserFull())?.faction).sector;
   if (!forJpc && sectorMatch && sectorMatch[1] !== playerSector) return false;
   const destination = String(portal?.toMap || "").trim().toLowerCase();
-  return !["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "winter"].includes(destination);
+  return !["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "winter", "hades"].includes(destination);
 }
 
 function baseProvidesSafety(forJpc = false) {
@@ -41715,7 +41968,7 @@ function netPvpBlocked(t) {
       const nowMs = performance.now();
       if (nowMs - lastPvpSafeToastAt > 3000) {
         lastPvpSafeToastAt = nowMs;
-        showToast(rules?.convoy === true ? "Pas de PvP dans la GG d'hiver" : isQzRaid() ? "Pas de PvP en QZ" : "Pas de PvP dans la Low", 1.4);
+        showToast(rules?.convoy === true ? "Pas de PvP dans la GG d'hiver" : isHadesRaid() ? "Pas de PvP dans la GG Hades" : isQzRaid() ? "Pas de PvP en QZ" : "Pas de PvP dans la Low", 1.4);
       }
     } catch {}
     return true;
@@ -43254,7 +43507,7 @@ function die() {
       }
     } catch {}
   }
-  if (rules?.mode === "gate" && GALAXY_GATE_DEFINITIONS[defeatedGateId]) {
+  if ((rules?.mode === "gate" || (defeatedGateId === "hades" && isHadesRaid())) && GALAXY_GATE_DEFINITIONS[defeatedGateId]) {
     const lifeResult = loseCurrentUserGalaxyGateLife(defeatedGateId, account.user);
     if (lifeResult.ok) {
       account.user = lifeResult.user;
@@ -43302,7 +43555,7 @@ function die() {
 // ✅ Portails annexes (par destination) : jamais utilisés pour une
 // réapparition au portail — low, QZ, Galaxy Gates (aussi celles des X-1),
 // map maudite et 5-2 (portail central de 4-5).
-const ANNEX_PORTAL_MAPS = new Set(["low", "qz", "alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "winter", "maudite", "5-2"]);
+const ANNEX_PORTAL_MAPS = new Set(["low", "qz", "hades", "alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "winter", "maudite", "5-2"]);
 
 function isAnnexPortal(portal) {
   // Retour Low : exclu aussi (sinon réapparition sur le portail masqué).
@@ -43716,8 +43969,9 @@ function respawnNearestPortal() {
 }
 
 function respawnHere() {
-  // ✅ réparation unique : seul le retour base est autorisé.
-  if (isBaseOnlyRespawnMap()) {
+  // ✅ réparation unique : seul le retour base est autorisé (sauf GG Hades
+  // avec des vies restantes : sur place permis).
+  if (isBaseOnlyRespawnMap() && !hadesHereRespawnAllowed()) {
     respawnBaseGate();
     return;
   }
@@ -53130,7 +53384,7 @@ if ((e.type === "npc_Cubikon" || e.cubikonMinions) && e._animPhase) {
         // Emperor Kristallon : sprite joué en boucle en continu (comme les
         // autres kristallons), solo comme multi — même après un JAMX/Creed
         // qui l'avait figé (spritePlay remis à false).
-        if (!e.spritePlay && (e.type === "npc_Emperor_Kristallon" || e.type === "npc_Convoy_Kristalidzione")) {
+        if (!e.spritePlay && (e.type === "npc_Emperor_Kristallon" || e.type === "npc_Hades_Emperor_Kristallon" || e.type === "npc_Convoy_Kristalidzione")) {
           e.spritePlay = true;
           e.spriteAcc = 0;
         }
@@ -53314,6 +53568,8 @@ const MAP_BACKGROUND_BY_MAP = {
   "maudite": "ASSETS/BACKGROUNDS/MAPS/maudite.webp",
   "winter": "ASSETS/BACKGROUNDS/MAPS/winter.webp",
   "qz": "ASSETS/BACKGROUNDS/MAPS/qz.webp",
+  // Hades : pas de fond dédié, fond de la map maudite en attendant.
+  "hades": "ASSETS/BACKGROUNDS/MAPS/maudite.webp",
   "eternal": "ASSETS/BACKGROUNDS/MAPS/eternal.webp",
   "awakened": "ASSETS/BACKGROUNDS/MAPS/awakened.webp",
   "alpha": "ASSETS/BACKGROUNDS/MAPS/alpha.webp",

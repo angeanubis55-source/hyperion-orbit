@@ -4,10 +4,10 @@ import { winterGateArrival } from "../SRC/CORE/WINTER_CONVOY.js";
 import { winterGateEntryOpen } from "./WINTER_GATE.js";
 
 export async function loadServerMaps() {
-  const ids = ["low", "qz", "maudite", "winter", "5-2", ...[1, 2, 3].flatMap(s =>
+  const ids = ["low", "qz", "hades", "maudite", "winter", "5-2", ...[1, 2, 3].flatMap(s =>
     [...Array.from({ length: 8 }, (_, i) => `${s}-${i + 1}`), `${s}-bl`]), "x-bl",
     ...Array.from({ length: 5 }, (_, i) => `4-${i + 1}`)];
-  const aliases = { low: "LOW_MAP", qz: "BLIGHTED_MAP", maudite: "MAUDITE", winter: "WINTER_MAP", "1-bl": "1-BL", "2-bl": "2-BL", "3-bl": "3-BL", "x-bl": "X-BL" };
+  const aliases = { low: "LOW_MAP", qz: "BLIGHTED_MAP", hades: "HADES_MAP", maudite: "MAUDITE", winter: "WINTER_MAP", "1-bl": "1-BL", "2-bl": "2-BL", "3-bl": "3-BL", "x-bl": "X-BL" };
   const entries = await Promise.all(ids.map(async id => {
     const dir = aliases[id] || id;
     const [{ WORLD }, spawns] = await Promise.all([
@@ -36,7 +36,7 @@ export function baseArrival(maps, map, faction) {
 // La destination est déduite du portail à la position serveur. Une chaîne
 // map fournie par le client n'accorde aucune exemption de déplacement.
 export function mapTransition(maps, state, fromMap, toMap, faction, now) {
-  if (!maps.has(toMap) && !["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "winter", "qz"].includes(toMap)) return null;
+  if (!maps.has(toMap) && !["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "winter", "qz", "hades"].includes(toMap)) return null;
   // GG d'hiver (map partagée sans portail) : retour à la base mère à tout
   // moment (fin de session) ; entrée seulement de :00 à :05.
   if (fromMap === "winter" && toMap === respawnMap(faction, fromMap) && !(state.pvpDead === true || state.hp <= 0)) {
@@ -78,11 +78,12 @@ export function reviveArrival(maps, state, map, faction, x, y) {
   if (!(state.pvpDead === true || state.hp <= 0)) return null;
   // En 4-5, "upper" choisit la base X-8 pour l'option gratuite ; les
   // réparations payantes sur place et au portail restent proposées au client.
+  // GG Hades : réparation sur place permise (le client retire une vie).
   if (["low", "qz", "maudite"].includes(map)) return null;
   const base = map === respawnMap(faction, map) ? baseArrival(maps, map, faction) : null;
   if (base && near({ x, y }, base, base.radius)) return base;
   if (near({ x, y }, state, 150)) return { x: state.x, y: state.y, radius: 150 };
-  const portals = (maps.get(map)?.portals || []).filter(p => p?.hidden !== true && !["low", "qz", "alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "winter", "maudite", "5-2"].includes(String(p.toMap).toLowerCase()));
+  const portals = (maps.get(map)?.portals || []).filter(p => p?.hidden !== true && !["low", "qz", "hades", "alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "winter", "maudite", "5-2"].includes(String(p.toMap).toLowerCase()));
   const closest = portals.sort((a, b) => Math.hypot(a.x - state.x, a.y - state.y) - Math.hypot(b.x - state.x, b.y - state.y))[0];
   return closest && near({ x, y }, closest, 150) ? { x: closest.x, y: closest.y, radius: 150 } : null;
 }

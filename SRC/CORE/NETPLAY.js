@@ -730,6 +730,13 @@ export function sendPvpLoot(ev) {
     ws.send(JSON.stringify({ t: "pvpLoot", uid: ev.uid.slice(0, 64), x, y, onlyBy: String(ev.onlyBy).slice(0, 64) }));
   } catch {}
 }
+// GG Hades : portail de gauche entre deux phases (retour au sas, validé
+// par le serveur qui renvoie une correction de position).
+export function sendHadesContinue() {
+  if (suspended) return;
+  if (!ws || ws.readyState !== 1) return;
+  try { ws.send(JSON.stringify({ t: "hadesContinue" })); } catch {}
+}
 export function sendPvpLootTake(ev) {
   if (suspended) return;
   if (!ws || ws.readyState !== 1 || !ev || typeof ev !== "object") return;
@@ -1911,6 +1918,9 @@ export function ensureNetplayConnection() {
         raid: String(msg.raid || "low"),
         group: int(msg.group),
         groupSize: int(msg.groupSize),
+        // Hades : étape (1..3) et apparition de la vague suivante.
+        stage: int(msg.stage),
+        nextAt: Math.max(0, Number(msg.nextAt) || 0),
         phase: String(msg.phase || "idle"),
         step: int(msg.step),
         sub: String(msg.sub || ""),

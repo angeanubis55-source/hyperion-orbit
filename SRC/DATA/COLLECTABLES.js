@@ -8,7 +8,7 @@ export function collectableBotRewardMultiplier(type, botActive) {
 
 // Booty box : maps des Bonus Box, 10 par map, active seulement le jour de
 // sa couleur (event "booty", voir SRC/DATA/BOOTY.js).
-const BONUS_BOX_DENY_MAPS = Object.freeze(["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "low", "qz", "5-2", "1-bl", "2-bl", "3-bl", "x-bl"]);
+const BONUS_BOX_DENY_MAPS = Object.freeze(["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "low", "qz", "hades", "5-2", "1-bl", "2-bl", "3-bl", "x-bl"]);
 function bootyBox(boxType, folder, name, w, h, exclusiveRewards) {
   return {
     name,
@@ -519,7 +519,7 @@ export const COLLECTABLE_TYPES = Object.freeze({
     maps: "*",
     // Mêmes exclusions que les Bonus Box (GG / Low / QZ / 5-2 / BL...).
     // MAUDITE exclue : pas de box Halloween sur la map maudite.
-    denyMaps: ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "low", "qz", "5-2", "1-bl", "2-bl", "3-bl", "x-bl", "maudite"],
+    denyMaps: ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "low", "qz", "hades", "5-2", "1-bl", "2-bl", "3-bl", "x-bl", "maudite"],
     event: "halloween",
     qty: 50,
     spawnBatch: 50,
@@ -565,7 +565,7 @@ export const COLLECTABLE_TYPES = Object.freeze({
     name: "Winter Gift Box",
     maps: "*",
     // Mêmes exclusions que les Pumpkin Box (GG / Low / QZ / 5-2 / BL / MAUDITE).
-    denyMaps: ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "low", "qz", "5-2", "1-bl", "2-bl", "3-bl", "x-bl", "maudite"],
+    denyMaps: ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "low", "qz", "hades", "5-2", "1-bl", "2-bl", "3-bl", "x-bl", "maudite"],
     event: "winter",
     qty: 25,
     spawnBatch: 25,
@@ -605,7 +605,7 @@ export const COLLECTABLE_TYPES = Object.freeze({
   Thanksgiving_Box: {
     name: "Thanksgiving Box",
     maps: "*",
-    denyMaps: ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "low", "qz", "5-2", "1-bl", "2-bl", "3-bl", "x-bl", "maudite"],
+    denyMaps: ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "low", "qz", "hades", "5-2", "1-bl", "2-bl", "3-bl", "x-bl", "maudite"],
     event: "thanksgiving",
     qty: 25,
     spawnBatch: 25,

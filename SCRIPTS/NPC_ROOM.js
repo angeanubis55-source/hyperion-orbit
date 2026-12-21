@@ -212,7 +212,7 @@ export class ZoneNpcSim {
     // Alias client -> dossier (casse exacte, systèmes sensibles à la casse) :
     // la Low partagée vit dans MAPS/LOW_MAP, la Maudite dans MAPS/MAUDITE,
     // les BL dans MAPS/1-BL, 2-BL, 3-BL.
-    const MAP_DIR_ALIASES = { low: "LOW_MAP", qz: "BLIGHTED_MAP", maudite: "MAUDITE", winter: "WINTER_MAP", "1-bl": "1-BL", "2-bl": "2-BL", "3-bl": "3-BL", "x-bl": "X-BL" };
+    const MAP_DIR_ALIASES = { low: "LOW_MAP", qz: "BLIGHTED_MAP", hades: "HADES_MAP", maudite: "MAUDITE", winter: "WINTER_MAP", "1-bl": "1-BL", "2-bl": "2-BL", "3-bl": "3-BL", "x-bl": "X-BL" };
     const dir = MAP_DIR_ALIASES[id] || id;
     try {
       const [{ WORLD }, spawns] = await Promise.all([
@@ -310,6 +310,9 @@ export class ZoneNpcSim {
       } catch { sim.walls = []; }
       // QZ : les NPC ne traversent pas les murs (cadre de la map).
       sim.npcWallBlock = spawns?.NPC_WALL_BLOCK === true;
+      // GG Hades : renforts à la mort propres à la map (spores des Lordakium
+      // 1 à 3, aucun renfort pour les Emperor).
+      sim.onKillOverride = spawns?.NPC_ON_KILL_OVERRIDE || null;
       // Raid Low : aucune vague active au démarrage (pas de spawn).
       sim.raidWave = 0;
       sim.raidWaveGen = 0;
@@ -695,6 +698,61 @@ export class ZoneNpcSim {
       if (camp && camp.raidWave === phase) return e;
     }
     return null;
+  }
+
+  // GG Hades : l'Emperor Lordakium explose et se divise en 3 (1 vrai + 2
+  // faux). Toutes les copies reçoivent un nouvel uid (on ne sait pas lequel
+  // est le vrai) ; l'ancien explose sans récompense. Renvoie
+  // { real, clones } (uids) ou null.
+  hadesSplit(uid, cloneType, cloneCount = 2, radius = 650) {
+    const e = this.entries.get(String(uid));
+    const stats = statsFor(cloneType);
+    if (!e || !(e.hp > 0) || !stats) return null;
+    const nowMs = Date.now();
+    const ox = Number(e.x) || 0, oy = Number(e.y) || 0;
+    this.recordDeath({ uid: e.uid, type: e.type, x: Math.round(ox), y: Math.round(oy), killer: "", cause: "boom", seq: e.seq || 0, at: nowMs });
+    try { markDead(this.universe, this.mapId, e.uid, nowMs); } catch {}
+    this.entries.delete(e.uid);
+    const n = Math.max(1, Math.floor(cloneCount)) + 1;
+    const realSlot = Math.floor(Math.random() * n);
+    const start = Math.random() * TAU;
+    let real = null;
+    const clones = [];
+    for (let i = 0; i < n; i++) {
+      const ang = start + i * TAU / n;
+      const x = clamp(ox + Math.cos(ang) * radius, 300, this.world.w - 300);
+      const y = clamp(oy + Math.sin(ang) * radius, 300, this.world.h - 300);
+      const seq = (this.waveSeq = (Number(this.waveSeq) || 0) + 1) + (Number(e.seq) || 0) * 100000;
+      const nu = `${this.mapId}#wave${Number(this.waveSeq) || 0}`;
+      const base = {
+        ...e, uid: nu, campId: null, seq, x, y, ax: x, ay: y,
+        killer: null, cause: null, deadAt: 0, firstBy: null, lastHitBy: null,
+        lockBy: null, lockHitAt: 0, lockReleaseAt: 0, hitHist: [], dmgBy: null, dmgSeq: null,
+        raidShieldOn: false, raidFloor: 0, chaseId: null, aggroBy: null, aggroUntil: 0,
+        tx: null, ty: null, hunter: true, passive: false,
+      };
+      if (i === realSlot) {
+        this.entries.set(nu, base);
+        real = nu;
+      } else {
+        // Faux : 1 PV + 1 bouclier, même allure que le vrai, aucun gain.
+        this.entries.set(nu, { ...base, type: cloneType, hp: 1, sh: 1 });
+        clones.push(nu);
+      }
+    }
+    return { real, clones };
+  }
+
+  // Tue sans récompense ni renfort (faux Emperor à la mort du vrai).
+  killSilently(uids) {
+    const nowMs = Date.now();
+    for (const uid of uids || []) {
+      const e = this.entries.get(String(uid));
+      if (!e || !(e.hp > 0)) continue;
+      e.hp = 0; e.sh = 0; e.killer = ""; e.cause = "boom";
+      if (!e.campId) e.deadAt = nowMs;
+      this.recordDeath({ uid: e.uid, type: e.type, x: Math.round(e.x), y: Math.round(e.y), killer: "", cause: "boom", seq: e.seq || 0, at: nowMs });
+    }
   }
 
   // Low : vivants d'une phase + « touchée » (un NPC a pris un coup).
@@ -2027,7 +2085,9 @@ drainPlayerHits() {
     if (nowMs < Number(dead?.jamUntil || 0)) return;
     if (!dead || !(dead.hp <= 0)) return;
     const cfg = NPC_TYPES[dead.type];
-    const spawns = cfg?.onKill?.spawn;
+    const override = this.onKillOverride;
+    const spawns = override && Object.prototype.hasOwnProperty.call(override, dead.type)
+      ? override[dead.type] : cfg?.onKill?.spawn;
     if (!Array.isArray(spawns) || !spawns.length) return;
     // Credit du kill parent pour le journal : premier attaquant, sinon tueur.
     // (Les renforts eux-memes creditent leur propre tueur via firstBy.)
@@ -2035,7 +2095,11 @@ drainPlayerHits() {
       const type = String(s?.type || "");
       const stats = statsFor(type);
       if (!type || !stats) continue;
-      const count = Math.max(1, Math.min(15, Math.floor(Number(s?.count) || 1)));
+      // count : nombre fixe ou fourchette [min, max] (spores Hades : 1 à 3).
+      const rawCount = Array.isArray(s?.count)
+        ? Number(s.count[0]) + Math.floor(Math.random() * (Number(s.count[1]) - Number(s.count[0]) + 1))
+        : Number(s?.count);
+      const count = Math.max(1, Math.min(15, Math.floor(rawCount) || 1));
       const radius = Math.max(40, Number(s?.radius) || 260);
       for (let i = 0; i < count; i++) {
         if (this.countCamplessAlive() >= ZoneNpcSim.WAVELESS_MAX) return;

@@ -5,7 +5,7 @@ import { NPC_TYPES } from "../NPC/NPC_TYPES.js";
 
 const GATE_MAPS = new Set(["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "winter"]);
 // Alias mapId -> dossier (la Low partagée vit dans MAPS/LOW_MAP).
-const MAP_DIRS = Object.freeze({ low: "LOW_MAP", qz: "BLIGHTED_MAP" });
+const MAP_DIRS = Object.freeze({ low: "LOW_MAP", qz: "BLIGHTED_MAP", hades: "HADES_MAP" });
 // Vagues de chaque Galaxy Gate. Seules QZ et Eternal font aussi apparaître
 // leur DEFAULT_WAVE_TYPE (les autres gates s'arrêtent après la dernière vague).
 export const GATE_WAVE_DIRS = Object.freeze({

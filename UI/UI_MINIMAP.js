@@ -4,7 +4,7 @@ import { clamp } from "../SRC/CORE/COLLISION.js";
 
 export function getMinimapPortalColors(portal, isReturn = false) {
   if (isReturn) return { stroke: "rgba(255,178,92,0.9)", fill: "rgba(255,178,92,0.95)" };
-  if (["low", "qz"].includes(String(portal?.toMap || "").toLowerCase())) {
+  if (["low", "qz", "hades"].includes(String(portal?.toMap || "").toLowerCase())) {
     return { stroke: "rgba(190,96,255,0.95)", fill: "rgba(210,130,255,1)" };
   }
   if (Number(portal?.shortcutCreditCost || 0) > 0) {

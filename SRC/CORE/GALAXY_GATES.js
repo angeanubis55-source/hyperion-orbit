@@ -5,6 +5,8 @@ import { findCatalogItem } from "./CATALOG.js";
 
 export const GALAXY_GATE_EQUIPMENT_DROPS = Object.freeze({
   epsilon: Object.freeze({ itemId: "laser_lf5al", chance: 0.5 }),
+  // Hades : 25 % de chance d'un laser LF-4 (officiel).
+  hades: Object.freeze({ itemId: "laser_lf4", chance: 0.25 }),
 });
 
 export function rollGalaxyGateEquipmentReward(drop, rng = Math.random) {
@@ -111,6 +113,11 @@ export const GALAXY_GATE_DEFINITIONS = Object.freeze({
   // ✅ Awakened : roue de spin isolée (groupe "awakened"), 666 pièces / 17 vagues.
   // Récompense finale = x5 Kappa (Xénomit et ressources suivent les crédits).
   awakened: Object.freeze({ id: "awakened", name: "Awakened", group: "awakened", requiredParts: 666, maxWaves: 17, maxLives: 1, image: "ASSETS/PORTAL/AWAKENED/DESACTIVE.png", completion: defineCompletionReward({ exp: 67500000, honor: 2437500, credits: 300000000, x4: 225000 }), rewardScale: 1 }),
+  // ✅ Hades : roue de spin isolée (groupe "hades"), 45 pièces, 5 vies, 3 phases
+  // (3 étapes Sibelon / Lordakium / Kristallon : 30 normaux, 10 Boss, 4 Uber,
+  // 1 Emperor). Raid de GROUPE (3 à 10) comme la Low / QZ : chacun doit avoir
+  // construit sa gate, instance par groupe pilotée par SCRIPTS/HADES_RAID.js.
+  hades: Object.freeze({ id: "hades", name: "Hades", group: "hades", requiredParts: 45, maxWaves: 3, maxLives: 5, groupRaid: true, image: "ASSETS/HADES_PORTAL/DESACTIVE.png", completion: defineCompletionReward({ exp: 4000000, honor: 200000, credits: 20000000, x4: 15000, logDisks: 8 }), rewardScale: 1 }),
 });
 
 // Groupes de spin : "ensemble" (Alpha/Beta/Gamma, une seule roue), "delta",
@@ -120,7 +127,7 @@ export const KRONOS_PARTS_BY_GATE = Object.freeze({
   alpha: 4, beta: 3, gamma: 1, delta: 1, epsilon: 4, zeta: 1, kappa: 2, lambda: 5,
 });
 // "epsilon", "zeta", "kappa", "lambda" et "awakened" (roues isolées).
-export const GALAXY_GATE_SPIN_GROUPS = Object.freeze(["ensemble", "eternal", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "awakened"]);
+export const GALAXY_GATE_SPIN_GROUPS = Object.freeze(["ensemble", "eternal", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "awakened", "hades"]);
 
 // Groupe de spin d'une gate (roue utilisée pour les pièces/doublons/multiplicateur).
 export function getGalaxyGateSpinGroup(gateId) {
@@ -236,8 +243,8 @@ export function normalizeGalaxyGateState(raw) {
     kronosParts: {},
     lives: {},
     // ✅ multiplicateurs par groupe de spin : "ensemble" (ABG), "delta", "epsilon", "zeta", "kappa", "lambda" et "awakened" isolés.
-    multipliers: { ensemble: 1, eternal: 1, delta: 1, epsilon: 1, zeta: 1, kappa: 1, lambda: 1, omicron: 1, awakened: 1 },
-    multiplierArmed: { ensemble: false, eternal: false, delta: false, epsilon: false, zeta: false, kappa: false, lambda: false, omicron: false, awakened: false },
+    multipliers: { ensemble: 1, eternal: 1, delta: 1, epsilon: 1, zeta: 1, kappa: 1, lambda: 1, omicron: 1, awakened: 1, hades: 1 },
+    multiplierArmed: { ensemble: false, eternal: false, delta: false, epsilon: false, zeta: false, kappa: false, lambda: false, omicron: false, awakened: false, hades: false },
     active: GALAXY_GATE_DEFINITIONS[String(source.active || "").toLowerCase()] ? String(source.active).toLowerCase() : null,
     activeWave: Math.max(1, Math.floor(Number(source.activeWave) || 1)),
     // ✅ progression persistée par gate : permet d'alterner librement
@@ -313,8 +320,8 @@ export function normalizeGalaxyGateState(raw) {
   const clampMult = (value) => Math.min(5, Math.max(1, Math.floor(Number(value) || 1)));
   const legacyScalar = clampMult(source.multiplier);
   const legacyScalarArmed = source.multiplierArmed === true && legacyScalar > 1;
-  const groupMax = { ensemble: legacyScalar, eternal: 1, delta: 1, epsilon: 1, zeta: 1, kappa: 1, lambda: 1, omicron: 1, awakened: 1 };
-  const groupArmed = { ensemble: legacyScalarArmed, eternal: false, delta: false, epsilon: false, zeta: false, kappa: false, lambda: false, omicron: false, awakened: false };
+  const groupMax = { ensemble: legacyScalar, eternal: 1, delta: 1, epsilon: 1, zeta: 1, kappa: 1, lambda: 1, omicron: 1, awakened: 1, hades: 1 };
+  const groupArmed = { ensemble: legacyScalarArmed, eternal: false, delta: false, epsilon: false, zeta: false, kappa: false, lambda: false, omicron: false, awakened: false, hades: false };
   for (const gate of Object.values(GALAXY_GATE_DEFINITIONS)) {
     const group = gate.group || gate.id;
     // Ancien format objet par gate (alpha/beta/gamma) : reporté sur son groupe.

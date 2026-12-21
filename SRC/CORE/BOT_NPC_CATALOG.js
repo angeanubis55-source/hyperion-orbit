@@ -104,7 +104,7 @@ function isEventType(type) {
 const SECTOR_RE = /^[123]-([1-8]|bl)$/;
 
 // Ordre officiel des Galaxy Gates (filtre "Galaxy Gates Alpha"...).
-const GATE_ORDER = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "qz"];
+const GATE_ORDER = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "qz", "hades"];
 const GATE_NAMES = { qz: "QZ", eternal: "Nosta" };
 
 // Groupe de filtre d'une map : "x-1".."x-8", "x-bl", "gg:<gate>",
@@ -113,6 +113,8 @@ export function botMapGroupKey(mapId) {
   const id = String(mapId || "").trim();
   const gate = id.match(/^gate\s+(.+)$/i);
   if (gate) return `gg:${gate[1].trim().toLowerCase()}`;
+  // GG Hades : map de raid "hades", rangée avec les Galaxy Gates.
+  if (id.toLowerCase() === "hades") return "gg:hades";
   const m = id.toLowerCase().match(SECTOR_RE);
   if (m) return `x-${m[1]}`;
   return id.toLowerCase();

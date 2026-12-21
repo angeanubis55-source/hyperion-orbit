@@ -3956,6 +3956,15 @@ for (const [type, baseType] of Object.entries(WINTER_CONVOY_NPC_BASES)) {
 }
 NPC_TYPES.npc_Convoy_Ice_Meteoroid.bulletDmg = 25000;
 NPC_TYPES.npc_Convoy_Super_Ice_Meteoroid.bulletDmg = 75000;
+// GG Hades : faux Emperor Lordakium (éclatement à 66 %, 33 % et 1 PV) —
+// même nom et même allure que le vrai, 1 PV + 1 bouclier, aucun gain.
+NPC_TYPES.npc_Emperor_Lordakium_Clone = { ...NPC_TYPES.npc_Emperor_Lordakium, sprite: { ...NPC_TYPES.npc_Emperor_Lordakium.sprite }, hp: 1, shield: 1 };
+delete NPC_TYPES.npc_Emperor_Lordakium_Clone.onKill;
+// GG Hades (darkorbitwiki) : spore lâchée par les Lordakium (1 à 3),
+// allure de Lordakia ; Emperor Kristallon aux PV/bouclier officiels de la gate.
+NPC_TYPES.npc_Hades_Lordakium_Spore = { ...NPC_TYPES.npc_Lordakia, sprite: { ...NPC_TYPES.npc_Lordakia.sprite }, name: "-=[ Lordakium Spore ]=-", hp: 4000, shield: 4000, bulletDmg: 160 };
+NPC_TYPES.npc_Hades_Emperor_Kristallon = { ...NPC_TYPES.npc_Emperor_Kristallon, sprite: { ...NPC_TYPES.npc_Emperor_Kristallon.sprite }, hp: 14080000, shield: 10560000 };
+delete NPC_TYPES.npc_Hades_Emperor_Kristallon.onKill;
 // Ice et Super Ice : munition du Boss Kristallon.
 for (const type of ["npc_Convoy_Ice_Meteoroid", "npc_Convoy_Super_Ice_Meteoroid"]) NPC_TYPES[type].bulletSprite = { ...NPC_TYPES.npc_Boss_Kristallon.bulletSprite };
 // L'Emperor (100) n'irait pas plus vite que le convoi.

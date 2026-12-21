@@ -4951,6 +4951,7 @@ html body #profileOverlay .profileHeaderTop .profileTitle, html body #profileOve
 .ggGateNav .ggTabsGroup[data-gg-group="lambda"],
 .ggGateNav .ggTabsGroup[data-gg-group="omicron"],
 .ggGateNav .ggTabsGroup[data-gg-group="awakened"],
+.ggGateNav .ggTabsGroup[data-gg-group="hades"],
 .ggGateNav .ggTabsGroup[data-gg-group="kronos"] {
   /* ✅ pas de séparateur : simple espace entre les groupes. */
   margin-top:8px;

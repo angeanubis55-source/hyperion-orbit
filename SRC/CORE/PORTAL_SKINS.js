@@ -92,6 +92,13 @@ const SPECIAL_SKINS = Object.freeze({
     jump: { src: "ASSETS/KAPPA_PORTAL/JUMP.png", w: 407, h: 427, yOff: 0, scale: 1, spinSpeed: 0, alpha: 1 },
     jumpFxPath: null,
   }),
+  // GG Hades : 3 états officiels (atlas portal_hades : normal / active / highlight).
+  hades: Object.freeze({
+    idle: { src: "ASSETS/HADES_PORTAL/DESACTIVE.png", w: 400, h: 400, yOff: 0 },
+    open: { src: "ASSETS/HADES_PORTAL/ACTIVE.png", w: 400, h: 400, yOff: 0 },
+    jump: { src: "ASSETS/HADES_PORTAL/JUMP.png", w: 400, h: 400, yOff: 0, scale: 1, spinSpeed: 0, alpha: 1 },
+    jumpFxPath: null,
+  }),
   lambda: Object.freeze({
     idle: { src: "ASSETS/LAMBDA_PORTAL/DESACTIVE.png", w: 402, h: 401, yOff: 0 },
     open: { src: "ASSETS/LAMBDA_PORTAL/ACTIVE.png", w: 402, h: 401, yOff: 0 },
@@ -247,6 +254,7 @@ export function getPortalSkinForMap(toMap) {
   if (lower === "zeta") return SPECIAL_SKINS.zeta;
   if (lower === "kappa") return SPECIAL_SKINS.kappa;
   if (lower === "lambda") return SPECIAL_SKINS.lambda;
+  if (lower === "hades") return SPECIAL_SKINS.hades;
   if (lower === "omicron") return SPECIAL_SKINS.omicron;
   if (lower === "kronos") return SPECIAL_SKINS.kronos;
   if (lower === "awakened") return SPECIAL_SKINS.awakened;

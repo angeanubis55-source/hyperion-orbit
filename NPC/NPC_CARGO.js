@@ -243,6 +243,7 @@ function stripReskin(type) {
   base = base.replace(/_(Aberration|Oddity)$/, "");
   base = base.replace(/^npc_Awakened_/, "npc_");
   base = base.replace(/^npc_Convoy_/, "npc_");
+  base = base.replace(/^npc_Hades_Emperor_/, "npc_Emperor_");
   // Finale GG (ex : npc_Awakened_Impulse_Final) : même soute que le régulier.
   base = base.replace(/_Final$/, "_II");
   if (base === "npc_QQQ_Protegit") return "npc_Protegit";

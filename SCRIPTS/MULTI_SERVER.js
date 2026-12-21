@@ -34,6 +34,7 @@ const {
 } = AC;
 import { tickLowRaid, getLowRaidState, lowRaidHomeReturnOpen, lowRaidJoinable, lowRaidIdle, dropLowRaid, exportLowRaid, importLowRaid } from "./LOW_RAID.js";
 import { tickQzRaid, getQzRaidState, qzRaidHomeReturnOpen, qzRaidJoinable, qzRaidIdle, dropQzRaid, exportQzRaid, importQzRaid } from "./QZ_RAID.js";
+import { tickHadesRaid, getHadesRaidState, hadesRaidHomeReturnOpen, hadesRaidJoinable, hadesRaidIdle, dropHadesRaid, exportHadesRaid, importHadesRaid, hadesRaidKeepMs, hadesRaidContinueSpot } from "./HADES_RAID.js";
 import { tickWinterGate, getWinterGateState, persistWinterGate, winterGateRejoin, winterGateRejoinSpot } from "./WINTER_GATE.js";
 import { damagePlayerLayers } from "../COMBAT/COMBAT_RULES.js";
 import { handleAccountApi, getAccountGameplayData, verifyWsToken, recordPvpKill, recordPvpPetKill, awardNpcKill, awardPvpKill, flushNpcRewards, grantSundayModule, grantSundayTickets, grantSundayAmmo, grantStrikeConsolation, setFireworkLauncher, setMineLayer, consumeExtra, consumeTech, consumeBootyKey, grantBootyStock, grantBootySpecial, listFriends, friendFollowers, findUserByPseudo, hasFriendRequest, isBlockedBy, clanIdOfUser, clanTagOfUser, clanMemberUserIds, setClanPresenceProvider, setClanBasesProvider, onClanTagRenamed, recordClanWarKill, adminGiveCredits, adminGiveExperience, adminGiveHonor, adminGiveModule, adminGiveTitle, adminListAccounts, adminDebugAccount, adminDeleteAccount, adminResetGalaxyGate, adminGiveGalaxyGate, adminDroneDesigns, adminGiveDroneDesign, adminShipFamilies, adminCatalog, adminInventory, adminGiveItem, adminAdjustStock, adminRemoveOwned, adminSetPosition, adminRename, adminSetFaction, adminResetPassword, adminGenerateAccount, appendPlayerLogs, adminPlayerLogs, adminLogAction, adminActionLog, adminStats } from "./ACCOUNT_SERVER.js";
@@ -70,10 +71,10 @@ const ABILITY_CLOAK_SILENT = new Set([
 // Camouflage interdit par carte : GG + QZ + Low + Maudite. Le client grise
 // les boutons, le serveur tranche en autorité (anti-contournement).
 const NO_CLOAK_MAPS = new Set(["alpha", "beta", "gamma", "delta", "epsilon",
-  "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "winter", "qz", "low", "maudite"]);
+  "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "winter", "qz", "low", "maudite", "hades"]);
 // PvP coupé (joueurs et P.E.T, mines comprises) : GG d'hiver + raids de
 // groupe Low et QZ.
-const PVP_OFF_MAPS = new Set(["winter", "low", "qz"]);
+const PVP_OFF_MAPS = new Set(["winter", "low", "qz", "hades"]);
 function ownsAbility(profile, skill) {
   // Source unique : MOVEMENT_RULES.shipOwnsAbility (Police + designs).
   try { return shipOwnsAbility(profile?.shipId, skill); } catch { return false; }
@@ -2489,7 +2490,7 @@ function collectableAllowedOnMap(cfg, mapId) {
   if (id === "winter") return false;
   // Low / QZ : uniquement les Cargo Box des NPC (ni bonus, ni booty, ni
   // box d'event, ni ressources).
-  if ((id === "low" || id === "qz") && cfg !== COLLECTABLE_TYPES.Cargo_Box) return false;
+  if ((id === "low" || id === "qz" || id === "hades") && cfg !== COLLECTABLE_TYPES.Cargo_Box) return false;
   const deny = cfg?.denyMaps ?? cfg?.blockedMaps ?? cfg?.disabledMaps ?? cfg?.excludeMaps;
   for (const value of (Array.isArray(deny) ? deny : deny != null ? [deny] : [])) {
     const denied = String(value || "").toLowerCase();
@@ -2598,7 +2599,7 @@ function sendBoxSync(ws, mapId) {
 // suivant est alors un no-op (déjà sur place côté serveur).
 // Refusé : instances, gates, raid Low, même map, cooldowns.
 // Refusé : instances, gates, raid Low, Maudite, 5-2, Blacklight, même map, cooldowns.
-const STAR_JUMP_BLOCKED_MAPS = new Set(["alpha", "beta", "gamma", "eternal", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "qz", "low", "maudite", "winter", "5-2", "1-bl", "2-bl", "3-bl", "x-bl"]);
+const STAR_JUMP_BLOCKED_MAPS = new Set(["alpha", "beta", "gamma", "eternal", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "qz", "low", "hades", "maudite", "winter", "5-2", "1-bl", "2-bl", "3-bl", "x-bl"]);
 const STAR_JUMP_REUSE_MS = STARMAP_JUMP_REUSE_SEC * 1000;
 const STAR_JUMP_MAP_ALIASES = { low: "LOW_MAP", maudite: "MAUDITE", "1-bl": "1-BL", "2-bl": "2-BL", "3-bl": "3-BL", "x-bl": "X-BL" };
 
@@ -2660,7 +2661,7 @@ async function handleStarJumpRequest(ws, peer, fromMap, target, setMapId) {
   }
 }
 
-const HANGAR_SESSION_MAPS = new Set(["winter", "low", "qz"]);
+const HANGAR_SESSION_MAPS = new Set(["winter", "low", "qz", "hades"]);
 function handleHangarArrivalRequest(ws, peer, accountId, fromMap, hangarId, setMapId) {
   const { id, state } = peer, now = Date.now();
   const reply = body => { if (ws.readyState === 1) ws.send(JSON.stringify({ t: 'hangarArrival', hangarId, ...body })); };
@@ -2932,6 +2933,7 @@ function mapOfKey(key) {
 const RAID_CTRL = {
   low: { tick: tickLowRaid, state: getLowRaidState, homeOpen: lowRaidHomeReturnOpen, joinable: lowRaidJoinable, idle: lowRaidIdle, drop: dropLowRaid, save: exportLowRaid, load: importLowRaid },
   qz: { tick: tickQzRaid, state: getQzRaidState, homeOpen: qzRaidHomeReturnOpen, joinable: qzRaidJoinable, idle: qzRaidIdle, drop: dropQzRaid, save: exportQzRaid, load: importQzRaid },
+  hades: { tick: tickHadesRaid, state: getHadesRaidState, homeOpen: hadesRaidHomeReturnOpen, joinable: hadesRaidJoinable, idle: hadesRaidIdle, drop: dropHadesRaid, save: exportHadesRaid, load: importHadesRaid, keepMs: hadesRaidKeepMs },
 };
 function isRaidMap(map) {
   return Object.prototype.hasOwnProperty.call(RAID_CTRL, String(map || ""));
@@ -3000,11 +3002,14 @@ function regroupLowInstance(key, room, now) {
     try { if (entry.ws.readyState === 1) entry.ws.send(JSON.stringify(ctrl.state(target))); } catch {}
   }
 }
-// Instance vide depuis 10 s : tout son état est libéré.
+// Instance vide depuis 10 s : tout son état est libéré (Hades entre deux
+// phases : gardée plus longtemps, voir keepMs).
 function reapLowInstance(key, now) {
   const since = lowInstanceEmptySince.get(key);
   if (!since) { lowInstanceEmptySince.set(key, now); return; }
-  if (now - since < 10000) return;
+  let keep = 10000;
+  try { keep = Math.max(10000, Number(raidCtrl(key)?.keepMs?.(key)) || 10000); } catch {}
+  if (now - since < keep) return;
   rooms.delete(key);
   npcSims.delete(key);
   npcSimRetryAt.delete(key);
@@ -3900,6 +3905,23 @@ wss.on("connection", (ws) => {
           try { ws.send(JSON.stringify({ t: "box", op: "claim", uid, ok: accepted, box: !accepted && box ? { uid, type: box.type, x: box.x, y: box.y } : undefined, lot: bootyLot ?? undefined, grant: bootyGrant ?? undefined })); } catch {}
           return;
         }
+      } catch {}
+      return;
+    }
+    // GG Hades, fin de phase : portail de gauche (continuer) → retour au sas.
+    // Vérifié côté serveur (entracte, joueur vivant au portail).
+    if (msg.t === "hadesContinue") {
+      try {
+        if (mapOfKey(rk()) !== "hades") return;
+        const spot = hadesRaidContinueSpot(rk(), state);
+        if (!spot) return;
+        const now = Date.now();
+        state._arrival = { x: spot.x, y: spot.y, until: now + 15000 };
+        Object.assign(state, { x: spot.x, y: spot.y, vx: 0, vy: 0, moving: false, motionBlocked: false,
+          teleportSeq: (Number(state.teleportSeq) || 0) + 1, moveBuck: 0, moveBuckT: now, updatedAt: now, _rejPos: null });
+        state._correctionAt = now;
+        state._corrSeq = (Number(state._corrSeq) || 0) + 1;
+        if (ws.readyState === 1) ws.send(JSON.stringify({ t: "stateCorrection", map: mapId, x: spot.x, y: spot.y, seq: state._corrSeq }));
       } catch {}
       return;
     }

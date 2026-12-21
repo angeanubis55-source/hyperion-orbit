@@ -738,6 +738,16 @@ export function getZonePortals(WORLD) {
 
     },
 
+    // GG Hades (raid de groupe 3 à 10) : visible seulement si la gate est
+    // construite (posée) ou en cours, comme les autres Galaxy Gates.
+    {
+      id: "p_21_to_hades",
+      x: 4200,
+      y: 4800,
+      r: 260,
+      toMap: "hades",
+      toPortal: "p_hades_return",
+    },
     {
 
       id: "p_11_to_kronos",

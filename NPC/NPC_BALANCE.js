@@ -60,6 +60,10 @@ export const NPC_REWARDS = Object.freeze({
   npc_Cubikon_maudite: { credits: 3276800, exp: 448000, honor: 815 },
   npc_Emperor_Sibelon: { credits: 42000000, exp: 15360000, honor: 61440 },
   npc_Emperor_Lordakium: { credits: 60000000, exp: 23040000, honor: 122880 },
+  // GG Hades : faux Emperor Lordakium (aucun gain).
+  npc_Emperor_Lordakium_Clone: { credits: 0, exp: 0, honor: 0 },
+  npc_Hades_Lordakium_Spore: { credits: 3600, exp: 3600, honor: 8 },
+  npc_Hades_Emperor_Kristallon: { credits: 150000000, exp: 30720000, honor: 245760 },
   npc_Emperor_Kristallon: { credits: 150000000, exp: 30720000, honor: 245760 },
   // Ultra Kristallon (GG d'hiver, npc_Convoy_Ultra_Kristallon) : double de l'Emperor.
   npc_Ultra_Kristallon: { credits: 300000000, exp: 61440000, honor: 491520 },

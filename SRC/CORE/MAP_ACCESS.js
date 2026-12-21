@@ -50,6 +50,7 @@ const SPECIAL_MAP_LEVELS = Object.freeze({
   omicron: 1,
   kronos: 1,
   eternal: 1,
+  hades: 1,
 });
 
 export function getMapRequiredLevel(mapId, playerSector = null) {
