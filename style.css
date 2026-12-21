@@ -6275,6 +6275,15 @@ html body #profileOverlay .profileHeaderTop .profileTitle, html body #profileOve
 .chatSep {
   color:#5d96a5;
 }
+/* Tchat : couleurs des plaques en jeu (sans le jaune de groupe). */
+.chatFrom .chatNameSelf { color:#ffffff; }
+.chatFrom .chatNameClan { color:#69ff8c; }
+.chatFrom .chatNameBlue { color:#50e1ff; }
+.chatFrom .chatNameRed { color:#ff4152; }
+.chatFrom .chatTagGreen { color:#69ff8c; }
+.chatFrom .chatTagRed { color:#ff4152; }
+.chatFrom .chatTagOrange { color:#ffa03c; }
+.chatFrom .chatTagNeutral { color:#ffffff; }
 .chatEmpty {
   padding:20px;
   text-align:center;

@@ -5,7 +5,7 @@
 // (boutique, NPC, gates, minerais...) : ils suivent tout seuls les
 // changements d'équilibrage. Seuls les guides sont rédigés à la main.
 //
-// WIKI_SYNC — dernier passage complet sur le wiki : version 0.785 (19/12/2026).
+// WIKI_SYNC — dernier passage complet sur le wiki : version 0.799 (21/12/2026).
 // Couvre les patch notes jusqu'à la Version 783 : Low restructurée et
 // instanciée par groupe, QZ de groupe (Gygerim), reprise des raids et des
 // groupes après redémarrage, condition bot « Allié du groupe sous »,
@@ -15,10 +15,13 @@
 // flammes derrière la coque + fumées officielles, premier plan local ;
 // 784-785 : aucune box en Low/QZ, boîte de fin de QZ, gains du Gygerim,
 // roquettes au gabarit PLT-2021, amélioration huile + traceurs.
-// Prochaine grosse mise à jour : repartir des changements APRÈS 0.785
+// 786-799 : Hiver Éternel (Snowborns, Frostfather, box, passe et sa
+// boutique), réacteurs officiels du main.swf, approche des portails et
+// attente Low/QZ du bot au hasard.
+// Prochaine grosse mise à jour : repartir des changements APRÈS 0.799
 // (git log / diff depuis le commit qui contient ce marqueur), puis
 // remonter ce numéro. Les textes ajoutés sont aussi à traduire (SRC/I18N).
-export const WIKI_SYNC_VERSION = "0.797";
+export const WIKI_SYNC_VERSION = "0.799";
 
 import { CATALOG } from "../SRC/CORE/CATALOG.js";
 import { SHIP_PACKS, getShipDesignBaseId, getShipDesignIds, isRemovedShipPack } from "../SHIP/SHIP_PACKS.js";
@@ -236,6 +239,7 @@ function pageVaisseaux() {
       "Le prix d'un design dépend de sa coque et de ses bonus propres uniquement.",
       "Certains designs ont un effet animé (Elysium, Empyrian, Neon...) : option « Afficher les effets de mon vaisseau » des paramètres.",
       "Flamme de réacteur : bleue par défaut, propre à certains vaisseaux (Spearhead, Retiarus Plus, designs Neon). Elle passe derrière la coque quand le vaisseau descend.",
+      "Les réacteurs de chaque vaisseau, design, P.E.T et NPC sont placés comme sur le jeu officiel. Les vaisseaux sans réacteur officiel n'en ont pas.",
       "Fumée officielle derrière chaque réacteur, visible par tous : spéciale pour le Retiarus Plus, le Wyvern, le Solace Plus Striker et l'Hyperion Cerevisia. Option « Afficher mes moteurs et fumées ».",
     ])),
     card(`Designs Neon (${neon.length})`, list([
@@ -964,6 +968,7 @@ function pageBot() {
     card("Configuration", list([
       "<b>Mode :</b> Kill, Collect, ou Kill & Collect (NPC d'abord, box d'abord, au plus proche).",
       "<b>Map de travail :</b> le BOT y voyage tout seul.",
+      "Pour passer un portail, le BOT vise un point au hasard dans le rond central au lieu de s'arrêter au bord.",
       "<b>Compétences auto :</b> IEM, ISH, camouflage après un kill.",
       "<b>Fuite :</b> seuil de coque, retour base. <b>Si détruit :</b> lieu de réparation.",
       "<b>Configuration et formation</b> par phase : attaque, exploration / navigation, fuite.",
@@ -983,6 +988,7 @@ function pageBot() {
     ]), { span: true }),
     card("Low et QZ", list([
       "Choisis « LOW » ou « QZ » comme map de travail : le bot y va seul, attend son groupe puis enchaîne les objectifs.",
+      "Pendant l'attente, chaque bot se place à un endroit au hasard dans la zone d'attente au lieu de tous s'empiler au même point.",
       "Onglet Low : le bot répare en grand cercle dans l'espace central sous un seuil de coque réglable.",
       "Onglet QZ : guide complet. Le bot garde le Gygerim pour la fin et repaie l'entrée tout seul après une mort.",
       "En QZ, chaque bot tape le boss depuis un point d'un arc de cercle à sa gauche, le plus loin possible des autres joueurs, et en change de temps en temps.",
@@ -1051,7 +1057,7 @@ function pageFaq() {
     qa("Comment rendre mes lasers plus forts ?", list([`Fenêtre Amélioration : +${UPGRADE_PCT_PER_LEVEL} % par niveau jusqu'à lvl.${UPGRADE_MAX_LEVEL}.`, "Modules de vaisseau (fenêtre Modules), formations, boosters DMG et arbre pilote.", "Canon à particules : un rayon en plus sur 25 % de tes tirs."])),
     qa("Je vois trop peu de la map", list(["Paramètres → Disposition → Zoom du jeu : descends jusqu'à 60 %.", "L'extra Radar + / CPU Radar agrandit la portée de détection."])),
     qa("Ma booty box ne s'ouvre pas", list(["As-tu la clé de sa couleur (inventaire) ?", "Reste immobile 5 s dessus : bouger annule et relance le compte.", "Une seule couleur par jour : la box du jour change à minuit (heure de Paris)."])),
-    qa("Le jeu n'est pas dans ma langue", list(["Paramètres → Langue : 7 langues disponibles."])),
+    qa("Le jeu n'est pas dans ma langue", list(["Paramètres → Langue : 8 langues disponibles."])),
   ];
 }
 

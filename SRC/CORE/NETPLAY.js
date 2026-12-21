@@ -921,7 +921,11 @@ function pushChatMessage(m) {
   // rejoués, sans laisser la session grandir indéfiniment.
   while (netChatSeen.size > 500) netChatSeen.delete(netChatSeen.keys().next().value);
   if (netChatInbox.length > 100) netChatInbox.shift();
-  netChatInbox.push({ from, text, at, by, adminBlast: m.adminBlast === true });
+  netChatInbox.push({
+    from, text, at, by, adminBlast: m.adminBlast === true,
+    clan: String(m.clan || "").slice(0, 32),
+    firm: String(m.firm || "").slice(0, 16),
+  });
 }
 // Groupes + murmures + amis : canaux globaux comme le tchat
 // (vivants même en Galaxy Gate, coupés seulement en suspend).
@@ -2587,7 +2591,7 @@ function sendNow(local, force = false) {
       alt: local.alt === true,
       shots: Math.max(0, Math.floor(Number(local.shots) || 0)),
       rank: String(local.rank || "").slice(0, 64),
-      firm: String(local.firm || "").slice(0, 16),
+      firm: (netMyFirm = String(local.firm || "").slice(0, 16)),
       title: String(local.title || "").slice(0, 32),
       showTitle: local.showTitle === true,
       titleT: String(local.titleT || ""),
@@ -2895,6 +2899,11 @@ export function netBoxSyncAgeMs() {
 let myPseudo = "";
 export function netMyPseudo() {
   return myPseudo;
+}
+// Firme du joueur local (dernière envoyée) : couleur des pseudos du tchat.
+let netMyFirm = "";
+export function netMyFirmId() {
+  return netMyFirm;
 }
 
 // NPC serveur sains : snapshot recent. Une tolerance de 8 s absorbe les

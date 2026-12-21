@@ -19,6 +19,7 @@ export const LANGUAGES = Object.freeze([
   { id: "en", label: "English", flag: "en", file: "EN" },
   { id: "de", label: "Deutsch", flag: "de", file: "DE" },
   { id: "es", label: "Español", flag: "es", file: "ES" },
+  { id: "it", label: "Italiano", flag: "it", file: "IT" },
   { id: "sv", label: "Svenska", flag: "sv", file: "SV" },
   { id: "ru", label: "Русский", flag: "ru", file: "RU" },
   { id: "ja", label: "日本語", flag: "ja", file: "JA" },

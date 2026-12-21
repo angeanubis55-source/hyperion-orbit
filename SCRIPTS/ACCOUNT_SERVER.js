@@ -2232,7 +2232,7 @@ export function findUserByPseudo(pseudo) {
     initAccountDb();
     const row = findUserRowByPseudo(pseudo);
     if (!row) return null;
-    return { id: String(row.id), pseudo: String(row.pseudo || "Pilote").slice(0, 20) };
+    return { id: String(row.id), pseudo: String(row.pseudo || "Pilote").slice(0, 20), faction: String(row.faction || "").slice(0, 16) };
   } catch { return null; }
 }
 

@@ -2366,6 +2366,38 @@ try {
     }
   }
 } catch {}
+// Rattrapage unique des anciens messages (d'avant tag/firme dans le tchat) :
+// compte retrouvé par pseudo -> tag de clan + firme actuels. Pseudo changé
+// depuis : introuvable, le message reste sans tag (bleu côté client).
+let chatHistoryEnriched = false;
+function enrichChatHistory() {
+  if (chatHistoryEnriched) return;
+  chatHistoryEnriched = true;
+  let changed = false;
+  const cache = new Map();
+  for (const m of chatHistory) {
+    if (!m || typeof m !== "object" || m.firm !== undefined) continue;
+    const from = String(m.from || "");
+    if (!from || from.startsWith("[")) continue;
+    if (!cache.has(from)) {
+      let info = null;
+      try {
+        const u = findUserByPseudo(from);
+        if (u) {
+          let clan = "";
+          try { clan = String(clanTagOfUser(u.id) || ""); } catch {}
+          info = { clan: clan.slice(0, 32), firm: String(u.faction || "").slice(0, 16) };
+        }
+      } catch {}
+      cache.set(from, info);
+    }
+    const info = cache.get(from);
+    m.clan = info ? info.clan : "";
+    m.firm = info ? info.firm : "";
+    changed = true;
+  }
+  if (changed) saveChatHistory();
+}
 let chatSaveTimer = null;
 function saveChatHistory() {
   if (chatSaveTimer) return;
@@ -5132,6 +5164,7 @@ if (!payTechUse(ws, accountId, skill)) return;
         state.updatedAt = Date.now();
         instancePeers.set(id, { ws, state, mapId });
         try {
+          enrichChatHistory();
           ws.send(JSON.stringify({ t: "chatHistory", list: chatHistory }));
         } catch {}
         try {
@@ -5171,6 +5204,7 @@ if (!payTechUse(ws, accountId, skill)) return;
       sendBoxSync(ws, rk());
       // Historique du chat global pour le nouveau venu.
       try {
+        enrichChatHistory();
         ws.send(JSON.stringify({ t: "chatHistory", list: chatHistory }));
       } catch {}
       // Enchères partagées : état complet du cycle pour le nouveau venu.
@@ -5233,7 +5267,11 @@ if (!payTechUse(ws, accountId, skill)) return;
         const text = String(msg.text || "").replace(/\s+/g, " ").trim().slice(0, 200);
         if (!text) return;
         chatLastById.set(id, now);
-        const entry = { from: String(state.pseudo || "Pilote").slice(0, 20), text, at: now, by: id };
+        // Tag de clan + firme : le tchat colore le pseudo comme en jeu.
+        let clan = "";
+        try { clan = authed && accountId ? String(clanTagOfUser(accountId) || "") : ""; } catch {}
+        const firm = String(state?._account?.faction || state?.firm || "").slice(0, 16);
+        const entry = { from: String(state.pseudo || "Pilote").slice(0, 20), text, at: now, by: id, clan: clan.slice(0, 32), firm };
         pushChatHistory(entry);
         broadcastAll(JSON.stringify({ t: "chatMsg", ...entry }));
       } catch {}

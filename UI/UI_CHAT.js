@@ -1,7 +1,8 @@
 "use strict";
 import { shouldRefreshWindow, isWindowShown } from "../SRC/CORE/BACKGROUND_REFRESH.js";
 
-import { drainNetChatInbox, sendChat, sendWhisper, sendClanChat, netMyId, netMyPseudo, netplayStatus } from "../SRC/CORE/NETPLAY.js";
+import { drainNetChatInbox, sendChat, sendWhisper, sendClanChat, netMyId, netMyPseudo, netMyFirmId, netplayStatus, getMyClanTag, getClanRelation } from "../SRC/CORE/NETPLAY.js";
+import { normalizeFactionId } from "../SRC/CORE/FACTIONS.js";
 import { escapeHtml } from "./UI_DOM.js";
 
 const MAX_SHOWN = 60;
@@ -15,6 +16,33 @@ const CHAT_EMOJIS = [
   "🚀","🛸","🌌","🪐","☄️","⚔️","🛡️","🎯","💣","⚡","☠️","👑",
 ];
 let started = false;
+
+// Code couleur du jeu (plaques des vaisseaux), sans le jaune de groupe.
+// Pseudo : vert clan, bleu même firme, rouge autre firme.
+// Tag : vert clan/allié, rouge guerre, orange PNA, blanc sinon.
+const tagKey = (tag) => String(tag || "").normalize("NFKC").slice(0, 32).toLocaleLowerCase("fr");
+function chatColorClasses(m, mine) {
+  const tag = tagKey(m.clan);
+  let myTag = "";
+  try { myTag = tagKey(getMyClanTag()); } catch {}
+  const sameClan = !!tag && !!myTag && tag === myTag;
+  let rel = "";
+  if (tag && !sameClan) { try { rel = String(getClanRelation(tag) || ""); } catch {} }
+  let name;
+  if (mine) name = "chatNameSelf";
+  else if (sameClan) name = "chatNameClan";
+  else {
+    const firm = String(normalizeFactionId(m.firm, "") || "").toLowerCase();
+    const myFirm = String(normalizeFactionId(netMyFirmId(), "") || "").toLowerCase();
+    // Firme inconnue (vieux message d'historique) : bleu par défaut, comme en jeu.
+    name = !firm || !myFirm || firm === myFirm ? "chatNameBlue" : "chatNameRed";
+  }
+  const tagCls = mine || sameClan || rel === "ally" ? "chatTagGreen"
+    : rel === "war" ? "chatTagRed"
+      : rel === "nap" ? "chatTagOrange"
+        : "chatTagNeutral";
+  return { name, tag: tagCls };
+}
 
 function fmtTime(at) {
   try {
@@ -132,7 +160,16 @@ export function initChatUI() {
     const row = document.createElement("div");
     row.className = "chatRow" + (mine ? " chatMine" : "") + (m.from === "[ADMIN]" ? " chatAdmin" : "");
     row.setAttribute("translate", "no");
-    row.innerHTML = `<span class="chatTime">${escapeHtml(fmtTime(m.at))}</span> <span class="chatFrom">${escapeHtml(m.from)}</span><span class="chatSep"> : </span><span class="chatText">${escapeHtml(m.text)}</span>`;
+    // Messages joueurs du tchat global : [TAG] + pseudo aux couleurs du jeu.
+    // Lignes système ([ADMIN], [MP], [Groupe], [Clan], [Amis]) inchangées.
+    const isPlayerLine = m.from !== "[ADMIN]" && !String(m.from || "").startsWith("[");
+    let fromHtml = escapeHtml(m.from);
+    if (isPlayerLine) {
+      const c = chatColorClasses(m, mine);
+      const tagHtml = m.clan ? `<span class="chatTag ${c.tag}">[${escapeHtml(m.clan)}]</span> ` : "";
+      fromHtml = `${tagHtml}<span class="${c.name}">${escapeHtml(m.from)}</span>`;
+    }
+    row.innerHTML = `<span class="chatTime">${escapeHtml(fmtTime(m.at))}</span> <span class="chatFrom">${fromHtml}</span><span class="chatSep"> : </span><span class="chatText">${escapeHtml(m.text)}</span>`;
     entries.appendChild(row);
     while (entries.children.length > MAX_SHOWN) entries.removeChild(entries.firstChild);
   }
