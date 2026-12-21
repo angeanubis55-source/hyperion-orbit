@@ -16,23 +16,25 @@
 export const HADES_RAID_MIN = 3;
 export const HADES_RAID_MAX = 10;
 
-// NPC bloqués par les murs de la map (cadre).
-export const NPC_WALL_BLOCK = true;
+// Aucun NPC ne s'enfuit dans la Hades (renforts compris, voir NPC_ROOM).
+export const NPC_NO_FLEE = true;
 
-// Arrivée + zone sûre (portail de retour au même endroit).
-export const HADES_ENTRY_POINT = Object.freeze({ x: 650, y: 3500, r: 600 });
+// Tout est au CENTRE de la map (pas à gauche comme la QZ) : sas d'entrée,
+// portail de sortie, Emperor et portails de fin de phase.
+export const HADES_ARENA = Object.freeze({ x: 5500, y: 3500 });
 
-// Sas d'entrée « en attente du groupe » : fermé tant que la phase n'a pas
-// démarré (murs joueurs, côté client).
-export const HADES_GATE_BOX = Object.freeze({ x1: 200, y1: 2700, x2: 1700, y2: 4300 });
+// Arrivée (portail de retour au même endroit), au centre du sas.
+export const HADES_ENTRY_POINT = Object.freeze({ x: HADES_ARENA.x, y: HADES_ARENA.y, r: 600 });
+
+// Sas d'entrée « en attente du groupe » au centre : fermé sur ses 4 côtés
+// tant que la phase n'a pas démarré (murs joueurs, côté client).
+export const HADES_GATE_BOX = Object.freeze({ x1: 4750, y1: 2700, x2: 6250, y2: 4300 });
 export const HADES_GATE_WALLS = Object.freeze([
-  Object.freeze({ x: 950, y: 2700, w: 1620, h: 120, lowGate: true }),  // haut
-  Object.freeze({ x: 950, y: 4300, w: 1620, h: 120, lowGate: true }),  // bas
-  Object.freeze({ x: 1700, y: 3500, w: 120, h: 1720, lowGate: true }), // porte (droite)
+  Object.freeze({ x: 5500, y: 2700, w: 1620, h: 120, lowGate: true }), // haut
+  Object.freeze({ x: 5500, y: 4300, w: 1620, h: 120, lowGate: true }), // bas
+  Object.freeze({ x: 4750, y: 3500, w: 120, h: 1720, lowGate: true }), // gauche
+  Object.freeze({ x: 6250, y: 3500, w: 120, h: 1720, lowGate: true }), // droite
 ]);
-
-// Centre de l'arène (Emperor, portails de fin de phase) et cercle des vagues.
-export const HADES_ARENA = Object.freeze({ x: 6000, y: 3500 });
 export const HADES_CIRCLE_R = 3000;
 
 export const HADES_STAGES = Object.freeze([
@@ -68,16 +70,10 @@ export const NPC_ON_KILL_OVERRIDE = Object.freeze({
 export const HADES_CONTINUE_PORTAL = Object.freeze({ x: HADES_ARENA.x - 450, y: HADES_ARENA.y });
 export const HADES_HOME_PORTAL = Object.freeze({ x: HADES_ARENA.x + 450, y: HADES_ARENA.y });
 
-export function getZoneWalls(WORLD) {
-  const W = Number(WORLD?.w) || 11000, H = Number(WORLD?.h) || 7000;
-  const B = 200;
-  return [
-    // Cadre tout autour de la map : impossible d'en sortir.
-    { x: W / 2, y: B / 2, w: W, h: B },
-    { x: W / 2, y: H - B / 2, w: W, h: B },
-    { x: B / 2, y: H / 2, w: B, h: H - 2 * B },
-    { x: W - B / 2, y: H / 2, w: B, h: H - 2 * B },
-  ];
+// Pas de cadre extérieur : la zone de radiation reste accessible (mode
+// réparation du bot). Seuls les murs du sas existent (HADES_GATE_WALLS).
+export function getZoneWalls() {
+  return [];
 }
 
 export function getZoneSpawns() {
@@ -159,9 +155,10 @@ export function getZonePortals() {
   ];
 }
 
+// Pas de zone sûre : le sas est au centre de l'arène (là où apparaît l'Emperor).
 export function getZoneSafeModules() {
   return {
-    zone: { kind: "circle", x: HADES_ENTRY_POINT.x, y: HADES_ENTRY_POINT.y, r: HADES_ENTRY_POINT.r },
+    zone: null,
     modules: [],
     beacons: [],
   };

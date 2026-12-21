@@ -313,6 +313,8 @@ export class ZoneNpcSim {
       // GG Hades : renforts à la mort propres à la map (spores des Lordakium
       // 1 à 3, aucun renfort pour les Emperor).
       sim.onKillOverride = spawns?.NPC_ON_KILL_OVERRIDE || null;
+      // Map sans fuite (GG Hades) : aucun NPC ne s'enfuit, renforts compris.
+      sim.noFlee = spawns?.NPC_NO_FLEE === true;
       // Raid Low : aucune vague active au démarrage (pas de spawn).
       sim.raidWave = 0;
       sim.raidWaveGen = 0;
@@ -2127,6 +2129,8 @@ drainPlayerHits() {
           masterKiller: null, decaying: false, decayPerSec: 0, decayAge: 0,
           fleeVx: 0, fleeVy: 0, deadAt: 0,
           orbitDir: Math.random() < 0.5 ? -1 : 1, orbitT: 2 + Math.random() * 3,
+          // Map sans fuite (Hades) : renforts chasseurs, combat à mort.
+          ...(this.noFlee === true ? { hunter: true, aggressive: true } : {}),
           seq,
         });
       }
@@ -3293,7 +3297,7 @@ drainPlayerHits() {
       // Ancres (Cubikon + boss BL) : jamais de fuite non plus.
       // JPC : fuite propre vers le portail (jpcMove), pas la fuite générique.
       // UFONIT et Hitac Givré : jamais de fuite sous 10 %.
-      const fleeing = !e.jpc && !e.kamikaze && e.hunter !== true && !isAnchoredNpcType(e.type)
+      const fleeing = this.noFlee !== true && !e.jpc && !e.kamikaze && e.hunter !== true && !isAnchoredNpcType(e.type)
         && !isSundayBossVariant(e.type) && e.type !== HITAC_SNOW_TYPE && !e.roamOnly && e.hpMax > 0 && e.hp / e.hpMax < 0.10;
       if (!fleeing) e.fleeDirection = null;
       const from = attacker || close;

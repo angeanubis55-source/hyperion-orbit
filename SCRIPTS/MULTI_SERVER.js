@@ -3913,7 +3913,7 @@ wss.on("connection", (ws) => {
     if (msg.t === "hadesContinue") {
       try {
         if (mapOfKey(rk()) !== "hades") return;
-        const spot = hadesRaidContinueSpot(rk(), state);
+        const spot = hadesRaidContinueSpot(rk(), state, id);
         if (!spot) return;
         const now = Date.now();
         state._arrival = { x: spot.x, y: spot.y, until: now + 15000 };

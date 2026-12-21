@@ -60,6 +60,11 @@ function newRaid() { return {
   lastSent: "",
   lastTick: 0,
   restoredUntil: 0,
+  // Entracte : membres passés par le portail de gauche (continuer), et
+  // présents sur la map à la fin de la phase (les autres reviennent par
+  // le portail d'entrée : comptés dès qu'ils sont dans le sas).
+  continued: new Set(),
+  presentAtEnd: new Set(),
 }; }
 
 const raids = new Map();
@@ -96,11 +101,12 @@ export function hadesRaidKeepMs(key) {
 }
 
 // Portail gauche (continuer) : point d'arrivée dans le sas, ou null.
-export function hadesRaidContinueSpot(key, state) {
+export function hadesRaidContinueSpot(key, state, pid = null) {
   const r = raids.get(String(key || ""));
   if (!r || r.closed || r.phase !== "idle" || !(r.stagesDone > 0)) return null;
   if (!state || state.pvpDead === true || !(Number(state.hp) > 0)) return null;
   if (Math.hypot(Number(state.x) - HADES_CONTINUE_PORTAL.x, Number(state.y) - HADES_CONTINUE_PORTAL.y) > 600) return null;
+  if (pid != null) r.continued.add(String(pid));
   const b = HADES_GATE_BOX;
   return {
     x: Math.round(b.x1 + 250 + Math.random() * (b.x2 - b.x1 - 500)),
@@ -391,6 +397,8 @@ function tickRun(players, sim, ctx, now) {
   raid.sub = "";
   raid.stage = s + 1;
   raid.endsAt = 0;
+  raid.continued = new Set();
+  raid.presentAtEnd = new Set(players.map((p) => p.pid));
 }
 
 function tickInner(room, sim, ctx) {
@@ -414,8 +422,12 @@ function tickInner(room, sim, ctx) {
   // idle | countdown : tout le groupe présent sur la map, vivant, dans le sas.
   const groups = groupsHere(players.filter((p) => !raid.finished.has(p.pid)), ctx);
   const first = !raid.everRun;
+  // Entre deux phases : il faut avoir pris le portail de gauche (ou être
+  // revenu par l'entrée) ; être simplement dans le sas ne suffit pas.
+  const isIn = (m) => m.alive && m.inBox
+    && (first || raid.continued.has(m.pid) || !raid.presentAtEnd.has(m.pid));
   const ready = (g) => {
-    const inside = g.members.filter((m) => m.alive && m.inBox).length;
+    const inside = g.members.filter(isIn).length;
     if (inside < HADES_RAID_MIN || inside > HADES_RAID_MAX) return false;
     // 1re phase : tous les membres en ligne ; ensuite : tous ceux qui sont
     // sur la map (un membre resté à la base n'empêche pas de repartir).
@@ -423,7 +435,7 @@ function tickInner(room, sim, ctx) {
   };
   const pinned = raid.groupId ? groups.find((g) => g.id === raid.groupId) : null;
   const shown = pinned || (first ? [...groups].sort((a, b) => b.members.length - a.members.length)[0] : null) || null;
-  raid.readyCount = shown ? shown.members.filter((m) => m.alive && m.inBox).length : 0;
+  raid.readyCount = shown ? shown.members.filter(isIn).length : 0;
   raid.readyNeed = shown ? Math.max(HADES_RAID_MIN, first ? shown.online : shown.members.length) : HADES_RAID_MIN;
 
   if (raid.phase === "countdown") {

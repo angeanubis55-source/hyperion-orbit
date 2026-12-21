@@ -969,6 +969,13 @@
             <small class="botNote">Le bot spinne les roues cochées à tour de rôle (énergie d'abord, sinon crédits). Une roue s'arrête dès que toutes ses gates sont sur la map.</small>
           </section>
           <section class="botSection" data-bot-section="galaxy">
+            <div class="botSectionTitle">Réparation</div>
+            <label class="botSwitch"><input id="botGgRepair" type="checkbox" /><i></i><span>Mode réparation</span></label>
+            <label class="botField botInline"><span>Réparer sous (% coque)</span><input id="botGgRepairPct" type="number" min="5" max="90" step="1" value="35" /></label>
+            <label class="botField botInline"><span>Revenir à (% coque)</span><input id="botGgRepairResume" type="number" min="10" max="100" step="1" value="90" /></label>
+            <small class="botNote">Même conduite dans toutes les Galaxy Gates (Hades comprise) : sous le seuil, le bot coupe le combat et tourne en grand rond sur toute la carte, sans jamais faire demi-tour, loin des coins, en contournant les NPC sur sa route (par la zone de radiation si aucun contournement n'est possible dans la map), puis reprend le combat au seuil de retour.</small>
+          </section>
+          <section class="botSection" data-bot-section="galaxy">
             <div class="botSectionTitle">En gate</div>
             <label class="botSwitch"><input id="botGgNearestSwitch" type="checkbox" checked /><i></i><span>Toujours viser le NPC le plus proche</span></label>
             <label class="botField"><span>Formation de fin</span><select id="botGgFinishForm" aria-label="Formation de fin de gate"></select></label>

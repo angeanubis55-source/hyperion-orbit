@@ -12507,6 +12507,12 @@ const Bot = {
   ggAutoMult: true,
   ggAutoEnter: true,
   ggNearestSwitch: true,
+  // Mode réparation en Galaxy Gate (onglet « Galaxy Gates ») : sous le
+  // seuil, combat coupé + grand rond en esquivant les NPC, reprise ensuite.
+  ggRepair: false,
+  ggRepairPct: 35,
+  ggRepairResume: 90,
+  ggRepairing: false,
   // Raid Low (onglet « Low »).
   lowNearest: true,
   lowRepairPct: 35,
@@ -12600,6 +12606,9 @@ function botSaveConfig() {
       ggSpins: Bot.ggSpins,
       ggAutoMult: Bot.ggAutoMult,
       ggNearestSwitch: Bot.ggNearestSwitch,
+      ggRepair: Bot.ggRepair,
+      ggRepairPct: Bot.ggRepairPct,
+      ggRepairResume: Bot.ggRepairResume,
       lowNearest: Bot.lowNearest,
       lowRepairPct: Bot.lowRepairPct,
       lowRepairResume: Bot.lowRepairResume,
@@ -12769,6 +12778,11 @@ function botLoadConfig() {
     Bot.ggSpins = intIn(data.ggSpins, 1, 100, Bot.ggSpins);
     if (typeof data.ggAutoMult === "boolean") Bot.ggAutoMult = data.ggAutoMult;
     if (typeof data.ggNearestSwitch === "boolean") Bot.ggNearestSwitch = data.ggNearestSwitch;
+    if (typeof data.ggRepair === "boolean") Bot.ggRepair = data.ggRepair;
+    const grp = Math.floor(Number(data.ggRepairPct));
+    if (Number.isFinite(grp)) Bot.ggRepairPct = Math.max(5, Math.min(90, grp));
+    const grr = Math.floor(Number(data.ggRepairResume));
+    if (Number.isFinite(grr)) Bot.ggRepairResume = Math.max(10, Math.min(100, grr));
     if (typeof data.lowNearest === "boolean") Bot.lowNearest = data.lowNearest;
     const lrp = Math.floor(Number(data.lowRepairPct));
     if (Number.isFinite(lrp)) Bot.lowRepairPct = Math.max(5, Math.min(90, lrp));
@@ -14615,6 +14629,32 @@ function wireBotWindow() {
       botSaveConfig();
     });
   }
+  // Onglet Galaxy Gates : mode réparation (on/off + seuils).
+  const ggRepairBox = document.getElementById("botGgRepair");
+  if (ggRepairBox) {
+    ggRepairBox.checked = Bot.ggRepair;
+    if (!ggRepairBox.dataset.wired) {
+      ggRepairBox.dataset.wired = "1";
+      ggRepairBox.addEventListener("change", () => {
+        Bot.ggRepair = ggRepairBox.checked;
+        if (!Bot.ggRepair) Bot.ggRepairing = false;
+        botSaveConfig();
+      });
+    }
+  }
+  for (const [id, key, min, max] of [["botGgRepairPct", "ggRepairPct", 5, 90], ["botGgRepairResume", "ggRepairResume", 10, 100]]) {
+    const input = document.getElementById(id);
+    if (!input) continue;
+    input.value = Bot[key];
+    if (input.dataset.wired) continue;
+    input.dataset.wired = "1";
+    input.addEventListener("change", () => {
+      const v = Math.floor(Number(input.value));
+      if (Number.isFinite(v)) Bot[key] = Math.max(min, Math.min(max, v));
+      input.value = Bot[key];
+      botSaveConfig();
+    });
+  }
   const ggSwitchBox = document.getElementById("botGgNearestSwitch");
   if (ggSwitchBox) {
     ggSwitchBox.checked = Bot.ggNearestSwitch;
@@ -15470,8 +15510,8 @@ const BOT_LOW_CIRCLE = Object.freeze({ x: 5235, y: 2800, rx: 1750, ry: 1250 });
 // NPC barre la route devant, et poussée à l'opposé des NPC proches.
 // QZ : grand rond au milieu de la map, loin du boss et de ses vagues.
 const BOT_QZ_CIRCLE = Object.freeze({ x: 4800, y: 3500, rx: 1900, ry: 1900 });
-function botLowCirclePoint(dt) {
-  const C = isQzRaid() ? BOT_QZ_CIRCLE : BOT_LOW_CIRCLE;
+function botLowCirclePoint(dt, circle = null) {
+  const C = circle || (isQzRaid() ? BOT_QZ_CIRCLE : BOT_LOW_CIRCLE);
   Bot.lowDirCd = Math.max(0, (Number(Bot.lowDirCd) || 0) - dt);
   if (Bot.lowCircleDir !== -1) Bot.lowCircleDir = 1;
   const nx = (player.x - C.x) / C.rx, ny = (player.y - C.y) / C.ry;
@@ -15650,11 +15690,6 @@ function botHadesContinuePortal() {
   } catch { return null; }
 }
 
-function botInHadesBox() {
-  const b = lowLayout()?.gateBox;
-  return !!b && player.x >= b.x1 && player.x <= b.x2 && player.y >= b.y1 && player.y <= b.y2;
-}
-
 // QZ : coupe le tir sur un boss qu'on ne doit pas (ou plus) viser.
 function botQzDropBoss() {
   try {
@@ -15699,6 +15734,95 @@ function botLowWaitPoint() {
   return botLowWait;
 }
 
+// Mode réparation en Galaxy Gate (toutes les GG, Hades comprise) : sous
+// « Réparer sous », combat coupé et grand rond autour du centre de la map en
+// esquivant les NPC ; reprise du combat à « Revenir à ».
+function botInGalaxyGateFight() {
+  if (rules?.mode === "gate") return true;
+  try { return isHadesRaid() && isLowRaidRunning(); } catch { return false; }
+}
+// Point suivant du grand rond de réparation en GG : ellipse sur toute la
+// carte (loin des coins), sens fixé au départ et JAMAIS inversé. Les NPC sur
+// la route sont contournés par un écart vers l'intérieur ou l'extérieur du
+// rond ; si aucun contournement en map n'est libre, sortie courte dans la
+// zone de radiation (hors limites) puis retour sur le rond.
+function botGgRepairPoint() {
+  const W = WORLD.w, H = WORLD.h;
+  const C = { x: W / 2, y: H / 2, rx: Math.max(800, W / 2 - 900), ry: Math.max(600, H / 2 - 800) };
+  if (Bot.ggRepairDir !== -1 && Bot.ggRepairDir !== 1) {
+    // Sens choisi une fois : celui qui s'éloigne le moins du cap actuel.
+    const a0 = Math.atan2((player.y - C.y) / C.ry, (player.x - C.x) / C.rx);
+    const tx = -Math.sin(a0) * C.rx, ty = Math.cos(a0) * C.ry;
+    Bot.ggRepairDir = (Number(player.vx) || 0) * tx + (Number(player.vy) || 0) * ty >= 0 ? 1 : -1;
+  }
+  const dir = Bot.ggRepairDir;
+  const ang = Math.atan2((player.y - C.y) / C.ry, (player.x - C.x) / C.rx);
+  const ahead = ang + dir * 0.42;
+  const base = { x: C.x + Math.cos(ahead) * C.rx, y: C.y + Math.sin(ahead) * C.ry };
+  // Normale sortante au point visé (écart radial).
+  let nx = Math.cos(ahead) / C.rx, ny = Math.sin(ahead) / C.ry;
+  const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+  const alive = enemies.filter((e) => e && Number(e.hp) > 0 && !e.isPetTarget && !e._netPlayer
+    && NPC_TYPES[e.type]?.lowRelay !== true);
+  const clearPath = (p) => {
+    const sx = p.x - player.x, sy = p.y - player.y;
+    const L2 = sx * sx + sy * sy || 1;
+    return !alive.some((e) => {
+      const t = Math.max(0, Math.min(1, ((e.x - player.x) * sx + (e.y - player.y) * sy) / L2));
+      return Math.hypot(player.x + sx * t - e.x, player.y + sy * t - e.y) < 480;
+    });
+  };
+  const inMap = (p) => p.x >= 150 && p.x <= W - 150 && p.y >= 150 && p.y <= H - 150;
+  const at = (off) => ({ x: base.x + nx * off, y: base.y + ny * off });
+  // 1) Rond ou écart en map (intérieur d'abord, puis extérieur).
+  for (const off of [0, -500, 500, -1000, 1000, -1500, 1500, -2000]) {
+    const p = at(off);
+    if (inMap(p) && clearPath(p)) return p;
+  }
+  // 2) Contournement en map impossible : passage en zone de radiation (côté
+  //    extérieur du rond, peu profond).
+  for (const off of [1800, 2300, 2800]) {
+    const p = at(off);
+    const q = { x: clamp(p.x, -700, W + 700), y: clamp(p.y, -700, H + 700) };
+    if (clearPath(q)) return q;
+  }
+  // 3) Rien de libre : on avance quand même sur le rond (jamais de demi-tour).
+  return { x: clamp(base.x, 150, W - 150), y: clamp(base.y, 150, H - 150) };
+}
+
+function botTickGgRepair(dt, hpPct) {
+  if (!Bot.ggRepair || player.dead || !botInGalaxyGateFight()) { Bot.ggRepairing = false; Bot.ggRepairDir = 0; return false; }
+  const resumeAt = Math.max(Math.min(100, Bot.ggRepairResume), Bot.ggRepairPct + 5);
+  if (!Bot.ggRepairing && hpPct < Bot.ggRepairPct) {
+    Bot.ggRepairing = true;
+    Bot.ggRepairDir = 0;
+    botLowStopCombat();
+    botLog(`GG — coque à ${Math.round(hpPct)} % : réparation en grand rond`);
+  }
+  if (!Bot.ggRepairing) return false;
+  if (hpPct >= resumeAt) {
+    Bot.ggRepairing = false;
+    botLog(`GG — réparé (${Math.round(hpPct)} %) : reprise du combat`);
+    return false;
+  }
+  botLowStopCombat();
+  botApplyMoveProfile("flee");
+  // Nouveau point 4 fois par seconde (pas de zigzag d'une image à l'autre).
+  Bot.ggRepairT = (Number(Bot.ggRepairT) || 0) - dt;
+  if (Bot.ggRepairT <= 0 || !moveTarget.active) {
+    Bot.ggRepairT = 0.25;
+    const p = botGgRepairPoint();
+    moveTarget.active = true;
+    moveTarget.x = p.x;
+    moveTarget.y = p.y;
+  }
+  Bot.status = "Galaxy Gates — réparation";
+  Bot.target = `Grand rond — coque ${Math.round(hpPct)} % (reprise à ${resumeAt} %)`;
+  if (playerIsOutsideWorld()) Bot.target = `Contournement par la radiation — coque ${Math.round(hpPct)} %`;
+  botRefreshHudThrottled(dt);
+  return true;
+}
+
 // true = le tick est consommé (rien d'autre à faire ce tour).
 function botTickLow(dt, hpPct) {
   if (!isLowRaidMap()) { Bot.lowRepairing = false; botLowWait = null; return false; }
@@ -15716,23 +15840,24 @@ function botTickLow(dt, hpPct) {
       Bot.status = qz ? (phase === "done" ? `${tag} — terminée` : `${tag} — fermée`) : (phase === "done" ? "Low — terminée" : "Low — fermée");
       Bot.target = "Retour en cours…";
       moveTarget.active = false;
-    } else if (hades && phase === "idle" && Number(st?.step) > 0 && !botInHadesBox() && botHadesContinuePortal()) {
+    } else if (hades && phase === "idle" && Number(st?.step) > 0 && hadesContinuedStep !== Number(st.step) && botHadesContinuePortal()) {
       // Phase terminée : le bot prend le portail de gauche (continuer) pour
       // revenir au sas, comme un joueur, puis attend le groupe.
       const ptl = botHadesContinuePortal();
       Bot.status = `Hades — phase ${Number(st.step)} / ${Number(st.totalSteps) || 3} terminée`;
       Bot.target = "Portail de gauche — continuer";
       botLowWait = null;
-      if (isPlayerNearPortal(ptl)) {
+      // Même approche qu'un portail de map : centre du portail, puis saut.
+      botApplyMoveProfile("travel");
+      if (ptl.jumping || isPortalJumpInProgress()) {
         moveTarget.active = false;
+        Bot.target = "Saut vers le sas…";
+      } else if (botApproachPortal(ptl) && mapPortalLock <= 0) {
         const now = performance.now();
-        if (now - (Number(Bot.hadesJumpAt) || 0) > 2500) {
+        if (now - (Number(Bot.hadesJumpAt) || 0) > 3000) {
           Bot.hadesJumpAt = now;
           if (startZonePortalJump(ptl)) botLog("Hades — portail de gauche : retour au sas");
         }
-      } else {
-        botApplyMoveProfile("explore");
-        botOrderMove(ptl.x, ptl.y, "hades-continue");
       }
     } else {
       Bot.status = qz ? (phase === "countdown" ? `${tag} — départ imminent` : `${tag} — attente du groupe`)
@@ -17389,6 +17514,8 @@ function tickBotCore(dt) {
     Bot.fleeing = false;
     if (botTickLow(dt, hpPct)) return;
   } else Bot.lowRepairing = false;
+  // Galaxy Gate : mode réparation (onglet Galaxy Gates).
+  if (botTickGgRepair(dt, hpPct)) { Bot.fleeing = false; return; }
   if (Bot.flee && !Bot.fleeing && hpPct < Bot.fleePct && !lowHere) {
     Bot.fleeing = true;
     Bot.fleeCloakUsed = false;
@@ -21233,11 +21360,32 @@ function startZonePortalJump(ptl, entryConfirmed = false) {
   }
   // GG Hades : portail de gauche (continuer) → retour au sas, validé par le
   // serveur (correction de position), pas de changement de map.
+  // Animation de saut complète (comme un portail de map), puis demande au
+  // serveur à la fin du saut (voir tickZonePortalJumps).
   if (ptl.hadesContinue === true) {
     if (!isZonePortalAvailable(ptl)) return false;
-    try { sendHadesContinue(); } catch {}
-    try { SFX.play("swJump"); } catch {}
-    showToast("Retour au sas — attente du groupe", 1.6);
+    try { if (Target.get()) Target.clear(); } catch {}
+    try { enemyBullets.length = 0; } catch {}
+    lockPortalJump();
+    ptl.localJump = true;
+    ptl.jumping = true;
+    ptl.jumpT = 0;
+    ptl.jumpDur = Math.max(0.1, Number(ptl.jumpDur ?? 2));
+    ptl.jumpBaseFade = Math.max(0, getPortalOpenFade(ptl));
+    try { if (GAME_SETTINGS.portalAnims === true) preloadPortalJumpSequence(ptl); } catch {}
+    try { player.iFrames = Math.max(Number(player.iFrames) || 0, ptl.jumpDur + 0.3); } catch {}
+    ptl.jumpTargetReady = true;
+    ptl.jumpSwitching = true;
+    ptl.jumpSwitchT = 0;
+    ptl.jumpSwitchDur = Math.max(0.1, Number(ptl.jumpSwitchDur || portal.switchDur || 1));
+    ptl.open = true;
+    ptl.switching = false;
+    ptl.holding = false;
+    ptl.closing = false;
+    mapPortalLock = Math.max(mapPortalLock, ptl.jumpDur + 0.25);
+    showNotification("Retour au sas — attente du groupe", ptl.jumpDur, "info");
+    SFX.play("swReady");
+    window.setTimeout(() => { try { SFX.play("swJump"); } catch {} }, 500);
     return true;
   }
 
@@ -21531,6 +21679,9 @@ function finishZonePortalJump(ptl) {
   window.__GO_TO_MAP__?.(toMap, toPortal);
 }
 
+// Hades : phase terminée après laquelle le joueur a pris le portail de gauche.
+let hadesContinuedStep = -1;
+
 function tickZonePortalJumps(dt) {
   if (!isZoneMap || !started || player.dead || !zonePortals.length) return false;
 
@@ -21538,6 +21689,21 @@ function tickZonePortalJumps(dt) {
     if (!ptl.jumping) continue;
 
     ptl.jumpT += dt;
+
+    // Hades (portail de gauche) : saut sur la même map → le serveur place
+    // le joueur dans le sas, le portail revient à son état ouvert.
+    if (ptl.localJump === true && ptl.jumpT >= Math.max(0.1, Number(ptl.jumpDur || 2))) {
+      ptl.localJump = false;
+      ptl.jumping = false;
+      ptl.jumpSwitching = false;
+      ptl.jumpT = 0;
+      ptl.jumpSwitchT = 0;
+      portalJumpActive = false;
+      mapPortalLock = Math.min(mapPortalLock, 0.5);
+      try { sendHadesContinue(); } catch {}
+      try { hadesContinuedStep = Number(getNetLowRaid()?.step) || 0; } catch {}
+      continue;
+    }
 
     if (ptl.jumpT >= Math.max(0.1, Number(ptl.jumpDur || 2))) {
       if (!ptl.jumpTargetReady) continue;
@@ -23127,6 +23293,14 @@ function isZonePortalAvailable(ptl) {
       const st = getNetLowRaid();
       return isHadesRaid() && st?.phase === "idle" && Number(st.step) > 0 && Number(st.step) < Number(st.totalSteps || 3);
     } catch { return false; }
+  }
+  // Hades : entre deux phases, le portail d'entrée (au même endroit) laisse
+  // la place aux 2 portails de fin de phase.
+  if (ptl?.id === "p_hades_return") {
+    try {
+      const st = getNetLowRaid();
+      if (isHadesRaid() && st?.phase === "idle" && Number(st.step) > 0) return false;
+    } catch {}
   }
   const gateId = String(ptl?.toMap || "").toLowerCase();
   // ✅ GG d'hiver : portail central des X-3, visible pendant les classements Winter seulement.
