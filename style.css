@@ -28780,6 +28780,17 @@ display: flex;
 }
 /* Samedi Kronos : ligne de récompense en doré. */
 #ggRewards .ggKronosEvent { color:#ffd36b; }
+/* Chaque récompense tient sur une seule ligne (fenêtre élargie au besoin). */
+#ggRewards.ggRewardsTip { max-width:min(460px,calc(100vw - 24px)); }
+#ggRewards span { white-space:nowrap; }
+/* Dimanche : objet à chance = pourcentage à gauche, à cheval sur
+   « 1x objet » barré et « 2x objet » en dessous. */
+#ggRewards .ggRewardDrop { display:flex; align-items:center; justify-content:center; gap:8px; }
+#ggRewards .ggDropPct { font-weight:800; color:#f6e7c1; }
+#ggRewards .ggDropStack { display:flex; flex-direction:column; align-items:flex-start; font-style:normal; line-height:1.35; }
+#ggRewards .ggDropStack em { font-style:normal; }
+#ggRewards .ggDropStack .ggRewardOld { margin-right:0; }
+#ggRewards .ggDropStack .ggRewardOld::after { transform:rotate(-3deg); }
 
 /* ===== Amélioration : icône du dock ===== */
 #gameWindowDock #btnUpgradeHub.gameDockIcon {

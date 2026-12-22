@@ -124,6 +124,7 @@ import {
   GALAXY_SPIN_CREDIT_COST,
   getGalaxySpinCreditCost,
   applyGalaxyGateRewardEvent,
+  GALAXY_GATE_EVENT_REWARD_MULTIPLIER,
   isGalaxySpinDiscountTime,
   isGalaxyGateRewardEventActive,
   isKronosPartsEventActive,
@@ -20266,20 +20267,24 @@ function renderGalaxyGateWindow(message = "") {
   const was = (before, after) => amount(before) === amount(after) ? amount(after) : `<s class="ggRewardOld">${amount(before)}</s>${amount(after)}`;
   const materials = Object.entries(completion.resources || {}).map(([id, value]) =>
     `<span>${was(base.resources?.[id], value)} ${getResourceName(id)}</span>`).join("");
+  const pct = (chance) => `${+(Number(chance) * 100).toFixed(1)}`.replace(".", ",");
   const designDrop = GALAXY_GATE_DRONE_DESIGN_DROPS[gate.id];
-  const dropCount = rewardEvent ? `${was(1, 2)}x ` : "";
+  // Objet à chance : une ligne en temps normal ; pendant l'event, le
+  // pourcentage à gauche, à cheval sur « 1x objet » barré et « 2x objet ».
+  const dropLine = (chance, label) => rewardEvent
+    ? `<span class="ggRewardDrop"><b class="ggDropPct">${pct(chance)}%</b><i class="ggDropStack"><s class="ggRewardOld">1x ${label}</s><em>${GALAXY_GATE_EVENT_REWARD_MULTIPLIER}x ${label}</em></i></span>`
+    : `<span>${pct(chance)}% ${label}</span>`;
   const kronosPerRun = getKronosPartsPerCompletion();
   const kronosReward = !kronosEvent ? ""
     : KRONOS_PARTS_BY_GATE[gate.id] ? `<span class="ggKronosEvent">${was(1, kronosPerRun)} pièces Kronos</span>`
     : gate.id === "kronos" ? `<span class="ggKronosEvent">Samedi : pièces Kronos x2</span>` : "";
-  const pct = (chance) => `${+(Number(chance) * 100).toFixed(1)}`.replace(".", ",");
-  const designReward = designDrop ? `<span>${pct(designDrop.chance)}% ${dropCount}Design de drones ( ${getDroneDesign(designDrop.itemId).name.toLowerCase()} )</span>` : '';
+    const designReward = designDrop ? dropLine(designDrop.chance, `Design de drones ( ${getDroneDesign(designDrop.itemId).name.toLowerCase()} )`) : '';
   const equipmentDrop = GALAXY_GATE_EQUIPMENT_DROPS[gate.id];
-  const equipmentReward = equipmentDrop ? `<span>${pct(equipmentDrop.chance)}% ${dropCount}${findCatalogItem(equipmentDrop.itemId).name.replace(/^laser /i, "")}</span>` : '';
+  const equipmentReward = equipmentDrop ? dropLine(equipmentDrop.chance, findCatalogItem(equipmentDrop.itemId).name.replace(/^laser /i, "")) : '';
   // Lignes à 0 (ex : GG Omicron sans XP / honneur / crédits) masquées.
   const positive = value => Array.isArray(value) ? Number(value[1]) > 0 : Number(value) > 0;
   const line = (value, html) => positive(value) ? `<span>${html}</span>` : "";
-  ui.ggRewards.innerHTML = `<strong>Récompenses finales</strong>${line(completion.exp, `${was(base.exp, completion.exp)} XP`)}${line(completion.honor, `${was(base.honor, completion.honor)} honneur`)}${line(completion.credits, `${amount(completion.credits)} crédits`)}${line(completion.x4, `${was(base.x4, completion.x4)} UCB-100`)}${line(completion.xenomit, `${was(base.xenomit, completion.xenomit)} Xénomit`)}${line(completion.x6, `${amount(completion.x6)} RSB-75`)}${line(completion.rockets?.ubr100, `${amount(completion.rockets?.ubr100)} roquettes UBR-100`)}${Number(completion.energy) > 0 ? `<span>${was(base.energy, completion.energy)} énergies Galaxy</span>` : ""}${line(completion.logDisks, `${was(base.logDisks, completion.logDisks)} disques de log`)}${line(completion.greenKeys, `${amount(completion.greenKeys)} clés de boîte Verte`)}${materials}${designReward}${equipmentReward}${kronosReward}`;
+  ui.ggRewards.innerHTML = `<strong>Récompenses finales</strong>${line(completion.exp, `${was(base.exp, completion.exp)} XP`)}${line(completion.honor, `${was(base.honor, completion.honor)} honneur`)}${line(completion.credits, `${amount(completion.credits)} crédits`)}${line(completion.x4, `${was(base.x4, completion.x4)} UCB-100`)}${line(completion.xenomit, `${was(base.xenomit, completion.xenomit)} Xénomit`)}${line(completion.x6, `${amount(completion.x6)} RSB-75`)}${line(completion.rockets?.ubr100, `${amount(completion.rockets?.ubr100)} roquettes UBR-100`)}${Number(completion.energy) > 0 ? `<span>${was(base.energy, completion.energy)} énergies Galaxy</span>` : ""}${line(completion.logDisks, `${was(base.logDisks, completion.logDisks)} disques de log`)}${line(completion.greenKeys, `${was(base.greenKeys, completion.greenKeys)} clés de boîte Verte`)}${materials}${designReward}${equipmentReward}${kronosReward}`;
   // ✅ multiplicateur affiché/armé par groupe de spin (ABG vs Delta isolés).
   const ggSpinGroup = gate.group || gate.id;
   const ggGroupMultiplier = Math.min(5, Math.max(1, Number(state.multipliers?.[ggSpinGroup]) || 1));

@@ -44,7 +44,7 @@ import { normalizeBattlepassState } from "../QUEST/BATTLEPASS.js";
 import { getPassShopOffer, PASS_MODULE_FORCED } from "../SRC/DATA/PASS_SHOP.js";
 import { adventClaimableDays, adventParisDate, adventReward, adventToday } from "../SRC/DATA/ADVENT_CALENDAR.js";
 import { SKYLAB_INSTANT_TRANSPORT_COST, SKYLAB_MAX_ROBOTS, SKYLAB_RESOURCE_IDS, SKYLAB_ROBOT_CREDIT_COST, SKYLAB_ROBOT_LIFETIME_MS, SKYLAB_TRANSPORT_COOLDOWN_SEC, canStartSkylabUpgrade, getSkylabModuleDef, isCollectorModule, normalizeSkylabState, skylabRobotCount, skylabStorageCap, tickSkylabState } from "../SRC/DATA/SKYLAB.js";
-import { deployBuiltGalaxyGate, ETERNAL_INFINITE_MODE, GALAXY_GATE_DEFINITIONS, normalizeGalaxyGateState, palladiumExchangeForEnergy, setGalaxyGateMultiplierArmed, spinGalaxyGate } from "../SRC/CORE/GALAXY_GATES.js";
+import { deployBuiltGalaxyGate, ETERNAL_INFINITE_MODE, GALAXY_GATE_DEFINITIONS, GALAXY_GATE_EVENT_REWARD_MULTIPLIER, isGalaxyGateRewardEventActive, normalizeGalaxyGateState, palladiumExchangeForEnergy, setGalaxyGateMultiplierArmed, spinGalaxyGate } from "../SRC/CORE/GALAXY_GATES.js";
 import { authLink, emailServiceReady, emailTemplate, sendAccountEmail } from "./EMAIL_SERVICE.js";
 
 const DB_DIR = resolve(process.env.ORBIT_DATA_DIR || resolve(process.cwd(), "SERVER_DATA"));
@@ -4897,7 +4897,9 @@ async function handleSave(req, body, res) {
     const after = data.galaxyGates?.completed || {};
     let keys = 0;
     for (const [gid, def] of Object.entries(GALAXY_GATE_DEFINITIONS)) {
-      const per = Math.max(0, Math.floor(Number(def?.completion?.greenKeys) || 0));
+      // Dimanche GG : clés vertes doublées comme le reste (heure du serveur).
+      const per = Math.max(0, Math.floor(Number(def?.completion?.greenKeys) || 0))
+        * (isGalaxyGateRewardEventActive(gid) ? GALAXY_GATE_EVENT_REWARD_MULTIPLIER : 1);
       if (!per) continue;
       const delta = Math.floor(Number(after[gid]) || 0) - Math.floor(Number(before[gid]) || 0);
       // Complétions au bot (compteur botCompleted) : aucun objet, donc pas de clé.

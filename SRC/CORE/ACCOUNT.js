@@ -2774,7 +2774,7 @@ export function completeCurrentUserGalaxyGate(gateId, currentUser = null, option
   if (!result.ok) return { ok: false, error: "Aucune Galaxy Gate active correspondante." };
   const baseReward = GALAXY_GATE_DEFINITIONS[String(gateId || "").toLowerCase()]?.completion;
   const rng = typeof options.rng === "function" ? options.rng : Math.random;
-  // Event du dimanche : x2 sur tout sauf les crédits et les clés vertes (voir GALAXY_GATES.js).
+  // Event du dimanche : x2 sur tout sauf les crédits (voir GALAXY_GATES.js).
   const reward = baseReward ? applyGalaxyGateRewardEvent({ ...baseReward, resources: rollGalaxyGateResourceRewards(baseReward.resources, rng),
     droneDesign: rollGalaxyGateDroneDesignReward(GALAXY_GATE_DRONE_DESIGN_DROPS[String(gateId || "").toLowerCase()], rng),
     equipment: rollGalaxyGateEquipmentReward(GALAXY_GATE_EQUIPMENT_DROPS[String(gateId || "").toLowerCase()], rng) }, gateId, options.now ?? Date.now()) : null;

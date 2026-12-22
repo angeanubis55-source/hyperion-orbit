@@ -206,8 +206,8 @@ export function isKronosPartsEventActive(now = Date.now()) {
 export function getKronosPartsPerCompletion(now = Date.now()) {
   return isKronosPartsEventActive(now) ? KRONOS_PARTS_EVENT_MULTIPLIER : 1;
 }
-// Même promo : récompense finale x2 (tout sauf les crédits et les clés
-// vertes ; disques de log compris) pour une GG
+// Même promo : récompense finale x2 (tout sauf les crédits ; disques de
+// log et clés vertes compris) pour une GG
 // classique terminée pendant l'event, Kronos exclue. Les quantités déjà
 // tirées (ressources, design, équipement) sont doublées telles quelles.
 export const GALAXY_GATE_EVENT_REWARD_MULTIPLIER = 2;
@@ -220,7 +220,7 @@ export function applyGalaxyGateRewardEvent(reward, gateId, now = Date.now()) {
   const times = (value) => Array.isArray(value) ? value.map(times) : Math.max(0, Math.floor(Number(value) || 0)) * GALAXY_GATE_EVENT_REWARD_MULTIPLIER;
   const drop = (item) => item && typeof item.amount === "number" ? { ...item, amount: times(item.amount) } : item;
   return { ...reward, exp: times(reward.exp), honor: times(reward.honor), x4: times(reward.x4), energy: times(reward.energy),
-    xenomit: times(reward.xenomit), logDisks: times(reward.logDisks), resources: Object.fromEntries(Object.entries(reward.resources || {}).map(([id, value]) => [id, times(value)])),
+    xenomit: times(reward.xenomit), logDisks: times(reward.logDisks), greenKeys: times(reward.greenKeys), resources: Object.fromEntries(Object.entries(reward.resources || {}).map(([id, value]) => [id, times(value)])),
     droneDesign: drop(reward.droneDesign), equipment: drop(reward.equipment), eventMultiplier: GALAXY_GATE_EVENT_REWARD_MULTIPLIER };
 }
 export function getGalaxySpinCreditCost(now = Date.now()) {

@@ -735,11 +735,13 @@ function gateRewardText(c = {}, gateId = "") {
   for (const [id, v] of Object.entries(c.resources || {})) if (has(v)) parts.push(`${qty(v)} ${esc(getResourceName(id, Array.isArray(v) ? v[1] : v))}`);
   const design = GALAXY_GATE_DRONE_DESIGN_DROPS[gateId];
   const designName = design ? getDroneDesign(design.itemId)?.name : "";
-  if (designName) parts.push(`${chance(design.chance)} design ${esc(designName)}`);
+  if (designName) parts.push(`${chance(design.chance)} design de drones ${esc(designName)}`);
   const equip = GALAXY_GATE_EQUIPMENT_DROPS[gateId];
   const equipName = equip ? findCatalogItem(equip.itemId)?.name : "";
   if (equipName) parts.push(`${chance(equip.chance)} ${esc(String(equipName).replace(/^laser /i, ""))}`);
-  return parts.join(" · ");
+  // Un texte par récompense (« 20 M cr », « 70–80 Diamétrion »...) : chacun
+  // est traduit par son modèle SRC/I18N ; un seul bloc ne l'était jamais.
+  return parts.map((p) => `<span class="wikiRw">${p}</span>`).join(" · ");
 }
 function pageGates() {
   const gates = Object.values(GALAXY_GATE_DEFINITIONS);
@@ -812,8 +814,9 @@ function pageGates() {
       "Pas de frénésie, pas de PvP. Gate terminée : récompense finale personnelle, retour à la base. Titre légendaire « Empereur du portail Hades ».",
     ]), { span: true }),
     card("Samedi Kronos et Dimanche GG", list([
-      `<b>Samedi</b> (${hm(GALAXY_EVENT_START_MINUTES)} → ${hm(GALAXY_EVENT_END_MINUTES)}) : spins ${gold(`−${pct(GALAXY_SPIN_DISCOUNT * 100)}`)} et chaque gate terminée donne ${gold(`${KRONOS_PARTS_EVENT_MULTIPLIER} pièces Kronos`)} au lieu d'1.`,
-      `<b>Dimanche</b> (${hm(GALAXY_EVENT_START_MINUTES)} → ${hm(GALAXY_EVENT_END_MINUTES)}) : spins ${gold(`−${pct(GALAXY_SPIN_DISCOUNT * 100)}`)} et récompenses finales ${gold(`×${GALAXY_GATE_EVENT_REWARD_MULTIPLIER}`)} (sauf crédits et clés vertes ; disques de log doublés, designs et équipements doublés s'ils tombent).`,
+      // Une phrase = un seul texte (traduisible par SRC/I18N, sans gras qui la coupe).
+      `Samedi (${hm(GALAXY_EVENT_START_MINUTES)} → ${hm(GALAXY_EVENT_END_MINUTES)}) : spins −${pct(GALAXY_SPIN_DISCOUNT * 100)} et chaque gate terminée donne ${KRONOS_PARTS_EVENT_MULTIPLIER} pièces Kronos au lieu d'1.`,
+      `Dimanche (${hm(GALAXY_EVENT_START_MINUTES)} → ${hm(GALAXY_EVENT_END_MINUTES)}) : spins −${pct(GALAXY_SPIN_DISCOUNT * 100)} et récompenses finales ×${GALAXY_GATE_EVENT_REWARD_MULTIPLIER} (sauf crédits ; disques de log et clés vertes doublés, designs et équipements doublés s'ils tombent).`,
       "C'est l'heure de fin de la gate qui compte. Kronos n'est pas concernée par le ×2 du dimanche.",
       "Heure de Paris. La fenêtre Galaxy Gates affiche un badge et l'ancien prix barré pendant la promo.",
     ])),
@@ -890,8 +893,8 @@ function pageEvenements() {
       `Loterie pour les 10 meilleurs en dégâts : ${pct(SUNDAY_MODULE_CHANCE * 100)} module, ${pct(SUNDAY_TICKET_CHANCE * 100)} ticket de relance, ${pct(SUNDAY_AMMO_CHANCE * 100)} ${num(SUNDAY_AMMO_QTY)} munitions X4.`,
     ])),
     card("Galaxy Gates du week-end", list([
-      `<b>Samedi Kronos :</b> spins −${pct(GALAXY_SPIN_DISCOUNT * 100)}, pièces Kronos ×${KRONOS_PARTS_EVENT_MULTIPLIER}.`,
-      `<b>Dimanche GG :</b> spins −${pct(GALAXY_SPIN_DISCOUNT * 100)}, récompenses finales ×${GALAXY_GATE_EVENT_REWARD_MULTIPLIER} (hors crédits et clés vertes).`,
+      `Samedi Kronos : spins −${pct(GALAXY_SPIN_DISCOUNT * 100)}, pièces Kronos ×${KRONOS_PARTS_EVENT_MULTIPLIER}.`,
+      `Dimanche GG : spins −${pct(GALAXY_SPIN_DISCOUNT * 100)}, récompenses finales ×${GALAXY_GATE_EVENT_REWARD_MULTIPLIER} (hors crédits).`,
       "Détails dans l'onglet Galaxy Gates.",
     ])),
     card("Saison d'hiver", list([
