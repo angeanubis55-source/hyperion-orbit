@@ -3962,7 +3962,7 @@ NPC_TYPES.npc_Emperor_Lordakium_Clone = { ...NPC_TYPES.npc_Emperor_Lordakium, sp
 delete NPC_TYPES.npc_Emperor_Lordakium_Clone.onKill;
 // GG Hades (darkorbitwiki) : spore lâchée par les Lordakium (1 à 3),
 // allure de Lordakia ; Emperor Kristallon aux PV/bouclier officiels de la gate.
-NPC_TYPES.npc_Hades_Lordakium_Spore = { ...NPC_TYPES.npc_Lordakia, sprite: { ...NPC_TYPES.npc_Lordakia.sprite }, name: "-=[ Lordakium Spore ]=-", hp: 4000, shield: 4000, bulletDmg: 160 };
+NPC_TYPES.npc_Hades_Lordakium_Spore = { ...NPC_TYPES.npc_Lordakia, sprite: { ...NPC_TYPES.npc_Lordakia.sprite }, name: "* Lordakium Spore *", hp: 4000, shield: 4000, bulletDmg: 160 };
 NPC_TYPES.npc_Hades_Emperor_Kristallon = { ...NPC_TYPES.npc_Emperor_Kristallon, sprite: { ...NPC_TYPES.npc_Emperor_Kristallon.sprite }, hp: 14080000, shield: 10560000 };
 delete NPC_TYPES.npc_Hades_Emperor_Kristallon.onKill;
 // Ice et Super Ice : munition du Boss Kristallon.

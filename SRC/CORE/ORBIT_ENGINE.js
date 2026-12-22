@@ -54129,44 +54129,84 @@ function bgNativeTileRange(o, cols, rows, marginPx = 0) {
 // entière de plusieurs dizaines de Mo dépasse le cache GPU du navigateur et
 // serait renvoyée à la carte graphique à chaque frame (FPS ÷ 6). Les tuiles
 // restent en mémoire et seules les visibles sont dessinées.
-// Les tuiles sont créées à la demande : d'abord celles de l'écran, puis le
-// reste en fond. Le préchargement (portails voisins, Star Jump) crée à
-// l'avance celles du point d'arrivée → plus de coupure noire en arrivant.
-// Cache borné (BG_TILE_KEEP fonds) : les plus anciens sont libérés.
+// Téléchargement + décodage + découpage : TOUT dans un worker
+// (BG_TILE_WORKER.js), le fil du jeu ne fait que dessiner. Tant que le fond
+// n'est pas prêt : noir ; dès qu'il l'est : apparition en fondu jusqu'à la
+// luminosité réglée. « Afficher le fond » décoché : rien n'est chargé et la
+// mémoire est libérée.
 const BG_TILE = 1024;
-// 5 fonds gardés (≈ 66 Mo chacun une fois entier) : 8 saturait la mémoire
-// (GC, éviction GPU = chutes de FPS après quelques changements de map).
-const BG_TILE_KEEP = 5;
+// Fonds gardés prêts (carte actuelle + dernières visitées : aller-retour
+// instantané). Chaque fond entier ≈ 66 Mo.
+const BG_TILE_KEEP = 3;
+const BG_FADE_IN_MS = 600;
 const bgTileCache = new Map(); // src -> entrée
-function bgTileEntry(img, src) {
+let bgWorker = null;
+let bgWorkerBroken = false;
+let bgWorkerSeq = 0;
+const bgWorkerJobs = new Map(); // id -> entrée
+function bgTileWorker() {
+  if (bgWorker || bgWorkerBroken) return bgWorker;
+  try {
+    bgWorker = new Worker(new URL("./BG_TILE_WORKER.js", import.meta.url));
+    bgWorker.onmessage = (event) => {
+      const msg = event.data || {};
+      const e = bgWorkerJobs.get(msg.id);
+      bgWorkerJobs.delete(msg.id);
+      if (!e) { for (const t of msg.tiles || []) { try { t.bm.close(); } catch {} } return; }
+      if (e.closed || !msg.ok) {
+        for (const t of msg.tiles || []) { try { t.bm.close(); } catch {} }
+        if (!e.closed) { e.failed = true; bgTileCache.delete(e.src); }
+        e.resolve?.(false);
+        return;
+      }
+      e.W = msg.W; e.H = msg.H; e.cols = msg.cols; e.rows = msg.rows;
+      e.tiles = new Array(msg.cols * msg.rows);
+      for (const t of msg.tiles) e.tiles[t.i] = t;
+      e.ready = true;
+      e.resolve?.(true);
+    };
+    bgWorker.onerror = () => {
+      bgWorkerBroken = true;
+      for (const e of bgWorkerJobs.values()) { e.failed = true; bgTileCache.delete(e.src); e.resolve?.(false); }
+      bgWorkerJobs.clear();
+      try { bgWorker?.terminate(); } catch {}
+      bgWorker = null;
+    };
+  } catch {
+    bgWorkerBroken = true;
+    bgWorker = null;
+  }
+  return bgWorker;
+}
+
+// Entrée du cache pour un fond (créée + demandée au worker si besoin).
+// null = worker indisponible (vieux navigateur) : repli sur l'image entière.
+function bgTileRequest(src) {
   let e = bgTileCache.get(src);
-  if (e && e.img !== img) {
-    bgTileEntryClose(e);
-    bgTileCache.delete(src);
-    e = null;
-  }
-  if (!e) {
-    const W = Number(img?.naturalWidth || img?.width) || 0;
-    const H = Number(img?.naturalHeight || img?.height) || 0;
-    if (!W || !H || typeof createImageBitmap !== "function") return null;
-    const cols = Math.ceil(W / BG_TILE);
-    const rows = Math.ceil(H / BG_TILE);
-    e = { img, src, W, H, cols, rows, tiles: new Array(cols * rows), pending: new Map(),
-      done: 0, ready: false, fullQueued: false, failed: false, closed: false, usedAt: 0, srcBmP: null };
-    bgTileCache.set(src, e);
-    bgTilesTrim(src);
-  }
-  e.usedAt = performance.now();
+  if (e) { e.usedAt = performance.now(); return e; }
+  const worker = bgTileWorker();
+  if (!worker) return null;
+  e = { src, W: 0, H: 0, cols: 0, rows: 0, tiles: [], ready: false, failed: false, closed: false,
+    usedAt: performance.now(), waited: false, fadeStart: 0, resolve: null, promise: null };
+  e.promise = new Promise((resolve) => { e.resolve = resolve; });
+  bgTileCache.set(src, e);
+  const id = ++bgWorkerSeq;
+  bgWorkerJobs.set(id, e);
+  let url = src;
+  try { url = new URL(src, location.href).href; } catch {}
+  try { worker.postMessage({ id, url, tile: BG_TILE }); } catch { bgWorkerJobs.delete(id); e.failed = true; bgTileCache.delete(src); e.resolve(false); return null; }
+  bgTilesTrim(src);
   return e;
 }
 
 function bgTileEntryClose(e) {
   e.closed = true;
-  bgReleaseSource(e);
-  for (const t of e.tiles) {
+  for (const t of e.tiles || []) {
     try { t?.bm?.close?.(); } catch {}
   }
-  e.tiles.length = 0;
+  e.tiles = [];
+  e.ready = false;
+  e.resolve?.(false);
 }
 
 function bgTilesTrim(keepSrc) {
@@ -54183,118 +54223,61 @@ function bgTilesTrim(keepSrc) {
   }
 }
 
-// Image source décodée HORS du fil principal : fetch (cache HTTP) → Blob →
-// createImageBitmap(blob), décodé par le navigateur en tâche de fond. Avant,
-// les tuiles étaient découpées depuis l'<img> : décodage + copie de ~66 Mo
-// sur le fil du jeu à chaque arrivée (gel + saccades au changement de map).
-// null = échec → repli sur l'<img> (ancien chemin).
-function bgSourceBitmap(e) {
-  if (e.srcBmP) return e.srcBmP;
-  e.srcBmP = (async () => {
-    try {
-      const url = e.img?.currentSrc || e.img?.src || e.src;
-      const res = await fetch(url);
-      if (!res.ok) return null;
-      const bm = await createImageBitmap(await res.blob());
-      if (e.closed) { try { bm.close(); } catch {} return null; }
-      return bm;
-    } catch { return null; }
-  })();
-  return e.srcBmP;
-}
-// Image entière libérée dès que plus aucune tuile n'est en cours (les
-// tuiles, elles, restent) : redécodée plus tard si besoin (hors fil).
-function bgReleaseSource(e) {
-  const p = e?.srcBmP;
-  if (!p) return;
-  e.srcBmP = null;
-  p.then((bm) => { try { bm?.close?.(); } catch {} }).catch(() => {});
+// « Afficher le fond » décoché : toutes les tuiles libérées.
+function bgTilesReleaseAll() {
+  if (!bgTileCache.size) return;
+  for (const e of bgTileCache.values()) bgTileEntryClose(e);
+  bgTileCache.clear();
 }
 
-// Crée les tuiles demandées (index r*cols+c) qui n'existent pas encore.
-function bgMakeTiles(e, indices) {
-  if (!e || e.failed || e.closed) return Promise.resolve();
-  const jobs = [];
-  let created = 0;
-  for (const i of indices) {
-    if (e.tiles[i]) continue;
-    const wait = e.pending.get(i);
-    if (wait) { jobs.push(wait); continue; }
-    const c = i % e.cols, r = Math.floor(i / e.cols);
-    const sx = c * BG_TILE, sy = r * BG_TILE;
-    const sw = Math.min(BG_TILE, e.W - sx), sh = Math.min(BG_TILE, e.H - sy);
-    if (sw <= 0 || sh <= 0) continue;
-    let p;
-    created++;
-    try {
-      p = bgSourceBitmap(e).then((source) => createImageBitmap(source || e.img, sx, sy, sw, sh)).then((bm) => {
-        e.pending.delete(i);
-        if (e.closed) { try { bm.close(); } catch {} return; }
-        e.tiles[i] = { bm, sx, sy, sw, sh };
-        e.done++;
-        if (e.done >= e.cols * e.rows) e.ready = true;
-      }).catch(() => {
-        e.pending.delete(i);
-        e.failed = true; // repli : dessin direct depuis l'image
-      });
-    } catch {
-      e.failed = true;
-      break;
+// Dessin des tuiles visibles. Fond pas encore prêt : rien (noir), puis
+// fondu de 0,6 s jusqu'à la luminosité réglée dès qu'il l'est. Un fond
+// déjà prêt à l'arrivée apparaît tout de suite (pas de fondu inutile).
+// Renvoie false si le repli image entière doit être utilisé.
+function drawBgTiles(src, alpha) {
+  const e = bgTileRequest(src);
+  if (!e) return false;
+  if (e.failed) return false;
+  if (!e.ready) { e.waited = true; return true; }
+  const now = performance.now();
+  if (e.waited) { e.waited = false; e.fadeStart = now; }
+  const fade = e.fadeStart ? Math.min(1, (now - e.fadeStart) / BG_FADE_IN_MS) : 1;
+  const a = Math.max(0, Math.min(1, alpha * fade));
+  if (!(a > 0)) return true;
+  const o = bgNativeLayout(e.W, e.H, Number(WORLD?.w) || 0, Number(WORLD?.h) || 0, camera.x, camera.y);
+  if (bgParallaxCfg.enabled) { bgPar.x = o.x; bgPar.y = o.y; }
+  const dpr = Math.max(1, Number(canvasDpr) || 1);
+  const R = bgNativeTileRange(o, e.cols, e.rows);
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  if (a < 1) ctx.globalAlpha = a;
+  for (let r = R.r0; r <= R.r1; r++) {
+    for (let c = R.c0; c <= R.c1; c++) {
+      const tile = e.tiles[r * e.cols + c];
+      if (tile) ctx.drawImage(tile.bm, R.x + tile.sx / dpr, R.y + tile.sy / dpr, tile.sw / dpr, tile.sh / dpr);
     }
-    e.pending.set(i, p);
-    jobs.push(p);
   }
-  if (!jobs.length) return Promise.resolve();
-  return Promise.all(jobs).then(() => {
-    if (created > 0 && !e.pending.size) bgReleaseSource(e);
-  });
+  ctx.restore();
+  return true;
 }
 
-function bgAllTileIndices(e, first = null) {
-  const out = [];
-  const seen = new Set(first || []);
-  if (first) out.push(...first);
-  for (let i = 0; i < e.cols * e.rows; i++) if (!seen.has(i)) out.push(i);
-  return out;
-}
-
-function drawBgNative(img, alpha, src) {
+// Repli (navigateur sans worker / createImageBitmap) : image entière,
+// découpée à la volée dans l'<img> (ancien comportement, plus lent).
+function drawBgNative(img, alpha) {
   const o = nativeBgOffset(img);
   const dpr = Math.max(1, Number(canvasDpr) || 1);
-  const e = bgTileEntry(img, src || img.src);
-  const cols = e ? e.cols : Math.ceil((Number(img.naturalWidth) || 1) / BG_TILE);
-  const rows = e ? e.rows : Math.ceil((Number(img.naturalHeight) || 1) / BG_TILE);
+  const cols = Math.ceil((Number(img.naturalWidth) || 1) / BG_TILE);
+  const rows = Math.ceil((Number(img.naturalHeight) || 1) / BG_TILE);
   const R = bgNativeTileRange(o, cols, rows);
-  // Tuiles de l'écran en priorité, puis toutes les autres une seule fois.
-  if (e && !e.failed && !e.ready) {
-    const vis = [];
-    for (let r = R.r0; r <= R.r1; r++) for (let c = R.c0; c <= R.c1; c++) vis.push(r * cols + c);
-    if (!e.fullQueued) {
-      e.fullQueued = true;
-      bgMakeTiles(e, bgAllTileIndices(e, vis));
-    } else {
-      bgMakeTiles(e, vis);
-    }
-  }
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   if (alpha < 1) ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
   for (let r = R.r0; r <= R.r1; r++) {
     for (let c = R.c0; c <= R.c1; c++) {
-      const tile = e?.tiles[r * cols + c];
-      if (tile) {
-        ctx.drawImage(tile.bm, R.x + tile.sx / dpr, R.y + tile.sy / dpr, tile.sw / dpr, tile.sh / dpr);
-      } else if (!e || e.failed) {
-        // Tuiles impossibles (navigateur sans createImageBitmap) : dessin
-        // direct depuis l'image. Tuile simplement pas encore prête : rien
-        // (fond sombre quelques images) — dessiner depuis l'image entière
-        // renvoyait ~66 Mo à la carte graphique à chaque frame (chute de FPS
-        // à l'arrivée sur une map).
-        const sx = c * BG_TILE, sy = r * BG_TILE;
-        const sw = Math.min(BG_TILE, (Number(img.naturalWidth) || 0) - sx);
-        const sh = Math.min(BG_TILE, (Number(img.naturalHeight) || 0) - sy);
-        if (sw > 0 && sh > 0) ctx.drawImage(img, sx, sy, sw, sh, R.x + sx / dpr, R.y + sy / dpr, sw / dpr, sh / dpr);
-      }
+      const sx = c * BG_TILE, sy = r * BG_TILE;
+      const sw = Math.min(BG_TILE, (Number(img.naturalWidth) || 0) - sx);
+      const sh = Math.min(BG_TILE, (Number(img.naturalHeight) || 0) - sy);
+      if (sw > 0 && sh > 0) ctx.drawImage(img, sx, sy, sw, sh, R.x + sx / dpr, R.y + sy / dpr, sw / dpr, sh / dpr);
     }
   }
   ctx.restore();
@@ -54337,38 +54320,40 @@ function loadMapArrivalGeometry(mapId, portalId = null) {
   return mapArrivalGeoCache.get(key);
 }
 
-// Charge l'image de fond d'une map et crée à l'avance ses tuiles :
-// - arrival {world, x, y} connu : seulement celles visibles à l'arrivée (+ marge)
-// - all : toute la map (arrivée inconnue, ex. Star Jump pendant le compte à rebours)
-// - sinon : juste le téléchargement + décodage de l'image.
+// Fond de map natif (1:1, découpé en tuiles par le worker).
+function isNativeBgSrc(src) {
+  return MAP_BACKGROUND_NATIVE_SRCS.has(src) || String(src || "").startsWith("ASSETS/BACKGROUNDS/MAPS/");
+}
+function bgDisplayEnabled() {
+  return GAME_SETTINGS.textures === true && Number(GAME_SETTINGS.bgBrightness ?? 100) > 0;
+}
+// Prépare un fond à l'avance (tuiles complètes, hors fil du jeu).
+// « Afficher le fond » décoché : rien n'est chargé.
+function bgPrepareSrc(src, { priority = false } = {}) {
+  if (!src || !bgDisplayEnabled()) return Promise.resolve(false);
+  if (isNativeBgSrc(src)) {
+    const e = bgTileRequest(src);
+    if (e) return e.ready ? Promise.resolve(true) : e.promise;
+  }
+  return Promise.resolve(loadImage(src, { priority })).then(() => true).catch(() => false);
+}
+
+// Fond d'une map prêt avant d'y arriver (saut de portail, Star Jump…).
+// Les tuiles sont toujours préparées en entier : arrival / all ne servent
+// plus (gardés pour les appels existants).
 async function prepareMapBackground(mapId, arrival = null, { all = false, priority = false } = {}) {
+  void arrival; void all;
   try {
     if (isHalloweenSeasonActive()) return false;
   } catch {}
-  const src = mapBackgroundSrcFor(mapId);
-  const img = await loadImage(src, { priority });
-  if (!isImgReady(img)) return false;
-  const e = bgTileEntry(img, src);
-  if (!e || e.failed) return false;
-  if (all) {
-    e.fullQueued = true;
-    await bgMakeTiles(e, bgAllTileIndices(e));
-    return true;
-  }
-  const world = arrival?.world;
-  if (!world || !Number.isFinite(Number(arrival?.x)) || !Number.isFinite(Number(arrival?.y))) return true;
-  const o = bgNativeLayout(e.W, e.H, Number(world.w) || 0, Number(world.h) || 0, Number(arrival.x), Number(arrival.y));
-  const R = bgNativeTileRange(o, e.cols, e.rows, 384);
-  const idx = [];
-  for (let r = R.r0; r <= R.r1; r++) for (let c = R.c0; c <= R.c1; c++) idx.push(r * e.cols + c);
-  await bgMakeTiles(e, idx);
-  return true;
+  return bgPrepareSrc(mapBackgroundSrcFor(mapId), { priority });
 }
 
-// À l'arrivée sur une map de zone : précharge, en tâche de fond et une
-// destination à la fois, les tuiles de fond autour du portail d'arrivée
-// de chaque portail de la map (ex. en 1-2 : côté 1-1, 1-3 et 1-4).
+// À l'arrivée sur une map de zone : met en cache HTTP (téléchargement seul,
+// aucun décodage) le fond de chaque map voisine. Le décodage se fait au
+// moment du saut, dans le worker, pendant l'animation.
 let bgNeighborPrefetchMap = "";
+const bgHttpWarmed = new Set();
 function scheduleNeighborBackgroundPrefetch() {
   const mapId = String(window.__CURRENT_MAP_ID__ || "");
   if (!mapId || mapId === bgNeighborPrefetchMap) return;
@@ -54379,12 +54364,15 @@ function scheduleNeighborBackgroundPrefetch() {
   window.setTimeout(async () => {
     for (const p of portals) {
       if (String(window.__CURRENT_MAP_ID__ || "") !== mapId) return; // déjà reparti
+      if (!bgDisplayEnabled()) return;
       try { if (!isZonePortalAvailable(p)) continue; } catch {}
+      const src = mapBackgroundSrcFor(p.toMap);
+      if (!isNativeBgSrc(src) || bgHttpWarmed.has(src) || bgTileCache.has(src)) continue;
+      bgHttpWarmed.add(src);
       try {
-        const geo = await loadMapArrivalGeometry(p.toMap, p.toPortal || null);
-        await prepareMapBackground(p.toMap, geo);
+        const res = await fetch(new URL(src, location.href).href, { priority: "low" });
+        await res.blob();
       } catch {}
-      // étalé : pas de pic de décodage pendant le jeu
       await new Promise((resolve) => window.setTimeout(resolve, 400));
     }
   }, 2000);
@@ -54427,15 +54415,18 @@ function drawMapBackground() {
   // l'ancien fond n'est jamais redessiné ; tant que le nouveau charge, le
   // canvas reste sur sa couleur de fond puis l'image apparaît d'un coup.
   const src = currentMapBackgroundSrc();
-  const img = getCachedImage(src);
-  if (!isImgReady(img)) return;
   // Luminosité réglable : fond dessiné en transparence sur l'espace sombre.
   const bgAlpha = clamp(Number(GAME_SETTINGS.bgBrightness ?? 100) || 0, 0, 100) / 100;
-  // Fonds de maps (y compris les variantes par vague, ex. zeta2/zeta3) : 1:1 natif.
-  if (MAP_BACKGROUND_NATIVE_SRCS.has(src) || src.startsWith("ASSETS/BACKGROUNDS/MAPS/")) {
-    drawBgNative(img, bgAlpha, src);
+  // Fonds de maps (y compris les variantes par vague, ex. zeta2/zeta3) : 1:1
+  // natif, tuiles préparées par le worker (noir puis fondu tant que pas prêt).
+  if (isNativeBgSrc(src)) {
+    if (drawBgTiles(src, bgAlpha)) return;
+    const fallback = getCachedImage(src);
+    if (isImgReady(fallback)) drawBgNative(fallback, bgAlpha);
     return;
   }
+  const img = getCachedImage(src);
+  if (!isImgReady(img)) return;
   const probeW = Math.max(1, Number(img.naturalWidth || img.width) || 1920);
   const probeH = Math.max(1, Number(img.naturalHeight || img.height) || 1080);
   const probeScale = Math.max(innerWidth / probeW, innerHeight / probeH) * (bgParallaxCfg.enabled ? bgParallaxCfg.overscan : 1);
@@ -55028,6 +55019,9 @@ function draw() {
   // Option textures : OFF = vide spatial uni, murs + fond masqués.
   // Fond en repère écran : il couvre toujours l'écran, zoom ou pas.
   if (GAME_SETTINGS.textures && Number(GAME_SETTINGS.bgBrightness ?? 100) > 0) drawMapBackground();
+  // « Afficher le fond » décoché : plus rien en mémoire (repréparé en fond
+  // puis affiché en fondu si on le recoche).
+  else bgTilesReleaseAll();
 
   // Zoom monde : tout ce qui suit (jusqu'à setScreenTransform) est dessiné
   // dans un repère viewW x viewH mis à l'échelle ; le HUD reste intact.
@@ -56483,11 +56477,8 @@ async function prepareGameAssets() {
   try {
     const jobs = [
       ensurePackLoaded(ACTIVE_SHIP),
-      loadImage(currentMapBackgroundSrc(), { priority: true }),
+      bgPrepareSrc(currentMapBackgroundSrc(), { priority: true }),
     ];
-    for (const entry of rules?.waveBackgrounds || []) {
-      if (entry?.src) jobs.push(loadImage(entry.src, { priority: true }));
-    }
     jobs.push(...preloadPlayerBulletSprites());
     jobs.push(...preloadPetSprites());
     // ✅ drones possédés uniquement au boot (le reste en fond) : DÉPART plus
@@ -57200,12 +57191,9 @@ async function switchMapConfig(nextConfig, { mapId, spawnId = null } = {}) {
     for (const type of gateTypes) if (NPC_TYPES[type]) jobs.push(ensureNpcLoaded(type));
   }
   for (const targetPortal of preparedZonePortals) jobs.push(...preloadPortalSprites(targetPortal));
-  // ✅ fonds par tranche de vagues (ex. GG Awakened) : préchargés à l'entrée.
-  if (Array.isArray(nextRules.waveBackgrounds)) {
-    for (const entry of nextRules.waveBackgrounds) {
-      if (entry?.src) jobs.push(loadImage(entry.src, { priority: true }));
-    }
-  }
+  // Fonds par tranche de vagues (ex. GG Awakened) : préparés par le worker
+  // quand la vague arrive (noir bref puis fondu), pas tous à l'entrée
+  // (3 fonds entiers en mémoire d'un coup).
   // ✅ fond de la destination : image + tuiles du point d'arrivée prêtes
   // pendant l'animation de saut (sinon coupure noire à l'arrivée).
   jobs.push(prepareArrivalBackground(mapId, spawnId, nextRules, nextWorld, preparedZonePortals));
