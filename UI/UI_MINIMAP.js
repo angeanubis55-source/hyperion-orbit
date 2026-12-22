@@ -306,7 +306,8 @@ function getMinimapStaticLayer(world, portals, isZoneMap, safeZone, returnPortal
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
-    const cctx = canvas.getContext("2d");
+    // Canvas logiciel : voir SPRITE_OUTLINE_CACHE.js (murs/portails vides).
+    const cctx = canvas.getContext("2d", { willReadFrequently: true });
     drawMinimapStatic(cctx, width, height, world, portals, isZoneMap, safeZone, returnPortal, rallyZone, walls, outline);
     entry = { canvas, key };
     minimapStaticCache.set(key, entry);

@@ -31472,7 +31472,8 @@ function petCompositeFrame(baseImage, image) {
     const canvas = document.createElement("canvas");
     canvas.width = PET_DRAW_W;
     canvas.height = PET_DRAW_H;
-    const g = canvas.getContext("2d");
+    // Canvas logiciel (hors carte graphique) : voir SPRITE_OUTLINE_CACHE.js.
+    const g = canvas.getContext("2d", { willReadFrequently: true });
     g.imageSmoothingEnabled = false;
     g.drawImage(baseImage, 0, 0, PET_DRAW_W, PET_DRAW_H);
     g.drawImage(image, 0, 0, PET_DRAW_W, PET_DRAW_H);
@@ -35680,7 +35681,7 @@ function outlineSilhouette(cacheKey, img, w, h, color) {
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.ceil(w));
     canvas.height = Math.max(1, Math.ceil(h));
-    const g = canvas.getContext("2d");
+    const g = canvas.getContext("2d", { willReadFrequently: true });
     g.imageSmoothingEnabled = false;
     g.drawImage(img, 0, 0, canvas.width, canvas.height);
     g.globalCompositeOperation = "source-in";
@@ -54157,10 +54158,12 @@ function currentHalloweenBackgroundSrc() {
 // GG Hades : un fond par phase. Phase 1 dès l'entrée (attente / compte à
 // rebours) ; entre deux phases, le fond de la suivante une fois le portail
 // de gauche passé ; la phase suivante est préparée en avance (tuiles).
+// Un seul fond (celui de la phase 2) pour les 3 phases : 1 fond de 66 Mo
+// en mémoire graphique au lieu de 2 (actuel + phase suivante préparée).
 const HADES_PHASE_BACKGROUNDS = Object.freeze([
-  "ASSETS/BACKGROUNDS/MAPS/hades.webp",
   "ASSETS/BACKGROUNDS/MAPS/hades2.webp",
-  "ASSETS/BACKGROUNDS/MAPS/hades3.webp",
+  "ASSETS/BACKGROUNDS/MAPS/hades2.webp",
+  "ASSETS/BACKGROUNDS/MAPS/hades2.webp",
 ]);
 let hadesBgPreparedFor = "";
 function hadesPhaseBackgroundSrc() {

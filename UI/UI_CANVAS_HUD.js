@@ -195,7 +195,10 @@ export function getTextSprite(text, font, color) {
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, w * TEXT_SPRITE_SCALE);
   canvas.height = Math.max(1, h * TEXT_SPRITE_SCALE);
-  const g = canvas.getContext("2d");
+  // Canvas logiciel : voir SPRITE_OUTLINE_CACHE.js (au-delà de ~16 500 px,
+  // Chrome passe le canvas sur la carte graphique, et chez certains joueurs
+  // ces canvas ressortaient vides : nom long du P.E.T invisible).
+  const g = canvas.getContext("2d", { willReadFrequently: true });
   g.scale(TEXT_SPRITE_SCALE, TEXT_SPRITE_SCALE);
   g.font = font;
   g.textAlign = "left";

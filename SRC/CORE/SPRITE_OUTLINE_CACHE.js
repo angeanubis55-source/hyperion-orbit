@@ -26,7 +26,11 @@ export function createSpriteOutlineCache({ maxPixels = 8 * 1024 * 1024, maxEntri
     const silhouette = createCanvas();
     silhouette.width = Math.max(1, Math.ceil(w * scale));
     silhouette.height = Math.max(1, Math.ceil(h * scale));
-    const tint = silhouette.getContext('2d');
+    // Canvas logiciels (willReadFrequently) : Chrome met les canvas de plus de
+    // ~16 500 px sur la carte graphique, et chez certains joueurs ces canvas
+    // ressortaient vides une fois dessinés dans le jeu (contour des Ubers,
+    // murs/portails de la minimap, nom du P.E.T, P.E.T des alliés).
+    const tint = silhouette.getContext('2d', { willReadFrequently: true });
     tint.drawImage(image, 0, 0, silhouette.width, silhouette.height);
     tint.globalCompositeOperation = 'source-in';
     tint.fillStyle = color;
@@ -35,7 +39,7 @@ export function createSpriteOutlineCache({ maxPixels = 8 * 1024 * 1024, maxEntri
     const canvas = createCanvas();
     canvas.width = Math.max(1, Math.floor(width * scale));
     canvas.height = Math.max(1, Math.floor(height * scale));
-    const g = canvas.getContext('2d');
+    const g = canvas.getContext('2d', { willReadFrequently: true });
     g.shadowColor = color; g.shadowBlur = blur * scale;
     for (let k = 0; k < 8; k++) {
       const angle = k / 8 * Math.PI * 2;
