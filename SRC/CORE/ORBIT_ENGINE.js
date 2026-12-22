@@ -37561,10 +37561,11 @@ function killRewards(e) {
   try { delete e._directDropLines; } catch {}
   // Drop booster NPC : uniquement sur les Ubers (DLB aléatoire 85 %,
   // + NPC-B01/B02 à 35 %). Rien sur les NPC classiques et les boss.
+  // Seul le tueur gagne le booster : les autres membres du groupe non.
   const boosterDropLines = [];
   try {
     const t = String(e.type || "");
-    const isUber = /^npc_Uber_/i.test(t);
+    const isUber = /^npc_Uber_/i.test(t) && !isSharedGroupKill;
     const rate = isUber ? 0.85 : 0;
     const pool = ["dmgdlb", "dmgdlb2", "shddlb", "hpdlb", "epdlb", "hondlb"];
     const picks = [];
@@ -37953,6 +37954,9 @@ function pickElectroArcTargets(center) {
   try {
     for (const e of enemies) {
       if (!e || e === center || !(Number(e.hp) > 0) || e._netPlayer || e._netPet || e.isPetTarget) continue;
+      // Bots JPC : faux joueurs, jamais touchés par un éclair au hasard
+      // (sinon ils ripostent contre un joueur qui ne les a jamais visés).
+      if (e.isJpcBot === true) continue;
       try { if (isOwnPetTarget(e)) continue; } catch {}
       if (near(e)) pool.push(e);
     }
@@ -44818,6 +44822,16 @@ function drawMinimap() {
           }
           return { compose: parts.length ? { key: `hitac:${idx.join(",")}`, parts } : null, size: 26 };
         }
+        // Sprite directionnel (Frostfather : 32 orientations, pas une
+        // animation) : l'icône suit la direction réelle du NPC au lieu de
+        // faire défiler toutes les orientations (icône qui tournait en rond).
+        const cfg = NPC_TYPES[enemy.type];
+        if (imgs && cfg?.playSprite === false) {
+          let idx = 0;
+          try { idx = Math.max(0, Math.floor(Number(getEnemySpriteFrame(enemy, cfg, sp)) || 0)); } catch {}
+          const dirImg = imgs[idx] || imgs[0];
+          return { imgs: dirImg ? [dirImg] : imgs, size: seasonOfEventType(enemy.type) === "xmas" ? 18 : 12 };
+        }
         return { imgs, size: 12 };
       } catch { return null; }
     },
@@ -45467,6 +45481,11 @@ function spawnNetFrostfatherShot(ev, from) {
     try {
       const fr = getNetplayRemotes().get(tuid);
       if (fr && !fr.dead) { tx = Number(fr.rx ?? fr.x); ty = Number(fr.ry ?? fr.y); }
+      else {
+        // Bot JPC visé : le rayon suit sa position affichée.
+        const jpc = tuid ? enemies.find((x) => x?.isJpcBot === true && x.hp > 0 && String(x._netUid || "") === tuid) : null;
+        if (jpc) { tx = Number(jpc.x); ty = Number(jpc.y); }
+      }
     } catch {}
   }
   spawnFrostfatherCannonVisual(from || { x: Number(ev.x), y: Number(ev.y), r: 52 }, tx, ty);

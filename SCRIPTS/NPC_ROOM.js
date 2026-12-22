@@ -3452,7 +3452,8 @@ drainPlayerHits() {
       e.shootCd = Math.max(0, Number(e.shootCd || 0) - dt);
       // Tirs vers un bot JPC : dégâts directs + visuels rouges (shotFx).
       // Parité solo (enemyShootAtJpc) : cadence, portée, passifs, ISH.
-      if (!e.jpc && chase && chase.jpc === true && !frozen
+      // Frostfather : jamais de laser, son canon (plus bas) vise aussi les JPC.
+      if (!e.jpc && !NPC_TYPES[e.type]?.frostfatherCannon && chase && chase.jpc === true && !frozen
         && !(nowMs < Number(e._redirectSilenceUntil || 0))
         && e.canShoot !== false && e.shootRate > 0) {
         const tj = this.entries.get(String(chase.id));
@@ -3567,10 +3568,36 @@ drainPlayerHits() {
             const ok = this.validTarget(p) ? (d <= range || attacker) : this.retaliationOpen(e, pid, nowMs);
             if (ok) pool.push({ id: String(pid), x: Number(p.x) || 0, y: Number(p.y) || 0 });
           }
+          // Bots JPC (faux joueurs) : mêmes règles que les joueurs (à portée
+          // ou qui le tapent, jamais à l'abri). Jamais les autres NPC.
+          for (const tj of this.entries.values()) {
+            if (!tj || tj.jpc !== true || !(tj.hp > 0)) continue;
+            if (this.inSafe(tj.x, tj.y)) continue;
+            try { if (this.jpcSheltered(tj, nowMs)) continue; } catch {}
+            const d = Math.hypot(Number(tj.x) - e.x, Number(tj.y) - e.y);
+            const attacker = !!(e.dmgBy && e.dmgSeq === e.seq && e.dmgBy.has(String(tj.uid))) && d <= range * 2;
+            if (d <= range || attacker) pool.push({ id: String(tj.uid), x: Number(tj.x) || 0, y: Number(tj.y) || 0, jpc: true });
+          }
           if (pool.length) {
             const t = pool[(Math.random() * pool.length) | 0];
             e.ffCannonCd = Math.max(0.25, Number(ffCannon.every) || 1);
-            this.playerHits.push({ playerId: t.id, npcUid: e.uid, damage: npcShotDamage(e), kind: "ffcannon" });
+            if (t.jpc === true) {
+              // Dégâts directs sur le bot (parité tirs NPC -> JPC), ISH respectée.
+              const tj = this.entries.get(t.id);
+              if (tj && tj.hp > 0 && !(nowMs < Number(tj.jpcIshUntil || 0))) {
+                const damage = npcShotDamage(e);
+                try {
+                  damageEnemyLayers(tj, damage, { shieldPenetration: 0.15, shieldSpread: 0.8,
+                    variance: 0.05, critChance: 0, critMultiplier: 1, random: Math.random });
+                  tj.lastHitAt = nowMs;
+                  const key = `${tj.uid}|${e.uid}`;
+                  this.feed.set(key, { uid: tj.uid, by: e.uid, total: Math.round((this.feed.get(key)?.total || 0) + damage) });
+                } catch {}
+                if (!(tj.hp > 0)) { try { this.jpcKillBot(tj, nowMs); } catch {} }
+              }
+            } else {
+              this.playerHits.push({ playerId: t.id, npcUid: e.uid, damage: npcShotDamage(e), kind: "ffcannon" });
+            }
             try {
               if (this.shotFx.length > 48) this.shotFx.shift();
               this.shotFx.push({ by: String(e.uid || ""), x: Math.round(e.x), y: Math.round(e.y),
