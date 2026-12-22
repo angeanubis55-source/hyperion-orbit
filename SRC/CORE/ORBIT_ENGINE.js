@@ -44776,8 +44776,6 @@ function drawMinimap() {
     isZoneMap,
     safeZone: zoneSafe,
     walls: zoneWalls,
-    // GG Hades : contour du sas toujours visible (murs ouverts en phase).
-    outline: String(window.__CURRENT_MAP_ID__ || "").toLowerCase() === "hades" ? (lowLayout()?.gateBox || null) : null,
     // Low : plus de cercle d'objectif, les ronds de couleur des relais font foi.
     rallyZone: null,
     // Relais de la Low : jamais en point NPC, toujours affichés via
