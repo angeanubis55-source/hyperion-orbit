@@ -36,7 +36,7 @@
         say("Mise à jour du serveur en cours — rechargement automatique…");
         var ok = 0;
         (function loop() {
-          fetch(location.pathname + "?_probe=" + Date.now(), { method: "HEAD", cache: "no-store" })
+          fetch("/api/ping?_probe=" + Date.now(), { cache: "no-store" })
             .then(function (r) { return r.ok; }, function () { return false; })
             .then(function (good) {
               ok = good ? ok + 1 : 0;

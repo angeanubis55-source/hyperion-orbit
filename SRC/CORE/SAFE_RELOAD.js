@@ -66,10 +66,10 @@ export function reliableDelay(ms) {
 
 async function probeServerOnce() {
   const stamp = Date.now();
-  const page = await fetch(`${location.pathname}${location.search ? `${location.search}&` : "?"}_probe=${stamp}`, {
-    method: "HEAD", cache: "no-store", credentials: "same-origin",
-  });
-  if (!page.ok) return "";
+  // /api/ping : réponse directe du serveur de jeu (pas de redirection comme
+  // /index.html -> /game), donc vrai signe que le serveur est relancé.
+  const ping = await fetch(`/api/ping?_probe=${stamp}`, { cache: "no-store", credentials: "same-origin" });
+  if (!ping.ok) return "";
   const ver = await fetch(`SRC/DATA/VERSION.js?_probe=${stamp}`, { cache: "no-store", credentials: "same-origin" });
   if (!ver.ok) return "";
   const text = await ver.text();

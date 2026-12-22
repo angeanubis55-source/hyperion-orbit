@@ -36,7 +36,10 @@ export function createImageLoader({
       const { src, img, resolve } = IMG_QUEUE.shift();
       IMG_INFLIGHT++;
 
+      let finished = false;
       const finish = () => {
+        if (finished) return;
+        finished = true;
         IMG_INFLIGHT--;
         IMG_DONE++;
         resolve(img);
@@ -49,8 +52,17 @@ export function createImageLoader({
         // l'<img>, leurs tuiles sont préparées par un worker (voir
         // SRC/CORE/BG_TILE_WORKER.js). Les décoder ici doublait la mémoire
         // de chaque fond chargé.
-        if (img.decode && !/BACKGROUNDS\/MAPS\//.test(src)) img.decode().catch(() => {}).finally(finish);
-        else finish();
+        // Fenêtre réduite : Chrome/Edge ne décodent pas tant que la page est
+        // cachée, img.decode() restait en attente et le chargement du jeu
+        // (rechargement auto après redémarrage serveur) bloquait sur
+        // « Chargement du secteur actuel… » jusqu'au réaffichage. Page
+        // cachée = pas de pré-décodage (fait au premier dessin) ; sinon
+        // décodage plafonné à 2 s par sécurité.
+        const hidden = typeof document !== "undefined" && document.visibilityState === "hidden";
+        if (img.decode && !hidden && !/BACKGROUNDS\/MAPS\//.test(src)) {
+          setTimeout(finish, 2000);
+          img.decode().catch(() => {}).finally(finish);
+        } else finish();
       };
       img.onerror = () => {
         console.warn("Image manquante:", src);
