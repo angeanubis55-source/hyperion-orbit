@@ -65,6 +65,8 @@ function minionMasterSpec(type) {
 // Maître immobilisé (Ice Meteoroid attaqué, lui ou ses minions, < 15 s) :
 // ne se déplace plus et n'est plus poussé par la séparation.
 function isHoldingMinionMaster(e, nowMs) {
+  // GG Hades : faux Emperor immobile (seul indice pour le distinguer).
+  if (e && e.hadesStill === true) return true;
   return !!(e && e.cubeArmed && minionMasterSpec(e.type)?.holdWhileEngaged
     && nowMs - Number(e.lastCubeHitAt || 0) <= 15000);
 }
@@ -702,47 +704,68 @@ export class ZoneNpcSim {
     return null;
   }
 
-  // GG Hades : l'Emperor Lordakium explose et se divise en 3 (1 vrai + 2
-  // faux). Toutes les copies reçoivent un nouvel uid (on ne sait pas lequel
-  // est le vrai) ; l'ancien explose sans récompense. Renvoie
-  // { real, clones } (uids) ou null.
-  hadesSplit(uid, cloneType, cloneCount = 2, radius = 650) {
+  // GG Hades : l'Emperor Lordakium explose (mort visible, sans récompense,
+  // plus affiché) et se divise en 3 (1 vrai + 2 faux) répartis loin les uns
+  // des autres sur la map. Les faux sont indiscernables à l'œil et pour le
+  // bot (même type, mêmes PV/bouclier recopiés sur le vrai, uid de même
+  // forme) ; seul indice : ils ne bougent pas. Le 1er impact sur un faux le
+  // fait exploser. Renvoie { real, clones } (uids) ou null.
+  hadesSplit(uid, cloneType, cloneCount = 2) {
     const e = this.entries.get(String(uid));
     const stats = statsFor(cloneType);
     if (!e || !(e.hp > 0) || !stats) return null;
     const nowMs = Date.now();
     const ox = Number(e.x) || 0, oy = Number(e.y) || 0;
-    this.recordDeath({ uid: e.uid, type: e.type, x: Math.round(ox), y: Math.round(oy), killer: "", cause: "boom", seq: e.seq || 0, at: nowMs });
-    try { markDead(this.universe, this.mapId, e.uid, nowMs); } catch {}
-    this.entries.delete(e.uid);
+    const snap = { ...e };
+    // L'ancien reste en entrée morte (alive:false répété à chaque snapshot)
+    // jusqu'au nettoyage : tous les écrans le font exploser puis le retirent.
+    // campId retiré : le camp ne le ressuscite pas, purge à 3 s comme une
+    // entité hors camp (le journal de mort a été diffusé entre-temps).
+    try { if (e.campId) markDead(this.universe, this.mapId, e.uid, nowMs); } catch {}
+    e.campId = null;
+    e.hp = 0; e.sh = 0; e.killer = ""; e.cause = "split"; e.deadAt = nowMs;
+    e.raidShieldOn = false; e.raidFloor = 0;
+    this.recordDeath({ uid: e.uid, type: e.type, x: Math.round(ox), y: Math.round(oy), killer: "", cause: "split", seq: e.seq || 0, at: nowMs });
     const n = Math.max(1, Math.floor(cloneCount)) + 1;
     const realSlot = Math.floor(Math.random() * n);
     const start = Math.random() * TAU;
+    // Grand ovale centré sur la map (≈ 3 800 px entre deux copies).
+    const cx = this.world.w / 2, cy = this.world.h / 2;
+    const rx = Math.max(800, this.world.w / 2 - 2200), ry = Math.max(600, this.world.h / 2 - 1300);
     let real = null;
     const clones = [];
     for (let i = 0; i < n; i++) {
-      const ang = start + i * TAU / n;
-      const x = clamp(ox + Math.cos(ang) * radius, 300, this.world.w - 300);
-      const y = clamp(oy + Math.sin(ang) * radius, 300, this.world.h - 300);
+      const ang = start + i * TAU / n + (Math.random() - 0.5) * 0.35;
+      const x = clamp(cx + Math.cos(ang) * rx, 700, this.world.w - 700);
+      const y = clamp(cy + Math.sin(ang) * ry, 700, this.world.h - 700);
       const seq = (this.waveSeq = (Number(this.waveSeq) || 0) + 1) + (Number(e.seq) || 0) * 100000;
       const nu = `${this.mapId}#wave${Number(this.waveSeq) || 0}`;
       const base = {
-        ...e, uid: nu, campId: null, seq, x, y, ax: x, ay: y,
+        ...snap, uid: nu, campId: null, seq, x, y, ax: x, ay: y, angle: Math.random() * TAU,
         killer: null, cause: null, deadAt: 0, firstBy: null, lastHitBy: null,
         lockBy: null, lockHitAt: 0, lockReleaseAt: 0, hitHist: [], dmgBy: null, dmgSeq: null,
         raidShieldOn: false, raidFloor: 0, chaseId: null, aggroBy: null, aggroUntil: 0,
-        tx: null, ty: null, hunter: true, passive: false,
+        tx: null, ty: null, hunter: true, passive: false, hadesFake: false, hadesStill: false,
       };
       if (i === realSlot) {
         this.entries.set(nu, base);
         real = nu;
       } else {
-        // Faux : 1 PV + 1 bouclier, même allure que le vrai, aucun gain.
-        this.entries.set(nu, { ...base, type: cloneType, hp: 1, sh: 1 });
+        // Faux : copie exacte du vrai (type, PV, bouclier), immobile.
+        this.entries.set(nu, { ...base, hadesFake: true, hadesStill: true });
         clones.push(nu);
       }
     }
     return { real, clones };
+  }
+
+  // Faux Emperor touché : il explose aussitôt, sans récompense (cause
+  // ≠ "gun" : aucun gain serveur ; tueur vide : aucun butin client).
+  hadesFakeReveal(e) {
+    if (!e || !(e.hp > 0)) return;
+    const nowMs = Date.now();
+    e.hp = 0; e.sh = 0; e.killer = ""; e.cause = "fake"; e.deadAt = nowMs;
+    this.recordDeath({ uid: e.uid, type: e.type, x: Math.round(e.x), y: Math.round(e.y), killer: "", cause: "fake", seq: e.seq || 0, at: nowMs });
   }
 
   // Tue sans récompense ni renfort (faux Emperor à la mort du vrai).
@@ -751,9 +774,11 @@ export class ZoneNpcSim {
     for (const uid of uids || []) {
       const e = this.entries.get(String(uid));
       if (!e || !(e.hp > 0)) continue;
-      e.hp = 0; e.sh = 0; e.killer = ""; e.cause = "boom";
+      // "split" et pas "boom" : "boom" = explosion kamikaze côté client
+      // (dégâts aux joueurs proches).
+      e.hp = 0; e.sh = 0; e.killer = ""; e.cause = "split";
       if (!e.campId) e.deadAt = nowMs;
-      this.recordDeath({ uid: e.uid, type: e.type, x: Math.round(e.x), y: Math.round(e.y), killer: "", cause: "boom", seq: e.seq || 0, at: nowMs });
+      this.recordDeath({ uid: e.uid, type: e.type, x: Math.round(e.x), y: Math.round(e.y), killer: "", cause: "split", seq: e.seq || 0, at: nowMs });
     }
   }
 
@@ -2508,6 +2533,8 @@ drainPlayerHits() {
     const dx = Number(entry.x) - Number(shooter.x);
     const dy = Number(entry.y) - Number(shooter.y);
     if (dx * dx + dy * dy > 6500 * 6500 && hit?.unlimitedRange !== true) return;
+    // GG Hades : faux Emperor démasqué au premier impact.
+    if (entry.hadesFake === true) { this.hadesFakeReveal(entry); return 0; }
     const raw = Number(hit?.dmg);
     // Conserve le plafond historique : certaines configurations tres haut
     // niveau peuvent legitimement depasser 10 M sur un impact cumule.
@@ -3734,7 +3761,7 @@ drainPlayerHits() {
             jpIsh: nowMs < Number(e.jpcIshUntil || 0) ? 1 : 0,
           } : null),
           // Bulle ISH permanente (Hitac Givré protégé par ses minions).
-          npcIsh: e.escortShieldOn === true || e.raidShieldOn === true ? 1 : 0,
+          npcIsh: e.escortShieldOn === true || (e.raidShieldOn === true && e.raidNoIsh !== true) ? 1 : 0,
           ...(e.lowDisc === true ? { lowDisc: 1 } : null),
           // Animation d'ouverture du Cubikon : phase + temps restant pour
           // que tous les ecrans jouent l'ouverture en meme temps.

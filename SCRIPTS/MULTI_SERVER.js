@@ -2308,9 +2308,15 @@ function dropStaleEntry(pid) {
   instancePeers.delete(key);
 }
 
-function finalizePeerGone(pid, snap) {
+// Groupe : après la grâce de présence (12 s, le vaisseau disparaît de la
+// map), la place dans le groupe est encore gardée 3 min (affiché hors
+// ligne). Un refresh complet (rechargement des images, connexion lente)
+// dépasse souvent 12 s et faisait sortir du groupe. Retour = rattachement
+// (socialPeerChanged à la reprise de map annule le départ).
+const GROUP_OFFLINE_GRACE_MS = 3 * 60_000;
+function finalizePeerGone(pid, snap, { noGrace = false } = {}) {
   const key = String(pid);
-  try { if (socialGroupOf(key)) console.log(`[multi:social] ${key} hors ligne (fin de grâce) : quitte son groupe`); } catch {}
+  try { if (socialGroupOf(key)) console.log(`[multi:social] ${key} hors ligne (fin de grâce) : ${noGrace ? "quitte son groupe" : "place gardée 3 min dans son groupe"}`); } catch {}
   const ctx = {
     id: key, state: snap?.state, authed: !!snap?.authed,
     send: () => {},
@@ -2318,7 +2324,7 @@ function finalizePeerGone(pid, snap) {
     findByPseudo: (pseudo) => findPeerByPseudo(pseudo),
     describe: (p) => describePeer(p),
   };
-  try { socialPeerGone(key, ctx, { graceMs: 0 }); } catch {}
+  try { socialPeerGone(key, ctx, { graceMs: noGrace ? 0 : GROUP_OFFLINE_GRACE_MS }); } catch {}
   try { if (snap?.authed && snap?.accountId) notifyFriendPresence(snap.accountId, false); } catch {}
   try { removeFromAllRooms(key); } catch {}
 }
@@ -2329,7 +2335,7 @@ function schedulePeerGrace(pid, snap) {
   if (ng != null) {
     peerNoGrace.delete(key);
     if (Date.now() - Number(ng) < 60_000) {
-      finalizePeerGone(key, snap);
+      finalizePeerGone(key, snap, { noGrace: true });
       return;
     }
   }
@@ -3723,8 +3729,11 @@ wss.on("connection", (ws) => {
     } else {
       arrival = mapTransition(serverMaps, state, mapId, nextMap, state._account?.faction, now);
       // Fin du raid Low : retour direct à la base mère de sa firme (X-1),
-      // réservé aux participants d'un run terminé.
-      if (!arrival && isRaidMap(mapId) && !instance && !(state.pvpDead === true || state.hp <= 0)
+      // réservé aux participants d'un run terminé. Prioritaire sur le
+      // portail : en Hades, le portail de sortie est au centre (là où meurt
+      // l'Empereur) et l'arrivée aurait été le portail Hades de la X-1 au
+      // lieu de la base où le client se pose.
+      if ((!arrival || mapId === "hades") && isRaidMap(mapId) && !instance && !(state.pvpDead === true || state.hp <= 0)
         && nextMap === respawnMap(state._account?.faction, mapId) && raidCtrl(mapId)?.homeOpen(rk(), id)) {
         arrival = baseArrival(serverMaps, nextMap, state._account?.faction);
       }

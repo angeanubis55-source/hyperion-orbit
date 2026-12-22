@@ -337,11 +337,22 @@ function tickSplit(sim, e) {
     raid.clones.delete(uid);
     e.hp = Math.min(Number(e.hpMax) || 1, (Number(e.hp) || 0) + (Number(e.hpMax) || 0) * HADES_CLONE_HEAL);
   }
+  // Faux : mêmes PV / bouclier que le vrai à tout instant (barres identiques).
+  for (const uid of raid.clones) {
+    const c = sim.entries?.get?.(uid);
+    if (!c || !(c.hp > 0)) continue;
+    c.hp = Math.max(1, Number(e.hp) || 1);
+    c.sh = Math.max(0, Number(e.sh) || 0);
+    c.hpMax = e.hpMax;
+    c.shMax = e.shMax;
+  }
   if (raid.splitNo >= HADES_SPLIT_AT.length) return;
   if (!(Number(e.raidFloor) > 0)) {
     e.raidFloor = splitFloor(e, raid.splitNo);
     e.raidShieldOn = false;
   }
+  // Palier atteint : pas de bulle affichée, il explose au tick suivant.
+  e.raidNoIsh = true;
   if (e.raidShieldOn !== true) return;
   const res = sim.hadesSplit?.(e.uid, HADES_CLONE_TYPE, 2);
   if (!res?.real) return;

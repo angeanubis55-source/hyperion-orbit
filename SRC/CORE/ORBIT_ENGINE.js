@@ -15641,15 +15641,14 @@ function botQzPick() {
 }
 
 // Visée Hades (prime sur la liste des NPC cochés) : toujours le NPC le plus
-// proche (vagues, spores, Emperor). Les faux Emperor Lordakium sont ignorés :
-// les tuer soigne le vrai, et ils meurent tous avec lui.
-const BOT_HADES_CLONE_TYPE = "npc_Emperor_Lordakium_Clone";
+// proche (vagues, spores, Emperor). Les faux Emperor Lordakium sont
+// indiscernables (même type, mêmes PV) : le bot tape le plus proche comme
+// un joueur qui devine, un faux touché explose (et soigne le vrai).
 function botHadesPick() {
   let best = null, bestD = Infinity;
   const pool = [];
   for (const e of enemies) {
     if (!e || !(Number(e.hp) > 0) || e.isPetTarget || e._netPlayer || e._netPet) continue;
-    if (e.type === BOT_HADES_CLONE_TYPE) continue;
     try { if (isOwnPetTarget(e)) continue; } catch {}
     if (botNpcInvulnerable(e)) continue;
     pool.push(e);
@@ -15667,19 +15666,6 @@ function botHadesPick() {
     if (dCur <= reach + 20 && !muchCloser) return { kind: "npc", ref: cur };
   }
   return { kind: "npc", ref: best };
-}
-
-// Hades : coupe le tir sur un faux Emperor Lordakium.
-function botHadesDropClone() {
-  try {
-    const t = Target.get();
-    if (!t || t.type !== BOT_HADES_CLONE_TYPE) return;
-    if (attackActive) { try { stopAttack(); } catch {} }
-    try { Target.clear(); } catch {}
-    Bot.combatTargetId = null;
-    Bot.lastNpcId = null;
-    Bot.lastNpcKey = null;
-  } catch {}
 }
 
 // Hades entre deux phases : portail de gauche (continuer) → retour au sas.
@@ -16257,7 +16243,7 @@ function botGgNpcTypes(gateId) {
   const types = new Set();
   for (const row of rows) if (row.groups.includes(`gg:${gateId}`)) for (const t of row.types) types.add(t);
   // Hades : spores (mort des Lordakium) et faux Emperor, absents des camps.
-  if (gateId === "hades") for (const t of ["npc_Hades_Lordakium_Spore", BOT_HADES_CLONE_TYPE]) if (NPC_TYPES[t]) types.add(t);
+  if (gateId === "hades") for (const t of ["npc_Hades_Lordakium_Spore"]) if (NPC_TYPES[t]) types.add(t);
   return [...types];
 }
 
@@ -18002,11 +17988,10 @@ function tickBotCore(dt) {
     }
   }
 
-  // Hades en cours : le plus proche, jamais un faux Emperor Lordakium.
+  // Hades en cours : le plus proche.
   if (wantKill && isHadesRaid() && isLowRaidRunning()) {
     const hadesPick = botHadesPick();
     if (hadesPick) pick = hadesPick;
-    if (!pick || pick.ref?.type !== BOT_HADES_CLONE_TYPE) botHadesDropClone();
   }
 
   // QZ en cours : visée dédiée, au-dessus des priorités / immédiats / NPC
@@ -56902,7 +56887,11 @@ function frame(t) {
 
     if (document.visibilityState !== "hidden") {
       lastDrawDt = Math.min(0.1, realDt);
-      measureGameTask("frame.draw", draw);
+      // Vue figée (entrée Hades) : le canvas garde sa dernière image, la
+      // caméra suit le vaisseau sans lissage pour repartir pile au centre.
+      if (viewFrozen()) {
+        if (!viewFreezeHold) { camera.x = player.x; camera.y = player.y; }
+      } else measureGameTask("frame.draw", draw);
       if (botMinimalRenderActive()) {
         minimalUiRefreshAcc += realDt;
         // Les textes, jauges et boutons du HUD n'ont pas besoin d'etre
@@ -57015,11 +57004,27 @@ updateCurrentUserProgress({
 }
 
 const MAP_SWITCH_PRELOAD_MAX_MS = 3000;
+// Entrée dans la GG Hades : la vue reste figée sur la dernière image du saut
+// pendant la bascule, puis 1 s après l'arrivée (caméra calée sur le
+// vaisseau, fond, murs et joueurs reçus) : la première image visible est
+// directement le centre, sans passage par l'ancienne carte.
+const HADES_ENTRY_FREEZE_MS = 1000;
+const VIEW_FREEZE_MAX_MS = 7000;
+let viewFreezeHold = false;
+let viewFreezeStartedAt = 0;
+let viewFreezeUntil = 0;
+function viewFrozen() {
+  const now = performance.now();
+  if (viewFreezeHold && now - viewFreezeStartedAt > VIEW_FREEZE_MAX_MS) viewFreezeHold = false;
+  return viewFreezeHold || now < viewFreezeUntil;
+}
 // Réparation (goToMapFastNoWait) : aucune attente de préchargement.
 let mapSwitchNoWait = false;
 async function switchMapConfig(nextConfig, { mapId, spawnId = null } = {}) {
   if (!nextConfig?.WORLD || !mapId) throw new Error("Configuration de destination invalide");
   mapSwitchInProgress = true;
+  const freezeView = String(mapId).toLowerCase() === "hades" && currentMapId().toLowerCase() !== "hades";
+  if (freezeView) { viewFreezeHold = true; viewFreezeStartedAt = performance.now(); viewFreezeUntil = 0; }
   try {
 
   // Coupe immédiatement toutes les entités de l'ancienne carte. Attendre le
@@ -57108,6 +57113,12 @@ async function switchMapConfig(nextConfig, { mapId, spawnId = null } = {}) {
   history.replaceState({ mapId }, "", url);
 
   resetRun({ preparedZoneCamps, preparedZonePortals });
+  // Le secours de fin de raid (doneSeenAt → renvoi base) ne vaut que pour la
+  // visite où la fin a été vue. Hades terminée repart par la fin de GG (sans
+  // lowRaidGoHome) : sans cette remise à zéro, la Hades suivante déclenchait
+  // un renvoi vers la base dès l'arrivée, refusé par le serveur, qui
+  // replaçait ensuite le joueur au centre (base visible ~1 s).
+  try { lowRaidClient.doneSeenAt = 0; lowRaidClient.homeSent = false; } catch {}
   // Low / Maudite / QZ : pas de camouflage à l'intérieur (les GG gardent
   // leur suspension temporaire + restauration dédiée).
   try { stripCloakForNoCloakMap(); } catch {}
@@ -57127,9 +57138,15 @@ async function switchMapConfig(nextConfig, { mapId, spawnId = null } = {}) {
     advanceQuestProgress("visit", String(mapId));
     saveProgressNow?.();
   } catch {}
+  if (freezeView) {
+    camera.x = player.x;
+    camera.y = player.y;
+    viewFreezeUntil = performance.now() + HADES_ENTRY_FREEZE_MS;
+  }
   return true;
   } finally {
     mapSwitchInProgress = false;
+    if (freezeView) viewFreezeHold = false;
   }
 }
 
