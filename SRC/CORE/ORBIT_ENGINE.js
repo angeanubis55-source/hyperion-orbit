@@ -8,7 +8,7 @@ import { createDeferredPersistence } from "./DEFERRED_PERSISTENCE.js";
 import { drawCombatFloatTexts } from "./COMBAT_TEXT_RENDERER.js";
 import { createSpriteOutlineCache } from "./SPRITE_OUTLINE_CACHE.js";
 import { createSpriteHitCache } from "./SPRITE_HIT_CACHE.js";
-import { createPhoneControls, pickPhoneAimTarget, drawPhoneAimCone } from "./PHONE_CONTROLS.js";
+import { createPhoneControls, pickPhoneAimTarget, drawPhoneAimCone, PHONE_AIM_RANGE_MULT } from "./PHONE_CONTROLS.js";
 import { NpcEngine } from "../../NPC/NPC_ENGINE_RENDERER.js";
 import { ShipEngine, engineLayerMatch } from "../../SHIP/SHIP_ENGINE_RENDERER.js";
 import { PetEngine } from "../../PET/PET_ENGINE_RENDERER.js";
@@ -114,6 +114,7 @@ import {
   activateCurrentUserBooster,
   unlockCurrentUserTitle,
   refreshCurrentUserTitles,
+  savePhoneControls,
 } from "./ACCOUNT.js";
 import { extrasCapacity, fitSlotsWithExtras, shipExtraKeys, EXTRA_RADAR_BONUS, EXTRA_PET_FUEL_THRESHOLD, EXTRA_PET_FUEL_BUY, EXTRA_REPAIR_SEC, EXTRA_AIM_MISS_CUT, EXTRA_SHIELD_REGEN_PCT, RAYGUN_DAMAGE, RAYGUN_VARIANCE, RAYGUN_PROC_CHANCE, RAYGUN_ABILITY, PARTICLE_CANNON_DEFS, PCANNON_SHOT_ORDER, AURUM_BURN_ABILITY, AURUM_BURN_SEC, AURUM_BURN_TICK_DMG, AURUM_BURN_TICKS_PER_SEC, AURUM_BURN_CHUNK_SEC, AURUM_BURN_CHUNK_DMG, AURUM_BURN_CHUNKS, AURUM_SKILL_FRAMES, AURUM_SKILL_FPS, CORROSIVE_SKILL_FRAMES, CORROSIVE_SKILL_FPS, CORROSIVE_PEN_SEC, CORROSIVE_PEN_BONUS, THERMAL_BURST_ABILITY, THERMAL_SKILL_FRAMES, THERMAL_SKILL_FPS, THERMAL_BURST_SEC, THERMAL_BURST_DMG, ELECTRO_ARC_ABILITY, ELECTRO_SKILL_FRAMES, ELECTRO_SKILL_FPS, ELECTRO_ARC_SEC, ELECTRO_ARC_TARGETS, ELECTRO_ARC_RADIUS, ELECTRO_ARC_DMG } from "../DATA/SHIP_EXTRAS.js";
 import { pumpSharedAuction } from "./AUCTION_NET.js";
@@ -1483,7 +1484,9 @@ function syncPhoneQuickWheelItems() {
 
 // Valeurs proposées dans le dock rapide (jamais Passif) : Combat + gears.
 // (Défini ici car initializeCustomActionBar() s'exécute avant la suite du module.)
-const PET_DOCK_MODE_VALUES = Object.freeze(["combat", "gear:al", "gear:ar", "gear:el", "gear:rep", "gear:kk", "gear:tra", "gear:fs", "gear:hpl", "gear:bc", "gear:bh"]);
+// "passive" : bouton d'action créé (boutons téléphone), jamais proposé dans
+// la palette du dock (filtré dans renderPalette).
+const PET_DOCK_MODE_VALUES = Object.freeze(["passive", "combat", "gear:al", "gear:ar", "gear:el", "gear:rep", "gear:kk", "gear:tra", "gear:fs", "gear:hpl", "gear:bc", "gear:bh"]);
 
 // Techs affichées dans l'onglet TECH du dock (visuel seul pour l'instant ;
 // Anti-AI et Burning Trail exclus). Une image par tech, pas de déclinaison.
@@ -9377,156 +9380,606 @@ function initializeCustomActionBar() {
     try { invalidateActionDockCache(); } catch {}
   }
   palette.querySelectorAll("nav [data-action-category]").forEach(button => button.onclick = () => renderPalette(button.dataset.actionCategory));
+  // ── Boutons d'action téléphone ─────────────────────────────────────────
+  // Un seul modèle pour tous les boutons :
+  //  - un bouton = une case ("cat") d'une famille : "ammo", "ammo2", "ammo3"…
+  //  - PHONE_FAMILIES décrit tout ce qui distingue une famille (nom, action
+  //    par défaut, icône, menu de choix, doré, recharge, grisé, appui) ;
+  //  - tout le reste est commun : ajout, placement, déplacement, suppression,
+  //    menu, appui court (action) / appui long (menu), sauvegarde, peinture.
+  // Un bouton ajouté est vide (ni icône ni action) tant que le joueur n'a
+  // rien choisi dans son menu : un tap ouvre alors ce menu.
+  // Tout est sauvegardé en local ET sur le compte (retour à l'identique sur
+  // n'importe quel appareil, voir schedulePhoneControlsSave).
   const phoneActionTray = document.querySelector(".phoneActionTray");
   const phoneActionLauncher = document.querySelector(".phoneActionLauncher");
-  const phoneCategoryButtons = [...document.querySelectorAll("[data-phone-action-category]")];
+  const phoneCategoryButtons = [];
   let phoneActionCategory = "";
-  // Familles de boutons d'action téléphone (le soleil + les menus suivent).
-  // "abilities" = aptitudes du vaisseau actif.
-  const PHONE_ACTION_FAMILIES = ["ammo", "skills", "rockets", "launchers", "formations", "tech", "abilities"];
-  const PHONE_ACTION_FAMILY_NAMES = {
-    ammo: "Munitions", skills: "Extras", rockets: "Roquettes", launchers: "Lance-roquettes",
-    formations: "Formations", tech: "Techs", abilities: "Aptitudes de vaisseau",
+  const PHONE_STORE = {
+    extras: "orbit_phone_extra_action_buttons_v1",
+    layout: "orbit_phone_action_buttons_layout_v3",
+    selection: "orbit_phone_action_selection_v1",
   };
-  const phonePaletteCategory = phoneCat => {
-    const fam = phoneSlotFamily(phoneCat);
-    return fam !== phoneCat ? fam : phoneCat;
-  };
-  const phoneSlotFamily = phoneCat => {
-    const m = /^([a-z]+)(\d+)$/.exec(String(phoneCat || ""));
-    if (m && PHONE_ACTION_FAMILIES.includes(m[1])) return m[1];
-    return phoneCat;
-  };
-  const PHONE_ACTION_SELECTION_KEY = "orbit_phone_action_selection_v1";
-  const persistPhoneActionSelection = () => {
+  const phoneStoreRead = (key, fallback) => {
     try {
-      const saved = Object.fromEntries(phoneCategoryButtons
-        .filter(button => button.dataset.phoneSelectedAction)
-        .map(button => {
-          const preview = button.querySelector("img");
-          return [button.dataset.phoneActionCategory, {
-            actionId: button.dataset.phoneSelectedAction,
-            src: preview?.getAttribute("src") || "",
-            alt: preview?.alt || "",
-          }];
-        }));
-      localStorage.setItem(PHONE_ACTION_SELECTION_KEY, JSON.stringify(saved));
-    } catch {}
+      const value = JSON.parse(localStorage.getItem(key) || "null");
+      return value && typeof value === "object" ? value : fallback;
+    } catch { return fallback; }
   };
-  const restorePhoneActionSelection = () => {
-    let saved = null;
-    try { saved = JSON.parse(localStorage.getItem(PHONE_ACTION_SELECTION_KEY) || "null"); } catch {}
-    if (!saved) return;
-    phoneCategoryButtons.forEach(button => {
-      const entry = saved?.[button.dataset.phoneActionCategory];
-      const actionId = String(entry?.actionId || "");
-      if (!actionId) return;
-      try { if (typeof byId !== "undefined" && byId && !byId.has(actionId)) return; } catch {}
-      button.dataset.phoneSelectedAction = actionId;
-      if (entry?.src) {
-        const preview = document.createElement("img");
-        preview.className = "phoneActionPrimaryIcon";
-        preview.src = String(entry.src);
-        preview.alt = String(entry.alt || actionId);
-        button.replaceChildren(preview);
-      }
-    });
+  const phoneStoreWrite = (key, value, toAccount = true) => {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
+    if (toAccount) { try { schedulePhoneControlsSave(); } catch {} }
   };
-  const PHONE_ACTION_LAYOUT_KEY = "orbit_phone_action_buttons_layout_v3";
-  let phoneActionDrag = null;
-  const phoneActionScales = Object.fromEntries(phoneCategoryButtons.map(button => [button.dataset.phoneActionCategory, 1]));
-  const freezePhoneActionButton = button => {
-    const rect = button.getBoundingClientRect();
-    Object.assign(button.style, { position: "fixed", left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
+  const PHONE_EDGE = {
+    rocket: "rgba(255,170,80,.9)", ability: "rgba(180,120,255,.9)", cyan: "rgba(124,240,255,.9)",
+    repair: "rgba(57,255,20,.9)", formation: "rgba(232,196,106,.9)",
   };
-  // Disposition de base en soleil : arc au-dessus et à gauche du joystick
-  // de visée (bas-droite), rien en dessous. Anneau 0 = proches.
-  const PHONE_ACTION_DEFAULT_ARC = {
-    skills: { ring: 0, angle: -92 },
-    skills2: { ring: 1, angle: -92 },
-    skills3: { ring: 2, angle: -92 },
-    abilities: { ring: 0, angle: -110 },
-    rockets: { ring: 0, angle: -128 },
-    rockets2: { ring: 1, angle: -128 },
-    launchers: { ring: 0, angle: -146 },
-    launchers2: { ring: 1, angle: -146 },
-    ammo: { ring: 0, angle: -164 },
-    ammo2: { ring: 1, angle: -164 },
-    formations: { ring: 0, angle: -182 },
-    formations2: { ring: 1, angle: -182 },
-    tech: { ring: 0, angle: -200 },
-    tech2: { ring: 1, angle: -200 },
+  const PHONE_SKILL_ICONS = {
+    pulse: "ASSETS/CONTROL_MENU/ammunition_specialammo_emp-01.png",
+    ish: "ASSETS/CPU/ISH_01_100X100.png",
+    cloak: "ASSETS/CPU/CL04K_XL_100X100.png",
+    smb: "ASSETS/CPU/SMB_01_100X100.png",
+    repair: "ASSETS/CPU/REP_4_100X100.png",
   };
-  // Boutons ajoutés via "+" (ammo3, tech3, abilities2...) : même angle que
-  // leur famille, anneaux suivants comme avant (+78 px par niveau).
-  // 7 branches (une par famille), jamais de chevauchement.
-  const phoneActionArc = cat => {
-    const direct = PHONE_ACTION_DEFAULT_ARC[cat];
-    if (direct) return direct;
-    const fam = phoneSlotFamily(cat);
-    const base = PHONE_ACTION_DEFAULT_ARC[fam];
-    if (!base || fam === cat) return null;
-    const m = /(\d+)$/.exec(String(cat || ""));
-    const n = m ? Number(m[1]) : 1;
-    // Système d'origine : anneau = base + (N-1), espacé de 78 px.
-    return { ring: base.ring + Math.max(0, (Number.isFinite(n) ? n : 1) - 1), angle: base.angle };
+  const PHONE_CONFIG_ICONS = { 1: "ASSETS/CONTROL_MENU/phone_config1.png", 2: "ASSETS/CONTROL_MENU/phone_config2.png" };
+  // Voile de recharge commun (même rendu que le dock : --cd + --cd-edge).
+  const phoneVeil = (left, max, edge = "") => {
+    const cooling = Number(left) > 0;
+    return { cooling, using: false, progress: cooling ? clamp(Number(left) / Math.max(0.05, Number(max) || 0), 0, 1) : 0, edge };
   };
-  // Décalage horizontal commun des branches du soleil (vers la droite).
-  const PHONE_SUN_DX = 40;
-  const applyPhoneActionDefault = button => {
-    const entry = phoneActionArc(button.dataset.phoneActionCategory);
-    if (!entry) return;
-    const stickSize = Math.max(104, Math.min(144, innerWidth * 0.26));
-    const cx = innerWidth - 18 - stickSize / 2;
-    const cy = innerHeight - 76 - stickSize / 2;
-    const radius = stickSize / 2 + 29 + 120 + (entry.ring * 72);
-    const rad = entry.angle * Math.PI / 180;
-    const size = 58;
-    const left = Math.max(0, Math.min(innerWidth - size, cx + Math.cos(rad) * radius - size / 2 + PHONE_SUN_DX));
-    const top = Math.max(0, Math.min(innerHeight - size, cy + Math.sin(rad) * radius - size / 2));
-    phoneActionScales[button.dataset.phoneActionCategory] = 1;
-    Object.assign(button.style, { position: "fixed", left: `${left}px`, top: `${top}px`, width: `${size}px`, height: `${size}px` });
+  // Lance-roquettes : pause après la salve, puis voile cumulatif jusqu'au
+  // chargement complet (pas un cycle par tir).
+  const phoneLauncherVeil = () => {
+    let mult = 1;
+    try { mult = formationRocketCooldownMult(); } catch {}
+    if (launcherPhase === "cooldown") {
+      return { cooling: true, using: false, progress: clamp(1 - launcherPhaseT / Math.max(0.05, 2 * mult), 0, 1), edge: PHONE_EDGE.rocket };
+    }
+    const full = launcherThreshold();
+    const cooling = full > 0 && launcherLitNow() < full;
+    return { cooling, using: false, progress: cooling ? clamp(launcherReloadT / Math.max(1, full), 0, 1) : 0, edge: PHONE_EDGE.rocket };
   };
-  const PHONE_EXTRA_BUTTONS_KEY = "orbit_phone_extra_action_buttons_v1";
-  const PHONE_ACTION_SHORT_LABELS = {
-    ammo: "Mun", skills: "Extra", rockets: "Roq", launchers: "L-R",
-    formations: "Form", tech: "Tech", abilities: "Apti",
+  const phoneRocketVeil = id => {
+    if (id === "skill:launcheruse") return phoneLauncherVeil();
+    if (!id.startsWith("rocket:")) return null;
+    const rid = id.slice("rocket:".length);
+    let manual = true;
+    try { manual = getRocketType(rid)?.manual !== false; } catch {}
+    if (!manual) return phoneLauncherVeil();
+    return phoneVeil(rocketCooldownLeft(rid), rocketCooldownMaxFor(rid), PHONE_EDGE.rocket);
   };
+  // Icône d'une action du dock (même image que le slot de la barre).
+  const phoneDockIcon = actionId => {
+    try { return byId.get(actionId)?.querySelector("img")?.getAttribute("src") || ""; } catch { return ""; }
+  };
+  const phoneActiveConfigNo = () => { try { return getActiveConfigNo() === 2 ? 2 : 1; } catch { return 1; } };
+  // P.E.T : état du bouton démarrer / arrêter, mêmes icônes et mêmes règles
+  // que le bouton de la fenêtre P.E.T (play / pause, clé si détruit, goutte
+  // si à sec). Un appui fait exactement ce que fait ce bouton.
+  const PHONE_PET_TOGGLE = "pet:toggle";
+  const phoneSvg = body => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="64" height="64">${body}</svg>`)}`;
+  const PHONE_PET_ICONS = {
+    play: phoneSvg('<path d="M4 2 L13 8 L4 14 Z" fill="#eaffff"/>'),
+    pause: phoneSvg('<rect x="3" y="2" width="4" height="12" rx="1" fill="#eaffff"/><rect x="9" y="2" width="4" height="12" rx="1" fill="#eaffff"/>'),
+    wrench: phoneSvg('<path d="M11.5 1a3.5 3.5 0 0 0-4.6 4.6L1 11.5V15h3.5l5.9-5.9A3.5 3.5 0 0 0 15 4.5l-2.3 2.3-2.4-.6-.6-2.4L11.5 1z" fill="#eaffff"/>'),
+    fuel: phoneSvg('<path d="M8 1.2C8 1.2 2.6 8.2 2.6 11.3a5.4 5.4 0 0 0 10.8 0C13.4 8.2 8 1.2 8 1.2z" fill="#7cf0ff"/>'),
+  };
+  PHONE_PET_ICONS.none = PHONE_PET_ICONS.play;
+  const phoneOwnedPet = () => (account.user?.pet?.owned === true ? account.user.pet : null);
+  const phonePetState = () => {
+    const pet = phoneOwnedPet();
+    if (!pet) return "none";
+    if (!(Number(pet.hp) > 0)) return "wrench";
+    if (!(Math.floor(Number(pet.fuel) || 0) > 0)) return "fuel";
+    return pet.active === true ? "pause" : "play";
+  };
+  const PHONE_PET_TIPS = {
+    none: "P.E.T non possédé", play: "Activer le P.E.T", pause: "Désactiver le P.E.T",
+    wrench: "Réparer le P.E.T — 10 000 crédits", fuel: "+1000 essence — 100 000 crédits",
+  };
+  // Modes du P.E.T (Combat + gears équipés, avec leur recharge) : relus au
+  // plus toutes les 100 ms (plusieurs boutons par passe).
+  let phonePetEntriesAt = -1, phonePetEntriesCache = null;
+  const phonePetEntries = () => {
+    const now = performance.now();
+    if (!phonePetEntriesCache || now - phonePetEntriesAt > 100) {
+      phonePetEntriesAt = now;
+      try { phonePetEntriesCache = petModeEntries(); } catch { phonePetEntriesCache = { opts: [], want: "", has: false }; }
+    }
+    return phonePetEntriesCache;
+  };
+  const phonePetMode = actionId => phonePetEntries().opts.find(o => `petmode:${o.value}` === actionId) || null;
+  // Familles (l'ordre = ordre du menu "Ajout" et du soleil).
+  //  name / short      : nom complet / préfixe des boutons supplémentaires
+  //  menu              : un menu de choix s'ouvre à l'appui long
+  //  single            : un seul bouton possible, sans choix (action fixe)
+  //  icon(actionId)    : icône d'une action de la famille
+  //  use(actionId)     : appui court (défaut : clic sur l'action du dock)
+  //  gold(id, st)      : bouton doré (contenu actif)
+  //  veil(id)          : voile de recharge / d'utilisation
+  //  qty(id)           : quantité affichée sous le bouton ("" = aucune)
+  //  disabled(id)      : bouton grisé et inutilisable
+  //  state(id)         : état affiché (attribut data-phone-state, pour le CSS)
+  //  exists(actionId)  : action encore valable au rechargement (défaut : dock)
+  const PHONE_FAMILIES = {
+    ammo: {
+      name: "Munitions", short: "Mun", menu: true,
+      icon: actionId => `ASSETS/ITEMS/AMMO_${encodeURIComponent((actionId.slice("ammo:".length) || "x1").toUpperCase())}.png`,
+      gold: (id, st) => id === `ammo:${st.ammo}`,
+      qty: id => {
+        const ammo = id.slice("ammo:".length);
+        return ammo === "x1" ? "∞" : formatAmmoCount(ammoCount(ammo));
+      },
+      veil: id => {
+        const ammo = id.slice("ammo:".length);
+        if (ammo !== "x6" && ammo !== "rcb") return null;
+        return phoneVeil(rsbLikeCooldown(ammo), ammo === "rcb" ? RCB_COOLDOWN : RSB_COOLDOWN);
+      },
+    },
+    skills: {
+      name: "Extras", short: "Extra", menu: true,
+      icon: actionId => PHONE_SKILL_ICONS[actionId.slice("skill:".length)] || phoneDockIcon(actionId) || PHONE_SKILL_ICONS.pulse,
+      gold: (id, st) => id === "skill:cloak" && st.cloaked,
+      // Même texte que l'Extra du dock (charges, % de réparation…).
+      qty: id => byId.get(id)?.querySelector("small:not(.skillPriceMini)")?.textContent?.trim() || "",
+      veil: id => {
+        const sk = id.slice("skill:".length);
+        if (sk === "pulse") return phoneVeil(pulseCd, PULSE_COOLDOWN);
+        if (sk === "ish") return phoneVeil(ishCd, ISH_COOLDOWN);
+        if (sk === "smb") return phoneVeil(smbCd, SMB_COOLDOWN);
+        if (sk === "cloak") {
+          let cloaked = false;
+          try { cloaked = isPlayerCpuCloaked(); } catch {}
+          if (cloakCd > 0) return phoneVeil(cloakCd, CPU_CLOAK_COOLDOWN);
+          return { cooling: cloaked, using: false, progress: cloaked ? 1 : 0, edge: "" };
+        }
+        if (sk === "repair") {
+          const pct = repairCooldownSec() <= 0 ? 1 : clamp(player.repairT / repairCooldownSec(), 0, 1);
+          const cooling = !player.dead && pct < 1;
+          return { cooling, using: false, progress: cooling ? 1 - pct : 0, edge: PHONE_EDGE.repair };
+        }
+        return null;
+      },
+    },
+    rockets: {
+      name: "Roquettes", short: "Roq", menu: true,
+      icon: actionId => phoneDockIcon(actionId) || "ASSETS/CONTROL_MENU/ammunition_rocket_r-310.png",
+      gold: (id, st) => id === `rocket:${st.rocket}`,
+      qty: id => (id.startsWith("rocket:") ? formatRocketCount(rocketCount(id.slice("rocket:".length))) : ""),
+      veil: phoneRocketVeil,
+    },
+    launchers: {
+      name: "Lance-roquettes", short: "L-R", menu: true,
+      icon: actionId => (actionId === "skill:launcherUse" ? "" : phoneDockIcon(actionId)) || "ASSETS/CONTROL_MENU/ammunition_rocketlauncher_eco-10.png",
+      // Doré : roquette choisie et chargée dans le lance-roquettes.
+      gold: (id, st) => id !== "skill:launcheruse" && !!st.launcher && id === `rocket:${st.launcher}`,
+      qty: id => (id.startsWith("rocket:") ? formatRocketCount(rocketCount(id.slice("rocket:".length))) : ""),
+      veil: phoneRocketVeil,
+    },
+    formations: {
+      name: "Formations", short: "Form", menu: true,
+      icon: actionId => {
+        const own = phoneDockIcon(actionId);
+        if (own) return own;
+        try {
+          const f = getActiveDroneFormation(account?.user);
+          const src = (typeof formationDockIcon === "function" && formationDockIcon(f)) || f?.icon;
+          if (src) return String(src);
+        } catch {}
+        return "ASSETS/CONTROL_MENU/drone_formation_default.png";
+      },
+      gold: (id, st) => !!st.formation && id === `formation:${st.formation}`,
+      veil: id => {
+        if (!id.startsWith("formation:")) return null;
+        let last = 0;
+        try { last = account?.user?.drones?.lastFormationChangeAt || 0; } catch {}
+        return phoneVeil(Math.max(0, FORMATION_SWITCH_MS - (Date.now() - last)), FORMATION_SWITCH_MS, PHONE_EDGE.formation);
+      },
+    },
+    tech: {
+      name: "Techs", short: "Tech", menu: true,
+      icon: actionId => phoneDockIcon(actionId) || "ASSETS/CONTROL_MENU/tech_battle-repair-bot.png",
+      // Stock fabriqué à l'assemblage (comme le dock).
+      qty: id => {
+        const tid = id.slice("tech:".length);
+        return TECH_TYPES[tid] ? String(techCount(tid)) : "";
+      },
+      veil: id => {
+        const entry = TECH_DOCK_ITEMS.find(t => `tech:${t.id}` === id);
+        if (!entry) return null;
+        const vis = techDockVisual(entry.id);
+        // Tech active : voile cyan d'utilisation, puis voile de recharge.
+        const using = vis?.active === true;
+        const veil = using ? { cooling: false, progress: 0, edge: PHONE_EDGE.cyan } : phoneVeil(Number(vis?.cd || 0), Number(vis?.cdMax || 0), PHONE_EDGE.cyan);
+        return { ...veil, using };
+      },
+    },
+    abilities: {
+      name: "Aptitudes de vaisseau", short: "Apti", menu: true,
+      icon: actionId => {
+        const id = actionId.slice("ability:".length);
+        return (id && typeof abilityIconSrc === "function" && abilityIconSrc(id)) || phoneDockIcon(actionId) || "";
+      },
+      veil: id => {
+        if (!id.startsWith("ability:")) return null;
+        // getAbilityCooldown attend l'ID nu (comme ensureActionDockCache).
+        const abilityId = id.slice("ability:".length);
+        const cd = getAbilityCooldown(abilityId);
+        const left = Number(cd?.left || 0), max = Number(cd?.max || 0);
+        let normalCooldown = 0, duration = 0;
+        try {
+          const info = getAbilityInfo(abilityId);
+          normalCooldown = droneAbilityCooldown(Number(info?.cooldownSec) || 0);
+          duration = Number(info?.durationSec) || 0;
+        } catch {}
+        // Aptitude temporaire active : total durée + recharge figé au maximum.
+        const using = left > 0 && max > 0 && Math.abs(left - max) < 0.001
+          && (max > normalCooldown + 0.01 || (duration <= 0 && normalCooldown <= 0));
+        const veil = using ? { cooling: false, progress: 0, edge: PHONE_EDGE.ability } : phoneVeil(left, max, PHONE_EDGE.ability);
+        return { ...veil, using };
+      },
+    },
+    pet: {
+      name: "P.E.T", short: "PET", menu: true,
+      icon: actionId => {
+        if (actionId === PHONE_PET_TOGGLE) return PHONE_PET_ICONS[phonePetState()];
+        return phonePetMode(actionId)?.icon || phoneDockIcon(actionId) || "";
+      },
+      // Le bouton démarrer / arrêter suit l'icône (et l'icône choisie au menu
+      // n'est jamais gardée : elle change avec l'état).
+      liveIcon: actionId => actionId === PHONE_PET_TOGGLE,
+      state: id => (id === PHONE_PET_TOGGLE ? phonePetState() : ""),
+      title: id => (id === PHONE_PET_TOGGLE ? PHONE_PET_TIPS[phonePetState()] : ""),
+      exists: actionId => actionId === PHONE_PET_TOGGLE || byId.has(actionId),
+      // Sans P.E.T, ou gear retiré du P.E.T : grisé.
+      disabled: id => {
+        if (!phoneOwnedPet()) return true;
+        if (id === PHONE_PET_TOGGLE || !id) return false;
+        return !phonePetMode(id);
+      },
+      // Doré : mode en cours du P.E.T allumé (ids de mode déjà en minuscules).
+      gold: id => id.startsWith("petmode:") && phoneOwnedPet()?.active === true && id === `petmode:${phonePetEntries().want}`,
+      // Recharge des gears (TRA, FS, KK, HPL, bouées), comme le dock.
+      veil: id => {
+        const mode = id.startsWith("petmode:") ? phonePetMode(id) : null;
+        return mode ? phoneVeil(Number(mode.cd) || 0, Number(mode.cdMax) || 0, PHONE_EDGE.cyan) : null;
+      },
+      use: actionId => {
+        if (!phoneOwnedPet()) return showToast("P.E.T non possédé.", 1.5);
+        if (actionId === PHONE_PET_TOGGLE) return ui.petPlayBtn?.click();
+        byId.get(actionId)?.click();
+      },
+    },
+    portal: {
+      name: "Saut de portail", short: "Portail", single: true,
+      icon: () => "ASSETS/CONTROL_MENU/phone_portal_jump.png",
+      // Même règle que le vrai bouton portail : grisé si trop loin.
+      disabled: () => !phonePortalJumpReady(),
+      // Même chemin qu'un appui sur la touche, relâchée aussitôt.
+      use: () => {
+        const code = getKeybind("portal");
+        if (!code) return;
+        try { triggerBoundCommand(code, false); } catch {}
+        try { keyboard.keyUp(code); } catch {}
+      },
+    },
+    config: {
+      name: "Configuration", short: "Config", single: true,
+      icon: () => PHONE_CONFIG_ICONS[phoneActiveConfigNo()],
+      // Bascule 1 <-> 2 : même règle et même délai que la touche.
+      use: () => { toggleActiveConfigByKey(); },
+      veil: () => phoneVeil(getConfigCooldownLeft(), (Number(CONFIG_SWITCH?.cooldownMs) || 5000) / 1000, PHONE_EDGE.cyan),
+    },
+  };
+  const PHONE_ACTION_FAMILIES = Object.keys(PHONE_FAMILIES);
+  // ── Cases / familles ──
+  const phoneCatOf = button => String(button?.dataset?.phoneActionCategory || "");
+  const phoneFamilyOf = cat => {
+    const m = /^([a-z]+)(\d*)$/.exec(String(cat || ""));
+    return m && PHONE_FAMILIES[m[1]] ? m[1] : "";
+  };
+  const phoneFamilyDef = cat => PHONE_FAMILIES[phoneFamilyOf(cat)] || null;
+  const phoneSlotNo = cat => Number(/(\d+)$/.exec(String(cat || ""))?.[1] || 1);
+  const phoneButtonByCat = cat => phoneCategoryButtons.find(button => phoneCatOf(button) === cat) || null;
   const phoneActionButtonLabel = cat => {
-    const fam = phoneSlotFamily(cat);
-    if (!PHONE_ACTION_FAMILIES.includes(fam)) return String(cat);
-    if (fam === cat) return PHONE_ACTION_FAMILY_NAMES[fam];
-    const m = /(\d+)$/.exec(String(cat || ""));
-    const n = m ? Number(m[1]) : 0;
-    return `${PHONE_ACTION_SHORT_LABELS[fam] || fam} ${n}`;
+    const fam = phoneFamilyOf(cat), def = PHONE_FAMILIES[fam];
+    if (!def) return String(cat);
+    return fam === cat ? def.name : `${def.short} ${phoneSlotNo(cat)}`;
   };
-  const validExtraPhoneButton = cat => {
-    const fam = phoneSlotFamily(cat);
-    if (!PHONE_ACTION_FAMILIES.includes(fam)) return false;
-    const m = /(\d+)$/.exec(String(cat || ""));
-    const n = cat === fam ? 1 : (m ? Number(m[1]) : 0);
-    if (!(n >= 2)) return false;
+  // Case valide : famille connue ; familles uniques = la case "nom" seule.
+  const validPhoneCat = cat => {
+    const fam = phoneFamilyOf(cat), def = PHONE_FAMILIES[fam];
+    if (!def) return false;
+    if (def.single) return cat === fam;
+    return cat === fam || phoneSlotNo(cat) >= 2;
+  };
+  // Prochaine case libre d'une famille (la plus petite), "" si impossible.
+  const nextPhoneCat = family => {
+    const def = PHONE_FAMILIES[family];
+    if (!def) return "";
+    if (def.single) return phoneButtonByCat(family) ? "" : family;
+    for (let n = 1; ; n++) {
+      const cat = n === 1 ? family : `${family}${n}`;
+      if (!phoneButtonByCat(cat)) return cat;
+    }
+  };
+  // Action d'un bouton : celle choisie dans son menu ("" = pas encore choisie).
+  const phoneButtonAction = button => String(button?.dataset?.phoneSelectedAction || "");
+  const phoneButtonDisabled = button => {
+    const def = phoneFamilyDef(phoneCatOf(button));
+    try { return !!def?.disabled?.(phoneButtonAction(button).toLowerCase()); } catch { return false; }
+  };
+  // ── Sauvegarde ──
+  const persistPhoneButtons = () => {
+    phoneStoreWrite(PHONE_STORE.extras, phoneCategoryButtons.filter(b => b.dataset.phonePlaced === "1").map(phoneCatOf));
+  };
+  const persistPhoneActionSelection = () => {
+    const saved = {};
+    for (const button of phoneCategoryButtons) {
+      const actionId = String(button.dataset.phoneSelectedAction || "");
+      if (actionId) saved[phoneCatOf(button)] = { actionId, src: String(button.dataset.phoneSelectedIcon || ""), alt: "" };
+    }
+    phoneStoreWrite(PHONE_STORE.selection, saved);
+  };
+  const phoneButtonPosition = button => {
+    const rect = button.getBoundingClientRect();
+    return { x: rect.left / Math.max(1, innerWidth), y: rect.top / Math.max(1, innerHeight), size: rect.width };
+  };
+  const savePhoneButtonPosition = button => {
+    const saved = phoneStoreRead(PHONE_STORE.layout, {});
+    saved[phoneCatOf(button)] = phoneButtonPosition(button);
+    phoneStoreWrite(PHONE_STORE.layout, saved);
+  };
+  const forgetPhoneButtonPosition = cat => {
+    const saved = phoneStoreRead(PHONE_STORE.layout, {});
+    if (!(cat in saved)) return;
+    delete saved[cat];
+    phoneStoreWrite(PHONE_STORE.layout, saved);
+  };
+  const placePhoneButton = (button, left, top, size) => {
+    size = Math.max(36, Number(size) || 58);
+    left = Math.max(0, Math.min(innerWidth - size, left));
+    top = Math.max(0, Math.min(innerHeight - size, top));
+    Object.assign(button.style, { position: "fixed", left: `${left}px`, top: `${top}px`, width: `${size}px`, height: `${size}px` });
+    positionPhoneActionDelete(button);
+  };
+  // Disposition de secours en soleil autour du joystick de visée (bouton
+  // sans position sauvegardée) : arcs concentriques réguliers, dans la
+  // partie libre de l'écran (ni hors écran, ni sur les autres joysticks, le
+  // dock, la rangée Déplacer / Ajout ou le bouton PVP / PVE).
+  const PHONE_SUN_ORDER = ["skills", "abilities", "rockets", "launchers", "ammo", "formations", "tech",
+    "skills2", "skills3", "rockets2", "launchers2", "ammo2", "formations2", "tech2"];
+  const phoneSunRank = cat => {
+    const direct = PHONE_SUN_ORDER.indexOf(cat);
+    if (direct >= 0) return direct;
+    const fam = phoneFamilyOf(cat);
+    if (PHONE_FAMILIES[fam]?.single) return 50 + PHONE_ACTION_FAMILIES.indexOf(fam);
+    return 100 + phoneSlotNo(cat) * 10 + Math.max(0, PHONE_ACTION_FAMILIES.indexOf(fam));
+  };
+  const phoneSunLayout = () => {
+    const W = innerWidth, H = innerHeight;
+    const size = (H < 430 || W < 430) ? 50 : 58;
+    let cx, cy, stickR;
+    const aim = document.querySelector('[data-phone-stick="aim"]');
+    const ar = aim?.getBoundingClientRect?.();
+    if (ar && ar.width > 0 && ar.height > 0) {
+      cx = ar.left + ar.width / 2; cy = ar.top + ar.height / 2; stickR = ar.width / 2;
+    } else {
+      const stick = Math.max(104, Math.min(144, W * 0.26));
+      cx = W - 18 - stick / 2; cy = H - 76 - stick / 2; stickR = stick / 2;
+    }
+    const obstacles = [...document.querySelectorAll('[data-phone-stick="move"], [data-phone-stick="quick"], .phoneLayoutActions, #phoneTargetModeBtn, #ammoBar, #gameWindowDock')]
+      .filter(el => {
+        if (!el || el.hidden) return false;
+        const st = getComputedStyle(el);
+        return st.display !== "none" && st.visibility !== "hidden";
+      })
+      .map(el => el.getBoundingClientRect())
+      .filter(r => r.width > 0 && r.height > 0);
+    const gap = 6, margin = 4;
+    const placed = [];
+    const fits = (x, y) => {
+      const l = x - size / 2, t = y - size / 2;
+      if (l < margin || t < margin || l + size > W - margin || t + size > H - margin) return false;
+      if (placed.some(p => Math.hypot(p.x - x, p.y - y) < size + gap)) return false;
+      return !obstacles.some(o => l < o.right + gap && l + size > o.left - gap && t < o.bottom + gap && t + size > o.top - gap);
+    };
+    const present = phoneCategoryButtons.map(phoneCatOf).filter(Boolean);
+    const out = new Map();
+    const put = (cat, x, y) => {
+      placed.push({ x, y });
+      out.set(cat, { left: Math.round(x - size / 2), top: Math.round(y - size / 2), size });
+    };
+    // 1) Soleil régulier : R rayons équidistants x K anneaux. On cherche
+    // l'ouverture qui tient à l'écran (7 rayons de préférence, puis compact).
+    const order = [...present].sort((a, b) => phoneSunRank(a) - phoneSunRank(b));
+    const sunCats = order.filter(cat => PHONE_SUN_ORDER.includes(cat));
+    const base = stickR + 30 + size / 2;
+    let best = null;
+    for (const rays of [7, 6, 5, 8, 4, 9]) {
+      const rings = Math.ceil(sunCats.length / rays);
+      if (!(rings > 0)) break;
+      for (let startDeg = -60; startDeg >= -170; startDeg -= 5) {
+        for (let span = 30; span <= 175; span += 5) {
+          const stepDeg = span / Math.max(1, rays - 1);
+          const r1 = Math.max(base, (size + gap) / (2 * Math.sin(stepDeg * Math.PI / 360)));
+          const rOut = r1 + (rings - 1) * (size + 12);
+          if (rOut > Math.max(W, H)) continue;
+          const slots = [];
+          let ok = true;
+          for (let k = 0; k < sunCats.length && ok; k++) {
+            const ring = Math.floor(k / rays), ray = k % rays;
+            const rad = (startDeg - ray * stepDeg) * Math.PI / 180;
+            const r = r1 + ring * (size + 12);
+            const x = cx + Math.cos(rad) * r, y = cy + Math.sin(rad) * r;
+            if (!fits(x, y)) ok = false; else slots.push({ x, y, ray });
+          }
+          if (!ok) continue;
+          const score = (rays === 7 ? 0 : 400 + Math.abs(rays - 7) * 50) + rOut + Math.abs(span - 120) * 0.3;
+          if (!best || score < best.score) best = { score, slots, rays, startDeg, stepDeg, rOut };
+        }
+      }
+      if (best && best.rays === 7) break;
+    }
+    const rayOf = new Map();
+    if (best) {
+      best.slots.forEach((slot, k) => {
+        const cat = sunCats[k];
+        put(cat, slot.x, slot.y);
+        const fam = phoneFamilyOf(cat);
+        if (!rayOf.has(fam)) rayOf.set(fam, best.startDeg - slot.ray * best.stepDeg);
+      });
+    }
+    // 2) Le reste : prolonge le rayon de sa famille, sinon 1re place libre.
+    const rest = order.filter(cat => !out.has(cat));
+    const outerR = best ? best.rOut : base;
+    for (const cat of rest) {
+      let done = false;
+      const deg = rayOf.get(phoneFamilyOf(cat));
+      if (Number.isFinite(deg)) {
+        for (let r = outerR + size + 12; r < Math.max(W, H) && !done; r += size + 12) {
+          const rad = deg * Math.PI / 180;
+          const x = cx + Math.cos(rad) * r, y = cy + Math.sin(rad) * r;
+          if (fits(x, y)) { put(cat, x, y); done = true; }
+          else if (x < 0 || y < 0) break;
+        }
+      }
+      for (let r = base; r < Math.max(W, H) && !done; r += size + 12) {
+        for (let a = -60; a >= -270 && !done; a -= 3) {
+          const rad = a * Math.PI / 180;
+          const x = cx + Math.cos(rad) * r, y = cy + Math.sin(rad) * r;
+          if (fits(x, y)) { put(cat, x, y); done = true; }
+        }
+      }
+      if (!done) put(cat, Math.max(size / 2, cx - stickR - size), Math.max(size / 2, cy));
+    }
+    return out;
+  };
+  // Position de tous les boutons : sauvegardée, sinon soleil.
+  const applySavedPhoneActionLayout = () => {
+    const saved = phoneStoreRead(PHONE_STORE.layout, {});
+    let sun = null;
+    for (const button of phoneCategoryButtons) {
+      if (button.classList.contains("phoneActionPlacing")) continue;
+      const cat = phoneCatOf(button);
+      const entry = saved[cat];
+      if (entry) {
+        placePhoneButton(button, Number(entry.x) * innerWidth, Number(entry.y) * innerHeight, entry.size);
+        continue;
+      }
+      const spot = (sun || (sun = phoneSunLayout())).get(cat);
+      if (spot) placePhoneButton(button, spot.left, spot.top, spot.size);
+    }
+  };
+  // ── Icônes : même taille visible et toujours centrées ──
+  // Chaque image a ses propres marges transparentes (icône minuscule dans
+  // un grand carré, ou au contraire collée aux bords, décentrée…). On
+  // mesure une fois la zone réellement visible de l'image (pixels non
+  // transparents) puis on l'agrandit / réduit et la recentre pour qu'elle
+  // occupe toujours la même part du bouton (sans jamais déborder du rond).
+  // Les pictogrammes (play / pause / clé / goutte) restent plus petits.
+  const PHONE_ICON_FILL = 0.86, PHONE_GLYPH_FILL = 0.56;
+  const phoneIconFits = new Map();
+  const measurePhoneIcon = (img, src) => {
+    const fill = src.startsWith("data:image/svg") ? PHONE_GLYPH_FILL : PHONE_ICON_FILL;
+    const fallback = { s: fill / PHONE_ICON_FILL, tx: 0, ty: 0 };
+    const w = img.naturalWidth, h = img.naturalHeight;
+    if (!(w > 0 && h > 0)) return fallback;
+    const N = 72;
+    const k = Math.min(N / w, N / h);
+    const dw = w * k, dh = h * k;
+    let data = null;
     try {
-      if (phoneActionLauncher.querySelector(`[data-phone-action-category="${cat}"]`)) return false;
-    } catch {}
-    return true;
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = N;
+      const g = canvas.getContext("2d", { willReadFrequently: true });
+      g.drawImage(img, (N - dw) / 2, (N - dh) / 2, dw, dh);
+      data = g.getImageData(0, 0, N, N).data;
+    } catch { return fallback; }
+    let minX = N, minY = N, maxX = -1, maxY = -1;
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        if (data[(y * N + x) * 4 + 3] <= 24) continue;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+    if (maxX < 0) return fallback;
+    const bw = (maxX - minX + 1) / N, bh = (maxY - minY + 1) / N;
+    const cx = (minX + maxX + 1) / 2 / N, cy = (minY + maxY + 1) / 2 / N;
+    return {
+      s: clamp(fill / Math.max(bw, bh), 0.45, 2.2),
+      tx: (0.5 - cx) * 100,
+      ty: (0.5 - cy) * 100,
+    };
   };
-  const loadPhoneExtraButtons = () => {
-    try {
-      const arr = JSON.parse(localStorage.getItem(PHONE_EXTRA_BUTTONS_KEY) || "[]");
-      if (!Array.isArray(arr)) return [];
-      return [...new Set(arr.map(String))].filter(validExtraPhoneButton);
-    } catch { return []; }
+  const applyPhoneIconFit = (img, fit) => {
+    img.style.setProperty("--icon-s", fit.s.toFixed(3));
+    img.style.setProperty("--icon-tx", `${fit.tx.toFixed(2)}%`);
+    img.style.setProperty("--icon-ty", `${fit.ty.toFixed(2)}%`);
   };
-  // Boutons créés dynamiquement (init + bouton "+") : persistés par nom.
-  const phoneExtraButtonCats = new Set(loadPhoneExtraButtons());
-  const persistPhoneExtraButtons = () => {
-    try {
-      localStorage.setItem(PHONE_EXTRA_BUTTONS_KEY, JSON.stringify([...phoneExtraButtonCats]));
-    } catch {}
+  const fitPhoneIcon = img => {
+    const src = img?.getAttribute?.("src") || "";
+    if (!src) return;
+    const known = phoneIconFits.get(src);
+    if (known) return applyPhoneIconFit(img, known);
+    const measure = () => {
+      if (img.getAttribute("src") !== src) return;
+      const fit = measurePhoneIcon(img, src);
+      phoneIconFits.set(src, fit);
+      applyPhoneIconFit(img, fit);
+    };
+    if (img.complete && img.naturalWidth > 0) measure();
+    else img.addEventListener("load", measure, { once: true });
   };
+  // Icône (ou, sans image, un libellé court) : jamais via replaceChildren,
+  // pour ne pas effacer la quantité affichée sous le bouton.
+  const setPhoneButtonIcon = (button, src, alt) => {
+    let img = button.querySelector(":scope > img.phoneActionPrimaryIcon");
+    let label = button.querySelector(":scope > .phoneActionLabel");
+    if (!src) {
+      img?.remove();
+      if (!alt) { label?.remove(); return; }
+      if (!label) {
+        label = document.createElement("span");
+        label.className = "phoneActionLabel";
+        button.prepend(label);
+      }
+      if (label.textContent !== alt) label.textContent = alt;
+      return;
+    }
+    label?.remove();
+    if (!img) {
+      img = document.createElement("img");
+      img.className = "phoneActionPrimaryIcon";
+      img.onerror = () => { img.style.display = "none"; };
+      button.prepend(img);
+    }
+    if (img.getAttribute("src") !== src) {
+      img.style.display = "";
+      img.style.removeProperty("--icon-s");
+      img.setAttribute("src", src);
+      fitPhoneIcon(img);
+    }
+    if (img.alt !== alt) img.alt = alt;
+  };
+
+  // Quantité (stock) dans le même petit conteneur que les menus, sous le bouton.
+  const setPhoneButtonQty = (button, text) => {
+    let badge = button.querySelector(":scope > .phoneActionQty");
+    if (!text) { badge?.remove(); return; }
+    if (!badge) {
+      badge = document.createElement("small");
+      badge.className = "phoneActionQty";
+      button.appendChild(badge);
+    }
+    if (badge.textContent !== text) badge.textContent = text;
+  };
+  // ── Boutons "×" (suppression, visibles en mode Déplacer) ──
   const phoneActionDeleteButtons = new Map();
-  const positionPhoneActionDelete = button => {
+  function positionPhoneActionDelete(button) {
     const remove = phoneActionDeleteButtons.get(button);
     if (!remove?.isConnected || !button?.isConnected) return;
     const rect = button.getBoundingClientRect();
@@ -9534,36 +9987,14 @@ function initializeCustomActionBar() {
       left: `${Math.max(2, Math.min(innerWidth - 24, rect.right - 19))}px`,
       top: `${Math.max(2, rect.top - 18)}px`,
     });
-  };
-  const removePhoneActionButton = button => {
-    const cat = String(button?.dataset?.phoneActionCategory || "");
-    if (!cat || !phoneExtraButtonCats.has(cat)) return;
-    if (phoneActionCategory === cat) closePhoneActionTray();
-    phoneActionDeleteButtons.get(button)?.remove();
-    phoneActionDeleteButtons.delete(button);
-    button.remove();
-    const index = phoneCategoryButtons.indexOf(button);
-    if (index >= 0) phoneCategoryButtons.splice(index, 1);
-    phoneExtraButtonCats.delete(cat);
-    delete phoneActionScales[cat];
-    persistPhoneExtraButtons();
-    persistPhoneActionSelection();
-    try {
-      const saved = JSON.parse(localStorage.getItem(PHONE_ACTION_LAYOUT_KEY) || "{}");
-      if (saved && typeof saved === "object") {
-        delete saved[cat];
-        localStorage.setItem(PHONE_ACTION_LAYOUT_KEY, JSON.stringify(saved));
-      }
-    } catch {}
-    try { showToast(`Bouton supprimé : ${phoneActionButtonLabel(cat)}`, 1.5); } catch {}
-  };
+  }
   const createPhoneActionDelete = button => {
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "phoneActionDeleteBtn";
     remove.textContent = "×";
     remove.title = "Supprimer ce bouton";
-    remove.setAttribute("aria-label", `Supprimer ${phoneActionButtonLabel(button.dataset.phoneActionCategory)}`);
+    remove.setAttribute("aria-label", `Supprimer ${phoneActionButtonLabel(phoneCatOf(button))}`);
     remove.addEventListener("pointerdown", event => { event.preventDefault(); event.stopPropagation(); });
     remove.addEventListener("click", event => {
       event.preventDefault();
@@ -9574,227 +10005,82 @@ function initializeCustomActionBar() {
     phoneActionDeleteButtons.set(button, remove);
     positionPhoneActionDelete(button);
   };
-  const buildPhoneActionButton = cat => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.dataset.phoneActionCategory = cat;
-    button.textContent = phoneActionButtonLabel(cat);
-    return button;
+  // ── État visuel : icône, doré, grisé, non configuré, voile ──
+  const setPhoneClass = (button, name, on) => {
+    if (button.classList.contains(name) !== on) button.classList.toggle(name, on);
   };
-  const createPhoneActionButton = cat => {
-    if (!validExtraPhoneButton(cat)) return null;
-    if (phoneCategoryButtons.some(b => String(b.dataset.phoneActionCategory || "") === String(cat))) return null;
-    const button = buildPhoneActionButton(cat);
-    phoneActionLauncher.appendChild(button);
-    phoneCategoryButtons.push(button);
-    phoneActionScales[cat] = 1;
-    wirePhoneActionLayoutButton(button);
-    wirePhoneActionHold(button);
-    try { applyPhoneActionDefault(button); } catch {}
-    createPhoneActionDelete(button);
-    return button;
-  };
-  // Prochain bouton libre d'une famille, sans limite artificielle.
-  const addPhoneActionButton = family => {
-    family = String(family || "");
-    if (!PHONE_ACTION_FAMILIES.includes(family)) return null;
-    let max = 0;
-    for (const b of phoneCategoryButtons) {
-      if (phoneSlotFamily(b.dataset.phoneActionCategory) !== family) continue;
-      const m = /(\d+)$/.exec(String(b.dataset.phoneActionCategory || ""));
-      max = Math.max(max, m ? Number(m[1]) : 1);
-    }
-    const next = max + 1;
-    const cat = next === 1 ? family : `${family}${next}`;
-    const button = createPhoneActionButton(cat);
-    if (!button) return null;
-    phoneExtraButtonCats.add(cat);
-    persistPhoneExtraButtons();
-    try { paintPhoneLauncherDefaults(); } catch {}
-    try { syncPhoneActionGold(); } catch {}
-    try { showToast(`Bouton ajouté : ${PHONE_ACTION_FAMILY_NAMES[family] || family} (${phoneActionButtonLabel(cat)})`, 2); } catch {}
-    return button;
-  };
-  const applySavedPhoneActionLayout = () => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(PHONE_ACTION_LAYOUT_KEY) || "null");
-      phoneCategoryButtons.forEach(button => {
-        const entry = saved?.[button.dataset.phoneActionCategory];
-        if (!entry) {
-          applyPhoneActionDefault(button);
-          positionPhoneActionDelete(button);
-          return;
-        }
-        const size = Math.max(36, Number(entry.size) || 58);
-        const left = Math.max(0, Math.min(innerWidth - size, Number(entry.x) * innerWidth));
-        const top = Math.max(0, Math.min(innerHeight - size, Number(entry.y) * innerHeight));
-        phoneActionScales[button.dataset.phoneActionCategory] = Math.max(.6, Math.min(1.6, Number(entry.scale) || 1));
-        Object.assign(button.style, { position: "fixed", left: `${left}px`, top: `${top}px`, width: `${size}px`, height: `${size}px` });
-        positionPhoneActionDelete(button);
-      });
-    } catch {}
-  };
-  const endPhoneActionDrag = event => {
-    if (!phoneActionDrag || event.pointerId !== phoneActionDrag.id) return;
-    const button = phoneActionDrag.button;
-    phoneActionDrag = null;
-    button.classList.remove("layoutDragging");
-    try { button.releasePointerCapture(event.pointerId); } catch {}
-  };
-  // Câblage d'un bouton d'action (statique ou ajouté via "+") : drag
-  // d'édition de disposition. Les appuis tactiles (menu / tir) sont câblés
-  // plus bas avec les holds, via wirePhoneActionHold.
-  const wirePhoneActionLayoutButton = button => {
-    button.addEventListener("pointerdown", event => {
-      if (!document.body.classList.contains("phoneJoystickLayoutOpen") || event.button !== 0) return;
-      event.preventDefault();
-      event.stopPropagation();
-      const rect = button.getBoundingClientRect();
-      phoneActionDrag = { button, id: event.pointerId, dx: event.clientX - rect.left, dy: event.clientY - rect.top };
-      button.classList.add("layoutDragging");
-      try { button.setPointerCapture(event.pointerId); } catch {}
-    });
-    button.addEventListener("pointermove", event => {
-      if (!phoneActionDrag || phoneActionDrag.button !== button || event.pointerId !== phoneActionDrag.id) return;
-      event.preventDefault();
-      const rect = button.getBoundingClientRect();
-      const left = Math.max(0, Math.min(innerWidth - rect.width, event.clientX - phoneActionDrag.dx));
-      const top = Math.max(0, Math.min(innerHeight - rect.height, event.clientY - phoneActionDrag.dy));
-      Object.assign(button.style, { position: "fixed", left: `${left}px`, top: `${top}px` });
-      positionPhoneActionDelete(button);
-    });
-    button.addEventListener("pointerup", endPhoneActionDrag);
-    button.addEventListener("pointercancel", endPhoneActionDrag);
-  };
-  phoneCategoryButtons.forEach(wirePhoneActionLayoutButton);
-  window.__SET_PHONE_ACTION_LAYOUT_EDITING__ = on => {
-    if (on) {
-      phoneCategoryButtons.forEach(button => {
-        if (getComputedStyle(button).position !== "fixed") freezePhoneActionButton(button);
-        positionPhoneActionDelete(button);
-      });
-      return;
-    }
-    const saved = Object.fromEntries(phoneCategoryButtons.map(button => {
-      const rect = button.getBoundingClientRect();
-      return [button.dataset.phoneActionCategory, { x: rect.left / Math.max(1, innerWidth), y: rect.top / Math.max(1, innerHeight), size: rect.width, scale: phoneActionScales[button.dataset.phoneActionCategory] }];
-    }));
-    try { localStorage.setItem(PHONE_ACTION_LAYOUT_KEY, JSON.stringify(saved)); } catch {}
-  };
-  window.__RESET_PHONE_ACTION_LAYOUT__ = () => {
-    try { localStorage.removeItem(PHONE_ACTION_LAYOUT_KEY); } catch {}
-    phoneCategoryButtons.forEach(button => {
-      for (const property of ["position", "left", "right", "top", "bottom", "width", "height"]) button.style.removeProperty(property);
-      applyPhoneActionDefault(button);
-      positionPhoneActionDelete(button);
-    });
-  };
-  requestAnimationFrame(applySavedPhoneActionLayout);
-  // Suit le redimensionnement : les boutons sont stockés en fraction du
-  // viewport, on les reconvertit (sauf pendant un drag d'édition). Même
-  // pattern que les joysticks (resize -> queueLayout) et que les fenêtres.
-  let phoneActionLayoutResizeFrame = 0;
-  window.addEventListener("resize", () => {
-    if (phoneActionDrag) return;
-    try {
-      if (document.body.classList.contains("phoneJoystickLayoutOpen")) return;
-    } catch {}
-    cancelAnimationFrame(phoneActionLayoutResizeFrame);
-    phoneActionLayoutResizeFrame = requestAnimationFrame(() => {
-      try { applySavedPhoneActionLayout(); } catch {}
-      try { for (const button of phoneCategoryButtons) positionPhoneActionDelete(button); } catch {}
-    });
-  });
-  const paintPhoneAmmoButton = () => {
-    const button = phoneCategoryButtons.find(candidate => candidate.dataset.phoneActionCategory === "ammo");
-    if (!button) return;
-    // Slot 1 fixe dès qu'il a été réglé explicitement via son tray : sinon
-    // tirer depuis le slot 2 change l'active et repeindrait le slot 1.
-    // Sans sélection explicite, il suit l'active (init). Slot 2 ("ammo2")
-    // jamais repeint ici : placeholder "Mun 2" puis mémoire indépendante.
-    if (button.dataset.phoneSelectedAction) return;
-    let ammo = "x1";
-    try { ammo = String(player.ammo.active || "x1").toLowerCase(); } catch {}
-    const source = actions.find(action => String(action.dataset.ammo || "").toLowerCase() === ammo);
-    const label = source?.querySelector("strong")?.textContent?.trim() || ammo.toUpperCase();
-    button.dataset.ammo = ammo;
-    button.innerHTML = `<img class="phoneAmmoIcon" src="ASSETS/ITEMS/AMMO_${encodeURIComponent(ammo.toUpperCase())}.png" alt="${escapeHtml(label)}">`;
-    button.title = source?.title || `Munition ${label}`;
-  };
-  // Icônes par défaut des boutons (sans texte, image centrée en CSS),
-  // posées une fois à l'init pour les slots sans sélection.
-  const paintPhoneLauncherDefaults = () => {
-    let activeAmmo = "X1";
-    try { activeAmmo = String(player.ammo.active || "X1").toUpperCase(); } catch {}
-    let formationIcon = "ASSETS/CONTROL_MENU/drone_formation_default.png";
-    try {
-      const f = getActiveDroneFormation(account?.user);
-      const src = (typeof formationDockIcon === "function" && formationDockIcon(f)) || f?.icon;
-      if (src) formationIcon = String(src);
-    } catch {}
-    const defaults = {
-      ammo: `ASSETS/ITEMS/AMMO_${encodeURIComponent(activeAmmo)}.png`,
-      ammo2: `ASSETS/ITEMS/AMMO_${encodeURIComponent(activeAmmo)}.png`,
-      skills: "ASSETS/CONTROL_MENU/ammunition_specialammo_emp-01.png",
-      skills2: "ASSETS/CPU/ISH_01_100X100.png",
-      skills3: "ASSETS/CPU/SMB_01_100X100.png",
-      rockets: "ASSETS/CONTROL_MENU/ammunition_rocket_r-310.png",
-      rockets2: "ASSETS/CONTROL_MENU/ammunition_rocket_r-310.png",
-      launchers: "ASSETS/CONTROL_MENU/ammunition_rocketlauncher_eco-10.png",
-      launchers2: "ASSETS/CONTROL_MENU/ammunition_rocketlauncher_eco-10.png",
-      formations: formationIcon,
-      formations2: formationIcon,
-      tech: "ASSETS/CONTROL_MENU/tech_battle-repair-bot.png",
-      tech2: "ASSETS/CONTROL_MENU/tech_speed-burst.png",
-    };
-    // Aptitudes de vaisseau : icône de la 1re aptitude du vaisseau actif.
-    // Boutons "+" (ammo3, tech3...) : reprennent l'icône de leur famille.
-    try {
-      const match = typeof currentAbilityShipMatch === "function" ? currentAbilityShipMatch() : null;
-      const firstAbility = match?.ids?.[0];
-      if (firstAbility && typeof abilityIconSrc === "function") {
-        const src = abilityIconSrc(firstAbility);
-        for (const button of phoneCategoryButtons) {
-          const cat = button.dataset.phoneActionCategory;
-          if (phoneSlotFamily(cat) === "abilities" && !defaults[cat]) defaults[cat] = src;
-        }
-      }
-    } catch {}
+  const syncPhoneActionButtons = () => {
+    if (!phoneCategoryButtons.length) return;
+    const st = { ammo: "x1", rocket: "r310", launcher: "", formation: "", cloaked: false };
+    try { st.ammo = String(player.ammo.active || "x1").toLowerCase(); } catch {}
+    try { st.rocket = String(player.rocketActive || "r310").toLowerCase(); } catch {}
+    try { st.launcher = String(player.launcherActive || "").toLowerCase(); } catch {}
+    try { st.formation = String(account?.user?.drones?.activeFormation || "").toLowerCase(); } catch {}
+    try { st.cloaked = isPlayerCpuCloaked(); } catch {}
     for (const button of phoneCategoryButtons) {
-      const cat = button.dataset.phoneActionCategory;
-      if (!defaults[cat]) {
-        const fam = phoneSlotFamily(cat);
-        if (fam !== cat && defaults[fam]) defaults[cat] = defaults[fam];
-      }
+      try {
+        const cat = phoneCatOf(button);
+        const def = phoneFamilyDef(cat);
+        if (!def) continue;
+        const actionId = phoneButtonAction(button);
+        const id = actionId.toLowerCase();
+        // Bouton à menu sans choix : vide (ni icône ni texte).
+        const unset = !!def.menu && !actionId;
+        let src = "";
+        if (!unset) {
+          let live = false;
+          try { live = !!def.liveIcon?.(actionId); } catch {}
+          if (!live) src = String(button.dataset.phoneSelectedIcon || "");
+          if (!src) { try { src = String(def.icon?.(actionId) || ""); } catch {} }
+        }
+        setPhoneButtonIcon(button, src, unset ? "" : phoneActionButtonLabel(cat));
+        let state = "", tip = "";
+        if (!unset) {
+          try { state = String(def.state?.(id) || ""); } catch {}
+          try { tip = String(def.title?.(id) || ""); } catch {}
+        }
+        if ((button.dataset.phoneState || "") !== state) {
+          if (state) button.dataset.phoneState = state; else delete button.dataset.phoneState;
+        }
+        tip = tip || phoneActionButtonLabel(cat);
+        if (button.title !== tip) button.title = tip;
+        let qty = "";
+        if (!unset && def.qty) { try { qty = String(def.qty(id) ?? ""); } catch {} }
+        setPhoneButtonQty(button, qty);
+        const disabled = phoneButtonDisabled(button);
+        let gold = false;
+        if (!unset && def.gold) { try { gold = !!def.gold(id, st); } catch {} }
+        let veil = null;
+        if (!unset && !disabled && def.veil) { try { veil = def.veil(id) || null; } catch {} }
+        setPhoneClass(button, "phoneDisabled", disabled);
+        setPhoneClass(button, "phoneGold", gold);
+        const cooling = !!veil?.cooling, using = !!veil?.using;
+        if (!cooling && !using && !button.classList.contains("cdVeil") && !button.classList.contains("useVeil")) continue;
+        setPhoneClass(button, "cdVeil", cooling);
+        setPhoneClass(button, "useVeil", using);
+        button.style.setProperty("--cd", cooling ? Number(veil.progress || 0).toFixed(3) : "0");
+        if (cooling && veil.edge) button.style.setProperty("--cd-edge", veil.edge);
+        else button.style.removeProperty("--cd-edge");
+      } catch {}
     }
-    phoneCategoryButtons.forEach(button => {
-      const cat = button.dataset.phoneActionCategory;
-      if (button.dataset.phoneSelectedAction || button.querySelector("img") || !defaults[cat]) return;
-      const icon = document.createElement("img");
-      icon.className = "phoneActionPrimaryIcon";
-      icon.src = defaults[cat];
-      icon.alt = cat;
-      icon.onerror = () => { icon.onerror = null; icon.style.display = "none"; };
-      button.replaceChildren(icon);
-    });
   };
-  // Menu : grille compacte centrée près du bouton (aucun chevauchement
-  // possible, quel que soit le nombre d'options ou la place disponible).
-  const layoutPhoneActionItems = sourceButton => {
+  // Appelés depuis la boucle du dock et après chaque changement d'état.
+  window.__SYNC_PHONE_ACTION_GOLD__ = syncPhoneActionButtons;
+  window.__SYNC_PHONE_ACTION_CD__ = syncPhoneActionButtons;
+  // ── Menu de choix (appui long) ──
+  // Grille compacte centrée en bas de l'écran (aucun chevauchement possible).
+  const layoutPhoneActionItems = () => {
     if (!phoneActionTray) return;
+    // La croix de fermeture occupe la 1re case de la grille.
     const items = [...phoneActionTray.children].filter(item => item.matches("button, [data-action-id]"));
     if (!items.length) return;
-    const rect = sourceButton.getBoundingClientRect();
-    const originX = rect.left + rect.width / 2;
-    const originY = rect.top + rect.height / 2;
     const MARGIN = 36, COL = 62, ROW = 76;
     const maxCols = Math.max(1, Math.floor((innerWidth - MARGIN * 2) / COL));
     const cols = Math.max(1, Math.min(items.length, maxCols, 6));
     const rows = Math.ceil(items.length / cols);
     const gw = cols * COL, gh = rows * ROW;
-    // Grille centrée en bas de l'écran.
     const gx = Math.max(MARGIN, Math.min(innerWidth - MARGIN - gw, (innerWidth - gw) / 2));
-    const gy = Math.max(MARGIN, Math.min(innerHeight - MARGIN - gh, innerHeight - MARGIN - gh));
+    const gy = Math.max(MARGIN, innerHeight - MARGIN - gh);
     items.forEach((item, i) => {
       // Dernière ligne incomplète : centrée au lieu d'alignée à gauche.
       const inRow = Math.min(cols, items.length - Math.floor(i / cols) * cols);
@@ -9814,7 +10100,7 @@ function initializeCustomActionBar() {
   };
   window.__CLOSE_PHONE_ACTION_TRAY__ = closePhoneActionTray;
   const takePaletteItems = (category, target) => {
-    category = phonePaletteCategory(category);
+    category = phoneFamilyOf(category) || category;
     renderPalette(category);
     if (category === "ammo") paletteItems.querySelectorAll("[data-ammo]").forEach(item => {
       const ammo = String(item.dataset.ammo || "x1").toUpperCase();
@@ -9854,13 +10140,6 @@ function initializeCustomActionBar() {
       }
     }
     if (category === "skills") {
-      const skillImages = {
-        pulse: "ASSETS/CONTROL_MENU/ammunition_specialammo_emp-01.png",
-        ish: "ASSETS/CPU/ISH_01_100X100.png",
-        cloak: "ASSETS/CPU/CL04K_XL_100X100.png",
-        smb: "ASSETS/CPU/SMB_01_100X100.png",
-        repair: "ASSETS/CPU/REP_4_100X100.png",
-      };
       paletteItems.querySelectorAll("[data-skill]").forEach(item => {
         const skill = String(item.dataset.skill || "");
         const label = item.querySelector("strong")?.textContent?.trim() || item.title || skill;
@@ -9868,9 +10147,46 @@ function initializeCustomActionBar() {
         let image = item.querySelector("img");
         if (!image) { image = document.createElement("img"); item.prepend(image); }
         image.classList.add("phoneActionIcon");
-        if (skillImages[skill]) image.src = skillImages[skill];
+        if (PHONE_SKILL_ICONS[skill]) image.src = PHONE_SKILL_ICONS[skill];
         image.alt = label;
       });
+    }
+    // P.E.T : démarrer / arrêter (même bouton que la fenêtre P.E.T) puis les
+    // modes (Combat + gears équipés), en images seules.
+    if (category === "pet") {
+      paletteItems.querySelectorAll(".abilityEmpty, button:not([data-action-id])").forEach(item => item.remove());
+      paletteItems.querySelectorAll('[data-action-id^="petmode:"]').forEach(item => {
+        item.querySelectorAll("strong, small").forEach(node => node.remove());
+        const image = item.querySelector("img");
+        if (image) { image.classList.add("phoneActionIcon"); if (!image.alt) image.alt = item.title || ""; }
+      });
+      const state = phonePetState();
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "phonePetToggle";
+      toggle.dataset.actionId = PHONE_PET_TOGGLE;
+      toggle.dataset.phoneState = state;
+      toggle.title = "Démarrer / arrêter le P.E.T";
+      const icon = document.createElement("img");
+      icon.className = "phoneActionIcon";
+      icon.src = PHONE_PET_ICONS[state];
+      icon.alt = PHONE_PET_TIPS[state];
+      toggle.appendChild(icon);
+      // Passif (absent de la palette du dock) : juste après démarrer / arrêter.
+      const passive = byId.get("petmode:passive");
+      if (passive && !paletteItems.querySelector('[data-action-id="petmode:passive"]')) {
+        const item = document.createElement("button");
+        item.type = "button";
+        item.dataset.actionId = "petmode:passive";
+        item.title = "P.E.T : Passif";
+        const img = document.createElement("img");
+        img.className = "phoneActionIcon";
+        img.src = PET_MODE_PASSIVE_ICON;
+        img.alt = "Passif";
+        item.appendChild(img);
+        paletteItems.prepend(item);
+      }
+      paletteItems.prepend(toggle);
     }
     if (category === "tech") {
       paletteItems.querySelectorAll("button:not([data-action-id])").forEach(item => item.remove());
@@ -9937,313 +10253,173 @@ function initializeCustomActionBar() {
     closePhoneActionTray();
   });
   const openPhoneActionCategory = button => {
-    const phoneCat = String(button.dataset.phoneActionCategory || "");
-    if (!phoneActionTray || phoneActionCategory === phoneCat) return closePhoneActionTray();
-    paintPhoneAmmoButton();
+    const cat = phoneCatOf(button);
+    const fam = phoneFamilyOf(cat);
+    // Familles sans choix (Saut de portail, Configuration) : aucun menu.
+    if (!PHONE_FAMILIES[fam]?.menu || !phoneActionTray || phoneActionCategory === cat) return closePhoneActionTray();
     const content = document.createDocumentFragment();
-    takePaletteItems(phonePaletteCategory(phoneCat), content);
+    takePaletteItems(fam, content);
     phoneActionTray.replaceChildren(content);
     phoneActionTray.prepend(phoneActionCloseBtn);
-    layoutPhoneActionItems(button);
+    phoneActionTray.querySelectorAll(":scope > [data-action-id] > img").forEach(fitPhoneIcon);
+    layoutPhoneActionItems();
     phoneActionTray.hidden = false;
-    phoneActionCategory = phoneCat;
+    phoneActionCategory = cat;
     document.body.classList.add("phoneActionMenuOpen");
     phoneCategoryButtons.forEach(candidate => candidate.classList.toggle("active", candidate === button));
   };
-  const defaultPhoneActionId = category => {
-    const base = phonePaletteCategory(category);
+  // ── Appui court : action du bouton ──
+  const usePhoneButton = button => {
+    const def = phoneFamilyDef(phoneCatOf(button));
+    if (!def || phoneButtonDisabled(button)) return;
+    const actionId = phoneButtonAction(button);
+    // Bouton pas encore configuré : on ouvre son choix.
+    if (def.menu && !actionId) return openPhoneActionCategory(button);
     try {
-      if (base === "ammo") return `ammo:${String(player.ammo.active || "x1").toLowerCase()}`;
-      if (base === "rockets") return `rocket:${String(player.rocketActive || "r310").toLowerCase()}`;
-      if (base === "launchers") return "skill:launcherUse";
-      if (base === "formations") return `formation:${String(account?.user?.drones?.activeFormation || "default")}`;
-      if (base === "tech") {
-        try {
-          if (byId.has("tech:battle-repair-bot")) return "tech:battle-repair-bot";
-          const first = TECH_DOCK_ITEMS.map(t => `tech:${t.id}`).find(id => { try { return byId.has(id); } catch { return false; } });
-          if (first) return first;
-        } catch {}
-        return "";
-      }
-      // Aptitudes de vaisseau : 1re aptitude du vaisseau actif.
-      if (base === "abilities") {
-        try {
-          const match = typeof currentAbilityShipMatch === "function" ? currentAbilityShipMatch() : null;
-          const first = match?.ids?.[0];
-          if (first) return `ability:${first}`;
-        } catch {}
-        return "";
-      }
+      if (def.use) def.use(actionId, button);
+      else byId.get(actionId)?.click();
     } catch {}
-    if (category === "skills2") return "skill:ish";
-    if (category === "skills3") return "skill:smb";
-    return base === "skills" ? "skill:pulse" : "";
+    try { syncPhoneActionButtons(); } catch {}
   };
-  const usePhonePrimaryAction = button => {
-    const category = String(button.dataset.phoneActionCategory || "");
-    const base = phonePaletteCategory(category);
-    // Les boutons ajoutés sont totalement indépendants : sans sélection
-    // propre, ils ne reprennent jamais l'action du bouton principal.
-    const actionId = String(button.dataset.phoneSelectedAction
-      || (category === base ? defaultPhoneActionId(category) : ""));
-    if (actionId.startsWith("ammo:")) {
-      const ammo = actionId.slice("ammo:".length).toLowerCase();
-      if (!AMMO[ammo]) return;
-      playDockSelectSound(player.ammo.active !== ammo);
-      startAttack(ammo);
-      try { syncPhoneActionGold(); } catch {}
-      return;
-    }
-    if (actionId.startsWith("formation:")) {
-      const formationId = actionId.slice("formation:".length);
-      const formationButton = formationButtons.find(candidate => candidate.dataset.actionId === `formation:${formationId}`);
-      if (!formationButton) return;
-      formationButton.click();
-      try { syncPhoneActionGold(); } catch {}
-      return;
-    }
-    const action = byId.get(actionId);
-    if (action) action.click();
-  };
-  // Doré = contenu actif : munition/roquette/formation active, roquette
-  // chargée dans le lance-roquettes, camouflage engagé. Extras exclus sauf
-  // camouflage activé. Boutons non configurés et bouton USE : jamais dorés.
-  const syncPhoneActionGold = () => {
-    let activeAmmo = "x1", activeRocket = "r310", activeLauncher = "", activeFormation = "";
-    let cloaked = false;
-    try { activeAmmo = String(player.ammo.active || "x1").toLowerCase(); } catch {}
-    try { activeRocket = String(player.rocketActive || "r310").toLowerCase(); } catch {}
-    try { activeLauncher = String(player.launcherActive || "").toLowerCase(); } catch {}
-    try { activeFormation = String(account?.user?.drones?.activeFormation || "").toLowerCase(); } catch {}
-    try { cloaked = isPlayerCpuCloaked(); } catch {}
-    phoneCategoryButtons.forEach(button => {
-      const cat = String(button.dataset.phoneActionCategory || "");
-      const base = phonePaletteCategory(cat);
-      const explicit = String(button.dataset.phoneSelectedAction || "");
-      const isExtra = phoneSlotFamily(cat) !== cat;
-      let actionId = "";
-      try { actionId = String(explicit || defaultPhoneActionId(cat)).toLowerCase(); } catch {}
-      let gold = false;
-      if (base === "ammo") gold = actionId === `ammo:${activeAmmo}`;
-      else if (base === "rockets") gold = actionId === `rocket:${activeRocket}`;
-      else if (base === "formations") gold = !!activeFormation && actionId === `formation:${activeFormation}`;
-      else if (base === "launchers") gold = !!explicit && actionId !== "skill:launcheruse" && activeLauncher !== "" && actionId === `rocket:${activeLauncher}`;
-      else if (base === "skills") gold = actionId === "skill:cloak" && cloaked;
-      if (isExtra && !explicit) gold = false;
-      if (button.classList.contains("phoneGold") !== gold) button.classList.toggle("phoneGold", gold);
-    });
-  };
-  window.__SYNC_PHONE_ACTION_GOLD__ = syncPhoneActionGold;
-  // Même voile de recharge que le dock, sur les boutons ronds (roquettes
-  // avec leur CD partagé, pause du lance-roquettes après salve, aptitudes
-  // avec leur recharge). Branché sur syncActionDockState (chaque passe).
-  const syncPhoneActionCooldowns = () => {
-    for (const button of phoneCategoryButtons) {
-      try {
-        const cat = String(button?.dataset?.phoneActionCategory || "");
-        const fam = phoneSlotFamily(cat);
-        let actionId = "";
-        try { actionId = String(button.dataset.phoneSelectedAction || defaultPhoneActionId(cat) || "").toLowerCase(); } catch {}
-        let cooling = false, using = false, progress = 0, edge = "";
-        if (fam === "launchers" && actionId === "skill:launcheruse") {
-          let mult = 1;
-          try { mult = formationRocketCooldownMult(); } catch {}
-          if (launcherPhase === "cooldown") {
-            cooling = true;
-            progress = clamp(1 - launcherPhaseT / Math.max(0.05, 2 * mult), 0, 1);
-          } else {
-            const full = launcherThreshold();
-            const loaded = launcherLitNow();
-            cooling = full > 0 && loaded < full;
-            progress = cooling ? clamp(launcherReloadT / Math.max(1, full), 0, 1) : 0;
-          }
-          edge = "rgba(255,170,80,.9)";
-        } else if ((fam === "rockets" || fam === "launchers") && actionId.startsWith("rocket:")) {
-          const rid = actionId.slice("rocket:".length);
-          let manual = true;
-          try { manual = getRocketType(rid)?.manual !== false; } catch {}
-          if (manual) {
-            const left = rocketCooldownLeft(rid);
-            const max = rocketCooldownMaxFor(rid);
-            cooling = left > 0;
-            progress = cooling ? clamp(left / Math.max(0.05, max), 0, 1) : 0;
-          } else {
-            // Lance-roquettes : pause après la salve, puis un voile cumulatif
-            // qui grandit jusqu'au chargement complet (pas un cycle par tir).
-            let mult = 1;
-            try { mult = formationRocketCooldownMult(); } catch {}
-            if (launcherPhase === "cooldown") {
-              cooling = true;
-              progress = clamp(1 - launcherPhaseT / Math.max(0.05, 2 * mult), 0, 1);
-            } else {
-              const full = launcherThreshold();
-              const loaded = launcherLitNow();
-              cooling = full > 0 && loaded < full;
-              progress = cooling ? clamp(launcherReloadT / Math.max(1, full), 0, 1) : 0;
-            }
-          }
-          edge = "rgba(255,170,80,.9)";
-        } else if (fam === "abilities" && actionId.startsWith("ability:")) {
-          // Comme le dock (ensureActionDockCache) : getAbilityCooldown
-          // attend l'ID nu, sans le préfixe "ability:".
-          let cd = null;
-          const abilityId = actionId.slice("ability:".length);
-          try { cd = getAbilityCooldown(abilityId); } catch {}
-          const left = Number(cd?.left || 0), max = Number(cd?.max || 0);
-          let normalCooldown = 0, duration = 0;
-          try {
-            const info = getAbilityInfo(abilityId);
-            normalCooldown = droneAbilityCooldown(Number(info?.cooldownSec) || 0);
-            duration = Number(info?.durationSec) || 0;
-          } catch {}
-          // Les aptitudes temporaires renvoient actuellement un total
-          // durée + recharge, figé au maximum tant que l'effet est actif.
-          // On distingue cet état de la recharge qui suit.
-          using = left > 0 && max > 0 && Math.abs(left - max) < 0.001
-            && (max > normalCooldown + 0.01 || (duration <= 0 && normalCooldown <= 0));
-          cooling = !using && left > 0 && max > 0;
-          progress = cooling ? clamp(Number(cd.left) / Number(cd.max), 0, 1) : 0;
-          edge = "rgba(180,120,255,.9)";
-        } else if (fam === "tech" && actionId.startsWith("tech:")) {
-          let entry = null;
-          try { entry = TECH_DOCK_ITEMS.find(t => `tech:${t.id}` === actionId); } catch {}
-          if (entry) {
-            let vis = null;
-            try { vis = techDockVisual(entry.id); } catch {}
-            // Une tech active emploie le voile cyan d'utilisation. Son voile
-            // de recharge n'apparaît qu'une fois son effet terminé.
-            using = vis?.active === true;
-            cooling = !using && Number(vis?.cd || 0) > 0;
-            progress = cooling ? clamp(Number(vis.cd) / Math.max(0.05, Number(vis.cdMax)), 0, 1) : 0;
-            edge = "rgba(124,240,255,.9)";
-          }
-        } else if (fam === "skills" && actionId.startsWith("skill:")) {
-          const sk = actionId.slice("skill:".length);
-          if (sk === "pulse") {
-            cooling = pulseCd > 0;
-            progress = cooling ? clamp(pulseCd / PULSE_COOLDOWN, 0, 1) : 0;
-          } else if (sk === "ish") {
-            cooling = ishCd > 0;
-            progress = cooling ? clamp(ishCd / ISH_COOLDOWN, 0, 1) : 0;
-          } else if (sk === "smb") {
-            cooling = smbCd > 0;
-            progress = cooling ? clamp(smbCd / SMB_COOLDOWN, 0, 1) : 0;
-          } else if (sk === "cloak") {
-            let cloaked = false;
-            try { cloaked = isPlayerCpuCloaked(); } catch {}
-            cooling = cloakCd > 0 || cloaked;
-            progress = cloakCd > 0 ? clamp(cloakCd / CPU_CLOAK_COOLDOWN, 0, 1) : (cloaked ? 1 : 0);
-          } else if (sk === "repair") {
-            const pct = repairCooldownSec() <= 0 ? 1 : clamp(player.repairT / repairCooldownSec(), 0, 1);
-            cooling = !player.dead && pct < 1;
-            progress = cooling ? 1 - pct : 0;
-            edge = "rgba(57,255,20,.9)";
-          }
-        } else if (fam === "ammo" && (actionId === "ammo:x6" || actionId === "ammo:rcb")) {
-          const ammo = actionId.slice("ammo:".length);
-          const cd = rsbLikeCooldown(ammo);
-          const max = ammo === "rcb" ? RCB_COOLDOWN : RSB_COOLDOWN;
-          cooling = cd > 0;
-          progress = cooling ? clamp(cd / max, 0, 1) : 0;
-        } else if (fam === "formations" && actionId.startsWith("formation:")) {
-          let last = 0;
-          try { last = account?.user?.drones?.lastFormationChangeAt || 0; } catch {}
-          const left = Math.max(0, FORMATION_SWITCH_MS - (Date.now() - last));
-          cooling = left > 0;
-          progress = cooling ? clamp(left / FORMATION_SWITCH_MS, 0, 1) : 0;
-          edge = "rgba(232,196,106,.9)";
-        }
-        const wasCooling = button.classList.contains("cdVeil");
-        const wasUsing = button.classList.contains("useVeil");
-        if (!cooling && !using && !wasCooling && !wasUsing) continue;
-        button.classList.toggle("cdVeil", cooling);
-        button.classList.toggle("useVeil", using);
-        button.style.setProperty("--cd", cooling ? progress.toFixed(3) : "0");
-        if (cooling && edge) button.style.setProperty("--cd-edge", edge);
-      } catch {}
-    }
-  };
-  window.__SYNC_PHONE_ACTION_CD__ = syncPhoneActionCooldowns;
-  const phoneActionHolds = new WeakMap();
-  // Câblage des appuis tactiles (tap = tir, appui long = menu), aussi
-  // utilisé pour les boutons ajoutés via "+".
-  const wirePhoneActionHold = button => {
+  // ── Appuis : un seul câblage pour tous les boutons ──
+  // Mode Déplacer : glisser pour déplacer. En jeu : tap = action, appui
+  // long (familles à menu) = menu de choix.
+  const PHONE_HOLD_MS = 480;
+  const phoneDraggingButton = () => phoneCategoryButtons.some(button => button.classList.contains("layoutDragging"));
+  const wirePhoneButton = button => {
+    let press = null;
     button.addEventListener("pointerdown", event => {
-      if (document.body.classList.contains("phoneJoystickLayoutOpen") || event.button !== 0) return;
+      if (event.button !== 0 || press) return;
       event.preventDefault();
-      const hold = { opened: false, timer: 0 };
-      button.classList.add("holding");
       try { button.setPointerCapture(event.pointerId); } catch {}
-      hold.timer = setTimeout(() => {
-        hold.opened = true;
-        button.classList.remove("holding");
-        openPhoneActionCategory(button);
-        try { navigator.vibrate?.(12); } catch {}
-      }, 480);
-      phoneActionHolds.set(button, hold);
-    });
-    const finish = event => {
-      const hold = phoneActionHolds.get(button);
-      if (!hold) return;
-      event.preventDefault();
-      clearTimeout(hold.timer);
-      button.classList.remove("holding");
-      phoneActionHolds.delete(button);
-      try { button.releasePointerCapture(event.pointerId); } catch {}
-      if (!hold.opened) usePhonePrimaryAction(button);
-    };
-    button.addEventListener("pointerup", finish);
-    button.addEventListener("pointercancel", event => {
-      const hold = phoneActionHolds.get(button);
-      if (!hold) return;
-      clearTimeout(hold.timer);
-      phoneActionHolds.delete(button);
-      button.classList.remove("holding");
-      try { button.releasePointerCapture(event.pointerId); } catch {}
-    });
-    button.addEventListener("click", event => { event.preventDefault(); event.stopPropagation(); });
-  };
-  phoneCategoryButtons.forEach(wirePhoneActionHold);
-  // Boutons supplémentaires sauvegardés ("+") : recréés avant la
-  // restauration des sélections et les peintures initiales.
-  for (const cat of phoneExtraButtonCats) {
-    try { createPhoneActionButton(cat); } catch {}
-  }
-  phoneActionTray?.addEventListener("click", event => {
-    const item = event.target.closest("button, [data-action-id]");
-    if (item) {
-      const categoryButton = phoneCategoryButtons.find(button => button.dataset.phoneActionCategory === phoneActionCategory);
-      const actionId = String(item.dataset.actionId || "");
-      if (categoryButton && actionId) {
-        // Enregistre d'abord le choix sur CE bouton, puis déclenche une seule
-        // fois l'action après fermeture. Aucun autre bouton n'est modifié.
-        event.preventDefault();
+      if (document.body.classList.contains("phoneJoystickLayoutOpen")) {
         event.stopPropagation();
-        categoryButton.dataset.phoneSelectedAction = actionId;
-        const image = item.querySelector("img");
-        if (image) {
-          const preview = image.cloneNode(true);
-          preview.removeAttribute("style");
-          preview.className = "phoneActionPrimaryIcon";
-          categoryButton.replaceChildren(preview);
-        }
-        persistPhoneActionSelection();
-        closePhoneActionTray();
-        queueMicrotask(() => {
-          usePhonePrimaryAction(categoryButton);
-          paintPhoneAmmoButton();
-          try { syncPhoneActionGold(); } catch {}
-        });
+        const rect = button.getBoundingClientRect();
+        press = { drag: true, id: event.pointerId, dx: event.clientX - rect.left, dy: event.clientY - rect.top };
+        button.classList.add("layoutDragging");
         return;
       }
-    }
+      press = { drag: false, id: event.pointerId, opened: false, timer: 0 };
+      if (phoneFamilyDef(phoneCatOf(button))?.menu) {
+        button.classList.add("holding");
+        const current = press;
+        current.timer = setTimeout(() => {
+          if (press !== current) return;
+          current.opened = true;
+          button.classList.remove("holding");
+          openPhoneActionCategory(button);
+          try { navigator.vibrate?.(12); } catch {}
+        }, PHONE_HOLD_MS);
+      }
+    });
+    button.addEventListener("pointermove", event => {
+      if (!press?.drag || event.pointerId !== press.id) return;
+      event.preventDefault();
+      const rect = button.getBoundingClientRect();
+      placePhoneButton(button, event.clientX - press.dx, event.clientY - press.dy, rect.width);
+    });
+    const end = (event, cancelled) => {
+      if (!press || event.pointerId !== press.id) return;
+      const done = press;
+      press = null;
+      clearTimeout(done.timer);
+      button.classList.remove("holding", "layoutDragging");
+      try { button.releasePointerCapture(event.pointerId); } catch {}
+      if (cancelled || done.drag || done.opened) return;
+      event.preventDefault();
+      usePhoneButton(button);
+    };
+    button.addEventListener("pointerup", event => end(event, false));
+    button.addEventListener("pointercancel", event => end(event, true));
+    button.addEventListener("click", event => { event.preventDefault(); event.stopPropagation(); });
+  };
+  // ── Création / suppression ──
+  const createPhoneActionButton = cat => {
+    if (!validPhoneCat(cat) || phoneButtonByCat(cat) || !phoneActionLauncher) return null;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.phoneActionCategory = cat;
+    button.title = phoneActionButtonLabel(cat);
+    phoneActionLauncher.appendChild(button);
+    phoneCategoryButtons.push(button);
+    wirePhoneButton(button);
+    createPhoneActionDelete(button);
+    return button;
+  };
+  // Retire le bouton de l'écran seulement (aucune sauvegarde).
+  const detachPhoneButton = button => {
+    const index = phoneCategoryButtons.indexOf(button);
+    if (index < 0) return false;
+    if (phoneActionCategory === phoneCatOf(button)) closePhoneActionTray();
+    phoneActionDeleteButtons.get(button)?.remove();
+    phoneActionDeleteButtons.delete(button);
+    button.remove();
+    phoneCategoryButtons.splice(index, 1);
+    return true;
+  };
+  const removePhoneActionButton = (button, silent = false) => {
+    const cat = phoneCatOf(button);
+    if (!detachPhoneButton(button)) return;
+    persistPhoneButtons();
+    persistPhoneActionSelection();
+    forgetPhoneButtonPosition(cat);
+    if (!silent) { try { showToast(`Bouton supprimé : ${phoneActionButtonLabel(cat)}`, 1.5); } catch {} }
+  };
+  // « Réinitialiser » : plus aucun bouton d'action, comme à la 1re visite.
+  window.__RESET_PHONE_ACTION_BUTTONS__ = () => {
+    endPhoneActionPlacement();
+    closePhoneActionTray();
+    for (const button of [...phoneCategoryButtons]) detachPhoneButton(button);
+    for (const key of Object.values(PHONE_STORE)) { try { localStorage.removeItem(key); } catch {} }
+  };
+  // ── Choix dans le menu ──
+  phoneActionTray?.addEventListener("click", event => {
+    const item = event.target.closest("button, [data-action-id]");
+    const button = phoneButtonByCat(phoneActionCategory);
+    const actionId = String(item?.dataset?.actionId || "");
+    if (!item || !button || !actionId) return;
+    // Le choix est enregistré sur CE bouton seulement, puis l'action est
+    // déclenchée une fois le menu fermé.
+    event.preventDefault();
+    event.stopPropagation();
+    button.dataset.phoneSelectedAction = actionId;
+    // Icône qui suit l'état (P.E.T démarrer / arrêter) : rien à mémoriser.
+    let liveIcon = false;
+    try { liveIcon = !!phoneFamilyDef(phoneCatOf(button))?.liveIcon?.(actionId); } catch {}
+    button.dataset.phoneSelectedIcon = liveIcon ? "" : (item.querySelector("img")?.getAttribute("src") || "");
+    persistPhoneActionSelection();
+    closePhoneActionTray();
+    queueMicrotask(() => usePhoneButton(button));
   }, { capture: true });
   document.addEventListener("pointerdown", event => {
     if (!phoneActionCategory || event.target.closest(".phoneActionLauncher, .phoneActionTray")) return;
     closePhoneActionTray();
   }, { capture: true });
-  // Fenêtre temporaire d'ajout (bouton "+") : icône paramètre, choix de
-  // la catégorie, le bouton rejoint les autres au soleil et dans le menu.
+  // ── Mode Déplacer ──
+  window.__SET_PHONE_ACTION_LAYOUT_EDITING__ = on => {
+    if (on) {
+      for (const button of phoneCategoryButtons) {
+        if (getComputedStyle(button).position !== "fixed") {
+          const rect = button.getBoundingClientRect();
+          placePhoneButton(button, rect.left, rect.top, rect.width);
+        }
+        positionPhoneActionDelete(button);
+      }
+      return;
+    }
+    const saved = {};
+    for (const button of phoneCategoryButtons) saved[phoneCatOf(button)] = phoneButtonPosition(button);
+    phoneStoreWrite(PHONE_STORE.layout, saved);
+  };
+  // Redimensionnement : positions stockées en fraction de l'écran, on les
+  // reconvertit (sauf pendant un déplacement ou en mode Déplacer).
+  let phoneActionLayoutResizeFrame = 0;
+  window.addEventListener("resize", () => {
+    if (phoneDraggingButton() || document.body.classList.contains("phoneJoystickLayoutOpen")) return;
+    cancelAnimationFrame(phoneActionLayoutResizeFrame);
+    phoneActionLayoutResizeFrame = requestAnimationFrame(() => { try { applySavedPhoneActionLayout(); } catch {} });
+  });
+  // ── Fenêtre « Ajout » : choix de la famille + interrupteurs auto ──
   const phoneActionAddOverlay = document.createElement("div");
   phoneActionAddOverlay.className = "phoneActionAddOverlay";
   phoneActionAddOverlay.hidden = true;
@@ -10264,51 +10440,165 @@ function initializeCustomActionBar() {
     </div>`;
   document.body.appendChild(phoneActionAddOverlay);
   const phoneActionAddSelect = phoneActionAddOverlay.querySelector("select");
+  const phoneAutoInputs = [...phoneActionAddOverlay.querySelectorAll("input[data-phone-auto]")];
+  const phoneAutoKind = input => input.dataset.phoneAuto === "launcher" ? "launcher" : "rocket";
+  const phoneAutoOn = kind => (kind === "launcher" ? player.launcherAuto : player.rocketAuto) === true;
   const closePhoneActionAdd = () => { phoneActionAddOverlay.hidden = true; };
   phoneActionAddOverlay.addEventListener("pointerdown", event => {
     if (event.target === phoneActionAddOverlay) closePhoneActionAdd();
   });
   phoneActionAddOverlay.querySelector("[data-add-cancel]")?.addEventListener("click", closePhoneActionAdd);
-  phoneActionAddOverlay.querySelector("[data-add-confirm]")?.addEventListener("click", () => {
-    const family = String(phoneActionAddSelect?.value || "");
-    const button = addPhoneActionButton(family);
-    if (!button) return;
+  // Interrupteurs : appliqués seulement par « Sauvegarder » (la fenêtre
+  // relit l'état réel à chaque ouverture).
+  phoneActionAddOverlay.querySelector("[data-add-save]")?.addEventListener("click", () => {
+    for (const input of phoneAutoInputs) {
+      const kind = phoneAutoKind(input);
+      if (input.checked !== phoneAutoOn(kind)) setPhoneAuto(kind, input.checked);
+    }
     closePhoneActionAdd();
-    // Indépendant dès le départ : on ouvre son menu pour qu'il reçoive
-    // sa propre sélection (sinon il suit le global comme le slot 1).
-    try { openPhoneActionCategory(button); } catch {}
   });
   document.getElementById("phoneActionAddBtn")?.addEventListener("click", event => {
     event.preventDefault();
     event.stopPropagation();
-    phoneActionAddSelect.replaceChildren();
-    for (const family of PHONE_ACTION_FAMILIES) {
+    phoneActionAddSelect.replaceChildren(...PHONE_ACTION_FAMILIES.map(family => {
       const option = document.createElement("option");
       option.value = family;
-      option.textContent = PHONE_ACTION_FAMILY_NAMES[family] || family;
-      phoneActionAddSelect.appendChild(option);
-    }
-    // Interrupteurs roquettes / lance-roquettes auto : état actuel.
-    phoneActionAddOverlay.querySelectorAll("input[data-phone-auto]").forEach(input => {
-      input.checked = input.dataset.phoneAuto === "launcher" ? player.launcherAuto === true : player.rocketAuto === true;
-    });
+      option.textContent = PHONE_FAMILIES[family].name;
+      // Famille unique déjà présente : visible mais grisée.
+      option.disabled = !nextPhoneCat(family);
+      return option;
+    }));
+    const firstFree = [...phoneActionAddSelect.options].find(option => !option.disabled);
+    if (firstFree) phoneActionAddSelect.value = firstFree.value;
+    for (const input of phoneAutoInputs) input.checked = phoneAutoOn(phoneAutoKind(input));
     phoneActionAddOverlay.hidden = false;
   });
-  // Interrupteurs : rien n'est appliqué tant qu'on n'a pas tapé
-  // « Sauvegarder ». Annuler (ou taper à côté) ferme sans rien changer :
-  // la fenêtre relit l'état réel à chaque ouverture.
-  phoneActionAddOverlay.querySelector("[data-add-save]")?.addEventListener("click", () => {
-    phoneActionAddOverlay.querySelectorAll("input[data-phone-auto]").forEach(input => {
-      const kind = input.dataset.phoneAuto === "launcher" ? "launcher" : "rocket";
-      const current = kind === "launcher" ? player.launcherAuto === true : player.rocketAuto === true;
-      if (input.checked !== current) setPhoneAuto(kind, input.checked);
+  // ── Placement d'un bouton ajouté ──
+  // Le joueur touche l'écran à l'endroit voulu : le bouton s'y centre, il
+  // est alors sauvegardé (puis son menu s'ouvre s'il en a un). « Annuler »
+  // retire le bouton.
+  let phoneActionPlacement = null;
+  function endPhoneActionPlacement() {
+    const placing = phoneActionPlacement;
+    if (!placing) return;
+    phoneActionPlacement = null;
+    document.removeEventListener("pointerdown", placing.onDown, true);
+    document.removeEventListener("click", placing.swallow, true);
+    placing.hint.remove();
+    placing.button.classList.remove("phoneActionPlacing");
+    document.body.classList.remove("phoneActionPlacing");
+  }
+  const startPhoneActionPlacement = button => {
+    endPhoneActionPlacement();
+    const cat = phoneCatOf(button);
+    const def = phoneFamilyDef(cat);
+    const hint = document.createElement("div");
+    hint.className = "phoneActionPlaceHint";
+    const text = document.createElement("span");
+    text.textContent = `Touche l'écran là où tu veux placer le bouton ${phoneActionButtonLabel(cat)}`;
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.textContent = "Annuler";
+    hint.append(text, cancel);
+    document.body.appendChild(hint);
+    button.classList.add("phoneActionPlacing");
+    document.body.classList.add("phoneActionPlacing");
+    // Le clic qui suit le toucher de placement ne doit rien déclencher.
+    let swallowUntil = 0;
+    const swallow = event => {
+      if (performance.now() > swallowUntil || event.target.closest?.(".phoneActionPlaceHint")) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    const onDown = event => {
+      if (event.target.closest?.(".phoneActionPlaceHint")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      swallowUntil = performance.now() + 600;
+      const size = button.getBoundingClientRect().width || 58;
+      endPhoneActionPlacement();
+      placePhoneButton(button, event.clientX - size / 2, event.clientY - size / 2, size);
+      button.dataset.phonePlaced = "1";
+      persistPhoneButtons();
+      savePhoneButtonPosition(button);
+      document.addEventListener("click", swallow, true);
+      setTimeout(() => document.removeEventListener("click", swallow, true), 700);
+      try { syncPhoneActionButtons(); } catch {}
+      try { showToast(`Bouton ajouté : ${phoneActionButtonLabel(cat)}`, 1.6); } catch {}
+      if (def?.menu) setTimeout(() => { try { openPhoneActionCategory(button); } catch {} }, 0);
+    };
+    cancel.addEventListener("click", event => {
+      event.preventDefault();
+      event.stopPropagation();
+      endPhoneActionPlacement();
+      removePhoneActionButton(button, true);
+      try { showToast("Ajout annulé", 1.2); } catch {}
     });
+    phoneActionPlacement = { button, hint, onDown, swallow };
+    document.addEventListener("pointerdown", onDown, true);
+    document.addEventListener("click", swallow, true);
+  };
+  phoneActionAddOverlay.querySelector("[data-add-confirm]")?.addEventListener("click", () => {
+    const family = String(phoneActionAddSelect?.value || "");
+    const cat = nextPhoneCat(family);
+    if (!cat) {
+      if (PHONE_FAMILIES[family]) { try { showToast(`Le bouton ${PHONE_FAMILIES[family].name} est déjà ajouté`, 1.6); } catch {} }
+      return;
+    }
+    const button = createPhoneActionButton(cat);
+    if (!button) return;
     closePhoneActionAdd();
+    // Le bouton n'apparaît qu'une fois placé par le joueur.
+    setTimeout(() => startPhoneActionPlacement(button), 0);
   });
-  restorePhoneActionSelection();
-  paintPhoneLauncherDefaults();
-  paintPhoneAmmoButton();
-  try { syncPhoneActionGold(); } catch {}
+  // ── Restauration (chargement, ou disposition venue du compte) ──
+  const restorePhoneButtonsFromStore = () => {
+    const extras = phoneStoreRead(PHONE_STORE.extras, []);
+    for (const cat of Array.isArray(extras) ? [...new Set(extras.map(String))] : []) {
+      const button = createPhoneActionButton(cat);
+      if (button) button.dataset.phonePlaced = "1";
+    }
+    const selection = phoneStoreRead(PHONE_STORE.selection, {});
+    for (const button of phoneCategoryButtons) {
+      const entry = selection[phoneCatOf(button)];
+      const actionId = String(entry?.actionId || "");
+      // Action disparue (vaisseau changé, objet vendu…) : choix oublié.
+      const def = phoneFamilyDef(phoneCatOf(button));
+      let exists = false;
+      try { exists = def?.exists ? !!def.exists(actionId) : byId.has(actionId); } catch {}
+      if (!actionId || !exists) continue;
+      button.dataset.phoneSelectedAction = actionId;
+      button.dataset.phoneSelectedIcon = String(entry?.src || "");
+    }
+    requestAnimationFrame(() => { try { applySavedPhoneActionLayout(); } catch {} });
+    syncPhoneActionButtons();
+  };
+  // État des boutons pour la sauvegarde sur le compte.
+  window.__PHONE_ACTION_SNAPSHOT__ = () => {
+    const selection = {};
+    for (const button of phoneCategoryButtons) {
+      const actionId = String(button.dataset.phoneSelectedAction || "");
+      if (actionId) selection[phoneCatOf(button)] = { actionId, src: String(button.dataset.phoneSelectedIcon || "") };
+    }
+    return {
+      buttons: phoneCategoryButtons.filter(b => b.dataset.phonePlaced === "1").map(phoneCatOf),
+      layout: phoneStoreRead(PHONE_STORE.layout, {}),
+      selection,
+    };
+  };
+  // Remplace les boutons par ceux enregistrés sur le compte.
+  window.__LOAD_PHONE_ACTION_BUTTONS__ = data => {
+    endPhoneActionPlacement();
+    closePhoneActionTray();
+    for (const button of [...phoneCategoryButtons]) detachPhoneButton(button);
+    phoneStoreWrite(PHONE_STORE.extras, Array.isArray(data?.buttons) ? data.buttons : [], false);
+    phoneStoreWrite(PHONE_STORE.layout, data?.layout && typeof data.layout === "object" ? data.layout : {}, false);
+    phoneStoreWrite(PHONE_STORE.selection, data?.selection && typeof data.selection === "object" ? data.selection : {}, false);
+    restorePhoneButtonsFromStore();
+  };
+  // Placement ou menu en cours : on ne remplace pas les boutons sous le doigt.
+  window.__PHONE_ACTION_BUSY__ = () => !!phoneActionPlacement || !!phoneActionCategory || phoneDraggingButton();
+  restorePhoneButtonsFromStore();
   refreshActiveActionPalette = (shipChanged = false) => {
     const match = syncAbilitiesTabVisibility();
     if (shipChanged) {
@@ -28797,35 +29087,139 @@ const DRAG_THRESHOLD = 8;
 
 function syncPhoneControls() {
   if (!phoneControls) return;
+  pullPhoneControlsFromAccount();
   const movingJoysticks = document.body.classList.contains("phoneJoystickLayoutOpen");
   phoneControls.configure(GAME_SETTINGS.phoneMode === true && started && !player.dead && !document.hidden,
     isPlayerMovementLocked() && !movingJoysticks);
 }
 
-function phoneAimTarget(angle) {
+// Bouton téléphone « Saut de portail » : utilisable seulement à portée d'un
+// portail (mêmes règles que la touche : rayon d'interaction, verrou après
+// un saut, gate entre deux vagues), sinon grisé.
+function phonePortalJumpReady() {
+  if (!started || player.dead) return false;
+  try { if (isPortalJumpInProgress()) return false; } catch {}
+  const portals = getInteractivePortals() || [];
+  if (isZoneMap) {
+    if (mapPortalLock > 0) return false;
+    const rr = DEFAULT_PORTAL_RADIUS;
+    return portals.some(p => p && !p.jumping && dist2(player.x, player.y, p.x, p.y) <= rr * rr);
+  }
+  if (!(portal?.active || betweenWaves)) return false;
+  return portals.some(p => p && isPlayerNearPortal(p));
+}
+
+// Mode de visée du téléphone (bouton PVP / PVE) : en PVE le joystick ne
+// sélectionne que les NPC, en PVP que les joueurs, leurs P.E.T et les JPC.
+const PHONE_TARGET_MODE_KEY = "orbit_phone_target_mode_v1";
+let phoneTargetMode = "pve";
+try { if (localStorage.getItem(PHONE_TARGET_MODE_KEY) === "pvp") phoneTargetMode = "pvp"; } catch {}
+
+// Contrôles téléphone sauvegardés sur le compte (comme les slots du dock) :
+// joysticks, boutons d'action (positions + choix) et mode PVP / PVE.
+// Chaque changement est gardé en local tout de suite puis envoyé au compte ;
+// au retour (même appareil ou un autre), la version la plus récente gagne.
+const PHONE_CONTROLS_STAMP_KEY = "orbit_phone_controls_stamp_v1";
+var phoneControlsSaveTimer = 0;
+var phoneControlsAppliedAt = 0;
+try { phoneControlsAppliedAt = Number(localStorage.getItem(PHONE_CONTROLS_STAMP_KEY)) || 0; } catch {}
+function phoneControlsSnapshot() {
+  let actions = null;
+  try { actions = window.__PHONE_ACTION_SNAPSHOT__?.() || null; } catch {}
+  let joysticks = null;
+  try { joysticks = phoneControls?.getLayout?.() || null; } catch {}
+  return {
+    joysticks,
+    buttons: actions?.buttons || [],
+    layout: actions?.layout || {},
+    selection: actions?.selection || {},
+    targetMode: phoneTargetMode === "pvp" ? "pvp" : "pve",
+    updatedAt: Date.now(),
+  };
+}
+function markPhoneControlsApplied(at) {
+  phoneControlsAppliedAt = at;
+  try { localStorage.setItem(PHONE_CONTROLS_STAMP_KEY, String(at)); } catch {}
+}
+function flushPhoneControlsSave() {
+  clearTimeout(phoneControlsSaveTimer);
+  phoneControlsSaveTimer = 0;
+  const snapshot = phoneControlsSnapshot();
+  markPhoneControlsApplied(snapshot.updatedAt);
+  if (!account?.user) return;
+  try {
+    const result = savePhoneControls(snapshot);
+    if (result?.ok && result.user) account.user = result.user;
+  } catch {}
+}
+function schedulePhoneControlsSave() {
+  clearTimeout(phoneControlsSaveTimer);
+  phoneControlsSaveTimer = setTimeout(flushPhoneControlsSave, 1200);
+}
+// Appelé à chaque image (léger : une comparaison de date).
+function pullPhoneControlsFromAccount() {
+  if (!phoneControls || phoneControlsSaveTimer || !account?.user) return;
+  const saved = account.user.phoneControls;
+  const at = Number(saved?.updatedAt) || 0;
+  if (!saved || !at) {
+    // Compte sans sauvegarde : on y envoie la disposition locale existante
+    // (joueurs qui avaient déjà placé leurs contrôles), une seule fois.
+    if (!phoneControlsAppliedAt) {
+      let local = false;
+      try { local = !!localStorage.getItem("orbit_phone_joystick_layout_v1") || !!localStorage.getItem("orbit_phone_extra_action_buttons_v1"); } catch {}
+      markPhoneControlsApplied(1);
+      if (local) schedulePhoneControlsSave();
+    }
+    return;
+  }
+  if (at <= phoneControlsAppliedAt) return;
+  if (document.body.classList.contains("phoneJoystickLayoutOpen")) return;
+  try { if (window.__PHONE_ACTION_BUSY__?.()) return; } catch {}
+  markPhoneControlsApplied(at);
+  try { phoneControls.setLayout(saved.joysticks || null); } catch {}
+  try { window.__LOAD_PHONE_ACTION_BUTTONS__?.(saved); } catch {}
+  phoneTargetMode = saved.targetMode === "pvp" ? "pvp" : "pve";
+  try { localStorage.setItem(PHONE_TARGET_MODE_KEY, phoneTargetMode); } catch {}
+  try { window.__PAINT_PHONE_TARGET_MODE__?.(); } catch {}
+}
+function isPhonePvpTarget(e) {
+  return e?._netPlayer != null || e?._netPet != null || e?.isJpcBot === true;
+}
+function phoneAimRange() {
+  return Math.max(1, Number(playerRange) || 0) * PHONE_AIM_RANGE_MULT;
+}
+// Cible pré-sélectionnée par le cône (contour jaune) : pas encore verrouillée,
+// le verrouillage se fait toujours au relâchement du joystick.
+let phoneAimCandidate = null;
+
+function phoneAimTarget(angle, depth = null) {
   const locked = Target.get();
-  const candidates = spatialNpcsNear(player.x, player.y, playerRange);
+  const range = phoneAimRange();
+  const pvp = phoneTargetMode === "pvp";
+  const candidates = spatialNpcsNear(player.x, player.y, range);
   // Le joystick utilisait uniquement l'index spatial des NPC : les vaisseaux
   // réseau n'y figurent pas, contrairement au clic manuel.
-  if (isSharedZone()) {
+  if (pvp && isSharedZone()) {
     try { candidates.push(...netPlayerProxies.values()); } catch {}
     try { candidates.push(...netPetProxies.values()); } catch {}
   }
-  return pickPhoneAimTarget(player, candidates, angle, playerRange, enemy => {
+  return pickPhoneAimTarget(player, candidates, angle, range, enemy => {
+    if (isPhonePvpTarget(enemy) !== pvp) return false;
     if (enemy?._netPlayer != null || enemy?._netPet != null) {
       // Même règle que le verrouillage manuel : un camouflage d'aptitude ou
       // une cible temporairement masquée par IEM ne peut pas être verrouillée.
       return enemy._netCloaked !== true && Number(enemy._netIemT || 0) <= 0;
     }
     return shouldDetectNpc(player, enemy, NPC_SENSOR_RANGES.visibility, locked);
-  });
+  }, depth);
 }
 
-function releasePhoneAim(angle, ring = 0) {
+function releasePhoneAim(angle, ring = 0, depth = null) {
+  phoneAimCandidate = null;
   if (GAME_SETTINGS.phoneMode !== true || !started || player.dead || isPlayerMovementLocked()) return;
   // Centre = annulation ; couronne 1 = sélection ; couronne 2 = attaque.
   if (!(ring > 0) || !Number.isFinite(angle)) return;
-  const target = phoneAimTarget(angle);
+  const target = phoneAimTarget(angle, depth);
   if (!target || !(target.hp > 0) || target.isPetTarget) return;
   Target.set(target);
   try { botNotifyManual(); } catch {}
@@ -28846,8 +29240,14 @@ function openPhoneDockEditor() {
 
 function drawPhoneAim(ox, oy) {
   const angle = phoneControls?.aimAngle();
-  if (!Number.isFinite(angle)) return;
-  drawPhoneAimCone(ctx, player, angle, playerRange, phoneAimTarget(angle), ox, oy);
+  if (!Number.isFinite(angle)) { phoneAimCandidate = null; return; }
+  const depth = phoneControls?.aimDepth?.();
+  const target = phoneAimTarget(angle, depth);
+  phoneAimCandidate = target || null;
+  // NPC et JPC : contour jaune flashy dessiné avec le vaisseau (comme les
+  // Ubers). Joueurs / P.E.T réseau : rond jaune épais (pas de sprite NPC).
+  const contour = !!target && target._netPlayer == null && target._netPet == null && !!NPC_TYPES[target.type]?.sprite;
+  drawPhoneAimCone(ctx, player, angle, phoneAimRange(), target, ox, oy, { depth, circle: !contour });
 }
 
 const phoneControlsRoot = document.getElementById("phoneControls");
@@ -28877,6 +29277,30 @@ if (phoneControlsRoot) {
     openPhoneDockEditor();
     if (document.body.classList.contains("phoneDockEditorOpen")) dockEditButton.textContent = "Sauvegarder";
   });
+  // Bouton PVP / PVE : affiche le mode en cours, un appui bascule.
+  const targetModeButton = document.getElementById("phoneTargetModeBtn");
+  const paintTargetMode = () => {
+    if (!targetModeButton) return;
+    const pvp = phoneTargetMode === "pvp";
+    targetModeButton.textContent = pvp ? "PVP" : "PVE";
+    targetModeButton.classList.toggle("pvp", pvp);
+    targetModeButton.setAttribute("aria-pressed", pvp ? "true" : "false");
+    targetModeButton.title = pvp
+      ? "Mode PVP : le joystick sélectionne uniquement les joueurs et les JPC (appuyer pour passer en PVE)"
+      : "Mode PVE : le joystick sélectionne uniquement les NPC (appuyer pour passer en PVP)";
+  };
+  paintTargetMode();
+  window.__PAINT_PHONE_TARGET_MODE__ = paintTargetMode;
+  targetModeButton?.addEventListener("click", event => {
+    event.preventDefault();
+    event.stopPropagation();
+    phoneTargetMode = phoneTargetMode === "pvp" ? "pve" : "pvp";
+    try { localStorage.setItem(PHONE_TARGET_MODE_KEY, phoneTargetMode); } catch {}
+    paintTargetMode();
+    schedulePhoneControlsSave();
+    try { navigator.vibrate?.(10); } catch {}
+    showToast(phoneTargetMode === "pvp" ? "Mode PVP : sélection des joueurs et JPC" : "Mode PVE : sélection des NPC", 1.4);
+  });
   const layoutButton = document.getElementById("phoneJoystickLayoutBtn");
   const sizeControls = [...document.querySelectorAll(".phoneJoystickSizeControl[data-phone-size]")];
   sizeControls.forEach(control => control.querySelector("input")?.addEventListener("input", event => {
@@ -28885,18 +29309,24 @@ if (phoneControlsRoot) {
     const output = control.querySelector("output");
     if (output) output.textContent = `${event.target.value} %`;
   }));
-  const resetPhoneJoystickLayout = () => {
+  // « Réinitialiser » : tous les contrôles téléphone reviennent à la 1re
+  // visite (joysticks et tailles d'origine, aucun bouton d'action, PVE).
+  const resetPhoneControls = () => {
     phoneControls.resetLayout();
-    try { window.__RESET_PHONE_ACTION_LAYOUT__?.(); } catch {}
+    try { window.__RESET_PHONE_ACTION_BUTTONS__?.(); } catch {}
     sizeControls.forEach(control => {
       const input = control.querySelector("input"), output = control.querySelector("output");
       if (input) input.value = "100";
       if (output) output.textContent = "100 %";
     });
-    showToast("Joysticks réinitialisés", 1.2);
+    phoneTargetMode = "pve";
+    try { localStorage.removeItem(PHONE_TARGET_MODE_KEY); } catch {}
+    paintTargetMode();
+    schedulePhoneControlsSave();
+    showToast("Contrôles réinitialisés", 1.4);
   };
-  document.getElementById("phoneJoystickResetBtn")?.addEventListener("click", resetPhoneJoystickLayout);
-  document.getElementById("btnResetPhoneJoysticks")?.addEventListener("click", resetPhoneJoystickLayout);
+  document.getElementById("phoneControlsResetBtn")?.addEventListener("click", resetPhoneControls);
+  document.getElementById("btnResetPhoneJoysticks")?.addEventListener("click", resetPhoneControls);
   layoutButton?.addEventListener("click", () => {
     const opening = !document.body.classList.contains("phoneJoystickLayoutOpen");
     if (opening) {
@@ -28917,6 +29347,8 @@ if (phoneControlsRoot) {
       if (output) output.textContent = `${value} %`;
     });
     layoutButton.textContent = opening ? "Sauvegarder" : "Déplacer";
+    // « Sauvegarder » : disposition envoyée au compte tout de suite.
+    if (!opening) flushPhoneControlsSave();
     syncPhoneControls();
   });
 }
@@ -55443,6 +55875,11 @@ function draw() {
     // Tous les Ubers du jeu : contour rouge de base (comme le localisateur).
     // Uber Mordon : contour restreint à la moitié basse.
     if (/uber/i.test(String(e.type || ""))) drawEnemyContour(e, enemyConfig, enemySpriteFrame, "#ff4655", undefined, String(e.type || "") === "npc_Uber_Mordon");
+    // Téléphone : NPC visé par le cône de sélection (pas encore verrouillé).
+    if (phoneAimCandidate === e && e.hp > 0) {
+      const flash = 0.7 + 0.3 * Math.sin(performance.now() / 1000 * 12);
+      try { drawEnemyContour(e, enemyConfig, enemySpriteFrame, "#fff200", flash); } catch {}
+    }
     // Keres Spread : même effet que le localisateur ennemi du PET (doré),
     // en vert clignotant progressif, dessiné AVANT le corps (le sprite passe par-dessus).
     if ((e.keresSprT || 0) > 0 && e.hp > 0) {

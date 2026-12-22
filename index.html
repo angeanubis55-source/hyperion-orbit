@@ -97,31 +97,20 @@
     <span class="phoneQuickItems" aria-hidden="true"></span>
     <span class="phoneJoystickKnob" aria-hidden="true"></span><span class="phoneJoystickLabel">Barres 1 / 2</span>
   </div>
-  <div class="phoneActionLauncher" aria-label="Actions rapides">
-    <button type="button" data-phone-action-category="ammo">X1</button>
-    <button type="button" data-phone-action-category="ammo2">Mun 2</button>
-    <button type="button" data-phone-action-category="skills">Extras</button>
-    <button type="button" data-phone-action-category="skills2">Extra 2</button>
-    <button type="button" data-phone-action-category="skills3">Extra 3</button>
-    <button type="button" data-phone-action-category="rockets">Roquettes</button>
-    <button type="button" data-phone-action-category="rockets2">Roquettes 2</button>
-    <button type="button" data-phone-action-category="launchers">Lance-roquettes</button>
-    <button type="button" data-phone-action-category="launchers2">Lance-R 2</button>
-    <button type="button" data-phone-action-category="formations">Formations</button>
-    <button type="button" data-phone-action-category="formations2">Formations 2</button>
-    <button type="button" data-phone-action-category="tech">Techs</button>
-    <button type="button" data-phone-action-category="tech2">Tech 2</button>
-    <button type="button" data-phone-action-category="abilities">Aptitudes</button>
-  </div>
+  <!-- Aucun bouton par défaut : chacun ajoute les siens via "Ajout". -->
+  <div class="phoneActionLauncher" aria-label="Actions rapides"></div>
   <div class="phoneActionTray" hidden aria-label="Choix rapide"></div>
   <div class="phoneLayoutActions">
     <button id="phoneJoystickLayoutBtn" class="phoneJoystickLayoutBtn" type="button">Déplacer</button>
-    <button id="phoneActionAddBtn" class="phoneActionAddBtn" type="button" title="Ajouter un bouton d'action" aria-label="Ajouter un bouton d'action"><svg viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="#eaffff" stroke-width="2" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></g></svg></button>
+    <button id="phoneActionAddBtn" class="phoneActionAddBtn" type="button" title="Ajouter un bouton d'action">Ajout</button>
   </div>
+  <button id="phoneTargetModeBtn" class="phoneTargetModeBtn" type="button" title="Mode de sélection du joystick : appuyer pour basculer PVE / PVP">PVE</button>
   <label class="phoneJoystickSizeControl" data-phone-size="move" aria-label="Taille du joystick de déplacement"><input type="range" min="60" max="160" step="5" value="100" /></label>
   <label class="phoneJoystickSizeControl" data-phone-size="aim" aria-label="Taille du joystick de visée"><input type="range" min="60" max="160" step="5" value="100" /></label>
   <label class="phoneJoystickSizeControl" data-phone-size="quick" aria-label="Taille du joystick de raccourcis"><input type="range" min="60" max="160" step="5" value="100" /></label>
-  <button id="phoneJoystickResetBtn" class="phoneJoystickResetBtn" type="button">Réinitialiser les joysticks</button>
+  <div class="phoneJoystickResetRow">
+    <button id="phoneControlsResetBtn" class="phoneJoystickResetBtn" type="button">Réinitialiser</button>
+  </div>
 </div>
 <div id="orbitNotifications" class="orbitNotifications" aria-live="polite"></div>
 
@@ -422,7 +411,7 @@
               <div class="settingsPlainRow settingsZoomRow"><span><b>Zoom du jeu</b></span><div class="settingsZoomCtl" role="group" aria-label="Zoom du jeu"><button id="optZoomOut" class="settingsZoomBtn" type="button" aria-label="Dézoomer" title="Dézoomer">−</button><span id="optZoomValue" class="settingsZoomValue" aria-live="polite">100 %</span><button id="optZoomIn" class="settingsZoomBtn" type="button" aria-label="Zoomer" title="Zoomer">+</button></div></div>
               <button id="btnResetWindows" class="settingsResetBtn" type="button">Réinitialiser les fenêtres</button>
               <button id="btnResetDock" class="settingsResetBtn" type="button">Réinitialiser le dock</button>
-              <button id="btnResetPhoneJoysticks" class="settingsResetBtn phoneOnlySettingsBtn" type="button">Réinitialiser les joysticks</button>
+              <button id="btnResetPhoneJoysticks" class="settingsResetBtn phoneOnlySettingsBtn" type="button">Réinitialiser les contrôles</button>
               <button id="btnResetAllSettings" class="settingsResetBtn settingsDangerBtn" type="button">Restaurer tous les paramètres</button>
             </article>
             <article class="settingsCard">

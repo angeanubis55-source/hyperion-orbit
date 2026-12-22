@@ -1,4 +1,6 @@
-export const PHONE_AIM_HALF_ANGLE = Math.PI / 9;
+// Cône de sélection : large (60° au total) et plus long que la portée laser.
+export const PHONE_AIM_HALF_ANGLE = Math.PI / 6;
+export const PHONE_AIM_RANGE_MULT = 1.5;
 // La sélection occupe presque toute la course. L'attaque ne s'arme que
 // lorsque le joystick est réellement poussé contre son bord extérieur.
 export const PHONE_AIM_OUTER_RING = 0.90;
@@ -37,10 +39,17 @@ export function joystickVector(dx, dy, radius, deadZone = 0.14) {
     knobY: distance ? dy / distance * fraction * radius : 0 };
 }
 
-export function pickPhoneAimTarget(player, enemies, angle, range, isVisible = () => true) {
+// depth (0..1) : distance de poussée du joystick. Le point visé avance dans
+// le cône (0 = au ras du vaisseau, 1 = au bout du cône) : la cible retenue
+// est la plus proche de ce point (devant / derrière, gauche / droite).
+// Sans depth : la mieux alignée (puis la plus proche), comme avant.
+export function pickPhoneAimTarget(player, enemies, angle, range, isVisible = () => true, depth = null) {
   if (!Number.isFinite(angle) || !(range > 0)) return null;
   const ux = Math.cos(angle), uy = Math.sin(angle), limit = Math.cos(PHONE_AIM_HALF_ANGLE);
-  let best = null, bestAlignment = -1, bestDistance = Infinity;
+  const useDepth = Number.isFinite(depth);
+  const reach = useDepth ? Math.max(0, Math.min(1, depth)) * range : 0;
+  const px = ux * reach, py = uy * reach;
+  let best = null, bestAlignment = -1, bestDistance = Infinity, bestScore = Infinity;
   for (const enemy of enemies || []) {
     // Les joueurs et PET réseau sont des cibles valides. Le PET local garde
     // son verrouillage dédié et ne doit pas être sélectionné comme ennemi.
@@ -49,6 +58,11 @@ export function pickPhoneAimTarget(player, enemies, angle, range, isVisible = ()
     if (!(d2 > 0 && d2 <= range * range) || !isVisible(enemy)) continue;
     const alignment = (dx * ux + dy * uy) / Math.sqrt(d2);
     if (alignment < limit) continue;
+    if (useDepth) {
+      const score = (dx - px) * (dx - px) + (dy - py) * (dy - py);
+      if (score < bestScore) { best = enemy; bestScore = score; }
+      continue;
+    }
     if (alignment > bestAlignment + 1e-9 || (Math.abs(alignment - bestAlignment) <= 1e-9 && d2 < bestDistance)) {
       best = enemy; bestAlignment = alignment; bestDistance = d2;
     }
@@ -56,19 +70,30 @@ export function pickPhoneAimTarget(player, enemies, angle, range, isVisible = ()
   return best;
 }
 
-export function drawPhoneAimCone(ctx, player, angle, range, target, ox, oy) {
+// opts.depth : repère du point visé (arc dans le cône).
+// opts.circle : rond jaune autour de la cible (quand elle n'a pas de contour).
+export function drawPhoneAimCone(ctx, player, angle, range, target, ox, oy, opts = {}) {
   if (!Number.isFinite(angle) || !(range > 0)) return;
   const x = player.x + ox, y = player.y + oy;
   ctx.save();
   ctx.beginPath(); ctx.moveTo(x, y);
   ctx.arc(x, y, range, angle - PHONE_AIM_HALF_ANGLE, angle + PHONE_AIM_HALF_ANGLE);
   ctx.closePath();
-  ctx.fillStyle = target ? 'rgba(255,130,80,0.12)' : 'rgba(100,210,255,0.10)'; ctx.fill();
-  ctx.strokeStyle = target ? 'rgba(255,160,100,0.85)' : 'rgba(124,240,255,0.65)';
+  ctx.fillStyle = target ? 'rgba(255,220,60,0.10)' : 'rgba(100,210,255,0.10)'; ctx.fill();
+  ctx.strokeStyle = target ? 'rgba(255,225,90,0.85)' : 'rgba(124,240,255,0.65)';
   ctx.lineWidth = 1.5; ctx.stroke();
-  if (target) {
-    ctx.beginPath(); ctx.arc(target.x + ox, target.y + oy, Math.max(22, Number(target.r) || 18) + 10, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(255,190,100,0.95)'; ctx.lineWidth = 2; ctx.stroke();
+  const depth = Number(opts.depth);
+  if (Number.isFinite(depth)) {
+    const r = Math.max(24, Math.max(0, Math.min(1, depth)) * range);
+    ctx.beginPath();
+    ctx.arc(x, y, r, angle - PHONE_AIM_HALF_ANGLE, angle + PHONE_AIM_HALF_ANGLE);
+    ctx.strokeStyle = 'rgba(255,240,120,0.9)'; ctx.lineWidth = 3; ctx.stroke();
+  }
+  if (target && opts.circle !== false) {
+    const pulse = 0.55 + 0.45 * Math.sin(((typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000) * 12);
+    ctx.beginPath(); ctx.arc(target.x + ox, target.y + oy, Math.max(22, Number(target.r) || 18) + 12, 0, Math.PI * 2);
+    ctx.shadowColor = '#fff200'; ctx.shadowBlur = 14;
+    ctx.strokeStyle = `rgba(255,242,0,${(0.6 + 0.4 * pulse).toFixed(3)})`; ctx.lineWidth = 4; ctx.stroke();
   }
   ctx.restore();
 }
@@ -111,7 +136,8 @@ export function placePhoneJoystick(preferred, obstacles, viewport, side) {
 export function createPhoneControls(root, { onMoveStart = () => {}, onMoveStop = () => {}, onAimRelease = () => {},
   onQuickRelease = () => {} } = {}) {
   const sides = ['move', 'aim', 'quick'].map(name => ({ name, element: root.querySelector(`[data-phone-stick="${name}"]`),
-    pointerId: null, vector: null, angle: null, ring: 0, quickSlot: -1, dragDX: 0, dragDY: 0 }));
+    pointerId: null, vector: null, angle: null, ring: 0, quickSlot: -1, dragDX: 0, dragDY: 0,
+    depth: 0, depthHist: [] }));
   let enabled = false, blocked = false, configured = false, layoutEditing = false, customLayout = null;
   const layoutScales = { move: 1, aim: 1, quick: 1 };
 
@@ -172,6 +198,21 @@ export function createPhoneControls(root, { onMoveStart = () => {}, onMoveStop =
       const nextRing = side.name === 'quick'
         ? phoneQuickRing(side.vector.strength, side.ring)
         : phoneAimRing(side.vector.strength);
+      // Profondeur de visée : la course de la couronne 1 (sélection) parcourt
+      // le cône de près à loin. En poussant jusqu'au bord pour attaquer, on
+      // reprend la profondeur d'avant le geste (sinon la cible filerait
+      // toujours au bout du cône au passage).
+      if (side.name === 'aim') {
+        const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+        if (nextRing === 2 && side.ring !== 2) {
+          const past = side.depthHist.filter(sample => sample.t <= now - 180);
+          side.depth = past.length ? past[past.length - 1].d : (side.depthHist[0]?.d ?? side.depth);
+        } else if (nextRing === 1) {
+          side.depth = Math.max(0, Math.min(1, side.vector.strength / PHONE_AIM_OUTER_RING));
+          side.depthHist.push({ t: now, d: side.depth });
+          while (side.depthHist.length && side.depthHist[0].t < now - 800) side.depthHist.shift();
+        }
+      }
       if (nextRing !== side.ring) {
         side.ring = nextRing;
         side.element.classList.toggle('ringOne', nextRing === 1);
@@ -204,8 +245,9 @@ export function createPhoneControls(root, { onMoveStart = () => {}, onMoveStop =
 
   function end(side, fire = false) {
     if (side.pointerId == null) return;
-    const id = side.pointerId, angle = side.angle, ring = side.ring, quickSlot = side.quickSlot;
+    const id = side.pointerId, angle = side.angle, ring = side.ring, quickSlot = side.quickSlot, depth = side.depth;
     side.pointerId = null; side.vector = null; side.angle = null; side.ring = 0; side.quickSlot = -1;
+    side.depth = 0; side.depthHist = [];
     side.element.classList.remove('active');
     side.element.classList.remove('ringOne', 'ringTwo');
     if (side.name === 'quick') {
@@ -215,7 +257,7 @@ export function createPhoneControls(root, { onMoveStart = () => {}, onMoveStop =
     side.element.querySelector('.phoneJoystickKnob').style.transform = 'translate(0px, 0px)';
     try { side.element.releasePointerCapture(id); } catch {}
     if (side.name === 'move') onMoveStop();
-    else if (side.name === 'aim' && fire && enabled && !blocked) onAimRelease(angle, ring);
+    else if (side.name === 'aim' && fire && enabled && !blocked) onAimRelease(angle, ring, depth);
     else if (side.name === 'quick' && fire && enabled && !blocked && quickSlot >= 0) onQuickRelease(quickSlot);
   }
 
@@ -233,7 +275,7 @@ export function createPhoneControls(root, { onMoveStart = () => {}, onMoveStop =
       }
       if (!enabled || blocked || event.button !== 0 || side.pointerId != null) return;
       event.preventDefault(); event.stopPropagation();
-      side.pointerId = event.pointerId; side.angle = null;
+      side.pointerId = event.pointerId; side.angle = null; side.depth = 0; side.depthHist = [];
       side.element.setPointerCapture(event.pointerId);
       side.element.classList.add('active'); position(side, event);
       if (side.name === 'move') onMoveStart();
@@ -268,6 +310,11 @@ export function createPhoneControls(root, { onMoveStart = () => {}, onMoveStop =
 
   const dock = doc.getElementById?.('ammoBar'), palette = dock?.querySelector('.actionPalette');
   const dockToggle = dock?.querySelector('.actionPaletteToggle');
+  // Bouton PVP / PVE (coin bas-gauche) : le joystick de déplacement le laisse libre.
+  const targetModeButton = doc.getElementById?.('phoneTargetModeBtn');
+  // Rangée Déplacer / Ajout (bas-droite) : le joystick de visée et son
+  // libellé restent au-dessus.
+  const layoutRow = root.querySelector('.phoneLayoutActions');
   let layoutQueued = false;
   function queueLayout() {
     if (!enabled || !dock || layoutQueued) return;
@@ -300,7 +347,7 @@ export function createPhoneControls(root, { onMoveStart = () => {}, onMoveStop =
       positionSizeControls();
       return;
     }
-    const obstacles = [dock, palette, dockToggle].filter(element => {
+    const obstacles = [dock, palette, dockToggle, targetModeButton, layoutRow].filter(element => {
       if (!element || element.hidden) return false;
       const style = view.getComputedStyle(element);
       // Opening uses a visibility transition: reserve its space immediately,
@@ -357,6 +404,7 @@ export function createPhoneControls(root, { onMoveStart = () => {}, onMoveStop =
     },
     aimAngle: () => enabled && !blocked && !layoutEditing && sides[1].pointerId != null ? sides[1].angle : null,
     aimRing: () => enabled && !blocked && !layoutEditing && sides[1].pointerId != null ? sides[1].ring : 0,
+    aimDepth: () => enabled && !blocked && !layoutEditing && sides[1].pointerId != null ? sides[1].depth : null,
     setLayoutEditing(on) {
       cancel();
       layoutEditing = on === true;
@@ -391,6 +439,24 @@ export function createPhoneControls(root, { onMoveStart = () => {}, onMoveStop =
       positionSizeControls();
     },
     layoutScale: name => Math.round((layoutScales[name] || 1) * 100),
+    // Disposition sauvegardée (pour la sauvegarde sur le compte).
+    getLayout: () => (customLayout ? JSON.parse(JSON.stringify(customLayout)) : null),
+    // Applique une disposition venue du compte (autre appareil / reconnexion).
+    setLayout(layout) {
+      if (!layout || typeof layout !== 'object') return this.resetLayout();
+      cancel();
+      customLayout = {};
+      for (const side of sides) {
+        const saved = layout[side.name];
+        if (!saved || !Number.isFinite(Number(saved.x)) || !Number.isFinite(Number(saved.y))) continue;
+        customLayout[side.name] = { x: Number(saved.x), y: Number(saved.y), size: Number(saved.size) || 0,
+          scale: Math.max(0.6, Math.min(1.6, Number(saved.scale) || 1)) };
+      }
+      for (const side of sides) layoutScales[side.name] = customLayout[side.name]?.scale || 1;
+      try { view.localStorage.setItem('orbit_phone_joystick_layout_v1', JSON.stringify(customLayout)); } catch {}
+      updateLayout();
+      view.requestAnimationFrame(positionSizeControls);
+    },
     resetLayout() {
       cancel();
       customLayout = null;

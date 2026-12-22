@@ -839,6 +839,53 @@ function normalizeFitPresets(raw) {
   return out;
 }
 
+// Contrôles téléphone : positions en fraction de l'écran (0..1), tailles
+// en px, cases de boutons ("ammo", "ammo2", "portal"…) et choix d'action.
+const PHONE_CONTROL_CAT_RE = /^[a-z]{2,16}\d{0,3}$/;
+const PHONE_CONTROL_MAX_BUTTONS = 80;
+function normalizePhoneControls(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const num = (value, min, max) => {
+    const n = Number(value);
+    return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : null;
+  };
+  const position = (p, withScale) => {
+    if (!p || typeof p !== "object") return null;
+    const x = num(p.x, 0, 1), y = num(p.y, 0, 1);
+    if (x == null || y == null) return null;
+    const out = { x, y, size: num(p.size, 0, 800) || 0 };
+    if (withScale) out.scale = num(p.scale, 0.6, 1.6) || 1;
+    return out;
+  };
+  const out = {
+    updatedAt: Math.max(0, Math.floor(Number(raw.updatedAt) || 0)),
+    targetMode: raw.targetMode === "pvp" ? "pvp" : "pve",
+    joysticks: null,
+    buttons: [],
+    layout: {},
+    selection: {},
+  };
+  if (raw.joysticks && typeof raw.joysticks === "object") {
+    const joysticks = {};
+    for (const name of ["move", "aim", "quick"]) {
+      const p = position(raw.joysticks[name], true);
+      if (p) joysticks[name] = p;
+    }
+    if (Object.keys(joysticks).length) out.joysticks = joysticks;
+  }
+  if (Array.isArray(raw.buttons)) {
+    out.buttons = [...new Set(raw.buttons.map(String).filter((cat) => PHONE_CONTROL_CAT_RE.test(cat)))].slice(0, PHONE_CONTROL_MAX_BUTTONS);
+  }
+  for (const cat of out.buttons) {
+    const p = position(raw.layout?.[cat], false);
+    if (p) out.layout[cat] = p;
+    const choice = raw.selection?.[cat];
+    const actionId = String(choice?.actionId || "").slice(0, 96);
+    if (actionId) out.selection[cat] = { actionId, src: String(choice?.src || "").slice(0, 240) };
+  }
+  return out;
+}
+
 // Migration idempotente : rapatrie les presets localStorage legacy
 // (`orbit_fit_presets:<n'importe quel uid>:<hangarId>`) dans le compte.
 // Le compte gagne en cas de conflit de nom ; les clés legacy sont supprimées.
@@ -1255,6 +1302,10 @@ function ensureUserShape(u) {
     // compat : h.fit pointe toujours vers la config active
     h.fit = h.fits[String(h.activeConfig)];
   }
+
+  // Contrôles téléphone (joysticks + boutons d'action), voir savePhoneControls.
+  u.phoneControls = normalizePhoneControls(u.phoneControls);
+  if (!u.phoneControls) delete u.phoneControls;
 
   // Presets d'équipement (persistés dans le compte) + migration legacy.
   u.fitPresets = normalizeFitPresets(u.fitPresets);
@@ -3101,6 +3152,24 @@ export function deleteFitPreset(hangarId, name) {
   try { localStorage.setItem("orbit_sync", String(Date.now())); } catch {}
   if (netActive()) flushNetUser().catch(() => {});
   return { ok: true, user: u, presets: fitPresetGroupOf(u, hid) };
+}
+
+// ---------------------------
+// Contrôles téléphone (persistés dans le compte : même disposition sur
+// n'importe quel appareil, comme les slots du dock)
+// ---------------------------
+export function savePhoneControls(data) {
+  const u = getCurrentUserForMutation();
+  if (!u) return { ok: false, error: "Non connecté." };
+  const clean = normalizePhoneControls(data);
+  if (!clean) return { ok: false, error: "Contrôles invalides." };
+  if (!clean.updatedAt) clean.updatedAt = Date.now();
+  u.phoneControls = clean;
+  saveUser(u);
+  writeCurrent({ id: u.id, pseudo: u.pseudo, email: u.email });
+  try { localStorage.setItem("orbit_sync", String(Date.now())); } catch {}
+  if (netActive()) flushNetUser().catch(() => {});
+  return { ok: true, user: u };
 }
 
 // Validate the whole displayed configuration before publishing one account update.
