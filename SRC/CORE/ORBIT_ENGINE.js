@@ -23300,6 +23300,8 @@ function isZonePortalAvailable(ptl) {
     try {
       const st = getNetLowRaid();
       if (isHadesRaid() && st?.phase === "idle" && Number(st.step) > 0) return false;
+      // Fin de la Hades (terminée / perdue) : retour X-1 automatique, pas de portail.
+      if (isHadesRaid() && (st?.phase === "done" || st?.phase === "failed")) return false;
     } catch {}
   }
   const gateId = String(ptl?.toMap || "").toLowerCase();
@@ -39047,12 +39049,36 @@ function lowCampPhase(uid) {
 // Barrière de l'entrée : présente tant que le raid n'a pas démarré (attente
 // / compte à rebours), retirée dès le départ. Le portail d'arrivée, dans la
 // zone fermée, sert de sortie si le groupe renonce.
+// Hades, entre deux phases : côté « passé » (portail de gauche pris, ou
+// retour par l'entrée) ou non. null = hors entracte (pas de séparation).
+function hadesIntermissionSides() {
+  try {
+    if (!isHadesRaid()) return null;
+    const st = getNetLowRaid();
+    if (!st || (st.phase !== "idle" && st.phase !== "countdown") || !(Number(st.step) > 0)) return null;
+    return new Set(Array.isArray(st.cont) ? st.cont : []);
+  } catch { return null; }
+}
+function hadesSelfPassed(sides = hadesIntermissionSides()) {
+  if (!sides) return true;
+  return sides.has(String(netMyId() || "")) || hadesContinuedStep === Number(getNetLowRaid()?.step);
+}
+// Joueur distant de l'autre côté du portail : masqué temporairement (pas de
+// va-et-vient visible pendant que chacun passe le portail).
+function hadesRemoteHidden(r, sides = hadesIntermissionSides()) {
+  if (!sides || !r) return false;
+  return sides.has(String(r.id)) !== hadesSelfPassed(sides);
+}
+
 function tickLowGateWalls(st) {
   const gate = Array.isArray(rules?.lowGateWalls) ? rules.lowGateWalls : [];
   if (!gate.length || !Array.isArray(zoneWalls)) return;
   const want = !st || st.phase === "idle" || st.phase === "countdown";
   const has = zoneWalls.some((w) => w?.lowGate === true);
   if (want && !has) {
+    // Hades entre deux phases : murs seulement une fois le portail de gauche
+    // passé (sinon on se coincerait dans le mur en traversant le sas).
+    if (isHadesRaid() && !hadesSelfPassed()) return;
     // Seulement si le joueur est dans la zone fermée : jamais enfermé dehors.
     const box = lowLayout()?.gateBox;
     if (box) {
@@ -42255,9 +42281,12 @@ function syncNetPlayers(dt = 0.016) {
   try { tickNetplayRemotes(dt); } catch {}
   const seen = new Set();
   const petSeen = new Set();
+  const hadesSides = hadesIntermissionSides();
   if (remotes && isSharedZone()) {
     for (const [rid, r] of remotes) {
       if (!r) continue;
+      // Hades : joueur de l'autre côté du portail → proxy retiré (silencieux).
+      if (hadesRemoteHidden(r, hadesSides)) continue;
       try { warmNetplayRemoteAssets(r); } catch {}
       // Mort d'un joueur distant : explosion comme les NPC (une fois),
       // puis purge du proxy. Disparition sans mort (deco/changement
@@ -44317,8 +44346,10 @@ function minimapAllies() {
     // Low / QZ (instance du groupe) + GG d'hiver : chaque joueur présent
     // reste visible sur la minimap (même s'il a quitté le groupe).
     const raidMap = isLowRaidMap() || rules?.convoy === true;
+    const hadesSides = hadesIntermissionSides();
     for (const rr of remotes.values()) {
       if (!rr || rr.dead) continue;
+      if (hadesRemoteHidden(rr, hadesSides)) continue;
       // Camouflage d'aptitude : pas de point (le CPU garde le sien).
       if (rr.cloaked === true) continue;
       const tag = cleanClanTag(rr.clan);
@@ -46483,8 +46514,10 @@ function drawNetplayAbilityZones(ox, oy) {
   const remotes = getNetplayRemotes();
   if (!remotes) return;
   const now = performance.now();
+  const hadesSides = hadesIntermissionSides();
   for (const r of remotes.values()) {
     if (!r || r.dead || r.cloaked || r.cloakCpu) continue;
+    if (hadesRemoteHidden(r, hadesSides)) continue;
     if (!(r.afx?.length > 0) && !(Number(r.fxFlash?.until) > now)) {
       r._abilityZonePulses?.clear();
       continue;
@@ -46535,8 +46568,10 @@ function drawNetplayAbilityEffects(ox, oy) {
   const remotes = getNetplayRemotes();
   if (!remotes) return;
   const now = performance.now();
+  const hadesSides = hadesIntermissionSides();
   for (const r of remotes.values()) {
     if (!r || r.dead || r.cloaked || r.cloakCpu) continue;
+    if (hadesRemoteHidden(r, hadesSides)) continue;
     drawTbrClones(ox, oy, r);
     if (!(r.afx?.length > 0) && !(Number(r.fxFlash?.until) > now) && !r.voltBackupReady && !r.lastStandReady && !(r.lastStandT > 0) && !r.voltLinkFx && !(Number(r.jamxT) > 0) && !(Number(r.keresSprT) > 0) && !(r.chainImpFx && now - Number(r.chainImpFx.startedAt) < CHAIN_IMPULSE_BEAM_MS) && !(r.frostFx && now - Number(r.frostFx.startedAt) < FROST_FIELD_PULSE_MS) && !(r.npcBombFx && performance.now() - Number(r.npcBombFx.startedAt) < NPC_BOMB_DURATION_MS + 700) && !(r.leechFx && performance.now() - Number(r.leechFx.startedAt) < ENERGY_LEECH_DURATION_MS)) continue;
     drawRemoteTempestChain(r, ox, oy);
@@ -46608,8 +46643,10 @@ function drawNetplayRemotes(ox, oy) {
       }
     }
   } catch {}
+  const hadesSides = hadesIntermissionSides();
   for (const r of remotes.values()) {
     if (!r || r.dead) continue;
+    if (hadesRemoteHidden(r, hadesSides)) continue;
     // Balancement comme notre vaisseau (ampleur reduite en mouvement).
     let swayBob = 0;
     try {

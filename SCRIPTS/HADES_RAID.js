@@ -65,6 +65,8 @@ function newRaid() { return {
   // le portail d'entrée : comptés dès qu'ils sont dans le sas).
   continued: new Set(),
   presentAtEnd: new Set(),
+  // Joueurs sur la map déjà passés (portail de gauche ou retour par l'entrée).
+  passedIds: [],
 }; }
 
 const raids = new Map();
@@ -203,6 +205,8 @@ function statePayload() {
     wipeEndsAt: run && raid.wiped ? raid.lastAliveAt + HADES_RAID_WIPE_MS : 0,
     ready: raid.readyCount,
     need: raid.readyNeed,
+    // Entracte : joueurs passés de l'autre côté (murs du sas + visibilité).
+    cont: (raid.phase === "idle" || raid.phase === "countdown") && raid.stagesDone > 0 ? raid.passedIds : [],
     participants: raid.participants.size,
     min: HADES_RAID_MIN,
     max: HADES_RAID_MAX,
@@ -436,6 +440,9 @@ function tickInner(room, sim, ctx) {
   const pinned = raid.groupId ? groups.find((g) => g.id === raid.groupId) : null;
   const shown = pinned || (first ? [...groups].sort((a, b) => b.members.length - a.members.length)[0] : null) || null;
   raid.readyCount = shown ? shown.members.filter(isIn).length : 0;
+  raid.passedIds = first ? [] : players
+    .filter((p) => raid.continued.has(p.pid) || !raid.presentAtEnd.has(p.pid))
+    .map((p) => p.pid).sort();
   raid.readyNeed = shown ? Math.max(HADES_RAID_MIN, first ? shown.online : shown.members.length) : HADES_RAID_MIN;
 
   if (raid.phase === "countdown") {

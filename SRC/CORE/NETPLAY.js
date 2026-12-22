@@ -1940,6 +1940,8 @@ export function ensureNetplayConnection() {
         need: int(msg.need),
         participants: int(msg.participants),
         min: Math.max(1, int(msg.min, 3)),
+        // Hades (entracte) : joueurs déjà passés par le portail de gauche.
+        cont: Array.isArray(msg.cont) ? msg.cont.slice(0, 32).map((v) => String(v)) : [],
         at: Date.now(),
       };
       return;
