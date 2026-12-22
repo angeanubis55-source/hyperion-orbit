@@ -5428,6 +5428,7 @@ export default {
     "GG — coque à {0} % : réparation en grand rond": "GG — Hülle bei {0} %: Reparatur im großen Kreis",
     "GG — réparé ({0} %) : reprise du combat": "GG — repariert ({0} %): Kampf wird fortgesetzt",
     "Grand rond — coque {0} % (reprise à {1} %)": "Großer Kreis — Hülle {0} % (weiter bei {1} %)",
+    "Sur place, personne autour — coque {0} % (reprise à {1} %)": "An Ort und Stelle, niemand in der Nähe — Hülle {0} % (weiter bei {1} %)",
     "Contournement par la radiation — coque {0} %": "Umweg durch die Strahlung — Hülle {0} %",
     "Low — vers {0}": "Low — unterwegs zu {0}",
     "Réparé ({0} %) — reprise du farm": "Repariert ({0} %) — Farmen wird fortgesetzt",

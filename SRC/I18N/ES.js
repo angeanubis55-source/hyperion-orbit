@@ -5428,6 +5428,7 @@ export default {
     "GG — coque à {0} % : réparation en grand rond": "GG — casco al {0} %: reparación en gran círculo",
     "GG — réparé ({0} %) : reprise du combat": "GG — reparado ({0} %): se reanuda el combate",
     "Grand rond — coque {0} % (reprise à {1} %)": "Gran círculo — casco {0} % (vuelta al {1} %)",
+    "Sur place, personne autour — coque {0} % (reprise à {1} %)": "En el sitio, nadie cerca — casco {0} % (vuelta al {1} %)",
     "Contournement par la radiation — coque {0} %": "Rodeo por la radiación — casco {0} %",
     "Low — vers {0}": "Low — hacia {0}",
     "Réparé ({0} %) — reprise du farm": "Reparado ({0} %) — se reanuda el farmeo",

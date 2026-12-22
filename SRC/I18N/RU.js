@@ -5428,6 +5428,7 @@ export default {
     "GG — coque à {0} % : réparation en grand rond": "GG — корпус {0} %: ремонт по большому кругу",
     "GG — réparé ({0} %) : reprise du combat": "GG — отремонтирован ({0} %): бой возобновлён",
     "Grand rond — coque {0} % (reprise à {1} %)": "Большой круг — корпус {0} % (возврат при {1} %)",
+    "Sur place, personne autour — coque {0} % (reprise à {1} %)": "На месте, никого рядом — корпус {0} % (возврат при {1} %)",
     "Contournement par la radiation — coque {0} %": "Обход через радиацию — корпус {0} %",
     "Low — vers {0}": "Low — к {0}",
     "Réparé ({0} %) — reprise du farm": "Отремонтировано ({0} %) — продолжаем фарм",

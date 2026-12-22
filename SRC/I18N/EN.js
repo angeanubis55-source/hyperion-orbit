@@ -5429,6 +5429,7 @@ export default {
     "GG — coque à {0} % : réparation en grand rond": "GG — hull at {0} %: repairing in a wide circle",
     "GG — réparé ({0} %) : reprise du combat": "GG — repaired ({0} %): resuming combat",
     "Grand rond — coque {0} % (reprise à {1} %)": "Wide circle — hull {0} % (resume at {1} %)",
+    "Sur place, personne autour — coque {0} % (reprise à {1} %)": "In place, nobody around — hull {0} % (resume at {1} %)",
     "Contournement par la radiation — coque {0} %": "Detour through radiation — hull {0} %",
     "Low — vers {0}": "Low — heading to {0}",
     "Réparé ({0} %) — reprise du farm": "Repaired ({0} %) — resuming farming",

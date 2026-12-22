@@ -90,7 +90,7 @@ function hexToRgb(hex) {
   return `${(num >> 16) & 255},${(num >> 8) & 255},${num & 255}`;
 }
 
-function minimapStaticKey(world, portals, isZoneMap, safeZone, returnPortal, width, height, rallyZone, walls) {
+function minimapStaticKey(world, portals, isZoneMap, safeZone, returnPortal, width, height, rallyZone, walls, outline) {
   const portalKey = (portals || []).map((p) => [p.x, p.y, p.r, p.toMap, p.shortcutCreditCost]);
   const safeKey = safeZone
     ? {
@@ -107,10 +107,11 @@ function minimapStaticKey(world, portals, isZoneMap, safeZone, returnPortal, wid
     JSON.stringify(safeKey),
     JSON.stringify(rallyKey),
     JSON.stringify((walls || []).map((wl) => [wl.x, wl.y, wl.w, wl.h])),
+    outline ? [outline.x1, outline.y1, outline.x2, outline.y2].join(",") : "",
   ].join("|");
 }
 
-function drawMinimapStatic(cctx, cw, ch, world, portals, isZoneMap, safeZone, returnPortal, rallyZone, walls) {
+function drawMinimapStatic(cctx, cw, ch, world, portals, isZoneMap, safeZone, returnPortal, rallyZone, walls, outline) {
   cctx.clearRect(0, 0, cw, ch);
   cctx.fillStyle = "rgba(255,255,255,0.04)";
   cctx.fillRect(0, 0, cw, ch);
@@ -133,17 +134,33 @@ function drawMinimapStatic(cctx, cw, ch, world, portals, isZoneMap, safeZone, re
       cctx.arc(x, y, radius, 0, Math.PI * 2);
       cctx.stroke();
       // Destination au-dessus du portail (ex : 4-4, LOW, ALPHA).
-      const dest = String(portal?.toMap || "").trim().toUpperCase();
+      const dest = String(portal?.label || portal?.toMap || "").trim().toUpperCase();
       if (dest) {
+        // Portail voisin tout proche (ex : les 2 portails de fin de phase
+        // Hades) : étiquette sur le côté extérieur, pas l'une sur l'autre.
+        let side = 0;
+        for (const o of portals) {
+          if (o === portal) continue;
+          const dx = o.x * scaleX - x, dy = o.y * scaleY - y;
+          if (Math.abs(dx) < 48 && Math.abs(dy) < 16 && Math.abs(dx) > 0.5) side = dx > 0 ? -1 : 1;
+        }
         cctx.save();
         cctx.font = "900 9px ui-sans-serif, system-ui";
-        cctx.textAlign = "center";
-        cctx.textBaseline = "bottom";
         cctx.lineWidth = 3;
         cctx.strokeStyle = "rgba(3,12,20,0.9)";
-        cctx.strokeText(dest, x, y - radius - 2);
         cctx.fillStyle = "rgba(220,245,255,0.95)";
-        cctx.fillText(dest, x, y - radius - 2);
+        let lx = x, ly = y - radius - 2;
+        if (side !== 0) {
+          cctx.textAlign = side < 0 ? "right" : "left";
+          cctx.textBaseline = "middle";
+          lx = x + side * (radius + 3);
+          ly = y;
+        } else {
+          cctx.textAlign = "center";
+          cctx.textBaseline = "bottom";
+        }
+        cctx.strokeText(dest, lx, ly);
+        cctx.fillText(dest, lx, ly);
         cctx.restore();
       }
     }
@@ -252,6 +269,19 @@ function drawMinimapStatic(cctx, cw, ch, world, portals, isZoneMap, safeZone, re
     cctx.restore();
   }
 
+  // Contour permanent d'une zone (sas de la GG Hades) : pointillé discret,
+  // visible même quand ses murs sont ouverts (pendant une phase).
+  if (outline && !(Array.isArray(walls) && walls.length)) {
+    cctx.save();
+    cctx.strokeStyle = "rgba(190,200,214,0.55)";
+    cctx.lineWidth = 1;
+    cctx.setLineDash([3, 3]);
+    cctx.strokeRect(
+      Math.round(outline.x1 * scaleX) + 0.5, Math.round(outline.y1 * scaleY) + 0.5,
+      Math.max(2, Math.round((outline.x2 - outline.x1) * scaleX)), Math.max(2, Math.round((outline.y2 - outline.y1) * scaleY)));
+    cctx.restore();
+  }
+
   // Zone de ralliement du raid Low : cercle fixe (couche statique, coût nul).
   if (rallyZone && Number(rallyZone.r) > 0) {
     cctx.save();
@@ -269,15 +299,15 @@ function drawMinimapStatic(cctx, cw, ch, world, portals, isZoneMap, safeZone, re
   }
 }
 
-function getMinimapStaticLayer(world, portals, isZoneMap, safeZone, returnPortal, width, height, rallyZone, walls) {
-  const key = minimapStaticKey(world, portals, isZoneMap, safeZone, returnPortal, width, height, rallyZone, walls);
+function getMinimapStaticLayer(world, portals, isZoneMap, safeZone, returnPortal, width, height, rallyZone, walls, outline) {
+  const key = minimapStaticKey(world, portals, isZoneMap, safeZone, returnPortal, width, height, rallyZone, walls, outline);
   let entry = minimapStaticCache.get(key);
   if (!entry) {
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
     const cctx = canvas.getContext("2d");
-    drawMinimapStatic(cctx, width, height, world, portals, isZoneMap, safeZone, returnPortal, rallyZone, walls);
+    drawMinimapStatic(cctx, width, height, world, portals, isZoneMap, safeZone, returnPortal, rallyZone, walls, outline);
     entry = { canvas, key };
     minimapStaticCache.set(key, entry);
   }
@@ -290,9 +320,9 @@ export function renderMinimap(context, options) {
     width, height, world, player, enemies = [], allies = [], pet = null, portals = [], returnPortal = null,
     isZoneMap = false, safeZone = null, rallyZone = null, moveTarget = null, ping = null, markers = [],
     camera, viewportWidth, viewportHeight, lockedNpc = null, shouldShowNpc = () => true, npcOpacity = () => 1,
-    walls = [], bossIconFor = null, station = null, grid = false, npcDotSize = null, pixelMarks = [],
+    walls = [], bossIconFor = null, station = null, grid = false, npcDotSize = null, pixelMarks = [], outline = null,
   } = options;
-  const staticLayer = getMinimapStaticLayer(world, portals, isZoneMap, safeZone, returnPortal, width, height, rallyZone, walls);
+  const staticLayer = getMinimapStaticLayer(world, portals, isZoneMap, safeZone, returnPortal, width, height, rallyZone, walls, outline);
   // La couche statique contient un fond blanc translucide. Sans effacer le
   // canvas visible, ce voile s'accumule à chaque frame jusqu'à devenir blanc.
   context.clearRect(0, 0, width, height);

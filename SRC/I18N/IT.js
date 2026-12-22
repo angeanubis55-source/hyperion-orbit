@@ -5421,6 +5421,7 @@ export default {
     "GG — coque à {0} % : réparation en grand rond": "GG — scafo al {0} %: riparazione in ampio cerchio",
     "GG — réparé ({0} %) : reprise du combat": "GG — riparato ({0} %): si riprende a combattere",
     "Grand rond — coque {0} % (reprise à {1} %)": "Ampio cerchio — scafo {0} % (ripresa al {1} %)",
+    "Sur place, personne autour — coque {0} % (reprise à {1} %)": "Sul posto, nessuno intorno — scafo {0} % (ripresa al {1} %)",
     "Contournement par la radiation — coque {0} %": "Aggiramento nella radiazione — scafo {0} %",
     "Low — vers {0}": "Low — verso {0}",
     "Réparé ({0} %) — reprise du farm": "Riparato ({0} %) — ripresa del farm",

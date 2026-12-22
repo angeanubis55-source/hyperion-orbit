@@ -165,9 +165,20 @@ function textSpriteFontPx(font) {
   return m ? Number(m[1]) : 13;
 }
 
+// Un canvas peut perdre son contenu (contexte perdu : réinitialisation GPU,
+// mémoire, fenêtre réduite longtemps) : l'image en cache devient vide et le
+// texte disparaît pour de bon (ex : nom de son P.E.T, la place restait
+// réservée entre le tag et la firme). On jette l'entrée dès que le contexte
+// est perdu/restauré, et on redessine chaque texte au moins toutes les 20 s.
+const TEXT_SPRITE_TTL_MS = 20000;
+const textSpriteNow = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
 export function getTextSprite(text, font, color) {
   const key = `${font}\u0001${color}\u0001${text}`;
   let sprite = textSprites.get(key);
+  if (sprite && (sprite.g?.isContextLost?.() === true || textSpriteNow() - sprite.at > TEXT_SPRITE_TTL_MS)) {
+    textSprites.delete(key);
+    sprite = null;
+  }
   if (sprite) {
     // LRU : remis en fin de liste à chaque usage.
     textSprites.delete(key);
@@ -191,7 +202,9 @@ export function getTextSprite(text, font, color) {
   g.textBaseline = "top";
   g.fillStyle = color;
   g.fillText(text, pad, pad);
-  sprite = { canvas, width, w, h, pad };
+  sprite = { canvas, g, width, w, h, pad, at: textSpriteNow() };
+  const drop = () => { if (textSprites.get(key) === sprite) textSprites.delete(key); };
+  try { canvas.addEventListener("contextlost", drop); canvas.addEventListener("contextrestored", drop); } catch {}
   textSprites.set(key, sprite);
   if (textSprites.size > TEXT_SPRITE_MAX) textSprites.delete(textSprites.keys().next().value);
   return sprite;

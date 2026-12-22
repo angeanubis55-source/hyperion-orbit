@@ -15424,7 +15424,13 @@ const BOT_GG_SWITCH_CLOSER2 = 0.72; // (0.85)^2 : ~15 % plus proche en distance.
 // vague Cubikon : le combat se fait en formation d'attaque normale.
 function botGalaxyIsFinishWave() {
   try {
-    return gateCompletionPending === true;
+    if (gateCompletionPending === true) return true;
+  } catch {}
+  // GG Hades : dès la mort de l'Emperor final (raid terminé).
+  try {
+    if (!isHadesRaid()) return false;
+    const st = getNetLowRaid();
+    return lowRaidClient.hadesOver === true || st?.phase === "done";
   } catch { return false; }
 }
 
@@ -15687,6 +15693,9 @@ function botHadesPick() {
   if (!best) return null;
   let cur = null;
   try { const t = Target.get(); if (t && pool.includes(t)) cur = t; } catch { cur = null; }
+  // Option « changer pour le plus proche » décochée : la cible en cours est
+  // gardée jusqu'à sa mort (comme dans les autres GG).
+  if (cur && Bot.ggNearestSwitch === false) return { kind: "npc", ref: cur };
   if (cur !== Bot.hadesTargetRef) { Bot.hadesTargetRef = cur; Bot.hadesTargetSince = performance.now(); }
   if (cur && botGgKeepCurrent(cur, best, Bot.hadesTargetSince)) return { kind: "npc", ref: cur };
   return { kind: "npc", ref: best };
@@ -15817,6 +15826,24 @@ function botTickGgRepair(dt, hpPct) {
   }
   botLowStopCombat();
   botApplyMoveProfile("flee");
+  // Personne autour (aucun NPC à moins de 2 000 m) : réparation sur place,
+  // inutile de faire le tour de la carte. Le grand rond reprend dès qu'un
+  // NPC s'approche.
+  let threatD = Infinity;
+  for (const e of enemies) {
+    if (!e || !(Number(e.hp) > 0) || e.isPetTarget || e._netPlayer || e._netPet) continue;
+    if (NPC_TYPES[e.type]?.lowRelay === true) continue;
+    const d = Math.hypot(e.x - player.x, e.y - player.y);
+    if (d < threatD) threatD = d;
+  }
+  if (threatD > 2000) {
+    moveTarget.active = false;
+    Bot.ggRepairDir = 0;
+    Bot.status = "Galaxy Gates — réparation";
+    Bot.target = `Sur place, personne autour — coque ${Math.round(hpPct)} % (reprise à ${resumeAt} %)`;
+    botRefreshHudThrottled(dt);
+    return true;
+  }
   // Nouveau point 4 fois par seconde (pas de zigzag d'une image à l'autre).
   Bot.ggRepairT = (Number(Bot.ggRepairT) || 0) - dt;
   if (Bot.ggRepairT <= 0 || !moveTarget.active) {
@@ -15847,6 +15874,8 @@ function botTickLow(dt, hpPct) {
     Bot.lowRepairing = false;
     botLowStopCombat();
     if (phase === "done" || phase === "failed") {
+      // Hades terminée : formation + config de fin (onglet Galaxy Gates).
+      if (hades && phase === "done") { try { botApplyGalaxyFinishFormation(); } catch {} }
       Bot.status = qz ? (phase === "done" ? `${tag} — terminée` : `${tag} — fermée`) : (phase === "done" ? "Low — terminée" : "Low — fermée");
       Bot.target = "Retour en cours…";
       moveTarget.active = false;
@@ -16019,9 +16048,37 @@ function botGgNpcVel(e, now) {
   }
   return v;
 }
+// Grand cercle seulement s'il y a du monde : 3 NPC ou plus à moins de
+// 1 500 m (hors boss protégé). Il en sort quand il en reste moins de 2 à
+// 1 800 m pendant 1 s. Sinon : kiting des maps (même distance, orbite
+// autour de la cible), inutile de faire le tour de la carte pour 1 ou 2 NPC.
+function botGgCrowded(now) {
+  let near = 0, keep = 0;
+  for (const e of enemies) {
+    if (!e || !(Number(e.hp) > 0) || e.isPetTarget || e._netPlayer || e._netPet) continue;
+    if (botNpcInvulnerable(e)) continue;
+    const d = Math.hypot(e.x - player.x, e.y - player.y);
+    if (d < 1500) near++;
+    if (d < 1800) keep++;
+  }
+  const st = Bot.ggCrowd || (Bot.ggCrowd = { on: false, lowSince: 0 });
+  if (!st.on) {
+    if (near >= 3) { st.on = true; st.lowSince = 0; }
+  } else if (keep < 2) {
+    if (!st.lowSince) st.lowSince = now;
+    if (now - st.lowSince > 1000) { st.on = false; st.lowSince = 0; }
+  } else st.lowSince = 0;
+  return st.on;
+}
 function botGgFlowMove(npc, standD) {
-  if (!botGgIsFight()) { Bot.ggFlow = null; Bot.ggVel = null; return false; }
+  if (!botGgIsFight()) { Bot.ggFlow = null; Bot.ggVel = null; Bot.ggCrowd = null; return false; }
   const now = performance.now();
+  if (!botGgCrowded(now)) {
+    // Retour au kiting des maps : cap de cercle oublié (repartira du cap
+    // du moment), vitesses NPC gardées.
+    if (Bot.ggFlow) { Bot.ggFlow.hx = 0; Bot.ggFlow.hy = 0; Bot.ggFlow.next = 0; }
+    return false;
+  }
   const W = WORLD.w, H = WORLD.h, M = 200;
   const range = Math.max(140, Number(playerRange) || 0);
   let slow = 1;
@@ -16081,7 +16138,7 @@ function botGgFlowMove(npc, standD) {
     }
     return { x: qx, y: qy };
   };
-  const tooFar = range - 15, tooNear = keepD - 60;
+  const tooFar = range - 8, tooNear = keepD - 20;
   let best = null, bestS = Infinity;
   for (let i = 0; i < BOT_GG_FLOW_DIRS; i++) {
     const a = i * Math.PI * 2 / BOT_GG_FLOW_DIRS;
@@ -18308,7 +18365,10 @@ function tickBotCore(dt) {
     if (engaging) Bot.aggroId = npc.id;
     const targetCanShoot = (Number(npc.shootRange) || Number(NPC_TYPES[npc.type]?.shootRange) || 0) > 0;
     const passive = !targetCanShoot && !isGgCombat0 && engaging !== true && Bot.aggroId !== npc.id && Bot.chaseId !== npc.id;
-    const standD = passive ? Math.min(fullD, 250) : fullD;
+    // GG / Hades : toujours à la portée laser max (le plus loin possible de
+    // la cible tout en tirant), jamais plus près que nécessaire.
+    const ggMaxRange = botGgIsFight() ? Math.max(fullD, botEngageRange() - 12) : fullD;
+    const standD = passive ? Math.min(fullD, 250) : ggMaxRange;
     if (d < standD - 12) Bot.rangeRecovering = true;
     else if (d >= standD + 20) Bot.rangeRecovering = false;
     const mustRetreat = Bot.rangeRecovering === true;
@@ -31390,7 +31450,40 @@ function updatePet(dt) {
   petState.fireCd = 1 / Math.max(0.001, player.baseFireRate * player.fireRateMult);
 }
 
+// Dernier palier P.E.T : base NIVEAU5 + pièces NIVEAU6_5 précomposées dans
+// un canvas. Clé = les 2 images (niveau, design, frame) : avant, la clé était
+// la frame seule, partagée entre tous les P.E.T affichés (le nôtre et ceux
+// des alliés, designs différents). Un canvas peut aussi perdre son contenu
+// (contexte perdu : GPU, mémoire, fenêtre réduite) : le P.E.T devenait
+// invisible, seule sa flamme restait. Recomposé dès que le contexte est
+// perdu, et au moins toutes les 30 s.
 const petCombinedFrames = new Map();
+const PET_COMPOSITE_TTL_MS = 30000;
+function petCompositeFrame(baseImage, image) {
+  if (!isImgReady(baseImage) || !isImgReady(image)) return null;
+  const key = `${baseImage.src || ""}|${image.src || ""}`;
+  const now = performance.now();
+  let entry = petCombinedFrames.get(key);
+  if (entry && (entry.g?.isContextLost?.() === true || now - entry.at > PET_COMPOSITE_TTL_MS)) {
+    petCombinedFrames.delete(key);
+    entry = null;
+  }
+  if (!entry) {
+    const canvas = document.createElement("canvas");
+    canvas.width = PET_DRAW_W;
+    canvas.height = PET_DRAW_H;
+    const g = canvas.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    g.drawImage(baseImage, 0, 0, PET_DRAW_W, PET_DRAW_H);
+    g.drawImage(image, 0, 0, PET_DRAW_W, PET_DRAW_H);
+    entry = { canvas, g, at: now };
+    petCombinedFrames.set(key, entry);
+    const drop = () => { if (petCombinedFrames.get(key) === entry) petCombinedFrames.delete(key); };
+    try { canvas.addEventListener("contextlost", drop); canvas.addEventListener("contextrestored", drop); } catch {}
+    if (petCombinedFrames.size > 256) petCombinedFrames.delete(petCombinedFrames.keys().next().value);
+  }
+  return entry.canvas;
+}
 
 function getPetSpriteFrame() {
   return ((angleToFrameIndex(petState.angle, 32) + 16) % 32) + 1;
@@ -31841,17 +31934,7 @@ function drawPet(ox, oy) {
   let sprite = image;
   if (baseImage) {
     // Précomposer les deux couches pour ne jamais afficher l'extension seule.
-    sprite = petCombinedFrames.get(frame);
-    if (!sprite && isImgReady(baseImage) && isImgReady(image)) {
-      sprite = document.createElement("canvas");
-      sprite.width = PET_DRAW_W;
-      sprite.height = PET_DRAW_H;
-      const composite = sprite.getContext("2d");
-      composite.imageSmoothingEnabled = false;
-      composite.drawImage(baseImage, 0, 0, PET_DRAW_W, PET_DRAW_H);
-      composite.drawImage(image, 0, 0, PET_DRAW_W, PET_DRAW_H);
-      petCombinedFrames.set(frame, sprite);
-    }
+    sprite = petCompositeFrame(baseImage, image);
     if (!sprite) sprite = isImgReady(baseImage) ? baseImage : null;
   }
   if (sprite && (baseImage || isImgReady(sprite))) {
@@ -31925,17 +32008,7 @@ function drawTbrClones(ox, oy, remote = null) {
     ctx.translate(0, petBobY);
     let sprite = image;
     if (baseImage) {
-      sprite = petCombinedFrames.get(frame);
-      if (!sprite && isImgReady(baseImage) && isImgReady(image)) {
-        sprite = document.createElement("canvas");
-        sprite.width = PET_DRAW_W;
-        sprite.height = PET_DRAW_H;
-        const composite = sprite.getContext("2d");
-        composite.imageSmoothingEnabled = false;
-        composite.drawImage(baseImage, 0, 0, PET_DRAW_W, PET_DRAW_H);
-        composite.drawImage(image, 0, 0, PET_DRAW_W, PET_DRAW_H);
-        petCombinedFrames.set(frame, sprite);
-      }
+      sprite = petCompositeFrame(baseImage, image);
       if (!sprite) sprite = isImgReady(baseImage) ? baseImage : null;
     }
     if (sprite && (baseImage || isImgReady(sprite))) {
@@ -44702,6 +44775,8 @@ function drawMinimap() {
     isZoneMap,
     safeZone: zoneSafe,
     walls: zoneWalls,
+    // GG Hades : contour du sas toujours visible (murs ouverts en phase).
+    outline: String(window.__CURRENT_MAP_ID__ || "").toLowerCase() === "hades" ? (lowLayout()?.gateBox || null) : null,
     // Low : plus de cercle d'objectif, les ronds de couleur des relais font foi.
     rallyZone: null,
     // Relais de la Low : jamais en point NPC, toujours affichés via
@@ -47232,20 +47307,10 @@ function drawNetplayRemotes(ox, oy) {
           const pbase = pbaseSrc ? getCachedImage(pbaseSrc) : null;
           let psprite = pimg;
           if (pbase) {
-            psprite = petCombinedFrames.get(pframe);
-            if (!psprite && isImgReady(pbase) && isImgReady(pimg)) {
-              psprite = document.createElement("canvas");
-              psprite.width = PET_DRAW_W;
-              psprite.height = PET_DRAW_H;
-              const pcomposite = psprite.getContext("2d");
-              pcomposite.imageSmoothingEnabled = false;
-              pcomposite.drawImage(pbase, 0, 0, PET_DRAW_W, PET_DRAW_H);
-              pcomposite.drawImage(pimg, 0, 0, PET_DRAW_W, PET_DRAW_H);
-              petCombinedFrames.set(pframe, psprite);
-            }
+            psprite = petCompositeFrame(pbase, pimg);
             if (!psprite) psprite = isImgReady(pbase) ? pbase : null;
           }
-          if (!isImgReady(pimg) || (pbase && !isImgReady(pbase) && !petCombinedFrames.get(pframe))) {
+          if (!isImgReady(pimg) || (pbase && !isImgReady(pbase))) {
             // Sprite jamais vu sur cet ecran : on le charge (sinon le PET
             // de l'allie reste invisible alors que tout est recu).
             try { loadImage(psrc, { priority: true }); } catch {}

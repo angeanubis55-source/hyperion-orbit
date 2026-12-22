@@ -5428,6 +5428,7 @@ export default {
     "GG — coque à {0} % : réparation en grand rond": "GG — skrov på {0} %: reparation i stor cirkel",
     "GG — réparé ({0} %) : reprise du combat": "GG — reparerad ({0} %): striden återupptas",
     "Grand rond — coque {0} % (reprise à {1} %)": "Stor cirkel — skrov {0} % (åter vid {1} %)",
+    "Sur place, personne autour — coque {0} % (reprise à {1} %)": "På plats, ingen i närheten — skrov {0} % (åter vid {1} %)",
     "Contournement par la radiation — coque {0} %": "Omväg genom strålningen — skrov {0} %",
     "Low — vers {0}": "Low — mot {0}",
     "Réparé ({0} %) — reprise du farm": "Reparerad ({0} %) — återupptar farmning",

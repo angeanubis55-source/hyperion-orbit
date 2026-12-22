@@ -5428,6 +5428,7 @@ export default {
     "GG — coque à {0} % : réparation en grand rond": "GG — 船体 {0} %：大旋回で修理",
     "GG — réparé ({0} %) : reprise du combat": "GG — 修理完了（{0} %）：戦闘再開",
     "Grand rond — coque {0} % (reprise à {1} %)": "大旋回 — 船体 {0} %（{1} % で復帰）",
+    "Sur place, personne autour — coque {0} % (reprise à {1} %)": "その場で修理、周囲に敵なし — 船体 {0} %（{1} % で復帰）",
     "Contournement par la radiation — coque {0} %": "放射線経由で回避 — 船体 {0} %",
     "Low — vers {0}": "Low — {0} へ移動",
     "Réparé ({0} %) — reprise du farm": "修理完了（{0} %）— ファーム再開",
