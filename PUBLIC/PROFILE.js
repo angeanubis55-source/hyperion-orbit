@@ -3198,7 +3198,14 @@ function renderExtrasRoulette(user, host = null) {
       if (owned > 0) return `<div class="moduleHistoryEmpty">Aucun module possédé pour ces filtres.</div>`;
       return `<div class="moduleHistoryEmpty">Aucun module possédé pour le moment.</div>`;
     }
-    const list = history.slice().reverse();
+    // Du plus récent (en haut) au plus ancien (en bas), selon la date
+    // d'obtention. Les modules ajoutés hors historique (plus vieux que les
+    // 500 derniers tirages, quêtes...) se rangent à leur date, plus en tête.
+    // Sans date : rangés comme les plus anciens. Égalité : ordre d'origine.
+    const list = history
+      .map((module, index) => ({ module, index, at: Math.max(0, Number(module?.createdAt) || 0) }))
+      .sort((a, b) => (b.at - a.at) || (b.index - a.index))
+      .map((row) => row.module);
     historyCurrentList = list;
     // Les rafraîchissements réseau ne doivent pas réduire une liste déjà
     // déroulée de 40/60 lignes à son premier paquet de 20 lignes.
