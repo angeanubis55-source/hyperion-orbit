@@ -97,6 +97,11 @@ const SHUFFLE_THREAT_TYPES = new Set([
 const THREAT_SHUFFLE_MS = 3000;
 // Boss QZ (Gygerim Overlord) : 1 tir toutes les 2 s, cadence fixe.
 const QZ_BOSS_SHOT_INTERVAL_S = 2;
+// GG Hades : les 3 Emperor (et les faux Lordakium, copies exactes) tirent
+// 1 fois par seconde pile, chaque tir sur un joueur au hasard à portée
+// (le même peut être visé plusieurs fois de suite).
+const HADES_EMPEROR_TYPES = new Set(["npc_Emperor_Sibelon", "npc_Emperor_Lordakium", "npc_Hades_Emperor_Kristallon"]);
+const HADES_EMPEROR_SHOT_INTERVAL_S = 1;
 // Hystérésis du top dégâts : il faut dépasser la cible actuelle de 25 %.
 const THREAT_OVERTAKE_MULT = 1.25;
 // Halo Mindfire : pulsation + dévoilage camouflage, toutes les 1 s, rayon 1200.
@@ -1552,6 +1557,23 @@ export class ZoneNpcSim {
   }
 
   // Tir du boss QZ : toujours diffusé (portée illimitée), cible = joueur.
+  isHadesEmperor(e) {
+    return !!e && HADES_EMPEROR_TYPES.has(String(e.type)) && String(this.mapId).split("#")[0] === "hades";
+  }
+
+  // Joueur au hasard parmi ceux à portée de tir (attaquables).
+  hadesEmperorShotTarget(e, nowMs) {
+    const range = Math.max(0, Number(e.shootRange) || 0);
+    const pool = [];
+    for (const [pid, p] of this.players) {
+      if (!p || p.dead) continue;
+      if (!this.validTarget(p) && !this.retaliationOpen(e, pid, nowMs)) continue;
+      if (Math.hypot(Number(p.x) - e.x, Number(p.y) - e.y) > range) continue;
+      pool.push({ id: String(pid), x: Number(p.x) || 0, y: Number(p.y) || 0 });
+    }
+    return pool.length ? pool[(Math.random() * pool.length) | 0] : null;
+  }
+
   pushQzBossShotFx(e, chase) {
     try {
       if (this.shotFx.length > 48) this.shotFx.shift();
@@ -3574,6 +3596,13 @@ drainPlayerHits() {
         const qzChase = keep || this.qzBossFarTarget(e, nowMs);
         if (qzChase) { chase = qzChase; e.chaseId = qzChase.id; }
       }
+      // GG Hades : au moment du tir, la cible est tirée au sort parmi les
+      // joueurs à portée (la poursuite, elle, ne change pas).
+      const hadesEmp = !frozen && this.isHadesEmperor(e);
+      if (hadesEmp && e.shootCd <= 0) {
+        const pick = this.hadesEmperorShotTarget(e, nowMs);
+        if (pick) chase = pick;
+      }
       const chasePlayer = chase ? this.players.get(String(chase.id)) : null;
       const chaseTargetOk = this.validTarget(chasePlayer) || this.retaliationOpen(e, chase ? chase.id : null, nowMs);
       // shootWithCreed (Hitac Givré) : tire aussi en plus de ses aptitudes.
@@ -3586,6 +3615,7 @@ drainPlayerHits() {
           if (e.qzBoss === true) e.qzLastShotId = String(chase.id);
           // Boss QZ : cadence fixe, 1 tir toutes les 2 s pile.
           if (e.qzBoss === true) e.shootCd = QZ_BOSS_SHOT_INTERVAL_S;
+          else if (hadesEmp) e.shootCd = HADES_EMPEROR_SHOT_INTERVAL_S;
           else e.shootCd = e.jpc ? JPC_LASER.interval : (1 / Math.max(0.001, e.shootRate)) * (0.85 + Math.random() * 0.3);
           if (e.jpc) this.jpcStartVolley(e, chase.id, true, nowMs, nowMs < Number(e.jpcX6Until || 0) ? "x6" : "x4");
           for (let shot = 0; shot < e.burst; shot++) {
@@ -3610,6 +3640,9 @@ drainPlayerHits() {
           // Boss QZ : le tir est diffusé à toute la room (même cible, même
           // instant sur tous les écrans ; les clients ne tirent plus seuls).
           if (e.qzBoss === true) this.pushQzBossShotFx(e, chase);
+          // Emperor Hades : même diffusion (cible tirée au sort, tous les
+          // écrans voient le tir partir vers le même joueur au même instant).
+          if (hadesEmp) this.pushQzBossShotFx(e, chase);
           // Roquette standard toutes les secondes en riposte, comme les
           // vrais joueurs.
           if (e.jpc && chasePlayer && nowMs >= Number(e.jpcRocketAt || 0)) {

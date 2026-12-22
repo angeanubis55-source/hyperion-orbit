@@ -109,11 +109,9 @@ export function hadesRaidContinueSpot(key, state, pid = null) {
   if (!state || state.pvpDead === true || !(Number(state.hp) > 0)) return null;
   if (Math.hypot(Number(state.x) - HADES_CONTINUE_PORTAL.x, Number(state.y) - HADES_CONTINUE_PORTAL.y) > 600) return null;
   if (pid != null) r.continued.add(String(pid));
-  const b = HADES_GATE_BOX;
-  return {
-    x: Math.round(b.x1 + 250 + Math.random() * (b.x2 - b.x1 - 500)),
-    y: Math.round(b.y1 + 250 + Math.random() * (b.y2 - b.y1 - 500)),
-  };
+  // Arrivée au centre du portail de retour X-1 (centre du sas) ; le bot /
+  // le joueur se replace ensuite lui-même.
+  return { x: Math.round(HADES_ENTRY_POINT.x), y: Math.round(HADES_ENTRY_POINT.y) };
 }
 
 // Sauvegarde (redémarrage serveur) : phases terminées. Reprise = attente

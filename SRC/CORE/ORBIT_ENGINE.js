@@ -12770,7 +12770,9 @@ function botLoadConfig() {
     if (botGgGateIds().includes(data.ggCfgGate)) Bot.ggCfgGate = data.ggCfgGate;
     if (Array.isArray(data.ggGates)) Bot.ggGates = new Set(data.ggGates.map(String).filter((id) => botGgGateIds().includes(id)));
     if (Array.isArray(data.ggSpinWheels)) {
-      const groups = new Set(["ensemble", "zeta", "kappa"]);
+      // Mêmes roues que BOT_GG_SPIN_GROUPS (Hades compris : il manquait ici,
+      // la roue Hades se décochait à chaque rechargement de la config).
+      const groups = new Set(["ensemble", "zeta", "kappa", "hades"]);
       Bot.ggSpinWheels = new Set(data.ggSpinWheels.map(String).filter((g) => groups.has(g)));
     }
     if (typeof data.ggSpin === "boolean") Bot.ggSpin = data.ggSpin;
@@ -13906,18 +13908,9 @@ function botSyncNpcCatalog(rows = botNpcCatalog()) {
     for (const t of row.types) Bot.npcAllow.add(t);
     changed = true;
   }
-  const keys = new Set(rows.map((row) => row.key));
-  for (const key of [...Bot.npcRowsKnown]) {
-    if (keys.has(key)) continue;
-    Bot.npcRowsKnown.delete(key);
-    changed = true;
-  }
-  const known = new Set(rows.flatMap((row) => row.types));
-  for (const t of [...Bot.npcAllow]) {
-    if (known.has(t)) continue;
-    Bot.npcAllow.delete(t);
-    changed = true;
-  }
+  // Lignes / types absents de la liste actuelle (event terminé, liste
+  // partielle au démarrage) : choix CONSERVÉS. Avant, ils étaient purgés :
+  // la case sautait, puis la ligne revenait « nouvelle » et cochée d'office.
   if (changed) botSaveConfig();
 }
 
@@ -15640,11 +15633,42 @@ function botQzPick() {
   return null;
 }
 
+// GG / Hades : « le plus proche » mesuré depuis là où le vaisseau sera dans
+// ~0,6 s (vitesse actuelle), pas depuis sa position figée. En tournant à
+// pleine vitesse, une boule devant est donc préférée à une boule derrière
+// à même distance (plus de demi-tour pour aller chercher la mauvaise).
+const BOT_GG_LEAD_S = 0.6;
+function botGgLeadPoint() {
+  const vx = Number(player.vx) || 0, vy = Number(player.vy) || 0;
+  return {
+    x: clamp(player.x + vx * BOT_GG_LEAD_S, 0, WORLD.w),
+    y: clamp(player.y + vy * BOT_GG_LEAD_S, 0, WORLD.h),
+  };
+}
+function botGgLeadDist(e, lead) {
+  return Math.hypot(e.x - lead.x, e.y - lead.y);
+}
+// NPC attaquable le plus proche du point d'avance (liste complète, exact).
+// d2 = carré de cette distance. Repli : boss protégé comme repère.
+function botGgNearestLead() {
+  const lead = botGgLeadPoint();
+  let best = null, bestD = Infinity, fb = null, fbD = Infinity;
+  for (const e of enemies) {
+    if (!e || !(Number(e.hp) > 0) || e.isPetTarget || e._netPlayer || e._netPet) continue;
+    const d = botGgLeadDist(e, lead);
+    if (botNpcInvulnerable(e)) { if (d < fbD) { fbD = d; fb = e; } continue; }
+    if (d < bestD) { bestD = d; best = e; }
+  }
+  if (best) return { npc: best, d2: bestD * bestD };
+  return fb ? { npc: fb, d2: fbD * fbD } : null;
+}
+
 // Visée Hades (prime sur la liste des NPC cochés) : toujours le NPC le plus
-// proche (vagues, spores, Emperor). Les faux Emperor Lordakium sont
+// proche (vagues, spores, Emperor), mesuré depuis le point d'avance. Les faux Emperor Lordakium sont
 // indiscernables (même type, mêmes PV) : le bot tape le plus proche comme
 // un joueur qui devine, un faux touché explose (et soigne le vrai).
 function botHadesPick() {
+  const lead = botGgLeadPoint();
   let best = null, bestD = Infinity;
   const pool = [];
   for (const e of enemies) {
@@ -15652,17 +15676,19 @@ function botHadesPick() {
     try { if (isOwnPetTarget(e)) continue; } catch {}
     if (botNpcInvulnerable(e)) continue;
     pool.push(e);
-    const d = Math.hypot(e.x - player.x, e.y - player.y);
+    const d = botGgLeadDist(e, lead);
     if (d < bestD) { bestD = d; best = e; }
   }
   if (!best) return null;
   let cur = null;
   try { const t = Target.get(); if (t && pool.includes(t)) cur = t; } catch { cur = null; }
   if (cur && cur !== best) {
+    // Portée : distance réelle ; comparaison : même mesure (point d'avance).
     const dCur = Math.hypot(cur.x - player.x, cur.y - player.y);
+    const cCur = botGgLeadDist(cur, lead);
     let reach = 700;
     try { reach = botEngageRange(); } catch {}
-    const muchCloser = bestD < dCur * 0.65 && dCur - bestD > 200;
+    const muchCloser = bestD < cCur * 0.65 && cCur - bestD > 200;
     if (dCur <= reach + 20 && !muchCloser) return { kind: "npc", ref: cur };
   }
   return { kind: "npc", ref: best };
@@ -17828,7 +17854,7 @@ function tickBotCore(dt) {
       const t = Target.get();
       if (t && !t.isPetTarget && Number(t.hp) > 0 && enemies.includes(t)) cur = t;
     } catch { cur = null; }
-    const nearest = botNearestAnyNpc();
+    const nearest = botGgNearestLead();
     // Cible actuelle devenue invulnérable (Devourer sous gardes) alors
     // qu'un autre NPC est attaquable : on la lâche tout de suite.
     if (cur && botNpcInvulnerable(cur) && nearest?.npc && !botNpcInvulnerable(nearest.npc)) cur = null;
@@ -17846,10 +17872,11 @@ function tickBotCore(dt) {
       if (cur && nearest && nearest.npc !== cur) {
         const dCur = Math.hypot(cur.x - player.x, cur.y - player.y);
         const dNew = Math.sqrt(Math.max(0, Number(nearest.d2) || 0));
+        const cCur = botGgLeadDist(cur, botGgLeadPoint());
         let reach = 700;
         try { reach = botEngageRange(); } catch {}
         const curInRange = dCur <= reach + 20;
-        const muchCloser = dNew < dCur * 0.65 && dCur - dNew > 200;
+        const muchCloser = dNew < cCur * 0.65 && cCur - dNew > 200;
         const heldMs = performance.now() - (Number(Bot.ggTargetSince) || 0);
         if (curInRange && (!muchCloser || heldMs < 1500)) found = { npc: cur };
       }
@@ -19778,9 +19805,18 @@ function renderRefineryWindow(message = "") {
 
 // Le compte est initialise plus bas : restaurer les preferences apres le
 // montage du moteur, avant le premier rendu des cartes.
-queueMicrotask(() => { try {
+// La clé dépend du compte : tant qu'il n'est pas connu (clé « local »), on
+// réessaie (500 ms, 30 s max) au lieu de repartir sur des cases décochées
+// (les réglages sautaient « des fois » après un refresh / une mise à jour).
+let refineryPrefsRestoreTries = 0;
+function restoreRefineryPrefs() { try {
   if (ui.refineryAuto) ui.refineryAuto.checked = localStorage.getItem("orbit_refinery_auto") === "1";
-  const stored = JSON.parse(localStorage.getItem(refineryEquipmentPrefsKey()) || "null");
+  const key = refineryEquipmentPrefsKey();
+  if (key.endsWith(":local") && ++refineryPrefsRestoreTries <= 60) {
+    window.setTimeout(restoreRefineryPrefs, 500);
+    return;
+  }
+  const stored = JSON.parse(localStorage.getItem(key) || "null");
   if (stored) {
     if (ui.refineryAutoUpgrades) ui.refineryAutoUpgrades.checked = stored.enabled === true;
     for (const slot of UPGRADE_SLOTS) {
@@ -19791,7 +19827,8 @@ queueMicrotask(() => { try {
   }
   // La fenêtre BOT (onglet Soute) affiche ces mêmes réglages.
   botSyncRefineryUi();
-} catch {} });
+} catch {} }
+queueMicrotask(restoreRefineryPrefs);
 ui.refineryAutoUpgrades?.addEventListener("change", async () => {
   saveRefineryEquipmentPrefs();
   if (ui.refineryAutoUpgrades.checked) { saveProgressNow(); await maybeRefineryAuto(); }
@@ -23273,18 +23310,22 @@ function getInteractivePortals() {
 function isZonePortalAvailable(ptl) {
   // GG Hades : portails de fin de phase (gauche continuer / droite base),
   // seulement entre deux phases.
+  // Dès que SOI-MÊME on a passé le portail de gauche, on voit « l'autre
+  // côté » tout de suite (sans attendre le groupe) : plus de portails de
+  // fin de phase, mais le sas et le portail de retour central.
   if (ptl?.hadesStage === true) {
     try {
       const st = getNetLowRaid();
-      return isHadesRaid() && st?.phase === "idle" && Number(st.step) > 0 && Number(st.step) < Number(st.totalSteps || 3);
+      return isHadesRaid() && st?.phase === "idle" && Number(st.step) > 0 && Number(st.step) < Number(st.totalSteps || 3)
+        && !hadesSelfPassed();
     } catch { return false; }
   }
   // Hades : entre deux phases, le portail d'entrée (au même endroit) laisse
-  // la place aux 2 portails de fin de phase.
+  // la place aux 2 portails de fin de phase, jusqu'à son propre passage.
   if (ptl?.id === "p_hades_return") {
     try {
       const st = getNetLowRaid();
-      if (isHadesRaid() && st?.phase === "idle" && Number(st.step) > 0) return false;
+      if (isHadesRaid() && st?.phase === "idle" && Number(st.step) > 0 && !hadesSelfPassed()) return false;
       // Fin de la Hades (terminée / perdue) : retour X-1 automatique, pas de portail.
       if (isHadesRaid() && (st?.phase === "done" || st?.phase === "failed")) return false;
     } catch {}
@@ -29246,7 +29287,11 @@ function nearestSpatialNpc(x, y, predicate, maxRadius = 0) {
       const d2 = dist2(x, y, item.x, item.y);
       if (d2 < bestD2) { best = item; bestD2 = d2; }
     }
-    if (best || radius >= limit) return best ? { item: best, d2: bestD2 } : null;
+    // Exact : la grille renvoie des cases entières qui débordent du cercle.
+    // Un candidat hors du rayon (coin de case à 1 800 px) n'est retenu qu'une
+    // fois le cercle élargi jusqu'à lui (un autre à 1 500 px pouvait exister
+    // hors des cases fouillées : le bot fonçait vers le mauvais).
+    if ((best && bestD2 <= radius * radius) || radius >= limit) return best ? { item: best, d2: bestD2 } : null;
     radius = Math.min(limit, radius * 2);
   }
   return null;
@@ -29272,7 +29317,7 @@ function nearestSpatialCollectable(x, y, predicate, maxRadius = 0) {
       const d2 = dist2(x, y, item.x, item.y);
       if (d2 < bestD2) { best = item; bestD2 = d2; }
     }
-    if (best || radius >= limit) return best ? { item: best, d2: bestD2 } : null;
+    if ((best && bestD2 <= radius * radius) || radius >= limit) return best ? { item: best, d2: bestD2 } : null;
     radius = Math.min(limit, radius * 2);
   }
   return null;
@@ -39051,6 +39096,8 @@ function hadesSelfPassed(sides = hadesIntermissionSides()) {
 // Joueur distant de l'autre côté du portail : masqué temporairement (pas de
 // va-et-vient visible pendant que chacun passe le portail).
 function hadesRemoteHidden(r, sides = hadesIntermissionSides()) {
+  // Saut du portail de gauche en cours : invisible jusqu'à l'arrivée.
+  if (r?.hjump === true) return true;
   if (!sides || !r) return false;
   return sides.has(String(r.id)) !== hadesSelfPassed(sides);
 }
@@ -45084,8 +45131,14 @@ function shouldPlayNetVolleySound(ev) {
 // adoptés du serveur ; un autre joueur : visuel _netFriend). Jamais de MISS.
 const QZ_BOSS_SHOT_BASE_SPEED = 3200; // laser joueur : 4000
 const QZ_BOSS_SHOT_DIST_GAIN = 0.8;   // laser joueur : 1.0
+// GG Hades : Emperor dont les tirs viennent du serveur (voir NPC_ROOM).
+const HADES_EMPEROR_SHOOTERS = new Set(["npc_Emperor_Sibelon", "npc_Emperor_Lordakium", "npc_Hades_Emperor_Kristallon"]);
+function isHadesEmperorShooter(e) {
+  return !!e && HADES_EMPEROR_SHOOTERS.has(String(e.type || "")) && currentMapId().toLowerCase() === "hades";
+}
+
 function spawnQzBossShotVisual(ev, from) {
-  const cfg = NPC_TYPES.npc_Gygerim_Overlord || {};
+  const cfg = NPC_TYPES[from?.type || ev?.npcType] || NPC_TYPES.npc_Gygerim_Overlord || {};
   const sx0 = Number(from?.x ?? ev.x), sy0 = Number(from?.y ?? ev.y);
   const tuid = String(ev.tuid || "");
   const mine = tuid === String(netMyId());
@@ -45160,6 +45213,7 @@ function spawnNetShotVisual(ev) {
   if (ev && ev.npcShot === true) {
     const from = enemies.find(e => e?.hp > 0 && e._netUid === String(ev.by || ""));
     if (String(ev.npcType || from?.type || "") === "npc_Gygerim_Overlord") { spawnQzBossShotVisual(ev, from); return; }
+    if (isHadesEmperorShooter(from || { type: ev.npcType })) { spawnQzBossShotVisual(ev, from); return; }
     if (String(ev.key || "") === "ffcannon") { spawnNetFrostfatherShot(ev, from); return; }
     const target = enemies.find(e => e?.hp > 0 && e._netUid === String(ev.tuid || ""));
     if (!target) return;
@@ -50152,6 +50206,8 @@ function enemyShoot(e, dt, combatTarget = player) {
   // Multi : ses tirs viennent du serveur (évènement "shot", spawnNetShotVisual),
   // même cible et même instant pour tous ; aucun tir local.
   if (qzBossShot && e._netUid && isSharedZone()) return;
+  // Emperor Hades : 1 tir/s serveur sur un joueur au hasard à portée.
+  if (isHadesEmperorShooter(e) && e._netUid && isSharedZone()) return;
   // Frostfather (Hiver Éternel) : son canon vient du serveur en multi ;
   // en solo, 1 tir/s sur le joueur à portée du canon (visuel du canon).
   const ffCannon = NPC_TYPES[e.type]?.frostfatherCannon || null;
@@ -52066,7 +52122,16 @@ if (movementLocked) {
   try { tickHangarSwap(dt); } catch (error) { console.warn("Hangar swap tick:", error); }
   try { tickStarJump(dt); } catch (error) { console.warn("Star jump tick:", error); }
   try { tickLowRaidClient(); } catch (error) { console.warn("Low raid tick:", error); }
-  try { tickBot(dt); } catch (error) { console.warn("BOT tick:", error); }
+  // Vue figée (entrée Hades) : le vaisseau reste posé au centre, le bot
+  // attend (sinon il repartait derrière l'image figée et on se voyait
+  // déjà déplacé au dégel).
+  if (viewFrozen()) {
+    moveTarget.active = false;
+    player.vx = 0;
+    player.vy = 0;
+  } else {
+    try { tickBot(dt); } catch (error) { console.warn("BOT tick:", error); }
+  }
   if (started) {
     try { tickSkylabProduction(dt); } catch (error) { console.warn("Skylab tick:", error); }
     try { tickAuctionDisplay(); } catch (error) { console.warn("Auction display:", error); }

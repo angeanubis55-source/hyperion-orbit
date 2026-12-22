@@ -2238,6 +2238,8 @@ export function ensureNetplayConnection() {
           hswapId: swapId,
           x, y,
           motionBlocked, teleportSeq,
+          // GG Hades : saut du portail de gauche en cours (masqué).
+          hjump: p.hj === 1,
           vx: svx,
           vy: svy,
           // CPU CL04K-XL distant : vaisseau non rendu (point + proxy gardés).
