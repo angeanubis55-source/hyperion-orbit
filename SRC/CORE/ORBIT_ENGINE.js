@@ -294,6 +294,7 @@ import { LOCK_GOLD_SPR, LOCK_VIOLET_SPR } from "../../UI/UI_SPRITES.js";
 import { ROCKET_IDS, ROCKET_TYPES, getRocketType, rocketDockIcon, rocketFlightLife, rocketLaunchSpeed, rocketShopIcon } from "../../COMBAT/ROCKET_TYPES.js";
 import { SFX_SOUND_NAMES } from "./SFX.js";
 import { createWorldClock } from "../SIM/WORLD_CLOCK.js";
+import { reliableTimeout, safeReload } from "./SAFE_RELOAD.js";
 import {
   UNIVERSE_KEY,
   applyNpcDensityToCamps,
@@ -25606,10 +25607,11 @@ function forceReloadAfterServerRestart() {
   versionReloadArmed = true;
   try { armRestartShield(); } catch {}
   try { showNotification("Serveur redémarré — actualisation automatique…", 3, "info"); } catch {}
-  setTimeout(() => {
+  reliableTimeout(() => {
     try { saveStateImmediate(); } catch {}
     try { saveProgressNow(); } catch {}
-    setTimeout(() => { try { location.reload(); } catch {} }, 1000);
+    // Recharge seulement quand le serveur sert la page (sinon page blanche).
+    safeReload({ delayMs: 1000 });
   }, 2000);
 }
 window.addEventListener("orbit:server-restarted", forceReloadAfterServerRestart);
@@ -25639,11 +25641,12 @@ function armVersionReload(srv, mine) {
   versionReloadArmed = true;
   try { armRestartShield(); } catch {}
   try { showNotification(`Mise à jour du jeu reçue (v${mine} → v${srv}) — actualisation dans 5 s…`, 5, "info"); } catch {}
-  setTimeout(() => {
+  reliableTimeout(() => {
     try { saveStateImmediate(); } catch {}
     try { saveProgressNow(); } catch {}
-    // Laisse le push réseau partir avant de couper.
-    setTimeout(() => { try { location.reload(); } catch {} }, 1500);
+    // Laisse le push réseau partir avant de couper ; puis attend un serveur
+    // prêt et stable (git pull + redémarrage en cours = page blanche).
+    safeReload({ delayMs: 1500 });
   }, 5000);
 }
 // Retour d'onglet (veille téléphone...) : le WS peut être mort, donc le
@@ -56498,6 +56501,8 @@ function npcTypesForCurrentSector() {
 }
 
 async function prepareGameAssets() {
+  // Garde de démarrage (index.html) : le moteur a bien chargé.
+  try { window.__ORBIT_BOOTED__ = true; sessionStorage.removeItem("orbit_boot_retry"); } catch {}
   if (assetsPrepared) return;
   if (ui.loadingOverlay) ui.loadingOverlay.style.display = "block";
   if (ui.loadingStatus) ui.loadingStatus.textContent = "Chargement du secteur actuel…";
@@ -58841,6 +58846,9 @@ function releaseBackgroundActivityLock() {
   try { if (bgActivityRelease) bgActivityRelease(); } catch {}
   bgActivityRelease = null;
 }
+// Page (re)chargée déjà masquée (rechargement auto fenêtre réduite) : aucun
+// visibilitychange ne viendra, on prend le verrou tout de suite.
+try { if (document.visibilityState === "hidden") holdBackgroundActivityLock(); } catch {}
 
 window.addEventListener("storage", (e) => {
   if (e.key !== "orbit_sync") return;

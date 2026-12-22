@@ -8,6 +8,56 @@
   <link rel="icon" type="image/png" href="ASSETS/UI/LOGO_MINI.png" />
     <script>
     document.documentElement.classList.add("orbitBooting");
+    // Garde de démarrage : rechargement auto pendant une mise à jour serveur
+    // (fichier manquant, modules de 2 versions mélangées, serveur coupé) ->
+    // message + rechargement dès que le serveur répond 2 fois de suite, au
+    // lieu d'une page blanche. 5 essais max en 5 min (jamais de boucle).
+    // Désarmée dès que le moteur démarre (window.__ORBIT_BOOTED__).
+    (function () {
+      var KEY = "orbit_boot_retry", MAX = 5, armed = false;
+      function booted() { return window.__ORBIT_BOOTED__ === true; }
+      function retries() {
+        try {
+          var o = JSON.parse(sessionStorage.getItem(KEY) || "null");
+          return o && Date.now() - o.at < 300000 ? (o.n | 0) : 0;
+        } catch (e) { return 0; }
+      }
+      function say(text) {
+        var el = document.getElementById("loadingStatus");
+        if (el) el.textContent = text;
+        else document.addEventListener("DOMContentLoaded", function () { say(text); }, { once: true });
+      }
+      function recover() {
+        if (armed || booted()) return;
+        armed = true;
+        var n = retries();
+        if (n >= MAX) { say("Le jeu n'a pas pu démarrer. Actualise la page (Ctrl+F5)."); return; }
+        try { sessionStorage.setItem(KEY, JSON.stringify({ n: n + 1, at: Date.now() })); } catch (e) {}
+        say("Mise à jour du serveur en cours — rechargement automatique…");
+        var ok = 0;
+        (function loop() {
+          fetch(location.pathname + "?_probe=" + Date.now(), { method: "HEAD", cache: "no-store" })
+            .then(function (r) { return r.ok; }, function () { return false; })
+            .then(function (good) {
+              ok = good ? ok + 1 : 0;
+              if (ok >= 2) { location.reload(); return; }
+              setTimeout(loop, good ? 2000 : 3000);
+            });
+        })();
+      }
+      window.addEventListener("error", function (e) {
+        if (booted()) return;
+        var t = e && e.target;
+        if (t && t !== window && (t.tagName === "SCRIPT" || (t.tagName === "LINK" && t.rel === "stylesheet"))) { recover(); return; }
+        if (e && e.error instanceof SyntaxError) recover();
+      }, true);
+      window.addEventListener("unhandledrejection", function (e) {
+        if (booted()) return;
+        var msg = String((e && e.reason && e.reason.message) || (e && e.reason) || "");
+        if (/dynamically imported module|Importing a module script failed|module script/i.test(msg)) recover();
+      });
+      setTimeout(function () { if (!booted()) recover(); }, 120000);
+    })();
     // Le clic droit agit comme un clic gauche dans toute l'interface.
     // La capture prioritaire neutralise aussi les anciens menus contextuels.
     document.addEventListener("contextmenu", function (event) {

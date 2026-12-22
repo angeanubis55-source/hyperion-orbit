@@ -5,6 +5,7 @@
 
 import { NETWORK_TIMING_GRACE_SEC } from "./NETWORK_TIMING.js";
 import { sanitizeAbilityFxList } from "./ABILITY_FX.js";
+import { reliableTimeout, safeReload } from "./SAFE_RELOAD.js";
 
 // Tag d'aptitude des hits d'exécution (one-shots vérifiés serveur).
 // Borné strictement : tout le reste est ignoré à l'envoi comme en réception.
@@ -1346,8 +1347,9 @@ export function ensureNetplayConnection() {
       netAdminKickInbox.push({ title: "Session ouverte ailleurs", reason: "Ce compte est connecté dans un autre onglet ou appareil. Actualise cette page pour reprendre ici." });
     }
     if (noReconnect) return;
-    // Reconnect douce apres 3 s (serveur maison qui redemarre).
-    setTimeout(() => {
+    // Reconnect douce apres 3 s (serveur maison qui redemarre). Minuteur
+    // Worker : fenêtre réduite, un setTimeout pouvait attendre ~1 min.
+    reliableTimeout(() => {
       if (myGen !== wsGen) return; // une reconnect plus récente a déjà pris le relais
       connectTried = false;
       ensureNetplayConnection();
@@ -1429,7 +1431,9 @@ export function ensureNetplayConnection() {
             netServerRestartAt = Date.now();
             netLowRaid = null;
             try { window.dispatchEvent(new CustomEvent("orbit:server-restarted", { detail: { run: incomingRun } })); } catch {}
-            setTimeout(() => { try { location.reload(); } catch {} }, 5000);
+            // Filet si le moteur ne l'a pas déjà fait : recharge sûre (serveur
+            // prêt), minuteur non bridé même fenêtre réduite.
+            safeReload({ delayMs: 5000 });
             // Reboot serveur : sa simu NPC repart de zéro (seq remis à 1).
             // Purge déterministe du partagé + génération consommée par le
             // moteur (purge des cadavres réseau). Sans ça, un NPC tué avant
