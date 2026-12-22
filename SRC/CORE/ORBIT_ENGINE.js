@@ -15993,7 +15993,8 @@ const BOT_GG_FLOW_DIRS = 32;
 const BOT_GG_FLOW_TIMES = Object.freeze([0.3, 0.6, 0.9, 1.25, 1.8]);
 const BOT_GG_FLOW_EVAL_S = 0.15;
 function botGgIsFight() {
-  if (Bot.module === "galaxy" && rules?.mode === "gate") return true;
+  // Toute Galaxy Gate (module Galaxy Gates ou chasse lancée dans la gate).
+  if (rules?.mode === "gate") return true;
   try { return isHadesRaid() && isLowRaidRunning(); } catch { return false; }
 }
 // Vitesse mesurée d'un NPC (positions successives, lissée) : marche aussi
@@ -16026,6 +16027,9 @@ function botGgFlowMove(npc, standD) {
   let slow = 1;
   try { slow = playerSlowMult(player); } catch {}
   const vMe = Math.max(120, (Number(player.baseSpeed) || 300) * (Number.isFinite(slow) ? slow : 1));
+  // Distance de combat des maps (botCombatDistance = portée laser max) :
+  // la cible est tenue dans la bande [keepD - 60 ; portée - 15].
+  const keepD = Math.max(140, Math.min(standD, range - 15));
   const foes = [];
   let tgt = null;
   for (const e of enemies) {
@@ -16039,7 +16043,9 @@ function botGgFlowMove(npc, standD) {
     try { sp = npcEffectiveSpeed(e, 300) * (Number(NPC_DIRECT_SPEED_FACTOR) || 0.75); } catch {}
     const f = {
       x: e.x, y: e.y, vx: v.vx, vy: v.vy, sp: Math.max(0, sp),
-      melee: sr <= 0, R: (sr > 0 ? sr : 180) + 110,
+      // Même distance que sur les maps : personne à moins de la distance
+      // de combat (portée laser max), quelle que soit la portée du NPC.
+      melee: sr <= 0, R: Math.max((sr > 0 ? sr : 180) + 110, keepD),
       w: botNpcInvulnerable(e) ? 0.6 : 1,
     };
     foes.push(f);
@@ -16075,7 +16081,7 @@ function botGgFlowMove(npc, standD) {
     }
     return { x: qx, y: qy };
   };
-  const want = Math.min(standD, range - 30);
+  const tooFar = range - 15, tooNear = keepD - 60;
   let best = null, bestS = Infinity;
   for (let i = 0; i < BOT_GG_FLOW_DIRS; i++) {
     const a = i * Math.PI * 2 / BOT_GG_FLOW_DIRS;
@@ -16098,7 +16104,8 @@ function botGgFlowMove(npc, standD) {
           danger += k * k * f.w * (f.melee ? 1.6 : 1) * tw;
         }
         if (f === tgt) {
-          if (dd > want) aim += ((dd - want) / 160) ** 2 * tw;
+          if (dd > tooFar) aim += ((dd - tooFar) / 140) ** 2 * tw;
+          else if (dd < tooNear) aim += ((tooNear - dd) / 120) ** 2 * tw;
         }
       }
     }
@@ -16108,7 +16115,7 @@ function botGgFlowMove(npc, standD) {
     edge += (Math.max(0, fm - fx, fx - (W - fm)) + Math.max(0, fm - fy, fy - (H - fm))) / 500;
     const turn = (st.hx || st.hy) ? 1 - (hx * st.hx + hy * st.hy) : 0;
     const flow = hx * tx + hy * ty;
-    const s = danger * 1.0 + edge * 1.4 + aim * 0.55 + turn * 0.22 - flow * 0.2;
+    const s = danger * 1.0 + edge * 1.4 + aim * 0.8 + turn * 0.22 - flow * 0.2;
     if (s < bestS) { bestS = s; best = { hx, hy, flow }; }
   }
   if (!best) return false;
