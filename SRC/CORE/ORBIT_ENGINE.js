@@ -15638,12 +15638,12 @@ function botQzPick() {
 // pleine vitesse, une boule devant est donc préférée à une boule derrière
 // à même distance (plus de demi-tour pour aller chercher la mauvaise).
 const BOT_GG_LEAD_S = 0.6;
+const BOT_GG_LEAD_MAX = 250; // décalage plafonné (vaisseaux très rapides)
 function botGgLeadPoint() {
-  const vx = Number(player.vx) || 0, vy = Number(player.vy) || 0;
-  return {
-    x: clamp(player.x + vx * BOT_GG_LEAD_S, 0, WORLD.w),
-    y: clamp(player.y + vy * BOT_GG_LEAD_S, 0, WORLD.h),
-  };
+  let ox = (Number(player.vx) || 0) * BOT_GG_LEAD_S, oy = (Number(player.vy) || 0) * BOT_GG_LEAD_S;
+  const ol = Math.hypot(ox, oy);
+  if (ol > BOT_GG_LEAD_MAX) { ox *= BOT_GG_LEAD_MAX / ol; oy *= BOT_GG_LEAD_MAX / ol; }
+  return { x: clamp(player.x + ox, 0, WORLD.w), y: clamp(player.y + oy, 0, WORLD.h) };
 }
 function botGgLeadDist(e, lead) {
   return Math.hypot(e.x - lead.x, e.y - lead.y);
@@ -15683,12 +15683,15 @@ function botHadesPick() {
   let cur = null;
   try { const t = Target.get(); if (t && pool.includes(t)) cur = t; } catch { cur = null; }
   if (cur && cur !== best) {
-    // Portée : distance réelle ; comparaison : même mesure (point d'avance).
+    // Cible tenue : on ne la lâche que pour un NPC nettement plus proche en
+    // distance RÉELLE (le point d'avance ne sert qu'à choisir une nouvelle
+    // cible ; s'en servir ici faisait alterner les cibles au milieu d'un
+    // paquet → le bot tournait sur place).
     const dCur = Math.hypot(cur.x - player.x, cur.y - player.y);
-    const cCur = botGgLeadDist(cur, lead);
+    const dBest = Math.hypot(best.x - player.x, best.y - player.y);
     let reach = 700;
     try { reach = botEngageRange(); } catch {}
-    const muchCloser = bestD < cCur * 0.65 && cCur - bestD > 200;
+    const muchCloser = dBest < dCur * 0.65 && dCur - dBest > 200;
     if (dCur <= reach + 20 && !muchCloser) return { kind: "npc", ref: cur };
   }
   return { kind: "npc", ref: best };
@@ -15982,8 +15985,68 @@ function botClampCombatTarget(npc, preferredX, preferredY, standD) {
 // ✅ Kiting de combat PARTOUT (map + GG) : approche hors portée, recul si
 // trop près, sinon répulsion de TOUS les NPC proches + dérive tangentielle.
 // Jamais de camping, jamais de colle : le vaisseau est toujours en mouvement.
+// GG / Hades : sortie de mêlée (mélange orbite + kiting). Encerclé (3 NPC ou
+// plus à moins de 500 m), le bot ne tourne plus autour de sa cible au milieu
+// du paquet : il vise, sur le cercle de tir autour de sa cible, le point le
+// moins entouré (proche de lui de préférence) et y file en tirant. Sortie du
+// mode quand il reste moins de 2 NPC à 600 m. Point revu toutes les 0,4 s,
+// gardé s'il reste presque aussi bon (pas de zigzag).
+function botGgCrowdEscape(npc, standD, dt) {
+  const ggFight = (Bot.module === "galaxy" && rules?.mode === "gate") || (isHadesRaid() && isLowRaidRunning());
+  if (!ggFight) { Bot.crowdEsc = null; return null; }
+  const foes = [];
+  let near500 = 0, near600 = 0;
+  for (const e of enemies) {
+    if (!e || !(Number(e.hp) > 0) || e.isPetTarget || e._netPlayer || e._netPet) continue;
+    const d = Math.hypot(e.x - player.x, e.y - player.y);
+    if (d < 500) near500++;
+    if (d < 600) near600++;
+    if (e !== npc && d < 2600) foes.push(e);
+  }
+  const st = Bot.crowdEsc;
+  if (!st && near500 < 3) return null;
+  if (st && near600 < 2) { Bot.crowdEsc = null; return null; }
+  const range = Math.max(140, Number(playerRange) || 0);
+  const r = Math.max(140, Math.min(standD, range - 25));
+  const m = 200;
+  const density = (x, y) => {
+    let s = 0;
+    for (const e of foes) {
+      const dd = Math.hypot(e.x - x, e.y - y);
+      if (dd < 750) { const w = 1 - dd / 750; s += w * w; }
+    }
+    return s;
+  };
+  const score = (x, y) => density(x, y) + Math.hypot(x - player.x, y - player.y) / Math.max(1, r * 2) * 0.35;
+  const now = performance.now();
+  if (st && now - st.t < 400 && Number.isFinite(st.x)) return st;
+  let best = null, bestS = Infinity;
+  for (let i = 0; i < 24; i++) {
+    const a = i * Math.PI / 12;
+    const x = clamp(npc.x + Math.cos(a) * r, m, WORLD.w - m);
+    const y = clamp(npc.y + Math.sin(a) * r, m, WORLD.h - m);
+    // Jamais un point sous ses pieds : il resterait immobile sous les tirs.
+    if (Math.hypot(x - player.x, y - player.y) < 250) continue;
+    const s = score(x, y);
+    if (s < bestS) { bestS = s; best = { x, y }; }
+  }
+  if (!best) return null;
+  if (st && Number.isFinite(st.x) && Math.hypot(st.x - player.x, st.y - player.y) >= 250) {
+    const keepS = score(st.x, st.y);
+    if (keepS <= bestS * 1.15 + 0.05) best = { x: st.x, y: st.y };
+  }
+  Bot.crowdEsc = { x: best.x, y: best.y, t: now };
+  return Bot.crowdEsc;
+}
+
 function botKiteCombatMove(npc, d, standD, dt) {
   if (!npc || Number(npc.hp) <= 0) { moveTarget.active = false; Bot.moveTag = null; return; }
+  const esc = botGgCrowdEscape(npc, standD, dt);
+  if (esc) {
+    botOrderMove(esc.x, esc.y, npc.id);
+    Bot.combatMoveTargetId = Bot.combatTargetId;
+    return;
+  }
   const steering = computeBotCombatMove({
     player,
     npc,
@@ -17870,13 +17933,13 @@ function tickBotCore(dt) {
       // NPC est NETTEMENT plus proche (-35 % et 200 px de moins) et qu'elle
       // est tenue depuis au moins 1,5 s.
       if (cur && nearest && nearest.npc !== cur) {
+        // Comparaison en distance réelle (voir botHadesPick).
         const dCur = Math.hypot(cur.x - player.x, cur.y - player.y);
-        const dNew = Math.sqrt(Math.max(0, Number(nearest.d2) || 0));
-        const cCur = botGgLeadDist(cur, botGgLeadPoint());
+        const dNew = Math.hypot(nearest.npc.x - player.x, nearest.npc.y - player.y);
         let reach = 700;
         try { reach = botEngageRange(); } catch {}
         const curInRange = dCur <= reach + 20;
-        const muchCloser = dNew < cCur * 0.65 && cCur - dNew > 200;
+        const muchCloser = dNew < dCur * 0.65 && dCur - dNew > 200;
         const heldMs = performance.now() - (Number(Bot.ggTargetSince) || 0);
         if (curInRange && (!muchCloser || heldMs < 1500)) found = { npc: cur };
       }
@@ -23316,6 +23379,7 @@ function isZonePortalAvailable(ptl) {
   if (ptl?.hadesStage === true) {
     try {
       const st = getNetLowRaid();
+      if (lowRaidClient.hadesOver) return false;
       return isHadesRaid() && st?.phase === "idle" && Number(st.step) > 0 && Number(st.step) < Number(st.totalSteps || 3)
         && !hadesSelfPassed();
     } catch { return false; }
@@ -23327,7 +23391,7 @@ function isZonePortalAvailable(ptl) {
       const st = getNetLowRaid();
       if (isHadesRaid() && st?.phase === "idle" && Number(st.step) > 0 && !hadesSelfPassed()) return false;
       // Fin de la Hades (terminée / perdue) : retour X-1 automatique, pas de portail.
-      if (isHadesRaid() && (st?.phase === "done" || st?.phase === "failed")) return false;
+      if (isHadesRaid() && (st?.phase === "done" || st?.phase === "failed" || lowRaidClient.hadesOver)) return false;
     } catch {}
   }
   const gateId = String(ptl?.toMap || "").toLowerCase();
@@ -39064,6 +39128,9 @@ const lowRaidClient = {
   countdownToken: 0, wipeAnnounced: false, healAt: 0, healFloat: 0, assetsLoaded: false,
   lastSubKey: "", lastDiscovered: 0, campPhases: null,
   endFor: 0, doneSeenAt: 0, homeSent: false,
+  // GG Hades terminée / perdue sur cette visite : plus de sas ni de portail
+  // de retour (l'instance refermée repasse en « attente » côté serveur).
+  hadesOver: false,
 };
 
 // Phase (raidWave) du camp d'un NPC réseau « low#<campId> ».
@@ -39105,7 +39172,8 @@ function hadesRemoteHidden(r, sides = hadesIntermissionSides()) {
 function tickLowGateWalls(st) {
   const gate = Array.isArray(rules?.lowGateWalls) ? rules.lowGateWalls : [];
   if (!gate.length || !Array.isArray(zoneWalls)) return;
-  const want = !st || st.phase === "idle" || st.phase === "countdown";
+  const want = !(isHadesRaid() && lowRaidClient.hadesOver)
+    && (!st || st.phase === "idle" || st.phase === "countdown");
   const has = zoneWalls.some((w) => w?.lowGate === true);
   if (want && !has) {
     // Hades entre deux phases : murs seulement une fois le portail de gauche
@@ -39440,6 +39508,7 @@ function tickLowRaidClient() {
     try { applyLowRaidReward(pending); } catch {}
   }
   const st = getNetLowRaid();
+  if (isHadesRaid() && (st?.phase === "done" || st?.phase === "failed")) lowRaidClient.hadesOver = true;
   try { tickLowGateWalls(st); } catch {}
   try { tickLowHqHeal(st); } catch {}
   try { markLowDiscoveredNpcs(st); } catch {}
@@ -52122,16 +52191,7 @@ if (movementLocked) {
   try { tickHangarSwap(dt); } catch (error) { console.warn("Hangar swap tick:", error); }
   try { tickStarJump(dt); } catch (error) { console.warn("Star jump tick:", error); }
   try { tickLowRaidClient(); } catch (error) { console.warn("Low raid tick:", error); }
-  // Vue figée (entrée Hades) : le vaisseau reste posé au centre, le bot
-  // attend (sinon il repartait derrière l'image figée et on se voyait
-  // déjà déplacé au dégel).
-  if (viewFrozen()) {
-    moveTarget.active = false;
-    player.vx = 0;
-    player.vy = 0;
-  } else {
-    try { tickBot(dt); } catch (error) { console.warn("BOT tick:", error); }
-  }
+  try { tickBot(dt); } catch (error) { console.warn("BOT tick:", error); }
   if (started) {
     try { tickSkylabProduction(dt); } catch (error) { console.warn("Skylab tick:", error); }
     try { tickAuctionDisplay(); } catch (error) { console.warn("Auction display:", error); }
@@ -54074,7 +54134,9 @@ function bgNativeTileRange(o, cols, rows, marginPx = 0) {
 // l'avance celles du point d'arrivée → plus de coupure noire en arrivant.
 // Cache borné (BG_TILE_KEEP fonds) : les plus anciens sont libérés.
 const BG_TILE = 1024;
-const BG_TILE_KEEP = 8;
+// 5 fonds gardés (≈ 66 Mo chacun une fois entier) : 8 saturait la mémoire
+// (GC, éviction GPU = chutes de FPS après quelques changements de map).
+const BG_TILE_KEEP = 5;
 const bgTileCache = new Map(); // src -> entrée
 function bgTileEntry(img, src) {
   let e = bgTileCache.get(src);
@@ -54090,7 +54152,7 @@ function bgTileEntry(img, src) {
     const cols = Math.ceil(W / BG_TILE);
     const rows = Math.ceil(H / BG_TILE);
     e = { img, src, W, H, cols, rows, tiles: new Array(cols * rows), pending: new Map(),
-      done: 0, ready: false, fullQueued: false, failed: false, closed: false, usedAt: 0 };
+      done: 0, ready: false, fullQueued: false, failed: false, closed: false, usedAt: 0, srcBmP: null };
     bgTileCache.set(src, e);
     bgTilesTrim(src);
   }
@@ -54100,6 +54162,7 @@ function bgTileEntry(img, src) {
 
 function bgTileEntryClose(e) {
   e.closed = true;
+  bgReleaseSource(e);
   for (const t of e.tiles) {
     try { t?.bm?.close?.(); } catch {}
   }
@@ -54120,10 +54183,39 @@ function bgTilesTrim(keepSrc) {
   }
 }
 
+// Image source décodée HORS du fil principal : fetch (cache HTTP) → Blob →
+// createImageBitmap(blob), décodé par le navigateur en tâche de fond. Avant,
+// les tuiles étaient découpées depuis l'<img> : décodage + copie de ~66 Mo
+// sur le fil du jeu à chaque arrivée (gel + saccades au changement de map).
+// null = échec → repli sur l'<img> (ancien chemin).
+function bgSourceBitmap(e) {
+  if (e.srcBmP) return e.srcBmP;
+  e.srcBmP = (async () => {
+    try {
+      const url = e.img?.currentSrc || e.img?.src || e.src;
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      const bm = await createImageBitmap(await res.blob());
+      if (e.closed) { try { bm.close(); } catch {} return null; }
+      return bm;
+    } catch { return null; }
+  })();
+  return e.srcBmP;
+}
+// Image entière libérée dès que plus aucune tuile n'est en cours (les
+// tuiles, elles, restent) : redécodée plus tard si besoin (hors fil).
+function bgReleaseSource(e) {
+  const p = e?.srcBmP;
+  if (!p) return;
+  e.srcBmP = null;
+  p.then((bm) => { try { bm?.close?.(); } catch {} }).catch(() => {});
+}
+
 // Crée les tuiles demandées (index r*cols+c) qui n'existent pas encore.
 function bgMakeTiles(e, indices) {
   if (!e || e.failed || e.closed) return Promise.resolve();
   const jobs = [];
+  let created = 0;
   for (const i of indices) {
     if (e.tiles[i]) continue;
     const wait = e.pending.get(i);
@@ -54133,8 +54225,9 @@ function bgMakeTiles(e, indices) {
     const sw = Math.min(BG_TILE, e.W - sx), sh = Math.min(BG_TILE, e.H - sy);
     if (sw <= 0 || sh <= 0) continue;
     let p;
+    created++;
     try {
-      p = createImageBitmap(e.img, sx, sy, sw, sh).then((bm) => {
+      p = bgSourceBitmap(e).then((source) => createImageBitmap(source || e.img, sx, sy, sw, sh)).then((bm) => {
         e.pending.delete(i);
         if (e.closed) { try { bm.close(); } catch {} return; }
         e.tiles[i] = { bm, sx, sy, sw, sh };
@@ -54151,7 +54244,10 @@ function bgMakeTiles(e, indices) {
     e.pending.set(i, p);
     jobs.push(p);
   }
-  return jobs.length ? Promise.all(jobs).then(() => {}) : Promise.resolve();
+  if (!jobs.length) return Promise.resolve();
+  return Promise.all(jobs).then(() => {
+    if (created > 0 && !e.pending.size) bgReleaseSource(e);
+  });
 }
 
 function bgAllTileIndices(e, first = null) {
@@ -54188,8 +54284,12 @@ function drawBgNative(img, alpha, src) {
       const tile = e?.tiles[r * cols + c];
       if (tile) {
         ctx.drawImage(tile.bm, R.x + tile.sx / dpr, R.y + tile.sy / dpr, tile.sw / dpr, tile.sh / dpr);
-      } else {
-        // tuile pas encore prête (quelques frames) : morceau pris dans l'image
+      } else if (!e || e.failed) {
+        // Tuiles impossibles (navigateur sans createImageBitmap) : dessin
+        // direct depuis l'image. Tuile simplement pas encore prête : rien
+        // (fond sombre quelques images) — dessiner depuis l'image entière
+        // renvoyait ~66 Mo à la carte graphique à chaque frame (chute de FPS
+        // à l'arrivée sur une map).
         const sx = c * BG_TILE, sy = r * BG_TILE;
         const sw = Math.min(BG_TILE, (Number(img.naturalWidth) || 0) - sx);
         const sh = Math.min(BG_TILE, (Number(img.naturalHeight) || 0) - sy);
@@ -56952,11 +57052,7 @@ function frame(t) {
 
     if (document.visibilityState !== "hidden") {
       lastDrawDt = Math.min(0.1, realDt);
-      // Vue figée (entrée Hades) : le canvas garde sa dernière image, la
-      // caméra suit le vaisseau sans lissage pour repartir pile au centre.
-      if (viewFrozen()) {
-        if (!viewFreezeHold) { camera.x = player.x; camera.y = player.y; }
-      } else measureGameTask("frame.draw", draw);
+      measureGameTask("frame.draw", draw);
       if (botMinimalRenderActive()) {
         minimalUiRefreshAcc += realDt;
         // Les textes, jauges et boutons du HUD n'ont pas besoin d'etre
@@ -57069,27 +57165,11 @@ updateCurrentUserProgress({
 }
 
 const MAP_SWITCH_PRELOAD_MAX_MS = 3000;
-// Entrée dans la GG Hades : la vue reste figée sur la dernière image du saut
-// pendant la bascule, puis 1 s après l'arrivée (caméra calée sur le
-// vaisseau, fond, murs et joueurs reçus) : la première image visible est
-// directement le centre, sans passage par l'ancienne carte.
-const HADES_ENTRY_FREEZE_MS = 1000;
-const VIEW_FREEZE_MAX_MS = 7000;
-let viewFreezeHold = false;
-let viewFreezeStartedAt = 0;
-let viewFreezeUntil = 0;
-function viewFrozen() {
-  const now = performance.now();
-  if (viewFreezeHold && now - viewFreezeStartedAt > VIEW_FREEZE_MAX_MS) viewFreezeHold = false;
-  return viewFreezeHold || now < viewFreezeUntil;
-}
 // Réparation (goToMapFastNoWait) : aucune attente de préchargement.
 let mapSwitchNoWait = false;
 async function switchMapConfig(nextConfig, { mapId, spawnId = null } = {}) {
   if (!nextConfig?.WORLD || !mapId) throw new Error("Configuration de destination invalide");
   mapSwitchInProgress = true;
-  const freezeView = String(mapId).toLowerCase() === "hades" && currentMapId().toLowerCase() !== "hades";
-  if (freezeView) { viewFreezeHold = true; viewFreezeStartedAt = performance.now(); viewFreezeUntil = 0; }
   try {
 
   // Coupe immédiatement toutes les entités de l'ancienne carte. Attendre le
@@ -57183,7 +57263,7 @@ async function switchMapConfig(nextConfig, { mapId, spawnId = null } = {}) {
   // lowRaidGoHome) : sans cette remise à zéro, la Hades suivante déclenchait
   // un renvoi vers la base dès l'arrivée, refusé par le serveur, qui
   // replaçait ensuite le joueur au centre (base visible ~1 s).
-  try { lowRaidClient.doneSeenAt = 0; lowRaidClient.homeSent = false; } catch {}
+  try { lowRaidClient.doneSeenAt = 0; lowRaidClient.homeSent = false; lowRaidClient.hadesOver = false; } catch {}
   // Low / Maudite / QZ : pas de camouflage à l'intérieur (les GG gardent
   // leur suspension temporaire + restauration dédiée).
   try { stripCloakForNoCloakMap(); } catch {}
@@ -57203,15 +57283,9 @@ async function switchMapConfig(nextConfig, { mapId, spawnId = null } = {}) {
     advanceQuestProgress("visit", String(mapId));
     saveProgressNow?.();
   } catch {}
-  if (freezeView) {
-    camera.x = player.x;
-    camera.y = player.y;
-    viewFreezeUntil = performance.now() + HADES_ENTRY_FREEZE_MS;
-  }
   return true;
   } finally {
     mapSwitchInProgress = false;
-    if (freezeView) viewFreezeHold = false;
   }
 }
 

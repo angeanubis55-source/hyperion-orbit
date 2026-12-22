@@ -45,7 +45,11 @@ export function createImageLoader({
       };
 
       img.onload = () => {
-        if (img.decode) img.decode().catch(() => {}).finally(finish);
+        // Fonds de map (5376×3072, ~66 Mo décodés) : jamais dessinés depuis
+        // l'<img>, leurs tuiles sont décodées à part (ORBIT_ENGINE
+        // bgSourceBitmap). Les décoder ici doublait la mémoire de chaque
+        // fond chargé (préchargement des maps voisines compris).
+        if (img.decode && !/BACKGROUNDS\/MAPS\//.test(src)) img.decode().catch(() => {}).finally(finish);
         else finish();
       };
       img.onerror = () => {
