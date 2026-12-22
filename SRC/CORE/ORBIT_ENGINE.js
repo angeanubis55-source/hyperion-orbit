@@ -54357,9 +54357,12 @@ function bgNativeTileRange(o, cols, rows, marginPx = 0) {
 // luminosité réglée. « Afficher le fond » décoché : rien n'est chargé et la
 // mémoire est libérée.
 const BG_TILE = 1024;
-// Fonds gardés prêts (carte actuelle + dernières visitées : aller-retour
-// instantané). Chaque fond entier ≈ 66 Mo.
-const BG_TILE_KEEP = 3;
+// Fonds gardés prêts : la carte actuelle + un seul autre (dernière visitée
+// ou phase Hades suivante préparée). Chaque fond entier ≈ 66 Mo de mémoire
+// graphique : à 3, le navigateur saturait sur les petites cartes graphiques
+// et les petits canvas créés ensuite restaient vides (nom du P.E.T, contour
+// des Ubers, murs/portails de la minimap, P.E.T des alliés invisibles).
+const BG_TILE_KEEP = 2;
 const BG_FADE_IN_MS = 600;
 const bgTileCache = new Map(); // src -> entrée
 let bgWorker = null;

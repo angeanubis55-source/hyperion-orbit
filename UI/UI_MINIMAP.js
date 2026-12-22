@@ -310,6 +310,18 @@ function getMinimapStaticLayer(world, portals, isZoneMap, safeZone, returnPortal
     drawMinimapStatic(cctx, width, height, world, portals, isZoneMap, safeZone, returnPortal, rallyZone, walls, outline);
     entry = { canvas, key };
     minimapStaticCache.set(key, entry);
+    // Cache borné : avant, une couche par état (murs, portails, taille) était
+    // gardée pour toute la session (Hades : nouvel état à chaque phase).
+    while (minimapStaticCache.size > 6) {
+      const oldKey = minimapStaticCache.keys().next().value;
+      const old = minimapStaticCache.get(oldKey);
+      minimapStaticCache.delete(oldKey);
+      try { old.canvas.width = old.canvas.height = 0; } catch {}
+    }
+  } else {
+    // LRU : remis en fin de liste.
+    minimapStaticCache.delete(key);
+    minimapStaticCache.set(key, entry);
   }
   return entry.canvas;
 }
