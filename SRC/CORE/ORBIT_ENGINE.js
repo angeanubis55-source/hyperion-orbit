@@ -15635,29 +15635,33 @@ function botQzPick() {
   return null;
 }
 
-// GG / Hades : « le plus proche » mesuré depuis là où le vaisseau sera dans
-// ~0,6 s (vitesse actuelle), pas depuis sa position figée. En tournant à
-// pleine vitesse, une boule devant est donc préférée à une boule derrière
-// à même distance (plus de demi-tour pour aller chercher la mauvaise).
-const BOT_GG_LEAD_S = 0.6;
-const BOT_GG_LEAD_MAX = 250; // décalage plafonné (vaisseaux très rapides)
-function botGgLeadPoint() {
-  let ox = (Number(player.vx) || 0) * BOT_GG_LEAD_S, oy = (Number(player.vy) || 0) * BOT_GG_LEAD_S;
-  const ol = Math.hypot(ox, oy);
-  if (ol > BOT_GG_LEAD_MAX) { ox *= BOT_GG_LEAD_MAX / ol; oy *= BOT_GG_LEAD_MAX / ol; }
-  return { x: clamp(player.x + ox, 0, WORLD.w), y: clamp(player.y + oy, 0, WORLD.h) };
+// GG / Hades : « le plus proche » = distance réelle au vaisseau. (L'ancien
+// point d'avance à 0,6 s faisait préférer une boule devant à une boule plus
+// proche sur le côté ou derrière : le plus proche n'était pas pris.)
+// Cible tenue : remplacée dès qu'un NPC est plus proche de 15 % et 60 m, ou
+// tout de suite si elle sort de portée ; tenue au moins 0,4 s (anti-vrille
+// dans un paquet équidistant).
+const BOT_GG_SWITCH_RATIO = 0.85;
+const BOT_GG_SWITCH_M = 60;
+const BOT_GG_SWITCH_HOLD_MS = 400;
+function botGgKeepCurrent(cur, best, heldSince) {
+  if (!cur || !best || cur === best) return !!cur;
+  const dCur = Math.hypot(cur.x - player.x, cur.y - player.y);
+  const dBest = Math.hypot(best.x - player.x, best.y - player.y);
+  let reach = 700;
+  try { reach = botEngageRange(); } catch {}
+  if (dCur > reach + 20) return false;
+  const closer = dBest < dCur * BOT_GG_SWITCH_RATIO && dCur - dBest > BOT_GG_SWITCH_M;
+  if (!closer) return true;
+  return performance.now() - (Number(heldSince) || 0) < BOT_GG_SWITCH_HOLD_MS;
 }
-function botGgLeadDist(e, lead) {
-  return Math.hypot(e.x - lead.x, e.y - lead.y);
-}
-// NPC attaquable le plus proche du point d'avance (liste complète, exact).
+// NPC attaquable le plus proche du vaisseau (liste complète, exact).
 // d2 = carré de cette distance. Repli : boss protégé comme repère.
 function botGgNearestLead() {
-  const lead = botGgLeadPoint();
   let best = null, bestD = Infinity, fb = null, fbD = Infinity;
   for (const e of enemies) {
     if (!e || !(Number(e.hp) > 0) || e.isPetTarget || e._netPlayer || e._netPet) continue;
-    const d = botGgLeadDist(e, lead);
+    const d = Math.hypot(e.x - player.x, e.y - player.y);
     if (botNpcInvulnerable(e)) { if (d < fbD) { fbD = d; fb = e; } continue; }
     if (d < bestD) { bestD = d; best = e; }
   }
@@ -15666,11 +15670,10 @@ function botGgNearestLead() {
 }
 
 // Visée Hades (prime sur la liste des NPC cochés) : toujours le NPC le plus
-// proche (vagues, spores, Emperor), mesuré depuis le point d'avance. Les faux Emperor Lordakium sont
+// proche (vagues, spores, Emperor). Les faux Emperor Lordakium sont
 // indiscernables (même type, mêmes PV) : le bot tape le plus proche comme
 // un joueur qui devine, un faux touché explose (et soigne le vrai).
 function botHadesPick() {
-  const lead = botGgLeadPoint();
   let best = null, bestD = Infinity;
   const pool = [];
   for (const e of enemies) {
@@ -15678,24 +15681,14 @@ function botHadesPick() {
     try { if (isOwnPetTarget(e)) continue; } catch {}
     if (botNpcInvulnerable(e)) continue;
     pool.push(e);
-    const d = botGgLeadDist(e, lead);
+    const d = Math.hypot(e.x - player.x, e.y - player.y);
     if (d < bestD) { bestD = d; best = e; }
   }
   if (!best) return null;
   let cur = null;
   try { const t = Target.get(); if (t && pool.includes(t)) cur = t; } catch { cur = null; }
-  if (cur && cur !== best) {
-    // Cible tenue : on ne la lâche que pour un NPC nettement plus proche en
-    // distance RÉELLE (le point d'avance ne sert qu'à choisir une nouvelle
-    // cible ; s'en servir ici faisait alterner les cibles au milieu d'un
-    // paquet → le bot tournait sur place).
-    const dCur = Math.hypot(cur.x - player.x, cur.y - player.y);
-    const dBest = Math.hypot(best.x - player.x, best.y - player.y);
-    let reach = 700;
-    try { reach = botEngageRange(); } catch {}
-    const muchCloser = dBest < dCur * 0.65 && dCur - dBest > 200;
-    if (dCur <= reach + 20 && !muchCloser) return { kind: "npc", ref: cur };
-  }
+  if (cur !== Bot.hadesTargetRef) { Bot.hadesTargetRef = cur; Bot.hadesTargetSince = performance.now(); }
+  if (cur && botGgKeepCurrent(cur, best, Bot.hadesTargetSince)) return { kind: "npc", ref: cur };
   return { kind: "npc", ref: best };
 }
 
@@ -15984,71 +15977,156 @@ function botClampCombatTarget(npc, preferredX, preferredY, standD) {
   return best;
 }
 
-// ✅ Kiting de combat PARTOUT (map + GG) : approche hors portée, recul si
-// trop près, sinon répulsion de TOUS les NPC proches + dérive tangentielle.
-// Jamais de camping, jamais de colle : le vaisseau est toujours en mouvement.
-// GG / Hades : sortie de mêlée (mélange orbite + kiting). Encerclé (3 NPC ou
-// plus à moins de 500 m), le bot ne tourne plus autour de sa cible au milieu
-// du paquet : il vise, sur le cercle de tir autour de sa cible, le point le
-// moins entouré (proche de lui de préférence) et y file en tirant. Sortie du
-// mode quand il reste moins de 2 NPC à 600 m. Point revu toutes les 0,4 s,
-// gardé s'il reste presque aussi bon (pas de zigzag).
-function botGgCrowdEscape(npc, standD, dt) {
-  const ggFight = (Bot.module === "galaxy" && rules?.mode === "gate") || (isHadesRaid() && isLowRaidRunning());
-  if (!ggFight) { Bot.crowdEsc = null; return null; }
+// ✅ Kiting de combat sur map : approche hors portée, recul si trop près,
+// sinon orbite autour de la cible. Jamais de camping, jamais de colle.
+//
+// GG / Hades : déplacement PAR ANTICIPATION. Toutes les 0,15 s le bot teste
+// 32 caps et, pour chacun, simule sa position sur les 1,8 s à venir ainsi que
+// celle de chaque NPC (qui le poursuit à sa vraie vitesse, mêlée avec sa
+// vitesse mesurée). Il garde le cap qui l'expose au moins de NPC (portée de
+// tir de chacun, contact pire que le tir), sans foncer dans un bord, un coin
+// ou un mur, en gardant sa cible à portée laser et en tournant peu d'un coup.
+// Une légère préférence pour tourner dans le même sens autour de la carte
+// forme le « grand cercle » : les NPC suivent en file derrière lui et il tire
+// sur le plus proche sans jamais s'arrêter.
+const BOT_GG_FLOW_DIRS = 32;
+const BOT_GG_FLOW_TIMES = Object.freeze([0.3, 0.6, 0.9, 1.25, 1.8]);
+const BOT_GG_FLOW_EVAL_S = 0.15;
+function botGgIsFight() {
+  if (Bot.module === "galaxy" && rules?.mode === "gate") return true;
+  try { return isHadesRaid() && isLowRaidRunning(); } catch { return false; }
+}
+// Vitesse mesurée d'un NPC (positions successives, lissée) : marche aussi
+// pour les NPC réseau (Hades) qui n'ont pas de vx/vy local.
+function botGgNpcVel(e, now) {
+  const map = Bot.ggVel || (Bot.ggVel = new Map());
+  if (map.size > 400) map.clear();
+  const k = e.id ?? e;
+  let v = map.get(k);
+  if (!v) {
+    v = { x: e.x, y: e.y, t: now, vx: Number(e.vx) || 0, vy: Number(e.vy) || 0 };
+    map.set(k, v);
+    return v;
+  }
+  const s = (now - v.t) / 1000;
+  if (s >= 0.08) {
+    if (s < 1) {
+      v.vx = v.vx * 0.4 + ((e.x - v.x) / s) * 0.6;
+      v.vy = v.vy * 0.4 + ((e.y - v.y) / s) * 0.6;
+    } else { v.vx = 0; v.vy = 0; }
+    v.x = e.x; v.y = e.y; v.t = now;
+  }
+  return v;
+}
+function botGgFlowMove(npc, standD) {
+  if (!botGgIsFight()) { Bot.ggFlow = null; Bot.ggVel = null; return false; }
+  const now = performance.now();
+  const W = WORLD.w, H = WORLD.h, M = 200;
+  const range = Math.max(140, Number(playerRange) || 0);
+  let slow = 1;
+  try { slow = playerSlowMult(player); } catch {}
+  const vMe = Math.max(120, (Number(player.baseSpeed) || 300) * (Number.isFinite(slow) ? slow : 1));
   const foes = [];
-  let near500 = 0, near600 = 0;
+  let tgt = null;
   for (const e of enemies) {
     if (!e || !(Number(e.hp) > 0) || e.isPetTarget || e._netPlayer || e._netPet) continue;
-    const d = Math.hypot(e.x - player.x, e.y - player.y);
-    if (d < 500) near500++;
-    if (d < 600) near600++;
-    if (e !== npc && d < 2600) foes.push(e);
+    try { if (isOwnPetTarget(e)) continue; } catch {}
+    const v = botGgNpcVel(e, now);
+    if (Math.hypot(e.x - player.x, e.y - player.y) > 3200) continue;
+    const cfg = NPC_TYPES[e.type] || {};
+    const sr = Math.max(Number(e.shootRange) || 0, Number(cfg.shootRange) || 0);
+    let sp = 250;
+    try { sp = npcEffectiveSpeed(e, 300) * (Number(NPC_DIRECT_SPEED_FACTOR) || 0.75); } catch {}
+    const f = {
+      x: e.x, y: e.y, vx: v.vx, vy: v.vy, sp: Math.max(0, sp),
+      melee: sr <= 0, R: (sr > 0 ? sr : 180) + 110,
+      w: botNpcInvulnerable(e) ? 0.6 : 1,
+    };
+    foes.push(f);
+    if (e === npc) tgt = f;
   }
-  const st = Bot.crowdEsc;
-  if (!st && near500 < 3) return null;
-  if (st && near600 < 2) { Bot.crowdEsc = null; return null; }
-  const range = Math.max(140, Number(playerRange) || 0);
-  const r = Math.max(140, Math.min(standD, range - 25));
-  const m = 200;
-  const density = (x, y) => {
-    let s = 0;
-    for (const e of foes) {
-      const dd = Math.hypot(e.x - x, e.y - y);
-      if (dd < 750) { const w = 1 - dd / 750; s += w * w; }
+  const st = Bot.ggFlow || (Bot.ggFlow = { next: 0, hx: 0, hy: 0, dir: 0, against: 0, x: 0, y: 0 });
+  if (now < st.next && (st.hx || st.hy)) {
+    botOrderMove(st.x, st.y, "ggflow");
+    Bot.combatMoveTargetId = Bot.combatTargetId;
+    return true;
+  }
+  st.next = now + BOT_GG_FLOW_EVAL_S * 1000;
+  // Sens de rotation autour de la carte : choisi une fois (cap actuel).
+  const C = { x: W / 2, y: H / 2, rx: Math.max(700, W / 2 - 700), ry: Math.max(500, H / 2 - 600) };
+  const rxp = (player.x - C.x) / C.rx, ryp = (player.y - C.y) / C.ry;
+  let tx = -ryp, ty = rxp;
+  const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
+  if (st.dir !== 1 && st.dir !== -1) {
+    st.dir = (Number(player.vx) || 0) * tx + (Number(player.vy) || 0) * ty >= 0 ? 1 : -1;
+  }
+  tx *= st.dir; ty *= st.dir;
+  const walls = isZoneMap && Array.isArray(zoneWalls) && zoneWalls.length ? zoneWalls : null;
+  // Prédiction d'un NPC à t : il fonce vers où on sera (sa vitesse), mêlé
+  // à sa trajectoire mesurée (NPC qui orbitent, qui fuient, réseau).
+  const predict = (f, px, py, t) => {
+    const dx = px - f.x, dy = py - f.y;
+    const d0 = Math.hypot(dx, dy) || 1;
+    const run = Math.min(f.sp * t, Math.max(0, d0 - 50));
+    let qx = f.x + dx / d0 * run, qy = f.y + dy / d0 * run;
+    if (Math.hypot(f.vx, f.vy) > 25) {
+      qx = qx * 0.65 + (f.x + f.vx * t) * 0.35;
+      qy = qy * 0.65 + (f.y + f.vy * t) * 0.35;
     }
-    return s;
+    return { x: qx, y: qy };
   };
-  const score = (x, y) => density(x, y) + Math.hypot(x - player.x, y - player.y) / Math.max(1, r * 2) * 0.35;
-  const now = performance.now();
-  if (st && now - st.t < 400 && Number.isFinite(st.x)) return st;
+  const want = Math.min(standD, range - 30);
   let best = null, bestS = Infinity;
-  for (let i = 0; i < 24; i++) {
-    const a = i * Math.PI / 12;
-    const x = clamp(npc.x + Math.cos(a) * r, m, WORLD.w - m);
-    const y = clamp(npc.y + Math.sin(a) * r, m, WORLD.h - m);
-    // Jamais un point sous ses pieds : il resterait immobile sous les tirs.
-    if (Math.hypot(x - player.x, y - player.y) < 250) continue;
-    const s = score(x, y);
-    if (s < bestS) { bestS = s; best = { x, y }; }
+  for (let i = 0; i < BOT_GG_FLOW_DIRS; i++) {
+    const a = i * Math.PI * 2 / BOT_GG_FLOW_DIRS;
+    const hx = Math.cos(a), hy = Math.sin(a);
+    let danger = 0, edge = 0, aim = 0;
+    for (const t of BOT_GG_FLOW_TIMES) {
+      const tw = 1.25 - t * 0.3;
+      let px = player.x + hx * vMe * t, py = player.y + hy * vMe * t;
+      const ox = Math.max(0, M - px, px - (W - M)), oy = Math.max(0, M - py, py - (H - M));
+      if (ox + oy > 0) {
+        edge += (ox + oy) / 150 * tw;
+        px = clamp(px, M, W - M); py = clamp(py, M, H - M);
+      }
+      if (walls) { try { if (isPointInWall(px, py, walls, 70)) edge += 2.5 * tw; } catch {} }
+      for (const f of foes) {
+        const q = predict(f, px, py, t);
+        const dd = Math.hypot(px - q.x, py - q.y);
+        if (dd < f.R) {
+          const k = 1 - dd / f.R;
+          danger += k * k * f.w * (f.melee ? 1.6 : 1) * tw;
+        }
+        if (f === tgt) {
+          if (dd > want) aim += ((dd - want) / 160) ** 2 * tw;
+        }
+      }
+    }
+    // Anticipation des bords / coins : où sera-t-on dans 2,8 s ?
+    const fx = player.x + hx * vMe * 2.8, fy = player.y + hy * vMe * 2.8;
+    const fm = M + 350;
+    edge += (Math.max(0, fm - fx, fx - (W - fm)) + Math.max(0, fm - fy, fy - (H - fm))) / 500;
+    const turn = (st.hx || st.hy) ? 1 - (hx * st.hx + hy * st.hy) : 0;
+    const flow = hx * tx + hy * ty;
+    const s = danger * 1.0 + edge * 1.4 + aim * 0.55 + turn * 0.22 - flow * 0.2;
+    if (s < bestS) { bestS = s; best = { hx, hy, flow }; }
   }
-  if (!best) return null;
-  if (st && Number.isFinite(st.x) && Math.hypot(st.x - player.x, st.y - player.y) >= 250) {
-    const keepS = score(st.x, st.y);
-    if (keepS <= bestS * 1.15 + 0.05) best = { x: st.x, y: st.y };
-  }
-  Bot.crowdEsc = { x: best.x, y: best.y, t: now };
-  return Bot.crowdEsc;
+  if (!best) return false;
+  // Le cap retenu va à contre-sens depuis 2,5 s : on change de sens de
+  // rotation (la file est passée devant), sans osciller.
+  if (best.flow < -0.3) st.against += BOT_GG_FLOW_EVAL_S; else st.against = Math.max(0, st.against - BOT_GG_FLOW_EVAL_S);
+  if (st.against > 2.5) { st.dir = -st.dir; st.against = 0; }
+  st.hx = best.hx; st.hy = best.hy;
+  const p = botClampMoveTarget(player.x + best.hx * 600, player.y + best.hy * 600);
+  st.x = p.x; st.y = p.y;
+  botOrderMove(p.x, p.y, "ggflow");
+  Bot.combatMoveTargetId = Bot.combatTargetId;
+  return true;
 }
 
 function botKiteCombatMove(npc, d, standD, dt) {
   if (!npc || Number(npc.hp) <= 0) { moveTarget.active = false; Bot.moveTag = null; return; }
-  const esc = botGgCrowdEscape(npc, standD, dt);
-  if (esc) {
-    botOrderMove(esc.x, esc.y, npc.id);
-    Bot.combatMoveTargetId = Bot.combatTargetId;
-    return;
-  }
+  if (botGgFlowMove(npc, standD)) return;
   const steering = computeBotCombatMove({
     player,
     npc,
@@ -17943,23 +18021,10 @@ function tickBotCore(dt) {
       found = cur ? { npc: cur } : nearest;
     } else {
       found = nearest;
-      // Anti-drift : changer de cible à chaque image (paquet de NPC presque
-      // équidistants) relockait tout le paquet et remettait à zéro le
-      // placement (portée / recul), d'où le vaisseau qui tremble sur place.
-      // La cible en cours est gardée tant qu'elle est à portée, sauf si un
-      // NPC est NETTEMENT plus proche (-35 % et 200 px de moins) et qu'elle
-      // est tenue depuis au moins 1,5 s.
-      if (cur && nearest && nearest.npc !== cur) {
-        // Comparaison en distance réelle (voir botHadesPick).
-        const dCur = Math.hypot(cur.x - player.x, cur.y - player.y);
-        const dNew = Math.hypot(nearest.npc.x - player.x, nearest.npc.y - player.y);
-        let reach = 700;
-        try { reach = botEngageRange(); } catch {}
-        const curInRange = dCur <= reach + 20;
-        const muchCloser = dNew < dCur * 0.65 && dCur - dNew > 200;
-        const heldMs = performance.now() - (Number(Bot.ggTargetSince) || 0);
-        if (curInRange && (!muchCloser || heldMs < 1500)) found = { npc: cur };
-      }
+      // Maintien court de la cible (voir botGgKeepCurrent) : le placement
+      // ne dépend plus de la cible (déplacement par anticipation), changer
+      // pour le plus proche ne fait plus trembler le vaisseau.
+      if (cur && nearest && nearest.npc !== cur && botGgKeepCurrent(cur, nearest.npc, Bot.ggTargetSince)) found = { npc: cur };
       if (found?.npc && found.npc !== cur) Bot.ggTargetSince = performance.now();
     }
     if (!found) {

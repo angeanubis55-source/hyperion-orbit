@@ -3925,7 +3925,12 @@ wss.on("connection", (ws) => {
         const spot = hadesRaidContinueSpot(rk(), state, id);
         if (!spot) return;
         const now = Date.now();
-        state._arrival = { x: spot.x, y: spot.y, until: now + 15000 };
+        // Rayon d'arrivée serré : le portail de gauche n'est qu'à 450 du
+        // centre du sas. Avec le rayon par défaut (650), une position encore
+        // en vol (prise au portail, avant la correction) passait pour
+        // l'arrivée, puis la vraie position au sas était refusée et le
+        // joueur renvoyé au portail de gauche.
+        state._arrival = { x: spot.x, y: spot.y, until: now + 15000, radius: 200 };
         // Masqué des autres pendant la bascule (hj) : il disparaît au
         // portail puis réapparaît directement à l'arrivée, sans glissade.
         state._hadesJumpHideUntil = now + 1500;

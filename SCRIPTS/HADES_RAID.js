@@ -277,6 +277,10 @@ function startStage(sim, now) {
   raid.lastAliveAt = now;
   raid.wiped = false;
   raid.endsAt = 0;
+  // Liste « passés de l'autre côté » de l'entracte précédent : remise à zéro,
+  // sinon elle repartait telle quelle à la fin de la phase suivante et le jeu
+  // croyait le joueur déjà passé (fond / murs de la phase suivante trop tôt).
+  raid.passedIds = [];
   setPhases(sim, [hadesMobPhase(s)], now, { newRun: s === 1 });
 }
 
@@ -411,6 +415,7 @@ function tickRun(players, sim, ctx, now) {
   raid.stage = s + 1;
   raid.endsAt = 0;
   raid.continued = new Set();
+  raid.passedIds = [];
   raid.presentAtEnd = new Set(players.map((p) => p.pid));
 }
 
