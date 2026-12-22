@@ -44,7 +44,7 @@ import { normalizeBattlepassState } from "../QUEST/BATTLEPASS.js";
 import { getPassShopOffer, PASS_MODULE_FORCED } from "../SRC/DATA/PASS_SHOP.js";
 import { adventClaimableDays, adventParisDate, adventReward, adventToday } from "../SRC/DATA/ADVENT_CALENDAR.js";
 import { SKYLAB_INSTANT_TRANSPORT_COST, SKYLAB_MAX_ROBOTS, SKYLAB_RESOURCE_IDS, SKYLAB_ROBOT_CREDIT_COST, SKYLAB_ROBOT_LIFETIME_MS, SKYLAB_TRANSPORT_COOLDOWN_SEC, canStartSkylabUpgrade, getSkylabModuleDef, isCollectorModule, normalizeSkylabState, skylabRobotCount, skylabStorageCap, tickSkylabState } from "../SRC/DATA/SKYLAB.js";
-import { deployBuiltGalaxyGate, ETERNAL_INFINITE_MODE, normalizeGalaxyGateState, palladiumExchangeForEnergy, setGalaxyGateMultiplierArmed, spinGalaxyGate } from "../SRC/CORE/GALAXY_GATES.js";
+import { deployBuiltGalaxyGate, ETERNAL_INFINITE_MODE, GALAXY_GATE_DEFINITIONS, normalizeGalaxyGateState, palladiumExchangeForEnergy, setGalaxyGateMultiplierArmed, spinGalaxyGate } from "../SRC/CORE/GALAXY_GATES.js";
 import { authLink, emailServiceReady, emailTemplate, sendAccountEmail } from "./EMAIL_SERVICE.js";
 
 const DB_DIR = resolve(process.env.ORBIT_DATA_DIR || resolve(process.cwd(), "SERVER_DATA"));
@@ -4887,6 +4887,31 @@ async function handleSave(req, body, res) {
   // Clés booty (boutique / ouverture de box) : même règle, stock serveur.
   if (serverData.bootyKeys && typeof serverData.bootyKeys === "object") data.bootyKeys = serverData.bootyKeys;
   else delete data.bootyKeys;
+  // Clés vertes de fin de Galaxy Gate (completion.greenKeys) : versées ici
+  // quand le compteur de complétions d'une gate monte (stock serveur, la
+  // sauvegarde ne peut pas les écrire elle-même). Au plus 2 complétions
+  // comptées par gate et par sauvegarde.
+  let ggKeysCorrected = false;
+  try {
+    const before = serverData.galaxyGates?.completed || {};
+    const after = data.galaxyGates?.completed || {};
+    let keys = 0;
+    for (const [gid, def] of Object.entries(GALAXY_GATE_DEFINITIONS)) {
+      const per = Math.max(0, Math.floor(Number(def?.completion?.greenKeys) || 0));
+      if (!per) continue;
+      const delta = Math.floor(Number(after[gid]) || 0) - Math.floor(Number(before[gid]) || 0);
+      // Complétions au bot (compteur botCompleted) : aucun objet, donc pas de clé.
+      const botDelta = Math.max(0, Math.floor(Number(data.galaxyGates?.botCompleted?.[gid]) || 0)
+        - Math.floor(Number(serverData.galaxyGates?.botCompleted?.[gid]) || 0));
+      const clean = Math.min(2, delta) - botDelta;
+      if (delta > 0 && clean > 0) keys += clean * per;
+    }
+    if (keys > 0) {
+      data.bootyKeys = { ...(data.bootyKeys || {}) };
+      data.bootyKeys.green = Math.max(0, Math.floor(Number(data.bootyKeys.green) || 0)) + keys;
+      ggKeysCorrected = true;
+    }
+  } catch {}
   // Les tirages sont validés par /api/modules. Une sauvegarde de jeu créée
   // juste avant un tirage ne doit jamais pouvoir remettre un ancien compteur.
   const moduleRollsCorrected = protectServerModuleDailyRolls(serverData, data);
@@ -4959,7 +4984,7 @@ async function handleSave(req, body, res) {
   const responseUser = body.compactSave === true && saveId ? data
     : rowToPublic({ id: me.id, pseudo: finalPseudo, email: finalEmail, faction, data: accountDataJson(data, me.id) });
   return json(res, 200, { ok: true, conflict: conflict || undefined,
-    ...(moduleRollsCorrected || battlepassCorrected || questsCorrected || retiredCorrected ? { user: responseUser } : saveResponseUser(body, responseUser)) });
+    ...(moduleRollsCorrected || battlepassCorrected || questsCorrected || retiredCorrected || ggKeysCorrected ? { user: responseUser } : saveResponseUser(body, responseUser)) });
 }
 
 export function handleAccountApi(req, res) {

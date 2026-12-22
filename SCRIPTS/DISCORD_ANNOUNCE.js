@@ -207,13 +207,13 @@ Les Galaxy Gates classiques sont en promo toute la journée !
 > Le spin passe de ~~125 000~~ à **93 750 crédits**
 
 :gift: **Récompenses finales x2**
-> XP, honneur, UCB-100, Xénomit et ressources **doublés**
+> XP, honneur, UCB-100, Xénomit, disques de log et ressources **doublés**
 > Designs de drones et équipements doublés si vous les obtenez
-> Les crédits restent inchangés
+> Les crédits et les clés vertes restent inchangés
 > C'est **l'heure de fin de la GG** qui compte
 
 :white_check_mark: **GG concernées**
-> Alpha, Beta, Gamma, Delta, Epsilon, Zeta, Kappa, Lambda et Awakened
+> Alpha, Beta, Gamma, Nosta, Delta, Epsilon, Zeta, Kappa, Lambda, Omicron, Awakened et Hades
 > Kronos n'est pas concernée
 
 Bonne chasse à tous ! :rocket:`;
@@ -227,16 +227,16 @@ Une semaine exceptionnelle pour finir 2026 en beauté : le Dimanche Galaxy Gates
 > Le spin passe de ~~125 000~~ à **93 750 crédits**
 
 :gift: **Récompenses finales x2 toute la semaine**
-> XP, honneur, UCB-100, Xénomit et ressources **doublés**
+> XP, honneur, UCB-100, Xénomit, disques de log et ressources **doublés**
 > Designs de drones et équipements doublés si vous les obtenez
-> Les crédits restent inchangés
+> Les crédits et les clés vertes restent inchangés
 > C'est **l'heure de fin de la GG** qui compte
 
 :jigsaw: **Bonus du samedi 12/12**
 > En plus du x2 : **2 pièces Kronos** par Galaxy Gate terminée
 
 :white_check_mark: **GG concernées**
-> Alpha, Beta, Gamma, Delta, Epsilon, Zeta, Kappa, Lambda et Awakened
+> Alpha, Beta, Gamma, Nosta, Delta, Epsilon, Zeta, Kappa, Lambda, Omicron, Awakened et Hades
 > Kronos n'est pas concernée par le x2
 
 Bonne chasse à tous ! :rocket:`;

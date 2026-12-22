@@ -16444,12 +16444,27 @@ function botGgRunTainted(id, ...users) {
 
 // Récompense de fin d'un run « sale » : 25 % de l'XP, de l'honneur, des
 // crédits, UCB-100, énergie, Xénomit et ressources (drops inchangés).
+// Complétion au bot : compteur lu par le serveur (pas de clés vertes).
+function markBotGgCompletion(user, gateId) {
+  try {
+    if (!user?.galaxyGates) return;
+    user.galaxyGates.botCompleted ||= {};
+    user.galaxyGates.botCompleted[gateId] = Math.max(0, Math.floor(Number(user.galaxyGates.botCompleted[gateId]) || 0)) + 1;
+  } catch {}
+}
+
 function botReduceGgReward(reward) {
   if (!reward) return reward;
   const q = (v) => Math.max(0, Math.floor((Number(v) || 0) * 0.25));
   const qr = (v) => Array.isArray(v) ? v.map(q) : q(v);
   return { ...reward, exp: q(reward.exp), honor: q(reward.honor), credits: q(reward.credits), x4: q(reward.x4),
-    energy: q(reward.energy), xenomit: q(reward.xenomit), logDisks: q(reward.logDisks),
+    energy: q(reward.energy), xenomit: q(reward.xenomit), logDisks: q(reward.logDisks), x6: q(reward.x6),
+    rockets: Object.fromEntries(Object.entries(reward.rockets || {}).map(([k, v]) => [k, q(v)])),
+    // Bot détecté : aucun objet (design de drone, laser, clés vertes).
+    // amount 0 (objet présent) : pas de nouveau tirage au versement.
+    droneDesign: reward.droneDesign ? { ...reward.droneDesign, amount: 0 } : { itemId: "", amount: 0 },
+    equipment: reward.equipment ? { ...reward.equipment, amount: 0 } : { itemId: "", amount: 0 },
+    greenKeys: 0,
     resources: Object.fromEntries(Object.entries(reward.resources || {}).map(([k, v]) => [k, qr(v)])),
     botReduced: true };
 }
@@ -20257,13 +20272,14 @@ function renderGalaxyGateWindow(message = "") {
   const kronosReward = !kronosEvent ? ""
     : KRONOS_PARTS_BY_GATE[gate.id] ? `<span class="ggKronosEvent">${was(1, kronosPerRun)} pièces Kronos</span>`
     : gate.id === "kronos" ? `<span class="ggKronosEvent">Samedi : pièces Kronos x2</span>` : "";
-  const designReward = designDrop ? `<span>${Math.round(designDrop.chance * 100)}% ${dropCount}Design de drones ( ${getDroneDesign(designDrop.itemId).name.toLowerCase()} )</span>` : '';
+  const pct = (chance) => `${+(Number(chance) * 100).toFixed(1)}`.replace(".", ",");
+  const designReward = designDrop ? `<span>${pct(designDrop.chance)}% ${dropCount}Design de drones ( ${getDroneDesign(designDrop.itemId).name.toLowerCase()} )</span>` : '';
   const equipmentDrop = GALAXY_GATE_EQUIPMENT_DROPS[gate.id];
-  const equipmentReward = equipmentDrop ? `<span>${Math.round(equipmentDrop.chance * 100)}% ${dropCount}${findCatalogItem(equipmentDrop.itemId).name.replace(/^laser /i, "")}</span>` : '';
+  const equipmentReward = equipmentDrop ? `<span>${pct(equipmentDrop.chance)}% ${dropCount}${findCatalogItem(equipmentDrop.itemId).name.replace(/^laser /i, "")}</span>` : '';
   // Lignes à 0 (ex : GG Omicron sans XP / honneur / crédits) masquées.
   const positive = value => Array.isArray(value) ? Number(value[1]) > 0 : Number(value) > 0;
   const line = (value, html) => positive(value) ? `<span>${html}</span>` : "";
-  ui.ggRewards.innerHTML = `<strong>Récompenses finales</strong>${line(completion.exp, `${was(base.exp, completion.exp)} XP`)}${line(completion.honor, `${was(base.honor, completion.honor)} honneur`)}${line(completion.credits, `${amount(completion.credits)} crédits`)}${line(completion.x4, `${was(base.x4, completion.x4)} UCB-100`)}${line(completion.xenomit, `${was(base.xenomit, completion.xenomit)} Xénomit`)}${Number(completion.energy) > 0 ? `<span>${was(base.energy, completion.energy)} énergies Galaxy</span>` : ""}${materials}${designReward}${equipmentReward}${kronosReward}`;
+  ui.ggRewards.innerHTML = `<strong>Récompenses finales</strong>${line(completion.exp, `${was(base.exp, completion.exp)} XP`)}${line(completion.honor, `${was(base.honor, completion.honor)} honneur`)}${line(completion.credits, `${amount(completion.credits)} crédits`)}${line(completion.x4, `${was(base.x4, completion.x4)} UCB-100`)}${line(completion.xenomit, `${was(base.xenomit, completion.xenomit)} Xénomit`)}${line(completion.x6, `${amount(completion.x6)} RSB-75`)}${line(completion.rockets?.ubr100, `${amount(completion.rockets?.ubr100)} roquettes UBR-100`)}${Number(completion.energy) > 0 ? `<span>${was(base.energy, completion.energy)} énergies Galaxy</span>` : ""}${line(completion.logDisks, `${was(base.logDisks, completion.logDisks)} disques de log`)}${line(completion.greenKeys, `${amount(completion.greenKeys)} clés de boîte Verte`)}${materials}${designReward}${equipmentReward}${kronosReward}`;
   // ✅ multiplicateur affiché/armé par groupe de spin (ABG vs Delta isolés).
   const ggSpinGroup = gate.group || gate.id;
   const ggGroupMultiplier = Math.min(5, Math.max(1, Number(state.multipliers?.[ggSpinGroup]) || 1));
@@ -38954,6 +38970,19 @@ function grantGalaxyGateCompletionReward(gateId, completion) {
     }
     player.credits += credits;
     player.ammo.x4 += x4;
+    // Kronos : RSB-75 + roquettes UBR-100 en plus.
+    const x6 = Math.max(0, Math.floor(Number(baseReward.x6) || 0));
+    if (x6 > 0) player.ammo.x6 = Math.max(0, Math.floor(Number(player.ammo.x6) || 0)) + x6;
+    const rocketGains = {};
+    for (const [rid, amt] of Object.entries(baseReward.rockets || {})) {
+      const n = Math.max(0, Math.floor(Number(amt) || 0));
+      if (!(n > 0)) continue;
+      player.rockets = player.rockets || {};
+      player.rockets[rid] = Math.max(0, Math.floor(Number(player.rockets[rid]) || 0)) + n;
+      if (account.user) { account.user.rockets ||= {}; account.user.rockets[rid] = player.rockets[rid]; }
+      rocketGains[rid] = n;
+    }
+    if (account.user && x6 > 0) { account.user.ammo ||= {}; account.user.ammo.x6 = player.ammo.x6; }
     const xpResult = awardExperience(Math.max(0, Number(baseReward.exp) || 0), "gate");
     const honorResult = awardHonor(Math.max(0, Number(baseReward.honor) || 0));
     const xenomit = Math.max(0, Math.floor(Number(baseReward.xenomit) || 0));
@@ -38983,6 +39012,8 @@ function grantGalaxyGateCompletionReward(gateId, completion) {
       ...baseReward,
       credits,
       x4,
+      x6,
+      rockets: rocketGains,
       energy,
       logDisks,
       xenomit,
@@ -39005,15 +39036,19 @@ function grantGalaxyGateCompletionReward(gateId, completion) {
     ...(Number(reward.honor) > 0 ? [`Vous avez gagné ${formatInteger(reward.honor)} honneur`] : []),
     ...(Number(reward.credits) > 0 ? [`Vous avez reçu ${formatInteger(reward.credits)} crédits`] : []),
     ...(Number(reward.x4) > 0 ? [`Vous avez reçu ${formatInteger(reward.x4)} UCB-100`] : []),
+    ...(Number(reward.x6) > 0 ? [`Vous avez reçu ${formatInteger(reward.x6)} RSB-75`] : []),
+    ...(Number(reward.rockets?.ubr100) > 0 ? [`Vous avez reçu ${formatInteger(reward.rockets.ubr100)} roquettes UBR-100`] : []),
     ...(Number(reward.energy) > 0 ? [`Vous avez reçu ${formatInteger(reward.energy)} énergies Galaxy`] : []),
     ...(Number(reward.logDisks) > 0 ? [`Vous avez reçu ${formatInteger(reward.logDisks)} disques de log`] : []),
+    // Clés vertes : versées par le serveur à la sauvegarde de la complétion.
+    ...(Number(reward.greenKeys) > 0 ? [`Vous avez reçu ${formatInteger(reward.greenKeys)} clés de boîte Verte`] : []),
     ...(Number(reward.xenomit) > 0 ? [`Vous avez reçu ${formatInteger(reward.xenomit)} Xénomit`] : []),
     ...Object.entries(reward.resources || {}).filter(([, amount]) => amount > 0)
       .map(([id, amount]) => `Vous avez reçu ${formatInteger(amount)} ${getResourceName(id, amount)}`),
     ...(Array.isArray(reward.resourceMessages) ? reward.resourceMessages : []),
     ...(galaxyGateDroneDesignRewardMessage(reward.droneDesign) ? [galaxyGateDroneDesignRewardMessage(reward.droneDesign)] : []),
     ...(galaxyGateEquipmentRewardMessage(reward.equipment) ? [galaxyGateEquipmentRewardMessage(reward.equipment)] : []),
-    ...(reward.botReduced ? ["Récompense réduite de 75 % (bot utilisé pendant la gate)"] : []),
+    ...(reward.botReduced ? ["Récompense réduite de 75 % et aucun objet (bot utilisé pendant la gate)"] : []),
   ];
   showNotificationGroup(messages, "reward");
   addGameLog(`${gateName} · ${messages.join(" · ")}`, "reward");
@@ -39705,7 +39740,10 @@ function completeHadesGate() {
     scheduleLowRaidEnd();
     return;
   }
-  if (botTainted) completion.reward = botReduceGgReward(completion.reward);
+  if (botTainted) {
+    completion.reward = botReduceGgReward(completion.reward);
+    markBotGgCompletion(completion.user, gateId);
+  }
   advanceQuestProgress("gate", gateId);
   account.user = completion.user;
   try {
@@ -39919,7 +39957,10 @@ function runOnKillAction(action, pos = null) {
         }
       } catch {}
       const completion = completeCurrentUserGalaxyGate(currentGateId, account.user, { deferReward: true });
-      if (completion.ok && botTainted) completion.reward = botReduceGgReward(completion.reward);
+      if (completion.ok && botTainted) {
+        completion.reward = botReduceGgReward(completion.reward);
+        markBotGgCompletion(completion.user, currentGateId);
+      }
       if (completion.ok) {
         advanceQuestProgress("gate", currentGateId);
         account.user = completion.user;

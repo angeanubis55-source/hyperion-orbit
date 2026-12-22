@@ -2774,7 +2774,7 @@ export function completeCurrentUserGalaxyGate(gateId, currentUser = null, option
   if (!result.ok) return { ok: false, error: "Aucune Galaxy Gate active correspondante." };
   const baseReward = GALAXY_GATE_DEFINITIONS[String(gateId || "").toLowerCase()]?.completion;
   const rng = typeof options.rng === "function" ? options.rng : Math.random;
-  // Event du dimanche : x2 sur tout sauf les crédits (voir GALAXY_GATES.js).
+  // Event du dimanche : x2 sur tout sauf les crédits et les clés vertes (voir GALAXY_GATES.js).
   const reward = baseReward ? applyGalaxyGateRewardEvent({ ...baseReward, resources: rollGalaxyGateResourceRewards(baseReward.resources, rng),
     droneDesign: rollGalaxyGateDroneDesignReward(GALAXY_GATE_DRONE_DESIGN_DROPS[String(gateId || "").toLowerCase()], rng),
     equipment: rollGalaxyGateEquipmentReward(GALAXY_GATE_EQUIPMENT_DROPS[String(gateId || "").toLowerCase()], rng) }, gateId, options.now ?? Date.now()) : null;
@@ -2812,6 +2812,13 @@ export function completeCurrentUserGalaxyGate(gateId, currentUser = null, option
     u.stats.rankPoints = calculateRankPoints(u.stats);
     u.ammo ||= {};
     u.ammo.x4 = Math.max(0, Math.floor(Number(u.ammo.x4 || 0))) + Math.max(0, Math.floor(Number(reward.x4 || 0)));
+    u.ammo.x6 = Math.max(0, Math.floor(Number(u.ammo.x6 || 0))) + Math.max(0, Math.floor(Number(reward.x6 || 0)));
+    for (const [rid, amt] of Object.entries(reward.rockets || {})) {
+      const n = Math.max(0, Math.floor(Number(amt) || 0));
+      if (n > 0) { u.rockets ||= {}; u.rockets[rid] = Math.max(0, Math.floor(Number(u.rockets[rid]) || 0)) + n; }
+    }
+    const logDisks = Math.max(0, Math.floor(Number(reward.logDisks) || 0));
+    if (logDisks > 0) { u.pilotSkills ||= {}; u.pilotSkills.disks = Math.max(0, Math.floor(Number(u.pilotSkills.disks) || 0)) + logDisks; }
     u.galaxyGates.energy += Math.max(0, Math.floor(Number(reward.energy) || 0));
     const xenomit = Math.max(0, Math.floor(Number(reward.xenomit) || 0));
     const resources = { ...reward.resources, xenomit };

@@ -5,7 +5,7 @@
 // (boutique, NPC, gates, minerais...) : ils suivent tout seuls les
 // changements d'équilibrage. Seuls les guides sont rédigés à la main.
 //
-// WIKI_SYNC — dernier passage complet sur le wiki : version 0.799 (21/12/2026).
+// WIKI_SYNC — dernier passage complet sur le wiki : version 0.811 (22/12/2026).
 // Couvre les patch notes jusqu'à la Version 783 : Low restructurée et
 // instanciée par groupe, QZ de groupe (Gygerim), reprise des raids et des
 // groupes après redémarrage, condition bot « Allié du groupe sous »,
@@ -18,10 +18,14 @@
 // 786-799 : Hiver Éternel (Snowborns, Frostfather, box, passe et sa
 // boutique), réacteurs officiels du main.swf, approche des portails et
 // attente Low/QZ du bot au hasard.
-// Prochaine grosse mise à jour : repartir des changements APRÈS 0.799
+// 800-811 : GG Hades (raid de groupe, Emperor Lordakium et ses faux,
+// tirs des Emperor), bot en Galaxy Gates (mode réparation, Hades, aucune
+// récompense d'objet au bot), refonte des récompenses de fin de GG
+// (wiki DarkOrbit, minerais en fourchettes, disques de log, clés vertes).
+// Prochaine grosse mise à jour : repartir des changements APRÈS 0.811
 // (git log / diff depuis le commit qui contient ce marqueur), puis
 // remonter ce numéro. Les textes ajoutés sont aussi à traduire (SRC/I18N).
-export const WIKI_SYNC_VERSION = "0.799";
+export const WIKI_SYNC_VERSION = "0.811";
 
 import { CATALOG } from "../SRC/CORE/CATALOG.js";
 import { SHIP_PACKS, getShipDesignBaseId, getShipDesignIds, isRemovedShipPack } from "../SHIP/SHIP_PACKS.js";
@@ -48,7 +52,10 @@ import {
   GALAXY_GATE_DEFINITIONS, GALAXY_SPIN_CREDIT_COST, KRONOS_PARTS_BY_GATE, PALLADIUM_PER_GALAXY_ENERGY,
   GALAXY_SPIN_DISCOUNT, KRONOS_PARTS_EVENT_MULTIPLIER, GALAXY_GATE_EVENT_REWARD_MULTIPLIER,
   GALAXY_EVENT_START_MINUTES, GALAXY_EVENT_END_MINUTES,
+  GALAXY_GATE_DRONE_DESIGN_DROPS, GALAXY_GATE_EQUIPMENT_DROPS,
 } from "../SRC/CORE/GALAXY_GATES.js";
+import { getDroneDesign } from "../DRONE/DRONE_DESIGNS.js";
+import { findCatalogItem } from "../SRC/CORE/CATALOG.js";
 import { PILOT_RANKS } from "../SRC/CORE/PROGRESSION.js";
 import { PILOT_SKILLS, PILOT_MAX_POINTS, LOGDISK_PRICE, LOGDISK_ROWS, PILOT_RESET_BASE, formatPilotEffect } from "../SRC/DATA/PILOT_SKILLS.js";
 import { TITLE_DEFINITIONS, TITLE_RARITIES } from "../SRC/DATA/TITLES.js";
@@ -709,15 +716,29 @@ function pageProgression() {
 }
 
 // Récompense finale d'une gate (lignes à 0 masquées, ressources comprises).
-function gateRewardText(c = {}) {
+function gateRewardText(c = {}, gateId = "") {
   const parts = [];
+  // Quantité fixe ou fourchette [min, max] (minerais tirés à chaque fin).
+  const qty = (v) => Array.isArray(v) ? `${num(v[0])}–${num(v[1])}` : num(v);
+  const has = (v) => Array.isArray(v) ? Number(v[1]) > 0 : Number(v) > 0;
+  const chance = (c) => pct(Math.round(Number(c) * 1000) / 10);
   if (c.credits) parts.push(`${money(c.credits)} cr`);
   if (c.exp) parts.push(`${money(c.exp)} XP`);
   if (c.honor) parts.push(`${num(c.honor)} hon.`);
-  if (c.x4) parts.push(`${num(c.x4)} X4`);
-  if (c.xenomit) parts.push(`${num(c.xenomit)} Xenomit`);
+  if (c.x4) parts.push(`${num(c.x4)} UCB-100`);
+  if (c.x6) parts.push(`${num(c.x6)} RSB-75`);
+  if (c.rockets?.ubr100) parts.push(`${num(c.rockets.ubr100)} UBR-100`);
+  if (c.xenomit) parts.push(`${num(c.xenomit)} Xénomit`);
   if (c.energy) parts.push(`${num(c.energy)} énergie`);
-  for (const [id, v] of Object.entries(c.resources || {})) if (Number(v) > 0) parts.push(`${num(v)} ${esc(getResourceName(id, v))}`);
+  if (c.logDisks) parts.push(`${num(c.logDisks)} disques de log`);
+  if (c.greenKeys) parts.push(`${num(c.greenKeys)} clés vertes`);
+  for (const [id, v] of Object.entries(c.resources || {})) if (has(v)) parts.push(`${qty(v)} ${esc(getResourceName(id, Array.isArray(v) ? v[1] : v))}`);
+  const design = GALAXY_GATE_DRONE_DESIGN_DROPS[gateId];
+  const designName = design ? getDroneDesign(design.itemId)?.name : "";
+  if (designName) parts.push(`${chance(design.chance)} design ${esc(designName)}`);
+  const equip = GALAXY_GATE_EQUIPMENT_DROPS[gateId];
+  const equipName = equip ? findCatalogItem(equip.itemId)?.name : "";
+  if (equipName) parts.push(`${chance(equip.chance)} ${esc(String(equipName).replace(/^laser /i, ""))}`);
   return parts.join(" · ");
 }
 function pageGates() {
@@ -726,7 +747,7 @@ function pageGates() {
   const rows = gates.map((g) => {
     const c = g.completion || {};
     return [img(g.image), `<b>${esc(g.name)}</b>`, gold(num(g.requiredParts)), num(g.maxWaves), num(g.maxLives), esc(groupLabel(g)),
-      gateRewardText(c)];
+      gateRewardText(c, g.id)];
   });
   const kronos = Object.entries(KRONOS_PARTS_BY_GATE).map(([id, n]) => [`<b>${esc(GALAXY_GATE_DEFINITIONS[id]?.name || id)}</b>`, gold(n)]);
   return [
@@ -752,12 +773,24 @@ function pageGates() {
       "Les vagues s'enchaînent toutes seules, sans repasser par les portails du milieu.",
       "Pas de portail de retour entre deux vagues : désactive-le avant la fin d'une vague pour sortir.",
       "Récompenses inchangées.",
-      "Indisponible pour Kronos et Awakened.",
+      "Indisponible pour Kronos, Awakened et Hades.",
+    ])),
+    card("Objets de fin de gate", list([
+      "Minerais (Diametrion, Kyhalon, Tetrathrin, Bifenon) : quantité tirée au hasard dans la fourchette à chaque gate terminée.",
+      "Designs de drones et lasers : tirés selon leur chance (colonne Récompense finale).",
+      "Clés vertes : clés de boîte Verte (BK-100) pour ouvrir les booty box vertes, ajoutées par le serveur à la fin de la gate.",
+      "Disques de log : arbre de compétences pilote.",
+    ])),
+    card("Bot en Galaxy Gates", list([
+      "Mode de farm « Galaxy Gates » : coche les gates dans l'onglet Galaxy Gates du bot (Alpha, Beta, Gamma, Nosta, Zeta, Kappa et Hades).",
+      "Le bot gère le spinner, l'entrée, les vagues et les portails. Dans une autre gate, il se met en pause.",
+      "Mode réparation (onglet Galaxy Gates) : « Réparer sous » et « Revenir à » en % de coque ; le bot fait un grand rond sur la carte en esquivant les NPC.",
+      "Bot utilisé pendant la gate : récompense finale réduite de 75 % et aucun objet (ni design de drone, ni laser, ni clé verte).",
     ])),
     card("GG Nosta", list([
       "Roue isolée, 55 pièces, 11 vagues de NPC old-school, comme la Beta.",
       "Streuner, Lordakia, Mordon, Saimon, Devolarium, Kristallin, Sibelon, Sibelonit, Kristallon, Protegit, puis le Cubikon en finale.",
-      "NPC et récompense finale identiques à la Beta.",
+      "NPC identiques à la Beta. Récompense finale comme la Beta, avec 7 clés vertes.",
       "Le Cubikon détruit, la gate est terminée et tu es renvoyé à la base de ta firme.",
     ])),
     card("GG Omicron (ressources)", list([
@@ -765,11 +798,22 @@ function pageGates() {
       "Aucun crédit, XP ni honneur au kill : chaque NPC donne directement 1 à 3 lots de ressources d'atelier.",
       "Lordakia / Sibelonit / Lordakium : Mucosum · Saimon / Mordon : Scrap · Devolarium / Sibelon : Plasmide · Kristallin / Kristallon : Prismatium.",
       "15 % de chance par lot d'Aurus, Bifenon ou Tetrathrin à la place. Boss : 2 à 3 lots. Emperor : 10 à 15 lots + 1 de chaque rare.",
-      "Récompense finale : uniquement des ressources d'atelier (Scrap, Mucosum, Plasmide, Prismatium, Aurus, Bifenon, Tetrathrin), sans minerai ni Xénomit.",
+      "Récompense finale : ressources d'atelier (Scrap, Mucosum, Plasmide, Prismatium, Aurus, Bifenon, Tetrathrin), disques de log et clés vertes, sans minerai ni Xénomit.",
     ])),
+    card("GG Hades (raid de groupe)", list([
+      "Roue isolée, 45 pièces, 5 vies. Portail Hades sur la X-1 de ta firme. Groupe de 3 à 10 joueurs, chacun avec sa gate Hades construite.",
+      "Une instance par groupe. Sas d'attente au centre de la map ; la phase démarre (5 s) quand tout le groupe y est.",
+      "3 phases : Sibelon, Lordakium puis Kristallon. 40 normaux, 20 Boss et 10 Uber en cercle autour de la map, agressifs tout de suite, puis un Emperor au centre.",
+      "Les 3 Emperor tirent une fois par seconde sur un joueur au hasard à portée (parfois plusieurs fois le même).",
+      "Les Lordakium lâchent 1 à 3 * Lordakium Spore * à leur mort.",
+      "Emperor Lordakium : à 66 %, 33 % et 1 PV, il explose et réapparaît en 3 exemplaires éloignés, identiques (nom, PV, bouclier). Les 2 faux ne bougent pas et meurent au premier tir ; chaque faux tué soigne le vrai de 10 %.",
+      "Après chaque Emperor : portail de gauche pour continuer, portail de droite pour rentrer à la base. Les murs du sas n'apparaissent qu'une fois le portail de gauche passé.",
+      "Aucun NPC ne s'enfuit. Réparation sur place possible tant que la gate a des vies (chaque mort coûte une vie). Plus personne en vie pendant 2 min : Hades perdue.",
+      "Pas de frénésie, pas de PvP. Gate terminée : récompense finale personnelle, retour à la base. Titre légendaire « Empereur du portail Hades ».",
+    ]), { span: true }),
     card("Samedi Kronos et Dimanche GG", list([
       `<b>Samedi</b> (${hm(GALAXY_EVENT_START_MINUTES)} → ${hm(GALAXY_EVENT_END_MINUTES)}) : spins ${gold(`−${pct(GALAXY_SPIN_DISCOUNT * 100)}`)} et chaque gate terminée donne ${gold(`${KRONOS_PARTS_EVENT_MULTIPLIER} pièces Kronos`)} au lieu d'1.`,
-      `<b>Dimanche</b> (${hm(GALAXY_EVENT_START_MINUTES)} → ${hm(GALAXY_EVENT_END_MINUTES)}) : spins ${gold(`−${pct(GALAXY_SPIN_DISCOUNT * 100)}`)} et récompenses finales ${gold(`×${GALAXY_GATE_EVENT_REWARD_MULTIPLIER}`)} (sauf crédits ; designs et équipements doublés s'ils tombent).`,
+      `<b>Dimanche</b> (${hm(GALAXY_EVENT_START_MINUTES)} → ${hm(GALAXY_EVENT_END_MINUTES)}) : spins ${gold(`−${pct(GALAXY_SPIN_DISCOUNT * 100)}`)} et récompenses finales ${gold(`×${GALAXY_GATE_EVENT_REWARD_MULTIPLIER}`)} (sauf crédits et clés vertes ; disques de log doublés, designs et équipements doublés s'ils tombent).`,
       "C'est l'heure de fin de la gate qui compte. Kronos n'est pas concernée par le ×2 du dimanche.",
       "Heure de Paris. La fenêtre Galaxy Gates affiche un badge et l'ancien prix barré pendant la promo.",
     ])),
@@ -847,7 +891,7 @@ function pageEvenements() {
     ])),
     card("Galaxy Gates du week-end", list([
       `<b>Samedi Kronos :</b> spins −${pct(GALAXY_SPIN_DISCOUNT * 100)}, pièces Kronos ×${KRONOS_PARTS_EVENT_MULTIPLIER}.`,
-      `<b>Dimanche GG :</b> spins −${pct(GALAXY_SPIN_DISCOUNT * 100)}, récompenses finales ×${GALAXY_GATE_EVENT_REWARD_MULTIPLIER} (hors crédits).`,
+      `<b>Dimanche GG :</b> spins −${pct(GALAXY_SPIN_DISCOUNT * 100)}, récompenses finales ×${GALAXY_GATE_EVENT_REWARD_MULTIPLIER} (hors crédits et clés vertes).`,
       "Détails dans l'onglet Galaxy Gates.",
     ])),
     card("Saison d'hiver", list([

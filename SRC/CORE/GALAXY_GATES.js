@@ -7,6 +7,7 @@ export const GALAXY_GATE_EQUIPMENT_DROPS = Object.freeze({
   epsilon: Object.freeze({ itemId: "laser_lf5al", chance: 0.5 }),
   // Hades : 25 % de chance d'un laser LF-4 (officiel).
   hades: Object.freeze({ itemId: "laser_lf4", chance: 0.25 }),
+  kappa: Object.freeze({ itemId: "laser_lf4", chance: 0.25 }),
 });
 
 export function rollGalaxyGateEquipmentReward(drop, rng = Math.random) {
@@ -27,7 +28,7 @@ export function galaxyGateEquipmentRewardMessage(reward) {
 export const GALAXY_GATE_DRONE_DESIGN_DROPS = Object.freeze({
   delta: Object.freeze({ itemId: "drone_design_hermes", chance: 0.33 }),
   zeta: Object.freeze({ itemId: "drone_design_havoc", chance: 0.45 }),
-  kappa: Object.freeze({ itemId: "drone_design_hercules", chance: 0.25 }),
+  kappa: Object.freeze({ itemId: "drone_design_hercules", chance: 0.375 }),
   kronos: Object.freeze({ itemId: "drone_design_saturn", chance: 1 }),
   awakened: Object.freeze({ itemId: "drone_design_admin", chance: 0.01 }),
 });
@@ -57,10 +58,21 @@ export function galaxyGateMaterialAmountForCredits(credits) {
   return Number.isFinite(amount) ? Math.max(0, Math.floor(amount / 1000000)) : 0;
 }
 
+// Récompense de fin : valeurs explicites (refonte 2026-12-22 d'après
+// darkorbitwiki.com/galaxy-gates, uridium converti en crédits). Ancien calcul
+// (Xénomit et minerais proportionnels aux crédits) seulement si absents.
+// Minerais : [min, max] = tirage à chaque fin de gate.
+// greenKeys : clés vertes (BK-100), versées par le serveur (stock serveur).
+const GG_ORES = Object.freeze({ diametrion: Object.freeze([70, 80]), kyhalon: Object.freeze([8, 14]),
+  tetrathrin: Object.freeze([8, 14]), bifenon: Object.freeze([6, 10]) });
+function ggOres(schism) {
+  return Object.freeze({ ...GG_ORES, ...(schism > 0 ? { schism } : {}) });
+}
 function defineCompletionReward(reward) {
   const amount = galaxyGateMaterialAmountForCredits(reward.credits);
-  return Object.freeze({ ...reward, xenomit: galaxyGateXenomitForCredits(reward.credits),
-    resources: Object.freeze({ kyhalon: amount, tetrathrin: amount, bifenon: amount,
+  return Object.freeze({ ...reward,
+    xenomit: reward.xenomit ?? galaxyGateXenomitForCredits(reward.credits),
+    resources: reward.resources ?? Object.freeze({ kyhalon: amount, tetrathrin: amount, bifenon: amount,
       schism: Math.floor(amount / 10), diametrion: Math.floor(amount / 2) }) });
 }
 
@@ -83,41 +95,42 @@ export function rollGalaxyGateResourceRewards(resources, rng = Math.random) {
 export const ETERNAL_INFINITE_MODE = false;
 
 export const GALAXY_GATE_DEFINITIONS = Object.freeze({
-  alpha: Object.freeze({ id: "alpha", name: "Alpha", group: "ensemble", requiredParts: 34, maxWaves: 11, maxLives: 5, image: "ASSETS/ALPHA_PORTAL/DESACTIVE.png", completion: defineCompletionReward({ exp: 6000000, honor: 150000, credits: 20000000, x4: 30000 }), rewardScale: 1 }),
-  beta: Object.freeze({ id: "beta", name: "Beta", group: "ensemble", requiredParts: 48, maxWaves: 11, maxLives: 5, image: "ASSETS/BETA_PORTAL/DESACTIVE.png", completion: defineCompletionReward({ exp: 12000000, honor: 300000, credits: 35000000, x4: 60000 }), rewardScale: 2 }),
-  gamma: Object.freeze({ id: "gamma", name: "Gamma", group: "ensemble", requiredParts: 82, maxWaves: 11, maxLives: 5, image: "ASSETS/GAMMA_PORTAL/DESACTIVE.png", completion: defineCompletionReward({ exp: 18000000, honor: 450000, credits: 50000000, x4: 100000 }), rewardScale: 3 }),
+  alpha: Object.freeze({ id: "alpha", name: "Alpha", group: "ensemble", requiredParts: 34, maxWaves: 11, maxLives: 5, image: "ASSETS/ALPHA_PORTAL/DESACTIVE.png", completion: defineCompletionReward({ exp: 4000000, honor: 100000, credits: 20000000, x4: 20000, xenomit: 200, logDisks: 2, greenKeys: 2, resources: ggOres(2) }), rewardScale: 1 }),
+  beta: Object.freeze({ id: "beta", name: "Beta", group: "ensemble", requiredParts: 48, maxWaves: 11, maxLives: 5, image: "ASSETS/BETA_PORTAL/DESACTIVE.png", completion: defineCompletionReward({ exp: 8000000, honor: 200000, credits: 35000000, x4: 40000, xenomit: 400, logDisks: 4, greenKeys: 3, resources: ggOres(3) }), rewardScale: 2 }),
+  gamma: Object.freeze({ id: "gamma", name: "Gamma", group: "ensemble", requiredParts: 82, maxWaves: 11, maxLives: 5, image: "ASSETS/GAMMA_PORTAL/DESACTIVE.png", completion: defineCompletionReward({ exp: 12000000, honor: 300000, credits: 50000000, x4: 60000, xenomit: 600, logDisks: 10, greenKeys: 5, resources: ggOres(5) }), rewardScale: 3 }),
   // ✅ Eternal (affichée « Nosta ») : GG classique calquée sur la Beta (55 pièces = moyenne Alpha/Beta/Gamma, 11 vagues de NPC
   // old-school, Cubikon en finale), roue de spin isolée (groupe "eternal").
-  eternal: Object.freeze({ id: "eternal", name: "Nosta", group: "eternal", requiredParts: 55, maxWaves: 11, maxLives: 5, image: "ASSETS/ETERNAL_PORTAL/DESACTIVE.png", completion: defineCompletionReward({ exp: 12000000, honor: 300000, credits: 35000000, x4: 60000 }), rewardScale: 2 }),
+  eternal: Object.freeze({ id: "eternal", name: "Nosta", group: "eternal", requiredParts: 55, maxWaves: 11, maxLives: 5, image: "ASSETS/ETERNAL_PORTAL/DESACTIVE.png", completion: defineCompletionReward({ exp: 8000000, honor: 200000, credits: 35000000, x4: 40000, xenomit: 400, logDisks: 4, greenKeys: 7, resources: ggOres(3) }), rewardScale: 2 }),
   // ✅ Delta : roue de spin isolée (groupe "delta"), 128 pièces / 10 vagues (officiel).
-  delta: Object.freeze({ id: "delta", name: "Delta", group: "delta", requiredParts: 128, maxWaves: 10, maxLives: 5, image: "ASSETS/DELTA_PORTAL/DESACTIVE.png", completion: defineCompletionReward({ exp: 13500000, honor: 337500, credits: 65000000, x4: 67500 }), rewardScale: 3 }),
+  delta: Object.freeze({ id: "delta", name: "Delta", group: "delta", requiredParts: 128, maxWaves: 10, maxLives: 5, image: "ASSETS/DELTA_PORTAL/DESACTIVE.png", completion: defineCompletionReward({ exp: 9000000, honor: 225000, credits: 65000000, x4: 45000, xenomit: 450, logDisks: 8, greenKeys: 8, resources: ggOres(6) }), rewardScale: 3 }),
   // ✅ Epsilon : roue de spin isolée (groupe "epsilon"), 99 pièces / 11 vagues pirates (officiel).
-  epsilon: Object.freeze({ id: "epsilon", name: "Epsilon", group: "epsilon", requiredParts: 99, maxWaves: 11, maxLives: 5, image: "ASSETS/EPSILON_PORTAL/DESACTIVE.png", completion: defineCompletionReward({ exp: 7500000, honor: 225000, credits: 30000000, x4: 30000 }), rewardScale: 1 }),
+  epsilon: Object.freeze({ id: "epsilon", name: "Epsilon", group: "epsilon", requiredParts: 99, maxWaves: 11, maxLives: 5, image: "ASSETS/EPSILON_PORTAL/DESACTIVE.png", completion: defineCompletionReward({ exp: 5000000, honor: 150000, credits: 30000000, x4: 20000, xenomit: 0, logDisks: 10, greenKeys: 5, resources: ggOres(3) }), rewardScale: 1 }),
   // ✅ Zeta : roue de spin isolée (groupe "zeta"), 111 pièces / 10 vagues (finale scriptée Devourer).
-  zeta: Object.freeze({ id: "zeta", name: "Zeta", group: "zeta", requiredParts: 111, maxWaves: 10, maxLives: 5, image: "ASSETS/ZETA_PORTAL/DESACTIVE.png", completion: defineCompletionReward({ exp: 9000000, honor: 300000, credits: 45000000, x4: 37500 }), rewardScale: 1 }),
+  zeta: Object.freeze({ id: "zeta", name: "Zeta", group: "zeta", requiredParts: 111, maxWaves: 10, maxLives: 5, image: "ASSETS/ZETA_PORTAL/DESACTIVE.png", completion: defineCompletionReward({ exp: 6000000, honor: 200000, credits: 45000000, x4: 25000, xenomit: 0, logDisks: 50, greenKeys: 25, resources: ggOres(4) }), rewardScale: 1 }),
   // ✅ Kappa : roue de spin isolée (groupe "kappa"), 120 pièces / 11 vagues mixtes (officiel).
-  kappa: Object.freeze({ id: "kappa", name: "Kappa", group: "kappa", requiredParts: 120, maxWaves: 11, maxLives: 5, image: "ASSETS/KAPPA_PORTAL/DESACTIVE.png", completion: defineCompletionReward({ exp: 13500000, honor: 487500, credits: 60000000, x4: 45000 }), rewardScale: 1 }),
+  kappa: Object.freeze({ id: "kappa", name: "Kappa", group: "kappa", requiredParts: 120, maxWaves: 11, maxLives: 5, image: "ASSETS/KAPPA_PORTAL/DESACTIVE.png", completion: defineCompletionReward({ exp: 9000000, honor: 325000, credits: 60000000, x4: 30000, xenomit: 0, logDisks: 10, greenKeys: 5, resources: ggOres(6) }), rewardScale: 1 }),
   // ✅ Lambda : roue de spin isolée (groupe "lambda"), 45 pièces / 7 vagues de Boss (officiel).
-  lambda: Object.freeze({ id: "lambda", name: "Lambda", group: "lambda", requiredParts: 45, maxWaves: 7, maxLives: 5, image: "ASSETS/LAMBDA_PORTAL/DESACTIVE.png", completion: defineCompletionReward({ exp: 4125000, honor: 150000, credits: 15000000, x4: 15000 }), rewardScale: 1 }),
+  lambda: Object.freeze({ id: "lambda", name: "Lambda", group: "lambda", requiredParts: 45, maxWaves: 7, maxLives: 5, image: "ASSETS/LAMBDA_PORTAL/DESACTIVE.png", completion: defineCompletionReward({ exp: 2750000, honor: 100000, credits: 15000000, x4: 10000, xenomit: 0, logDisks: 3, greenKeys: 5, resources: ggOres(1) }), rewardScale: 1 }),
   // ✅ Omicron : roue de spin isolée (groupe "omicron"), 200 pièces / 8 vagues
   // (NPC standard, deux familles par vague, Emperor Kristallon en finale).
   // Aucun crédit / XP / honneur / minerai : uniquement des ressources
   // d'assemblage (scrap, mucosum, plasmide, prismatium + aurus, bifenon,
   // tetrathrin), au kill comme dans le pack de fin.
   omicron: Object.freeze({ id: "omicron", name: "Omicron", group: "omicron", requiredParts: 200, maxWaves: 8, maxLives: 5, image: "ASSETS/RESSOURCES_PORTAL/PORTAIL_RESSOURCES_DESACTIVE.png",
-    completion: Object.freeze({ exp: 0, honor: 0, credits: 0, x4: 0, xenomit: 0,
+    completion: Object.freeze({ exp: 0, honor: 0, credits: 0, x4: 0, xenomit: 0, logDisks: 5, greenKeys: 8,
       resources: Object.freeze({ scrap: 400, mucosum: 400, plasmide: 400, prismatium: 400,
         aurus: 40, bifenon: 40, tetrathrin: 40 }) }), rewardScale: 1 }),
   // ✅ Kronos : PAS de roue (construction fidèle via complétions des autres gates), 21 pièces / 13 vagues Saturn.
-  kronos: Object.freeze({ id: "kronos", name: "Kronos", group: null, requiredParts: 21, maxWaves: 13, maxLives: 5, image: "ASSETS/KRONOS_PORTAL/DESACTIVE.png", completion: defineCompletionReward({ exp: 75000000, honor: 1000000, credits: 75000000, x4: 100000, energy: 300 }), rewardScale: 1 }),
+  kronos: Object.freeze({ id: "kronos", name: "Kronos", group: null, requiredParts: 21, maxWaves: 13, maxLives: 5, image: "ASSETS/KRONOS_PORTAL/DESACTIVE.png", completion: defineCompletionReward({ exp: 12000000, honor: 450000, credits: 75000000, x4: 25000, x6: 5000, rockets: Object.freeze({ ubr100: 500 }), energy: 1000, xenomit: 0, logDisks: 15, greenKeys: 10, resources: ggOres(10) }), rewardScale: 1 }),
   // ✅ Awakened : roue de spin isolée (groupe "awakened"), 666 pièces / 17 vagues.
-  // Récompense finale = x5 Kappa (Xénomit et ressources suivent les crédits).
-  awakened: Object.freeze({ id: "awakened", name: "Awakened", group: "awakened", requiredParts: 666, maxWaves: 17, maxLives: 1, image: "ASSETS/PORTAL/AWAKENED/DESACTIVE.png", completion: defineCompletionReward({ exp: 67500000, honor: 2437500, credits: 300000000, x4: 225000 }), rewardScale: 1 }),
+  // Récompense finale ≈ x5 Kappa (crédits / Schism d'origine, 1 999 999 honneur).
+  awakened: Object.freeze({ id: "awakened", name: "Awakened", group: "awakened", requiredParts: 666, maxWaves: 17, maxLives: 1, image: "ASSETS/PORTAL/AWAKENED/DESACTIVE.png", completion: defineCompletionReward({ exp: 45000000, honor: 1999999, credits: 300000000, x4: 150000, xenomit: 0, logDisks: 50, greenKeys: 50,
+    resources: Object.freeze({ diametrion: Object.freeze([350, 400]), kyhalon: Object.freeze([40, 70]), tetrathrin: Object.freeze([40, 70]), bifenon: Object.freeze([30, 50]), schism: 30 }) }), rewardScale: 1 }),
   // ✅ Hades : roue de spin isolée (groupe "hades"), 45 pièces, 5 vies, 3 phases
-  // (3 étapes Sibelon / Lordakium / Kristallon : 30 normaux, 10 Boss, 4 Uber,
+  // (3 étapes Sibelon / Lordakium / Kristallon : 40 normaux, 20 Boss, 10 Uber,
   // 1 Emperor). Raid de GROUPE (3 à 10) comme la Low / QZ : chacun doit avoir
   // construit sa gate, instance par groupe pilotée par SCRIPTS/HADES_RAID.js.
-  hades: Object.freeze({ id: "hades", name: "Hades", group: "hades", requiredParts: 45, maxWaves: 3, maxLives: 5, groupRaid: true, image: "ASSETS/HADES_PORTAL/DESACTIVE.png", completion: defineCompletionReward({ exp: 4000000, honor: 200000, credits: 20000000, x4: 15000, logDisks: 8 }), rewardScale: 1 }),
+  hades: Object.freeze({ id: "hades", name: "Hades", group: "hades", requiredParts: 45, maxWaves: 3, maxLives: 5, groupRaid: true, image: "ASSETS/HADES_PORTAL/DESACTIVE.png", completion: defineCompletionReward({ exp: 4000000, honor: 250000, credits: 600000, x4: 15000, xenomit: 0, logDisks: 8, greenKeys: 4, resources: Object.freeze({ schism: 25 }) }), rewardScale: 1 }),
 });
 
 // Groupes de spin : "ensemble" (Alpha/Beta/Gamma, une seule roue), "delta",
@@ -193,7 +206,8 @@ export function isKronosPartsEventActive(now = Date.now()) {
 export function getKronosPartsPerCompletion(now = Date.now()) {
   return isKronosPartsEventActive(now) ? KRONOS_PARTS_EVENT_MULTIPLIER : 1;
 }
-// Même promo : récompense finale x2 (tout sauf les crédits) pour une GG
+// Même promo : récompense finale x2 (tout sauf les crédits et les clés
+// vertes ; disques de log compris) pour une GG
 // classique terminée pendant l'event, Kronos exclue. Les quantités déjà
 // tirées (ressources, design, équipement) sont doublées telles quelles.
 export const GALAXY_GATE_EVENT_REWARD_MULTIPLIER = 2;
@@ -206,7 +220,7 @@ export function applyGalaxyGateRewardEvent(reward, gateId, now = Date.now()) {
   const times = (value) => Array.isArray(value) ? value.map(times) : Math.max(0, Math.floor(Number(value) || 0)) * GALAXY_GATE_EVENT_REWARD_MULTIPLIER;
   const drop = (item) => item && typeof item.amount === "number" ? { ...item, amount: times(item.amount) } : item;
   return { ...reward, exp: times(reward.exp), honor: times(reward.honor), x4: times(reward.x4), energy: times(reward.energy),
-    xenomit: times(reward.xenomit), resources: Object.fromEntries(Object.entries(reward.resources || {}).map(([id, value]) => [id, times(value)])),
+    xenomit: times(reward.xenomit), logDisks: times(reward.logDisks), resources: Object.fromEntries(Object.entries(reward.resources || {}).map(([id, value]) => [id, times(value)])),
     droneDesign: drop(reward.droneDesign), equipment: drop(reward.equipment), eventMultiplier: GALAXY_GATE_EVENT_REWARD_MULTIPLIER };
 }
 export function getGalaxySpinCreditCost(now = Date.now()) {
@@ -260,6 +274,9 @@ export function normalizeGalaxyGateState(raw) {
     // la gate -> récompense de fin réduite à 25 %. Effacé au début d'un
     // nouveau run, à la perte de la gate et à la complétion.
     botRun: {},
+    // Complétions faites avec le bot (compteur) : le serveur ne verse pas
+    // les clés vertes de ces complétions-là (voir ACCOUNT_SERVER.js).
+    botCompleted: {},
     lastOpenedGate: GALAXY_GATE_DEFINITIONS[String(source.lastOpenedGate || "").toLowerCase()] ? String(source.lastOpenedGate).toLowerCase() : "alpha",
     history: Array.isArray(source.history) ? source.history.slice(-30) : [],
   };
@@ -272,6 +289,7 @@ export function normalizeGalaxyGateState(raw) {
     state.lives[gate.id] = Math.min(gate.maxLives, Math.max(0, Math.floor(Number(source.lives?.[gate.id]) || gate.maxLives)));
     state.waves[gate.id] = Math.min(gate.maxWaves, Math.max(0, Math.floor(Number(source.waves?.[gate.id]) || 0)));
     state.botRun[gate.id] = source.botRun?.[gate.id] === true;
+    state.botCompleted[gate.id] = Math.max(0, Math.floor(Number(source.botCompleted?.[gate.id]) || 0));
     // ✅ migration/validation des kills intra-vague (ancien format ignoré).
     // On garde le marqueur de vague même à killed=0 (vague démarrée, aucun
     // kill) : seul { wave: 0 } signifie « aucune progression ».
