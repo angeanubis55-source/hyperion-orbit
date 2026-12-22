@@ -53890,7 +53890,7 @@ const MAP_BACKGROUND_BY_MAP = {
   "winter": "ASSETS/BACKGROUNDS/MAPS/winter.webp",
   "qz": "ASSETS/BACKGROUNDS/MAPS/qz.webp",
   // Hades : pas de fond dédié, fond de la map maudite en attendant.
-  "hades": "ASSETS/BACKGROUNDS/MAPS/maudite.webp",
+  "hades": "ASSETS/BACKGROUNDS/MAPS/hades.webp",
   "eternal": "ASSETS/BACKGROUNDS/MAPS/eternal.webp",
   "awakened": "ASSETS/BACKGROUNDS/MAPS/awakened.webp",
   "alpha": "ASSETS/BACKGROUNDS/MAPS/alpha.webp",
@@ -53968,7 +53968,43 @@ function currentHalloweenBackgroundSrc() {
   return pickHalloweenBackgroundSrc(window.innerWidth, window.innerHeight, window.devicePixelRatio || 1);
 }
 
+// GG Hades : un fond par phase. Phase 1 dès l'entrée (attente / compte à
+// rebours) ; entre deux phases, le fond de la suivante une fois le portail
+// de gauche passé ; la phase suivante est préparée en avance (tuiles).
+const HADES_PHASE_BACKGROUNDS = Object.freeze([
+  "ASSETS/BACKGROUNDS/MAPS/hades.webp",
+  "ASSETS/BACKGROUNDS/MAPS/hades2.webp",
+  "ASSETS/BACKGROUNDS/MAPS/hades3.webp",
+]);
+let hadesBgPreparedFor = "";
+function hadesPhaseBackgroundSrc() {
+  if (String(window.__CURRENT_MAP_ID__ || "").toLowerCase() !== "hades") return "";
+  let n = 1;
+  try {
+    const st = getNetLowRaid();
+    const step = Math.max(0, Math.floor(Number(st?.step) || 0));
+    if (st?.phase === "run") n = Math.floor(Number(st.stage) || step + 1);
+    else if (st?.phase === "done" || st?.phase === "failed") n = Math.max(1, step);
+    else if (step > 0) n = hadesSelfPassed() ? step + 1 : step;
+  } catch {}
+  const max = HADES_PHASE_BACKGROUNDS.length;
+  n = Math.max(1, Math.min(max, n || 1));
+  // Prépare la phase suivante en tâche de fond (pas d'écran noir au passage).
+  if (n < max) {
+    const key = `${window.__CURRENT_MAP_ID__}:${n}`;
+    if (hadesBgPreparedFor !== key && bgDisplayEnabled()) {
+      hadesBgPreparedFor = key;
+      try { bgPrepareSrc(HADES_PHASE_BACKGROUNDS[n]); } catch {}
+    }
+  }
+  return HADES_PHASE_BACKGROUNDS[n - 1];
+}
+
 function currentMapBackgroundSrc() {
+  try {
+    const hadesSrc = hadesPhaseBackgroundSrc();
+    if (hadesSrc) return hadesSrc;
+  } catch {}
   try {
     const list = rules?.waveBackgrounds;
     if (rules?.mode === "gate" && Array.isArray(list)) {
