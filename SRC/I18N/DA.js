@@ -4972,6 +4972,9 @@ export default {
     "Aucun module pour ce filtre": "Intet modul til dette filter",
     "Style bandeau": "Båndstil",
     "Style boutique": "Butiksstil",
+    "Autoriser le bot à aller sur une base ennemie": "Tillad botten at flyve til en fjendtlig base",
+    "Décoché : le bot contourne les bases ennemies, hors de portée de leurs modules.": "Fravalgt: botten flyver uden om fjendtlige baser, uden for deres modulers rækkevidde.",
+    "Cible réfugiée dans une base ennemie — abandonnée": "Målet søgte ly i en fjendtlig base — opgivet",
   },
   patterns: {
     "Vous avez reçu {0} roquettes {1}": "Du modtog {0} {1}-raketter",

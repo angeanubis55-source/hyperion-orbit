@@ -4978,6 +4978,9 @@ export default {
     "Aucun module pour ce filtre": "このフィルターに該当するモジュールはありません",
     "Style bandeau": "帯スタイル",
     "Style boutique": "ショップスタイル",
+    "Autoriser le bot à aller sur une base ennemie": "敵基地への進入をボットに許可",
+    "Décoché : le bot contourne les bases ennemies, hors de portée de leurs modules.": "オフ：ボットは敵基地をモジュールの射程外で迂回します。",
+    "Cible réfugiée dans une base ennemie — abandonnée": "標的が敵基地に逃げ込んだ — 放棄",
   },
   patterns: {
     "Vous avez reçu {0} roquettes {1}": "{1} ロケットを {0} 受け取りました",

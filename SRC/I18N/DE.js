@@ -4978,6 +4978,9 @@ export default {
     "Aucun module pour ce filtre": "Kein Modul für diesen Filter",
     "Style bandeau": "Leistenstil",
     "Style boutique": "Shop-Stil",
+    "Autoriser le bot à aller sur une base ennemie": "Bot darf auf eine feindliche Basis fliegen",
+    "Décoché : le bot contourne les bases ennemies, hors de portée de leurs modules.": "Deaktiviert: Der Bot umfliegt feindliche Basen außerhalb der Reichweite ihrer Module.",
+    "Cible réfugiée dans une base ennemie — abandonnée": "Ziel hat sich in eine feindliche Basis geflüchtet — aufgegeben",
   },
   patterns: {
     "Vous avez reçu {0} roquettes {1}": "Du hast {0} {1}-Raketen erhalten",

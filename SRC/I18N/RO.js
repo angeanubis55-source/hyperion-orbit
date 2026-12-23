@@ -4972,6 +4972,9 @@ export default {
     "Aucun module pour ce filtre": "Niciun modul pentru acest filtru",
     "Style bandeau": "Stil bandă",
     "Style boutique": "Stil magazin",
+    "Autoriser le bot à aller sur une base ennemie": "Permite botului să meargă pe o bază inamică",
+    "Décoché : le bot contourne les bases ennemies, hors de portée de leurs modules.": "Debifat: botul ocolește bazele inamice, în afara razei modulelor lor.",
+    "Cible réfugiée dans une base ennemie — abandonnée": "Ținta s-a refugiat într-o bază inamică — abandonată",
   },
   patterns: {
     "Vous avez reçu {0} roquettes {1}": "Ai primit {0} rachete {1}",

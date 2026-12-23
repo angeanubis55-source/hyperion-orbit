@@ -156,7 +156,7 @@ import { MINE_TYPES, MINE_EFFECTS, getMineType } from "../DATA/MINES.js";
 import { EXTRA_TYPES, extraStock } from "../DATA/EXTRAS.js";
 import { BOOTY_KEY_TYPES, bootyKeyForBox, bootyKeyStock, bootyBoxActiveToday } from "../DATA/BOOTY.js";
 import { TECH_TYPES, techStock } from "../DATA/TECHS.js";
-import { STATION_CORE_HP, STATION_EMPTY_BASE, STATION_HUB, STATION_DESTROYED_SPOT, STATION_INSTALL_CD_SEC, STATION_MODULE_HP, STATION_MODULE_SPRITES, STATION_PRELOAD_SRCS, STATION_RING_COLORS, STATION_DEFLECT_RATE, STATION_DEFLECT_COST } from "../DATA/BATTLESTATION.js";
+import { STATION_CORE_HP, STATION_EMPTY_BASE, STATION_HUB, STATION_DESTROYED_SPOT, STATION_INSTALL_CD_SEC, STATION_MODULE_HP, STATION_MODULE_SPRITES, STATION_PRELOAD_SRCS, STATION_RING_COLORS, STATION_DEFLECT_RATE, STATION_DEFLECT_COST, STATION_WEAPON_STATS } from "../DATA/BATTLESTATION.js";
 import { STATION_CENTERS } from "../DATA/STATION_CENTERS.js";
 import { ensureStationSync, isSharedStation, pumpStationNet, resetSharedStation } from "./STATION_NET.js";
 import { ITEM_RARITIES } from "../DATA/ITEM_RARITIES.js";
@@ -12744,6 +12744,8 @@ const Bot = {
   fleePct: 25,
   fleeCloak: false,
   fleeCloakUsed: false,
+  // Autoriser le bot à entrer dans la zone d'une base ennemie (non par défaut).
+  enemyBase: false,
   // Recherche des box (0 = toute la map) et box ramassées en plein combat.
   boxRadius: 0,
   grabInFight: true,
@@ -12890,6 +12892,7 @@ function botSaveConfig() {
       flee: Bot.flee,
       fleePct: Bot.fleePct,
       fleeCloak: Bot.fleeCloak,
+      enemyBase: Bot.enemyBase,
       grabInFight: Bot.grabInFight,
       skipClaimed: Bot.skipClaimed,
       cargo: Bot.cargo,
@@ -13002,6 +13005,7 @@ function botLoadConfig() {
     Bot.reviveWait = Number.isFinite(rw) ? Math.max(0, Math.min(60, rw)) : 3;
     if (typeof data.flee === "boolean") Bot.flee = data.flee;
     if (typeof data.fleeCloak === "boolean") Bot.fleeCloak = data.fleeCloak;
+    if (typeof data.enemyBase === "boolean") Bot.enemyBase = data.enemyBase;
     const fp = Math.floor(Number(data.fleePct));
     if (Number.isFinite(fp)) Bot.fleePct = Math.max(5, Math.min(90, fp));
     const intIn = (value, min, max, fallback) => {
@@ -14655,6 +14659,14 @@ function wireBotWindow() {
       fleeCloakBox.addEventListener("change", () => { Bot.fleeCloak = fleeCloakBox.checked; botSaveConfig(); });
     }
   }
+  const enemyBaseBox = document.getElementById("botEnemyBase");
+  if (enemyBaseBox) {
+    enemyBaseBox.checked = Bot.enemyBase === true;
+    if (!enemyBaseBox.dataset.wired) {
+      enemyBaseBox.dataset.wired = "1";
+      enemyBaseBox.addEventListener("change", () => { Bot.enemyBase = enemyBaseBox.checked; botSaveConfig(); });
+    }
+  }
   const fleePct = document.getElementById("botFleePct");  if (fleePct) {
     fleePct.value = Bot.fleePct;
     if (!fleePct.dataset.wired) {
@@ -15157,11 +15169,61 @@ function botNpcVisible(e) {
   } catch { return true; }
 }
 
+// ---- Base de combat ennemie : zone interdite au bot ----
+// Cercle couvrant le cœur et la portée de tir de chaque module laser /
+// roquette en vie, + une marge de sécurité (roquettes). Sans module armé :
+// le cœur et ses modules seulement. Option « Autoriser le bot à aller sur
+// une base ennemie » cochée, ou base non ennemie : aucune zone.
+const BOT_BASE_SAFETY_MARGIN = 250;
+function botEnemyBaseZone() {
+  try {
+    if (Bot.enemyBase === true || !isZoneMap || !zoneStation?.built) return null;
+    if (zoneStationRingStatus() !== "enemy") return null;
+    const cx = Number(zoneStation.x), cy = Number(zoneStation.y);
+    if (!Number.isFinite(cx) || !Number.isFinite(cy)) return null;
+    let r = STATION_HUB.w / 2 + 150;
+    for (const slot of zoneStation.slots || []) {
+      if (!slot?.resourceId || !(Number(slot.hp) > 0)) continue;
+      const reach = Math.hypot(Number(slot.dx) || 0, Number(slot.dy) || 0);
+      const spec = STATION_WEAPON_STATS[slot.resourceId];
+      const size = (STATION_MODULE_SPRITES[slot.resourceId]?.w || 210) / 2;
+      r = Math.max(r, reach + (spec ? Number(spec.range) + BOT_BASE_SAFETY_MARGIN : size + 150));
+    }
+    return { x: cx, y: cy, r };
+  } catch { return null; }
+}
+// La navigation du bot ne connaît que des rectangles : le cercle est
+// couvert par 3 rectangles qui se croisent (forme d'octogone).
+let botNavWallsCache = { key: "", walls: [] };
+function botNavWalls() {
+  const base = Array.isArray(zoneWalls) ? zoneWalls : [];
+  const zone = botEnemyBaseZone();
+  if (!zone) return base;
+  const key = `${base.length}|${Math.round(zone.x)}|${Math.round(zone.y)}|${Math.round(zone.r)}`;
+  if (botNavWallsCache.key === key && botNavWallsCache.base === base) return botNavWallsCache.walls;
+  const d = zone.r * 2;
+  const walls = base.concat([
+    { x: zone.x, y: zone.y, w: d, h: d * 0.6, enemyBase: true },
+    { x: zone.x, y: zone.y, w: d * 0.6, h: d, enemyBase: true },
+    { x: zone.x, y: zone.y, w: d * 0.86, h: d * 0.86, enemyBase: true },
+  ]);
+  botNavWallsCache = { key, base, walls };
+  return walls;
+}
+function botNpcInEnemyBase(e) {
+  const zone = botEnemyBaseZone();
+  if (!zone || !e) return false;
+  return Math.hypot((Number(e.x) || 0) - zone.x, (Number(e.y) || 0) - zone.y) <= zone.r;
+}
+
 // NPC coincé dans un mur (maps BL) : le bot l'ignore. Marge = rayon NPC
 // (+ un peu) pour ne pas viser un centre englouti dans le caillou.
 // Hors map zone ou sans murs : jamais bloqué.
-function botNpcInWall(e) {
+// keepBase : cible déjà engagée qui fuit vers une base ennemie, le bot la
+// suit en restant dehors (voir le lock du bot) au lieu de l'abandonner.
+function botNpcInWall(e, keepBase = false) {
   try {
+    if (!keepBase && botNpcInEnemyBase(e)) return true;
     if (!isZoneMap || !Array.isArray(zoneWalls) || !zoneWalls.length) return false;
     if (!e) return false;
     const m = Math.max(0, Number(e.r) || 18);
@@ -16254,7 +16316,7 @@ function botTickLow(dt, hpPct) {
 function botMovementStep(dt) {
   if (isPlayerMovementLocked() || !Bot.active || !moveTarget.active || player.dead || pointer.down
     || performance.now() - Number(Bot.manualT || 0) < 2500
-    || !isZoneMap || !zoneWalls?.length) {
+    || !isZoneMap || !botNavWalls().length) {
     Bot.wallSteer = null;
     return moveTarget;
   }
@@ -16266,7 +16328,7 @@ function botMovementStep(dt) {
     if (botNpcInWall(combatNpc)) combatNpc = null;
   }
   Bot.wallSteer ||= {};
-  const steer = computeBotWallMove({ player, target: moveTarget, npc: combatNpc, walls: zoneWalls,
+  const steer = computeBotWallMove({ player, target: moveTarget, npc: combatNpc, walls: botNavWalls(),
     bounds: { minX: 100, minY: 100, maxX: WORLD.w - 100, maxY: WORLD.h - 100 }, state: Bot.wallSteer, dt });
   if (steer.unreachable) {
     // Un objectif isole par les murs ne doit pas retenir le bot sur place.
@@ -16431,7 +16493,8 @@ function botGgFlowMove(npc, standD) {
     st.dir = (Number(player.vx) || 0) * tx + (Number(player.vy) || 0) * ty >= 0 ? 1 : -1;
   }
   tx *= st.dir; ty *= st.dir;
-  const walls = isZoneMap && Array.isArray(zoneWalls) && zoneWalls.length ? zoneWalls : null;
+  const navWalls = isZoneMap ? botNavWalls() : [];
+  const walls = navWalls.length ? navWalls : null;
   // Prédiction d'un NPC à t : il fonce vers où on sera (sa vitesse), mêlé
   // à sa trajectoire mesurée (NPC qui orbitent, qui fuient, réseau).
   const predict = (f, px, py, t) => {
@@ -16516,7 +16579,7 @@ function botKiteCombatMove(npc, d, standD, dt) {
       : (Bot.steering?.direction === 1 || Bot.steering?.direction === -1 ? { direction: Bot.steering.direction } : {}),
     dt,
     // Orbite décollée des murs (pas de frôlement/glitch contre les cailloux).
-    walls: isZoneMap && Array.isArray(zoneWalls) && zoneWalls.length ? zoneWalls : null,
+    walls: isZoneMap && botNavWalls().length ? botNavWalls() : null,
     shipRadius: player.r || 18,
   });
   Bot.steering = { ...steering.state, npcId: npc.id };
@@ -18333,9 +18396,21 @@ function tickBotCore(dt) {
         // NPC rentré/coincé dans un mur : on casse le lock au lieu de
         // glitcher contre le mur en attendant qu'il ressorte. Ban court
         // pour ne pas le re-locker aussitôt.
-        if (botNpcInWall(cur) || (Bot.skipClaimed === true && npcClaimedByOther(cur))) {
+        // Cible qui fuit dans la zone d'une base ennemie : le bot la suit en
+        // restant dehors ; au-delà de 15 s dedans, il l'abandonne (ban 20 s).
+        let baseGiveUp = false;
+        if (botNpcInEnemyBase(cur)) {
+          if (!Bot.baseFollowSince) Bot.baseFollowSince = Date.now();
+          baseGiveUp = Date.now() - Bot.baseFollowSince > 15000;
+        } else Bot.baseFollowSince = 0;
+        if (baseGiveUp || botNpcInWall(cur, true) || (Bot.skipClaimed === true && npcClaimedByOther(cur))) {
           // Mur : ban court. NPC grisé : le filtre de sélection suffit.
-          if (botNpcInWall(cur)) { try { botNpcBanWall(cur, 8000); } catch {} }
+          if (botNpcInWall(cur, true)) { try { botNpcBanWall(cur, 8000); } catch {} }
+          if (baseGiveUp) {
+            try { botNpcBanWall(cur, 20000); } catch {}
+            Bot.baseFollowSince = 0;
+            try { botLog("Cible réfugiée dans une base ennemie — abandonnée"); } catch {}
+          }
           try { if (botTargetIsNpc(cur) && Target.get()) Target.clear(); } catch {}
           try { if (attackActive) stopAttack(); } catch {}
           Bot.combatTargetId = null;

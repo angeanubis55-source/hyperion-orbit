@@ -4972,6 +4972,9 @@ export default {
     "Aucun module pour ce filtre": "Няма модул за този филтър",
     "Style bandeau": "Стил лента",
     "Style boutique": "Стил магазин",
+    "Autoriser le bot à aller sur une base ennemie": "Позволи на бота да ходи в вражеска база",
+    "Décoché : le bot contourne les bases ennemies, hors de portée de leurs modules.": "Изключено: ботът заобикаля вражеските бази извън обсега на модулите им.",
+    "Cible réfugiée dans une base ennemie — abandonnée": "Целта се укри във вражеска база — изоставена",
   },
   patterns: {
     "Vous avez reçu {0} roquettes {1}": "Получи {0} ракети {1}",

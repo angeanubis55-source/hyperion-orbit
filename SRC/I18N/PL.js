@@ -4972,6 +4972,9 @@ export default {
     "Aucun module pour ce filtre": "Brak modułów dla tego filtra",
     "Style bandeau": "Styl paska",
     "Style boutique": "Styl sklepu",
+    "Autoriser le bot à aller sur une base ennemie": "Pozwól botowi lecieć na wrogą bazę",
+    "Décoché : le bot contourne les bases ennemies, hors de portée de leurs modules.": "Odznaczone: bot omija wrogie bazy poza zasięgiem ich modułów.",
+    "Cible réfugiée dans une base ennemie — abandonnée": "Cel schronił się w bazie wroga — porzucony",
   },
   patterns: {
     "Vous avez reçu {0} roquettes {1}": "Otrzymałeś {0} rakiet {1}",

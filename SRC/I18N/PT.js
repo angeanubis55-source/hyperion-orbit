@@ -4972,6 +4972,9 @@ export default {
     "Aucun module pour ce filtre": "Nenhum módulo para este filtro",
     "Style bandeau": "Estilo faixa",
     "Style boutique": "Estilo loja",
+    "Autoriser le bot à aller sur une base ennemie": "Permitir que o bot vá a uma base inimiga",
+    "Décoché : le bot contourne les bases ennemies, hors de portée de leurs modules.": "Desmarcado: o bot contorna as bases inimigas, fora do alcance dos seus módulos.",
+    "Cible réfugiée dans une base ennemie — abandonnée": "Alvo refugiou-se numa base inimiga — abandonado",
   },
   patterns: {
     "Vous avez reçu {0} roquettes {1}": "Recebeste {0} rockets {1}",

@@ -4972,6 +4972,9 @@ export default {
     "Aucun module pour ce filtre": "Καμία μονάδα για αυτό το φίλτρο",
     "Style bandeau": "Στυλ λωρίδας",
     "Style boutique": "Στυλ καταστήματος",
+    "Autoriser le bot à aller sur une base ennemie": "Να επιτρέπεται στο bot να πηγαίνει σε εχθρική βάση",
+    "Décoché : le bot contourne les bases ennemies, hors de portée de leurs modules.": "Απενεργοποιημένο: το bot παρακάμπτει τις εχθρικές βάσεις, εκτός εμβέλειας των μονάδων τους.",
+    "Cible réfugiée dans une base ennemie — abandonnée": "Ο στόχος κατέφυγε σε εχθρική βάση — εγκαταλείφθηκε",
   },
   patterns: {
     "Vous avez reçu {0} roquettes {1}": "Έλαβες {0} ρουκέτες {1}",

@@ -4972,6 +4972,9 @@ export default {
     "Aucun module pour ce filtre": "Bu filtre için modül yok",
     "Style bandeau": "Şerit stili",
     "Style boutique": "Mağaza stili",
+    "Autoriser le bot à aller sur une base ennemie": "Botun düşman üssüne gitmesine izin ver",
+    "Décoché : le bot contourne les bases ennemies, hors de portée de leurs modules.": "İşaretsiz: bot düşman üslerinin etrafından, modüllerinin menzili dışında dolaşır.",
+    "Cible réfugiée dans une base ennemie — abandonnée": "Hedef düşman üssüne sığındı — bırakıldı",
   },
   patterns: {
     "Vous avez reçu {0} roquettes {1}": "{0} {1} roket aldın",

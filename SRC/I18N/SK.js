@@ -4972,6 +4972,9 @@ export default {
     "Aucun module pour ce filtre": "Žiadny modul pre tento filter",
     "Style bandeau": "Štýl pásu",
     "Style boutique": "Štýl obchodu",
+    "Autoriser le bot à aller sur une base ennemie": "Povoliť botovi letieť na nepriateľskú základňu",
+    "Décoché : le bot contourne les bases ennemies, hors de portée de leurs modules.": "Nezaškrtnuté: bot obletí nepriateľské základne mimo dosahu ich modulov.",
+    "Cible réfugiée dans une base ennemie — abandonnée": "Cieľ sa ukryl v nepriateľskej základni — opustený",
   },
   patterns: {
     "Vous avez reçu {0} roquettes {1}": "Získal si {0} rakiet {1}",

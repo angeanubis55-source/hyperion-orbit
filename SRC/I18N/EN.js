@@ -4978,6 +4978,9 @@ export default {
     "Aucun module pour ce filtre": "No module for this filter",
     "Style bandeau": "Strip style",
     "Style boutique": "Shop style",
+    "Autoriser le bot à aller sur une base ennemie": "Allow the bot to go onto an enemy base",
+    "Décoché : le bot contourne les bases ennemies, hors de portée de leurs modules.": "Unchecked: the bot goes around enemy bases, out of range of their modules.",
+    "Cible réfugiée dans une base ennemie — abandonnée": "Target took refuge in an enemy base — abandoned",
   },
   patterns: {
     "Vous avez reçu {0} roquettes {1}": "You received {0} {1} rockets",

@@ -4972,6 +4972,9 @@ export default {
     "Aucun module pour ce filtre": "Ei moduuleja tällä suodattimella",
     "Style bandeau": "Nauhatyyli",
     "Style boutique": "Kauppatyyli",
+    "Autoriser le bot à aller sur une base ennemie": "Salli botin mennä vihollisen tukikohtaan",
+    "Décoché : le bot contourne les bases ennemies, hors de portée de leurs modules.": "Ei valittu: botti kiertää vihollisen tukikohdat niiden moduulien kantaman ulkopuolelta.",
+    "Cible réfugiée dans une base ennemie — abandonnée": "Kohde pakeni vihollisen tukikohtaan — hylätty",
   },
   patterns: {
     "Vous avez reçu {0} roquettes {1}": "Sait {0} {1} -rakettia",

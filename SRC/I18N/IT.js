@@ -4970,6 +4970,9 @@ export default {
     "Aucun module pour ce filtre": "Nessun modulo per questo filtro",
     "Style bandeau": "Stile a banda",
     "Style boutique": "Stile negozio",
+    "Autoriser le bot à aller sur une base ennemie": "Consenti al bot di andare su una base nemica",
+    "Décoché : le bot contourne les bases ennemies, hors de portée de leurs modules.": "Deselezionato: il bot aggira le basi nemiche, fuori dalla portata dei loro moduli.",
+    "Cible réfugiée dans une base ennemie — abandonnée": "Bersaglio rifugiato in una base nemica — abbandonato",
   },
   patterns: {
     "Vous avez reçu {0} roquettes {1}": "Hai ricevuto {0} razzi {1}",

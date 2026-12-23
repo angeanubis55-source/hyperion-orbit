@@ -4972,6 +4972,9 @@ export default {
     "Aucun module pour ce filtre": "Nincs modul ehhez a szűrőhöz",
     "Style bandeau": "Sáv stílus",
     "Style boutique": "Bolt stílus",
+    "Autoriser le bot à aller sur une base ennemie": "A bot mehet ellenséges bázisra",
+    "Décoché : le bot contourne les bases ennemies, hors de portée de leurs modules.": "Kikapcsolva: a bot elkerüli az ellenséges bázisokat, a moduljaik hatótávján kívül.",
+    "Cible réfugiée dans une base ennemie — abandonnée": "A célpont ellenséges bázisra menekült — feladva",
   },
   patterns: {
     "Vous avez reçu {0} roquettes {1}": "Kaptál {0} {1} rakétát",
