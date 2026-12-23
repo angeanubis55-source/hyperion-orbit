@@ -770,7 +770,7 @@ const EXTENSION_300 = [
 //   cond.ammo       : la cible n'a reçu que cette munition
 //   cond.stayed     : aucun déplacement depuis le premier tir sur la cible
 //   cond.hullIntact : aucune perte de coque depuis le premier tir
-//   cond.sameConfig : (fabricateur) kill avec la config du départ du contrat
+//   cond.sameConfig : (fabricateur) aucun changement de config pendant le combat
 //   cond.noRocket / noLauncher / noRaygun / noKamikaze : cible jamais touchée
 //                     par roquette / lance-roquettes / canon à particules / kamikaze
 // ---------------------------------------------------------------------------
@@ -996,7 +996,7 @@ export const FORGE_FEE_MIN = 5000;
 // `rule` : quand le NPC ne compte pas (affiché tel quel au pilote).
 export const FORGE_CONDITIONS = Object.freeze([
   Object.freeze({ id: "solo", label: "En solo", bonus: 0.25, cond: { solo: true }, rule: "tu es en groupe, ou ce n'est pas ton propre kill." }),
-  Object.freeze({ id: "oneconfig", label: "Une seule config", bonus: 0.15, cond: { sameConfig: true }, rule: "tu le tues avec une autre config que celle du départ." }),
+  Object.freeze({ id: "oneconfig", label: "Une seule config", bonus: 0.15, cond: { sameConfig: true }, rule: "tu changes de config pendant le combat." }),
   Object.freeze({ id: "onelaser", label: "1 laser équipé", bonus: 0.4, cond: { maxLasers: 1 }, rule: "tu as plus d'un laser équipé au moment du kill." }),
   Object.freeze({ id: "x1", label: "Munitions LCB-10 uniquement", bonus: 0.5, cond: { ammo: "x1" }, rule: "tu l'as touché avec une autre munition (SAB compris)." }),
   Object.freeze({ id: "norocket", label: "Sans roquettes", bonus: 0.2, cond: { noRocket: true }, rule: "tu l'as touché avec une roquette." }),
@@ -1398,7 +1398,7 @@ export function questChallengeMet(cond, ch) {
   if (cond.ammo && (!Array.isArray(ch.ammo) || !ch.ammo.length || ch.ammo.some(a => a !== cond.ammo))) return false;
   if (cond.stayed && ch.stayed !== true) return false;
   if (cond.hullIntact && ch.hullIntact !== true) return false;
-  if (cond.sameConfig && Number(ch.forgeConfig) > 0 && Number(ch.config) !== Number(ch.forgeConfig)) return false;
+  if (cond.sameConfig && ch.configSwitched === true) return false;
   if (cond.noRocket && ch.rocketHit === true) return false;
   if (cond.noLauncher && ch.launcherHit === true) return false;
   if (cond.noRaygun && ch.raygunHit === true) return false;

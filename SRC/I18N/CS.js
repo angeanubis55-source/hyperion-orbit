@@ -4526,7 +4526,7 @@ export default {
     "Sans lance-roquettes": "Bez raketometu",
     "Sans bouger en combat": "Bez pohybu v boji",
     "tu es en groupe, ou ce n'est pas ton propre kill.": "jsi ve skupině, nebo zabití není tvoje.",
-    "tu le tues avec une autre config que celle du départ.": "ho zabiješ jinou konfigurací, než se kterou jsi začal.",
+    "tu changes de config pendant le combat.": "změníš konfiguraci během boje.",
     "tu as plus d'un laser équipé au moment du kill.": "máš v okamžiku zabití víc než jeden laser.",
     "tu l'as touché avec une autre munition (SAB compris).": "ho zasáhneš jinou municí (včetně SAB).",
     "tu l'as touché avec une roquette.": "ho zasáhneš raketou.",

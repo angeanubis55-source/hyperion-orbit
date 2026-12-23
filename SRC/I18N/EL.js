@@ -4526,7 +4526,7 @@ export default {
     "Sans lance-roquettes": "Χωρίς εκτοξευτή ρουκετών",
     "Sans bouger en combat": "Χωρίς κίνηση στη μάχη",
     "tu es en groupe, ou ce n'est pas ton propre kill.": "είσαι σε ομάδα ή η εξόντωση δεν είναι δική σου.",
-    "tu le tues avec une autre config que celle du départ.": "το σκοτώνεις με διαφορετική διαμόρφωση από αυτή με την οποία ξεκίνησες.",
+    "tu changes de config pendant le combat.": "αλλάζεις διαμόρφωση κατά τη διάρκεια της μάχης.",
     "tu as plus d'un laser équipé au moment du kill.": "έχεις πάνω από ένα λέιζερ εξοπλισμένο τη στιγμή της εξόντωσης.",
     "tu l'as touché avec une autre munition (SAB compris).": "το χτυπάς με οποιαδήποτε άλλα πυρομαχικά (και SAB).",
     "tu l'as touché avec une roquette.": "το χτυπάς με ρουκέτα.",

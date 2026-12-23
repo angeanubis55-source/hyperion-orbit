@@ -4532,7 +4532,7 @@ export default {
     "Sans lance-roquettes": "ロケットランチャーなし",
     "Sans bouger en combat": "戦闘中移動なし",
     "tu es en groupe, ou ce n'est pas ton propre kill.": "グループ参加中、または自分の撃破ではない。",
-    "tu le tues avec une autre config que celle du départ.": "開始時と違うコンフィグで撃破した。",
+    "tu changes de config pendant le combat.": "戦闘中にコンフィグを切り替えた。",
     "tu as plus d'un laser équipé au moment du kill.": "撃破時にレーザーを2基以上装備している。",
     "tu l'as touché avec une autre munition (SAB compris).": "他の弾（SAB含む）を当てた。",
     "tu l'as touché avec une roquette.": "ロケットを当てた。",

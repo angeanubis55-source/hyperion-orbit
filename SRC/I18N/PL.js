@@ -4526,7 +4526,7 @@ export default {
     "Sans lance-roquettes": "Bez wyrzutni rakiet",
     "Sans bouger en combat": "Bez ruchu w walce",
     "tu es en groupe, ou ce n'est pas ton propre kill.": "jesteś w grupie lub to nie twoje zabójstwo.",
-    "tu le tues avec une autre config que celle du départ.": "zabijasz go inną konfiguracją niż ta, od której zacząłeś.",
+    "tu changes de config pendant le combat.": "zmieniasz konfigurację w trakcie walki.",
     "tu as plus d'un laser équipé au moment du kill.": "masz więcej niż jeden laser w chwili zabójstwa.",
     "tu l'as touché avec une autre munition (SAB compris).": "trafiasz go inną amunicją (w tym SAB).",
     "tu l'as touché avec une roquette.": "trafiasz go rakietą.",

@@ -4532,7 +4532,7 @@ export default {
     "Sans lance-roquettes": "Без ракетомёта",
     "Sans bouger en combat": "Не двигаться в бою",
     "tu es en groupe, ou ce n'est pas ton propre kill.": "ты в группе или это не твоё убийство.",
-    "tu le tues avec une autre config que celle du départ.": "ты убил его в другой конфигурации, чем на старте.",
+    "tu changes de config pendant le combat.": "ты сменил конфигурацию во время боя.",
     "tu as plus d'un laser équipé au moment du kill.": "в момент убийства у тебя установлено больше одного лазера.",
     "tu l'as touché avec une autre munition (SAB compris).": "ты попал по нему другими боеприпасами (включая SAB).",
     "tu l'as touché avec une roquette.": "ты попал по нему ракетой.",

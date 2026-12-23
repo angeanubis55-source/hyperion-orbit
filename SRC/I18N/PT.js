@@ -4526,7 +4526,7 @@ export default {
     "Sans lance-roquettes": "Sem lança-rockets",
     "Sans bouger en combat": "Sem movimento em combate",
     "tu es en groupe, ou ce n'est pas ton propre kill.": "estás num grupo, ou a morte não é tua.",
-    "tu le tues avec une autre config que celle du départ.": "o matas com uma config diferente daquela com que começaste.",
+    "tu changes de config pendant le combat.": "mudas de config durante o combate.",
     "tu as plus d'un laser équipé au moment du kill.": "tens mais do que um laser equipado no momento da morte.",
     "tu l'as touché avec une autre munition (SAB compris).": "o atinges com qualquer outra munição (SAB incluída).",
     "tu l'as touché avec une roquette.": "o atinges com um rocket.",

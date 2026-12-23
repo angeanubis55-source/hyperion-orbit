@@ -4526,7 +4526,7 @@ export default {
     "Sans lance-roquettes": "Roketatar yok",
     "Sans bouger en combat": "Savaşta hareket yok",
     "tu es en groupe, ou ce n'est pas ton propre kill.": "bir gruptasın ya da öldürme senin değil.",
-    "tu le tues avec une autre config que celle du départ.": "başladığından farklı bir yapılandırmayla öldürüyorsun.",
+    "tu changes de config pendant le combat.": "savaş sırasında yapılandırma değiştiriyorsun.",
     "tu as plus d'un laser équipé au moment du kill.": "öldürme anında birden fazla lazer takılı.",
     "tu l'as touché avec une autre munition (SAB compris).": "ona başka bir cephaneyle vuruyorsun (SAB dahil).",
     "tu l'as touché avec une roquette.": "ona bir roketle vuruyorsun.",

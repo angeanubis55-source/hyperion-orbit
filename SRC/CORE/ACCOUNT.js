@@ -3301,6 +3301,7 @@ export function setActiveHangarConfig(hangarId, configNo) {
   h.fits["1"] = normalizeFitForShip(shipId, h.fits["1"] || h.fit || makeEmptyFit(shipId));
   h.fits["2"] = normalizeFitForShip(shipId, h.fits["2"] || makeEmptyFit(shipId));
 
+  const previousConfig = Number(h.activeConfig) === 2 ? 2 : 1;
   h.activeConfig = cfg;
   h.fit = h.fits[String(cfg)];
 
@@ -3309,6 +3310,9 @@ export function setActiveHangarConfig(hangarId, configNo) {
   writeCurrent({ id: u.id, pseudo: u.pseudo, email: u.email });
 
   localStorage.setItem("orbit_sync", String(Date.now()));
+  if (previousConfig !== cfg) {
+    try { window.dispatchEvent(new CustomEvent("orbit:config-switched", { detail: { config: cfg } })); } catch {}
+  }
 
   return { ok: true, user: u, config: cfg };
 }

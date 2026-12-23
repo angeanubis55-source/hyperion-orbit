@@ -22957,6 +22957,9 @@ function noteQuestTargetHit(target, kind) {
   hits[kind] = true;
 }
 const QUEST_STAY_RADIUS = 40;
+// Dernier changement de config (1 <-> 2), pour la règle « Une seule config ».
+let questConfigSwitchAt = 0;
+window.addEventListener("orbit:config-switched", () => { questConfigSwitchAt = Date.now(); });
 
 function questChallengeContext(e, ownsKill = true) {
   const fight = e?._questFight || null;
@@ -22983,8 +22986,8 @@ function questChallengeContext(e, ownsKill = true) {
     ammo: fight ? [...fight.ammo] : null,
     stayed: !!fight && !fight.moved && Math.hypot(player.x - fight.x, player.y - fight.y) <= QUEST_STAY_RADIUS,
     hullIntact: !!fight && !fight.hullLost && (Number(player.hp) || 0) >= fight.hp - 1,
-    // Config verrouillée par le contrat fabriqué en cours (0 = aucune).
-    forgeConfig: questState?.forge?.status === "active" ? Number(questState.forge.lockConfig) || 0 : 0,
+    // Règle « Une seule config » : config changée entre le premier tir et le kill.
+    configSwitched: !!fight && questConfigSwitchAt >= Number(fight.t || 0),
     rocketHit: e?._questHits?.rocket === true,
     launcherHit: e?._questHits?.launcher === true,
     raygunHit: e?._questHits?.raygun === true,

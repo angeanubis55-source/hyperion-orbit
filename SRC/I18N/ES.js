@@ -4532,7 +4532,7 @@ export default {
     "Sans lance-roquettes": "Sin lanzacohetes",
     "Sans bouger en combat": "Sin moverse en combate",
     "tu es en groupe, ou ce n'est pas ton propre kill.": "estás en grupo, o no es tu propia baja.",
-    "tu le tues avec une autre config que celle du départ.": "lo matas con otra configuración distinta a la del inicio.",
+    "tu changes de config pendant le combat.": "cambias de configuración durante el combate.",
     "tu as plus d'un laser équipé au moment du kill.": "tienes más de un láser equipado en el momento de la baja.",
     "tu l'as touché avec une autre munition (SAB compris).": "lo alcanzaste con otra munición (SAB incluida).",
     "tu l'as touché avec une roquette.": "lo alcanzaste con un cohete.",

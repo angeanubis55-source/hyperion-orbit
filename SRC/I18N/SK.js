@@ -4526,7 +4526,7 @@ export default {
     "Sans lance-roquettes": "Bez raketometu",
     "Sans bouger en combat": "Bez pohybu v boji",
     "tu es en groupe, ou ce n'est pas ton propre kill.": "si v skupine, alebo zabitie nie je tvoje.",
-    "tu le tues avec une autre config que celle du départ.": "ho zabiješ inou konfiguráciou, než s ktorou si začal.",
+    "tu changes de config pendant le combat.": "zmeníš konfiguráciu počas boja.",
     "tu as plus d'un laser équipé au moment du kill.": "máš v okamihu zabitia viac ako jeden laser.",
     "tu l'as touché avec une autre munition (SAB compris).": "ho zasiahneš inou muníciou (vrátane SAB).",
     "tu l'as touché avec une roquette.": "ho zasiahneš raketou.",

@@ -4526,7 +4526,7 @@ export default {
     "Sans lance-roquettes": "Ei raketinheitintä",
     "Sans bouger en combat": "Ei liikkumista taistelussa",
     "tu es en groupe, ou ce n'est pas ton propre kill.": "olet ryhmässä tai tappo ei ole omasi.",
-    "tu le tues avec une autre config que celle du départ.": "tapat sen eri konfiguraatiolla kuin aloitit.",
+    "tu changes de config pendant le combat.": "vaihdat konfiguraatiota taistelun aikana.",
     "tu as plus d'un laser équipé au moment du kill.": "sinulla on useampi kuin yksi laser varustettuna tapon hetkellä.",
     "tu l'as touché avec une autre munition (SAB compris).": "osut siihen jollain muulla ammuksella (SAB mukaan lukien).",
     "tu l'as touché avec une roquette.": "osut siihen raketilla.",

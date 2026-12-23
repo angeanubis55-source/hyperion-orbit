@@ -4532,7 +4532,7 @@ export default {
     "Sans lance-roquettes": "No rocket launcher",
     "Sans bouger en combat": "No moving in combat",
     "tu es en groupe, ou ce n'est pas ton propre kill.": "you're in a group, or it isn't your own kill.",
-    "tu le tues avec une autre config que celle du départ.": "you kill it with a different config than the one you started with.",
+    "tu changes de config pendant le combat.": "you switch config during the fight.",
     "tu as plus d'un laser équipé au moment du kill.": "you have more than one laser equipped at the time of the kill.",
     "tu l'as touché avec une autre munition (SAB compris).": "you hit it with any other ammo (SAB included).",
     "tu l'as touché avec une roquette.": "you hit it with a rocket.",

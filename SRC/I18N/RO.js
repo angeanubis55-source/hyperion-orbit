@@ -4526,7 +4526,7 @@ export default {
     "Sans lance-roquettes": "Fără lansator de rachete",
     "Sans bouger en combat": "Fără mișcare în luptă",
     "tu es en groupe, ou ce n'est pas ton propre kill.": "ești într-un grup, sau uciderea nu e a ta.",
-    "tu le tues avec une autre config que celle du départ.": "îl ucizi cu altă config decât cea cu care ai început.",
+    "tu changes de config pendant le combat.": "schimbi config-ul în timpul luptei.",
     "tu as plus d'un laser équipé au moment du kill.": "ai mai mult de un laser echipat în momentul uciderii.",
     "tu l'as touché avec une autre munition (SAB compris).": "îl lovești cu orice altă muniție (inclusiv SAB).",
     "tu l'as touché avec une roquette.": "îl lovești cu o rachetă.",

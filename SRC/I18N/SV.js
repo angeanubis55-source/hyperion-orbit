@@ -4532,7 +4532,7 @@ export default {
     "Sans lance-roquettes": "Utan raketkastare",
     "Sans bouger en combat": "Rör dig inte i strid",
     "tu es en groupe, ou ce n'est pas ton propre kill.": "du är i en grupp, eller det inte är ditt eget kill.",
-    "tu le tues avec une autre config que celle du départ.": "du dödar den med en annan konfiguration än den du började med.",
+    "tu changes de config pendant le combat.": "du byter konfiguration under striden.",
     "tu as plus d'un laser équipé au moment du kill.": "du har mer än en laser utrustad när du dödar den.",
     "tu l'as touché avec une autre munition (SAB compris).": "du träffade den med annan ammunition (SAB inräknat).",
     "tu l'as touché avec une roquette.": "du träffade den med en raket.",

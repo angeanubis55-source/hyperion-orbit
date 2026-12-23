@@ -4526,7 +4526,7 @@ export default {
     "Sans lance-roquettes": "Nincs rakétavető",
     "Sans bouger en combat": "Nincs mozgás harcban",
     "tu es en groupe, ou ce n'est pas ton propre kill.": "csoportban vagy, vagy nem a te ölésed.",
-    "tu le tues avec une autre config que celle du départ.": "más konfiggal ölöd meg, mint amivel kezdtél.",
+    "tu changes de config pendant le combat.": "harc közben konfigot váltasz.",
     "tu as plus d'un laser équipé au moment du kill.": "egynél több lézer van felszerelve az ölés pillanatában.",
     "tu l'as touché avec une autre munition (SAB compris).": "más lőszerrel találod el (SAB is).",
     "tu l'as touché avec une roquette.": "rakétával találod el.",

@@ -4524,7 +4524,7 @@ export default {
     "Sans lance-roquettes": "Niente lanciarazzi",
     "Sans bouger en combat": "Nessun movimento in combattimento",
     "tu es en groupe, ou ce n'est pas ton propre kill.": "sei in un gruppo, o l'uccisione non è tua.",
-    "tu le tues avec une autre config que celle du départ.": "lo uccidi con una config diversa da quella con cui hai iniziato.",
+    "tu changes de config pendant le combat.": "cambi config durante il combattimento.",
     "tu as plus d'un laser équipé au moment du kill.": "hai più di un laser equipaggiato al momento dell'uccisione.",
     "tu l'as touché avec une autre munition (SAB compris).": "lo colpisci con un'altra munizione (SAB inclusa).",
     "tu l'as touché avec une roquette.": "lo colpisci con un razzo.",
