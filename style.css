@@ -25471,7 +25471,8 @@ max-height:none !important;
   position:sticky !important;
   top:0 !important;
   z-index:5 !important;
-  background:linear-gradient(180deg,rgba(5,14,25,.97) 70%,rgba(5,14,25,.85)) !important;
+  background:none !important;
+  box-shadow:none !important;
   padding:6px 0 10px !important;
 }
 #moduleWindow .moduleHistoryCount,

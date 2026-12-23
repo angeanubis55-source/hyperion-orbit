@@ -29676,6 +29676,13 @@ function renderGamepadSettingsPage() {
       gamepadSelectedButton = row.dataset.padRow;
       paintGamepadSelection();
     });
+    // Un clic ailleurs que sur un bouton du dessin ou une ligne de la liste annule la sélection.
+    document.addEventListener("pointerdown", event => {
+      if (!gamepadSelectedButton) return;
+      const target = event.target;
+      if (target?.closest?.("#padArt [data-pad-btn], #padBindList [data-pad-row]")) return;
+      clearGamepadSelection();
+    }, true);
     document.getElementById("optPadVibration")?.addEventListener("change", event => {
       gamepadSettings.vibration = event.target.checked === true;
       saveGamepadSettingsSoon();
@@ -29716,6 +29723,12 @@ function renderGamepadSettingsPage() {
   const vibration = document.getElementById("optPadVibration");
   if (vibration) vibration.checked = gamepadSettings.vibration !== false;
   renderGamepadStatus();
+  paintGamepadSelection();
+}
+function clearGamepadSelection() {
+  gamepadSelectedButton = "";
+  const focused = document.activeElement;
+  if (focused?.matches?.("#padBindList select[data-pad-select]")) focused.blur();
   paintGamepadSelection();
 }
 function paintGamepadSelection() {
