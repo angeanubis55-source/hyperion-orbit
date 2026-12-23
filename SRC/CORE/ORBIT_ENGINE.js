@@ -19871,8 +19871,55 @@ function describeCraftingOutputs(recipe, quantity) {
   return rows.join("");
 }
 
+// Style de la fenêtre Assemblage : 1 = bandeau d'images (d'origine),
+// 2 = liste à gauche + détail à droite, comme la boutique. Choix mémorisé.
+const ASSEMBLY_STYLE_KEY = "orbit_assembly_style";
+function getAssemblyStyle() {
+  try { return localStorage.getItem(ASSEMBLY_STYLE_KEY) === "2" ? 2 : 1; } catch { return 1; }
+}
+function applyAssemblyStyle(style) {
+  const value = Number(style) === 2 ? 2 : 1;
+  try { localStorage.setItem(ASSEMBLY_STYLE_KEY, String(value)); } catch {}
+  const win = document.getElementById("craftingWindow");
+  win?.classList.toggle("assemblyStyle2", value === 2);
+  for (const btn of document.querySelectorAll("#craftingWindow [data-assembly-style]")) {
+    const on = Number(btn.dataset.assemblyStyle) === value;
+    btn.classList.toggle("active", on);
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+  }
+}
+// Boutons 1 / 2 dans la barre de titre, au même endroit que le + / − de la mini-carte.
+function ensureAssemblyStyleButtons() {
+  const win = document.getElementById("craftingWindow");
+  const bar = win?.querySelector(":scope > .gameWinBar");
+  if (!win || !bar) return;
+  if (!bar.querySelector(".assemblyStyleBar")) {
+    const holder = document.createElement("div");
+    holder.className = "miniZoomActions assemblyStyleBar";
+    holder.dataset.noDrag = "1";
+    for (const [value, label] of [[1, "Style bandeau"], [2, "Style boutique"]]) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "gameWinMinBtn miniZoomBtn assemblyStyleBtn";
+      btn.dataset.assemblyStyle = String(value);
+      btn.textContent = String(value);
+      btn.title = label;
+      btn.setAttribute("aria-label", label);
+      btn.addEventListener("click", (event) => {
+        event.stopPropagation();
+        applyAssemblyStyle(value);
+      });
+      holder.appendChild(btn);
+    }
+    holder.addEventListener("pointerdown", (event) => event.stopPropagation());
+    bar.insertBefore(holder, bar.querySelector(":scope > .gameWinMinBtn:not(.miniZoomBtn)") || null);
+  }
+  applyAssemblyStyle(getAssemblyStyle());
+}
+
 function renderCraftingWindow(message = "") {
   if (!shouldRefreshWindow("craftingWindow")) return;
+  try { ensureAssemblyStyleButtons(); } catch {}
   // Assemblage coupé (CRAFTING_ENABLED=false) : on masque la fenêtre.
   if (!CRAFTING_ENABLED) {
     document.getElementById("craftingWindow")?.style.setProperty("display", "none", "important");
@@ -19908,7 +19955,9 @@ function renderCraftingWindow(message = "") {
       const icon = craftingRecipeMainIcon(recipe);
       const affordable = canAffordCraftingRecipe(user, recipe, 1);
       return `<button type="button" role="option" aria-selected="${recipe.id === selectedCraftingRecipeId ? "true" : "false"}" class="assemblyThumb rarity-${rarity.id}${Object.keys(recipe.output?.ships || {}).length ? " assemblyShip" : ""}${recipe.id === selectedCraftingRecipeId ? " active" : ""}${ownershipBlock ? " ownedLimit" : ""}${affordable && !ownershipBlock ? "" : " cantAfford"}" data-recipe-id="${escapeHtml(recipe.id)}" title="${escapeHtml(recipe.name)}">`
-        + `<img src="${escapeHtml(icon)}" alt="${escapeHtml(recipe.name)}" loading="lazy" draggable="false" onerror="this.onerror=null;this.src='${CRAFTING_FALLBACK_ICON}'"></button>`;
+        + `<img src="${escapeHtml(icon)}" alt="${escapeHtml(recipe.name)}" loading="lazy" draggable="false" onerror="this.onerror=null;this.src='${CRAFTING_FALLBACK_ICON}'">`
+        // Nom + rareté : visibles seulement en style 2 (liste façon boutique).
+        + `<span class="assemblyThumbMeta"><b>${escapeHtml(recipe.name)}</b><span>${escapeHtml(rarity.name)}</span></span></button>`;
     }).join("");
     ui.craftingRecipes.scrollLeft = scrollLeft;
   } else {
@@ -20074,6 +20123,8 @@ ui.craftingRecipes?.addEventListener("click", event => {
 // ne scrollerait rien sinon, le bandeau n'ayant pas de scroll vertical).
 ui.craftingRecipes?.addEventListener("wheel", event => {
   const strip = ui.craftingRecipes;
+  // Style 2 : liste verticale, défilement normal de la molette.
+  if (document.getElementById("craftingWindow")?.classList.contains("assemblyStyle2")) return;
   if (!strip || strip.scrollWidth <= strip.clientWidth + 1) return;
   const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
   if (!delta) return;

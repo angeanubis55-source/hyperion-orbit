@@ -4970,6 +4970,8 @@ export default {
     "Module légendaire": "Legendarny moduł",
     "Filtrer les modules": "Filtruj moduły",
     "Aucun module pour ce filtre": "Brak modułów dla tego filtra",
+    "Style bandeau": "Styl paska",
+    "Style boutique": "Styl sklepu",
   },
   patterns: {
     "Vous avez reçu {0} roquettes {1}": "Otrzymałeś {0} rakiet {1}",

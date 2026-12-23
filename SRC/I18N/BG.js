@@ -4970,6 +4970,8 @@ export default {
     "Module légendaire": "Легендарен модул",
     "Filtrer les modules": "Филтрирай модулите",
     "Aucun module pour ce filtre": "Няма модул за този филтър",
+    "Style bandeau": "Стил лента",
+    "Style boutique": "Стил магазин",
   },
   patterns: {
     "Vous avez reçu {0} roquettes {1}": "Получи {0} ракети {1}",

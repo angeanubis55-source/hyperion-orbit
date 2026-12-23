@@ -4968,6 +4968,8 @@ export default {
     "Module légendaire": "Modulo leggendario",
     "Filtrer les modules": "Filtra moduli",
     "Aucun module pour ce filtre": "Nessun modulo per questo filtro",
+    "Style bandeau": "Stile a banda",
+    "Style boutique": "Stile negozio",
   },
   patterns: {
     "Vous avez reçu {0} roquettes {1}": "Hai ricevuto {0} razzi {1}",

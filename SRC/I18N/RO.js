@@ -4970,6 +4970,8 @@ export default {
     "Module légendaire": "Modul legendar",
     "Filtrer les modules": "Filtrează modulele",
     "Aucun module pour ce filtre": "Niciun modul pentru acest filtru",
+    "Style bandeau": "Stil bandă",
+    "Style boutique": "Stil magazin",
   },
   patterns: {
     "Vous avez reçu {0} roquettes {1}": "Ai primit {0} rachete {1}",

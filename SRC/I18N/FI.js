@@ -4970,6 +4970,8 @@ export default {
     "Module légendaire": "Legendaarinen moduuli",
     "Filtrer les modules": "Suodata moduulit",
     "Aucun module pour ce filtre": "Ei moduuleja tällä suodattimella",
+    "Style bandeau": "Nauhatyyli",
+    "Style boutique": "Kauppatyyli",
   },
   patterns: {
     "Vous avez reçu {0} roquettes {1}": "Sait {0} {1} -rakettia",

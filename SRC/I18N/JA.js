@@ -4976,6 +4976,8 @@ export default {
     "Module légendaire": "レジェンダリーモジュール",
     "Filtrer les modules": "モジュールを絞り込む",
     "Aucun module pour ce filtre": "このフィルターに該当するモジュールはありません",
+    "Style bandeau": "帯スタイル",
+    "Style boutique": "ショップスタイル",
   },
   patterns: {
     "Vous avez reçu {0} roquettes {1}": "{1} ロケットを {0} 受け取りました",

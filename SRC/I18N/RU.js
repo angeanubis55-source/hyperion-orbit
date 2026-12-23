@@ -4976,6 +4976,8 @@ export default {
     "Module légendaire": "Легендарный модуль",
     "Filtrer les modules": "Фильтр модулей",
     "Aucun module pour ce filtre": "Нет модулей для этого фильтра",
+    "Style bandeau": "Стиль ленты",
+    "Style boutique": "Стиль магазина",
   },
   patterns: {
     "Vous avez reçu {0} roquettes {1}": "Вы получили {0} ракет {1}",

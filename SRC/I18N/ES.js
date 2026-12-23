@@ -4976,6 +4976,8 @@ export default {
     "Module légendaire": "Módulo legendario",
     "Filtrer les modules": "Filtrar módulos",
     "Aucun module pour ce filtre": "Ningún módulo para este filtro",
+    "Style bandeau": "Estilo banda",
+    "Style boutique": "Estilo tienda",
   },
   patterns: {
     "Vous avez reçu {0} roquettes {1}": "Has recibido {0} cohetes {1}",

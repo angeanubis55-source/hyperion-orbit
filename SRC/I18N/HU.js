@@ -4970,6 +4970,8 @@ export default {
     "Module légendaire": "Legendás modul",
     "Filtrer les modules": "Modulok szűrése",
     "Aucun module pour ce filtre": "Nincs modul ehhez a szűrőhöz",
+    "Style bandeau": "Sáv stílus",
+    "Style boutique": "Bolt stílus",
   },
   patterns: {
     "Vous avez reçu {0} roquettes {1}": "Kaptál {0} {1} rakétát",

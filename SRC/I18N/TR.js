@@ -4970,6 +4970,8 @@ export default {
     "Module légendaire": "Efsanevi modül",
     "Filtrer les modules": "Modülleri filtrele",
     "Aucun module pour ce filtre": "Bu filtre için modül yok",
+    "Style bandeau": "Şerit stili",
+    "Style boutique": "Mağaza stili",
   },
   patterns: {
     "Vous avez reçu {0} roquettes {1}": "{0} {1} roket aldın",

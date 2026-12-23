@@ -4970,6 +4970,8 @@ export default {
     "Module légendaire": "Θρυλική μονάδα",
     "Filtrer les modules": "Φιλτράρισμα μονάδων",
     "Aucun module pour ce filtre": "Καμία μονάδα για αυτό το φίλτρο",
+    "Style bandeau": "Στυλ λωρίδας",
+    "Style boutique": "Στυλ καταστήματος",
   },
   patterns: {
     "Vous avez reçu {0} roquettes {1}": "Έλαβες {0} ρουκέτες {1}",

@@ -4970,6 +4970,8 @@ export default {
     "Module légendaire": "Legendarisk modul",
     "Filtrer les modules": "Filtrér moduler",
     "Aucun module pour ce filtre": "Intet modul til dette filter",
+    "Style bandeau": "Båndstil",
+    "Style boutique": "Butiksstil",
   },
   patterns: {
     "Vous avez reçu {0} roquettes {1}": "Du modtog {0} {1}-raketter",

@@ -4970,6 +4970,8 @@ export default {
     "Module légendaire": "Legendární modul",
     "Filtrer les modules": "Filtrovat moduly",
     "Aucun module pour ce filtre": "Žádný modul pro tento filtr",
+    "Style bandeau": "Styl pásu",
+    "Style boutique": "Styl obchodu",
   },
   patterns: {
     "Vous avez reçu {0} roquettes {1}": "Získal jsi {0} raket {1}",
