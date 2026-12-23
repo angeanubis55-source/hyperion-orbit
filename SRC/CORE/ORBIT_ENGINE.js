@@ -251,6 +251,7 @@ import { initRankingsUI } from "../../UI/UI_RANKINGS.js";
 import { initPilotSkillsUI, renderPilotSkillsWindow, tickPilotSkillsDisplay } from "../../UI/UI_PILOT_SKILLS.js";
 import { initTdmUI } from "../../UI/UI_TDM.js";
 import { initTitlesUI } from "../../UI/UI_TITLES.js";
+import { initSecretTitles } from "./SECRET_TITLES.js";
 import { initBattlepassUI } from "../../UI/UI_BATTLEPASS.js";
 import { visibleTitleOf, getTitleById, sanitizeTitleColor } from "../DATA/TITLES.js";
 import { appendGameLog, readGameLogs } from "./GAME_LOG_STORE.js";
@@ -664,6 +665,7 @@ function applyRadiation(dt) {
 
   if (player.hp <= 0) {
     player.hp = 0;
+    player._deathCause = "radiation";
     die();
   }
 }
@@ -12284,6 +12286,16 @@ try { initAdventCalendar(); } catch {}
 initRankingsUI();
 initTdmUI();
 initTitlesUI();
+// Titres secrets (easter eggs) + notification des titres gagnés en jouant.
+initSecretTitles({
+  isPlaying: () => { try { return !!(started && !linkDead && account.user); } catch { return false; } },
+  isInRadiation: () => { try { return radiationActive === true && !player.dead; } catch { return false; } },
+  getPlayer: () => player,
+  notify: (lines) => showNotificationGroup(lines),
+  playSound: () => { try { SFX.play("achievement", { cooldown: 0.5 }); } catch {} },
+  onUser: (user) => { if (user) account.user = user; },
+  markDirty: () => markProgressDirty(),
+});
 initBattlepassUI();
 initSkylabUI({
   getUser: () => account.user,
@@ -44770,6 +44782,10 @@ jumpBaseFade: 1,
 }
 
 function die() {
+  // Cause de la mort (titres secrets) : lue puis effacée à chaque appel,
+  // même quand un passif annule la mort.
+  const deathCause = player._deathCause || "other";
+  player._deathCause = null;
   // Paladin Dernier rempart (passif) : à 1 PV, full heal au lieu de mourir.
   try { if (tryLastStand()) return; } catch {}
   // Tempest Volt Back-up (passif) : à 0 HP, 1 HP + invincible 10 s.
@@ -44943,6 +44959,16 @@ function die() {
   // L'état « mort » lui est mémorisé séparément (sessionStorage) pour être
   // rejoué si le joueur refresh avant d'avoir choisi un lieu de réapparition.
   markDeathPending();
+  // Compteur de morts (titres secrets « Kamikaze » / « Phénix »).
+  try {
+    if (account.user) {
+      const st = account.user.stats ||= {};
+      st.deaths = Math.max(0, Math.floor(Number(st.deaths) || 0)) + 1;
+      if (deathCause === "radiation") st.radiationDeaths = Math.max(0, Math.floor(Number(st.radiationDeaths) || 0)) + 1;
+      markProgressDirty();
+    }
+    window.dispatchEvent(new CustomEvent("orbit:player-died", { detail: { cause: deathCause } }));
+  } catch {}
 
   // ✅ les bases mères sont déjà chargées au boot : rien à précharger ici.
 

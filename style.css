@@ -30288,3 +30288,36 @@ html body #settingsWindow .settingsPage { padding-top:2px !important; }
 #settingsWindow .settingsPage[data-settings-page="gamepad"] .padPage { flex:1 1 auto; min-height:0; }
 #settingsWindow .settingsPage[data-settings-page="gamepad"] .padBindList { flex:1 1 0; max-height:none; }
 html body #settingsWindow .settingsPage[data-settings-page="account"] { padding-top:2px !important; }
+
+/* Hangar > équipement : fenêtre plus large quand l'équipement est ouvert.
+   L'inventaire (colonne droite, 330 px) garde sa taille : c'est la partie
+   gauche qui s'élargit, et les 4 cases de modules tiennent sur une ligne. */
+html body #hangarOverlay #hangarWindow.gameWindow.fit-open {
+  width: min(1360px, calc(100vw - 32px)) !important;
+}
+html body #hangarOverlay #hangarWindow.gameWindow.fit-open:not(.floating) {
+  left: max(16px, calc(50vw - 680px)) !important;
+}
+@media (min-width: 901px) {
+  #fitOverlay #fitCard #fitSlotsShipMods.slotGridModules {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  }
+}
+/* Titre « Module(s) » + menu de filtre (faculté / rareté). */
+#fitCard .fitModulesHeading {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+}
+#fitCard .fitModulesHeading .fitModulesHeadingText {
+  flex: 0 0 auto !important;
+}
+#fitCard .fitModulesHeading .fitModuleFilterCombo {
+  flex: 0 1 170px !important;
+  text-transform: none !important;
+  letter-spacing: normal !important;
+}
+#fitCard .fitModulesHeading .fitModuleFilterCombo .tdmShipPopup {
+  max-height: 240px !important;
+}

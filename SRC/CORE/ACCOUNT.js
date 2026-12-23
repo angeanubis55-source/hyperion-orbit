@@ -1519,6 +1519,8 @@ export async function logout() {
   logoutPending = true;
   try {
     prepareCurrentUserMutation();
+    // Dernier mot aux titres secrets (« Rage quit ») avant la sauvegarde finale.
+    try { window.dispatchEvent(new CustomEvent("orbit:before-logout")); } catch {}
     if (netActive()) {
       const userId = netCurrent()?.id;
       let confirmed = false;
@@ -1779,9 +1781,17 @@ export function setCurrentUserTitleVisible(show) {
 export function refreshCurrentUserTitles() {
   const u = getCurrentUserForMutation();
   if (!u) return { ok: false };
-  const before = Array.isArray(u.titles?.unlocked) ? u.titles.unlocked.length : 0;
+  const beforeIds = new Set(Array.isArray(u.titles?.unlocked) ? u.titles.unlocked.map(String) : []);
   u.titles = normalizeTitlesState(u.titles, u);
-  if (u.titles.unlocked.length !== before) saveUser(u);
+  if (u.titles.unlocked.length !== beforeIds.size) {
+    saveUser(u);
+    // Titres gagnés en jouant (kills, temps de jeu, morts...) : notifiés
+    // par SECRET_TITLES.js (toast + son).
+    const gained = u.titles.unlocked.filter(id => !beforeIds.has(String(id)));
+    if (gained.length) {
+      try { window.dispatchEvent(new CustomEvent("orbit:titles-unlocked", { detail: { ids: gained } })); } catch {}
+    }
+  }
   return { ok: true, user: u };
 }
 
@@ -1908,6 +1918,9 @@ export function updateCurrentUserProgress(patch = {}, options = {}) {
     if (patch.stats.exp != null) u.stats.exp = Number(patch.stats.exp || 0);
     if (patch.stats.rankPoints != null) u.stats.rankPoints = Number(patch.stats.rankPoints || 0);
     if (patch.stats.lifetimeKills != null) u.stats.lifetimeKills = Math.max(0, Math.floor(Number(patch.stats.lifetimeKills || 0)));
+    // Compteur de morts (titres secrets) : ne redescend jamais.
+    if (patch.stats.deaths != null) u.stats.deaths = Math.max(Math.floor(Number(u.stats.deaths) || 0), Math.floor(Number(patch.stats.deaths) || 0));
+    if (patch.stats.radiationDeaths != null) u.stats.radiationDeaths = Math.max(Math.floor(Number(u.stats.radiationDeaths) || 0), Math.floor(Number(patch.stats.radiationDeaths) || 0));
     if (patch.stats.npcKills && typeof patch.stats.npcKills === "object" && !Array.isArray(patch.stats.npcKills)) {
       u.stats.npcKills = Object.fromEntries(Object.entries(patch.stats.npcKills).map(([type, count]) => [
         String(type),

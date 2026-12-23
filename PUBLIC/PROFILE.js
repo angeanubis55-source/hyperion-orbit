@@ -1231,6 +1231,44 @@ function familyBaseShipId(familyId) {
   return best;
 }
 
+// Filtre des modules (fenêtre Modules > historique, et Hangar > Module(s)) :
+// par faculté (HP/SHD/DMG/SPC) ou par rareté (« r:<id> »).
+const MODULE_FILTER_OPTIONS = Object.freeze([
+  Object.freeze({ id: "", name: "Tous types" }),
+  Object.freeze({ id: "hp", name: "HP · PV" }),
+  Object.freeze({ id: "shd", name: "SHD · Bouclier" }),
+  Object.freeze({ id: "dmg", name: "DMG · Dégâts" }),
+  Object.freeze({ id: "spc", name: "SPC · Spécial" }),
+  Object.freeze({ id: "r:common", name: "Module commun" }),
+  Object.freeze({ id: "r:rare", name: "Module rare" }),
+  Object.freeze({ id: "r:epic", name: "Module épique" }),
+  Object.freeze({ id: "r:legendary", name: "Module légendaire" }),
+]);
+
+function normalizeModuleFilter(value) {
+  const v = String(value || "").toLowerCase();
+  return MODULE_FILTER_OPTIONS.some((o) => o.id === v) ? v : "";
+}
+
+function moduleFilterLabel(filterId) {
+  const found = MODULE_FILTER_OPTIONS.find((o) => o.id === filterId);
+  return found ? found.name : MODULE_FILTER_OPTIONS[0].name;
+}
+
+function moduleMatchesFilter(module, filterId) {
+  if (!filterId) return true;
+  if (filterId.startsWith("r:")) return moduleRarityMeta(module).id === filterId.slice(2);
+  return String(module?.type || "") === filterId;
+}
+
+function moduleFilterOptionsHtml(selectedId) {
+  return MODULE_FILTER_OPTIONS.map((o) => {
+    const rarity = o.id.startsWith("r:") ? ITEM_RARITIES[o.id.slice(2)] : null;
+    const style = rarity ? ` style="color:${rarity.color} !important;"` : "";
+    return `<div class="tdmShipOpt" data-type="${escapeHtml(o.id)}" role="option" aria-selected="${o.id === selectedId}"${style}>${escapeHtml(o.name)}</div>`;
+  }).join("");
+}
+
 function moduleRarityMeta(module) {
   const id = getModuleRarity(module?.bonuses?.length);
   const meta = ITEM_RARITIES[id] || ITEM_RARITIES.common;
@@ -2988,7 +3026,7 @@ function renderExtrasRoulette(user, host = null) {
   let historyShipFilter = moduleHistoryShipFilter || "";
   let historyTypeFilter = moduleHistoryTypeFilter || "";
   function moduleHistoryMatches(module) {
-    if (historyTypeFilter && String(module?.type || "") !== historyTypeFilter) return false;
+    if (!moduleMatchesFilter(module, historyTypeFilter)) return false;
     if (historyShipFilter) {
       const familyId = moduleFamilyId(module);
       if (familyId !== historyShipFilter && String(module?.shipId || "") !== historyShipFilter) return false;
@@ -3067,24 +3105,16 @@ function renderExtrasRoulette(user, host = null) {
     const popup = document.getElementById("moduleHistoryShipPopup");
     return !!popup && !popup.hidden;
   }
-  // Facultés de module : mêmes 5 options fixes que l'inventaire, dans un
+  // Facultés et raretés de module (MODULE_FILTER_OPTIONS), dans un
   // dropdown custom identique à celui des vaisseaux (menu ouvert pareil).
-  const HISTORY_TYPE_OPTIONS = Object.freeze([
-    Object.freeze({ id: "", name: "Tous types" }),
-    Object.freeze({ id: "hp", name: "HP · PV" }),
-    Object.freeze({ id: "shd", name: "SHD · Bouclier" }),
-    Object.freeze({ id: "dmg", name: "DMG · Dégâts" }),
-    Object.freeze({ id: "spc", name: "SPC · Spécial" }),
-  ]);
   function historyTypeFilterLabel() {
-    const found = HISTORY_TYPE_OPTIONS.find((o) => o.id === historyTypeFilter);
-    return found ? found.name : "Tous types";
+    return moduleFilterLabel(historyTypeFilter);
   }
   function refreshHistoryTypeFilter() {
     const label = document.getElementById("moduleHistoryTypeBtnLabel");
     const popup = document.getElementById("moduleHistoryTypePopup");
     if (popup) {
-      popup.innerHTML = HISTORY_TYPE_OPTIONS.map((o) => `<div class="tdmShipOpt" data-type="${escapeHtml(o.id)}" role="option" aria-selected="${o.id === historyTypeFilter}">${escapeHtml(o.name)}</div>`).join("");
+      popup.innerHTML = moduleFilterOptionsHtml(historyTypeFilter);
     }
     if (label) {
       const text = historyTypeFilterLabel();
@@ -3411,7 +3441,7 @@ function renderExtrasRoulette(user, host = null) {
     const opt = event.target instanceof Element ? event.target.closest(".tdmShipOpt") : null;
     if (!opt) return;
     const v = String(opt.getAttribute("data-type") || "").toLowerCase();
-    historyTypeFilter = ["hp", "shd", "dmg", "spc"].includes(v) ? v : "";
+    historyTypeFilter = normalizeModuleFilter(v);
     moduleHistoryTypeFilter = historyTypeFilter;
     historyPage = 0;
     setHistoryTypePopupOpen(false);
@@ -4963,7 +4993,16 @@ function buildFitWindow() {
       <aside class="fitInventoryPane">
         <div class="fitInvScroll">
           <div id="fitInvGrid" class="invGrid"></div>
-          <div class="fitModulesHeading">Modules Roulette</div>
+          <div class="fitModulesHeading">
+            <span class="fitModulesHeadingText">Module(s)</span>
+            <div class="tdmShipCombo fitModuleFilterCombo" id="fitModuleFilterCombo">
+              <button type="button" id="fitModuleFilterBtn" class="tdmShipBtn" aria-haspopup="listbox" aria-expanded="false">
+                <span id="fitModuleFilterLabel" class="tdmShipBtnLabel">Tous types</span>
+                <span class="tdmShipChevron" aria-hidden="true">▾</span>
+              </button>
+              <div class="tdmShipPopup" id="fitModuleFilterPopup" role="listbox" aria-label="Filtrer les modules" hidden></div>
+            </div>
+          </div>
           <div id="fitShipModules" class="fitShipModules"></div>
         </div>
       </aside>
@@ -5135,6 +5174,34 @@ function buildFitWindow() {
   });
   // Drag fluide : coupe transitions/animations pendant le glisser (voir CSS
   // .fitDragging). Capture : un seul point d'accroche pour tous les slots.
+  // Filtre de la liste Module(s) : faculté ou rareté (MODULE_FILTER_OPTIONS).
+  const setFitModuleFilterOpen = (open) => {
+    const btn = card.querySelector("#fitModuleFilterBtn");
+    const popup = card.querySelector("#fitModuleFilterPopup");
+    if (!btn || !popup) return;
+    if (open) popup.innerHTML = moduleFilterOptionsHtml(fitModuleFilter);
+    popup.hidden = !open;
+    btn.setAttribute("aria-expanded", String(!!open));
+  };
+  card.addEventListener("click", (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target) return;
+    if (target.closest("#fitModuleFilterBtn")) {
+      const popup = card.querySelector("#fitModuleFilterPopup");
+      setFitModuleFilterOpen(!!popup?.hidden);
+      return;
+    }
+    const opt = target.closest("#fitModuleFilterPopup .tdmShipOpt");
+    if (opt) {
+      fitModuleFilter = normalizeModuleFilter(opt.getAttribute("data-type"));
+      const label = card.querySelector("#fitModuleFilterLabel");
+      if (label) label.textContent = moduleFilterLabel(fitModuleFilter);
+      setFitModuleFilterOpen(false);
+      renderShipModulesList();
+      return;
+    }
+    if (!target.closest("#fitModuleFilterCombo")) setFitModuleFilterOpen(false);
+  });
   card.addEventListener("dragstart", () => card.classList.add("fitDragging"), true);
   card.addEventListener("dragend", () => card.classList.remove("fitDragging"), true);
   card.addEventListener("drop", () => card.classList.remove("fitDragging"), true);
@@ -5145,6 +5212,8 @@ function buildFitWindow() {
 // FIT STATE
 // ------------------------------------
 let fitOverlayEl = null;
+// Filtre de la liste Module(s) du hangar ("" = tous). Gardé pendant la session.
+let fitModuleFilter = "";
 
 let fitState = {
   hangarId: null,
@@ -7322,10 +7391,13 @@ function renderShipModulesList() {
 
   const all = Array.isArray(u?.inventory?.shipModules) ? u.inventory.shipModules : [];
   const shipFamily = getShipFamilyId(h.shipId);
-  const list = all.filter(m => moduleFamilyId(m) === shipFamily);
+  const familyList = all.filter(m => moduleFamilyId(m) === shipFamily);
+  const list = familyList.filter(m => moduleMatchesFilter(m, fitModuleFilter));
 
   if (!list.length) {
-    root.innerHTML = `<div style="color:var(--fit-muted);font-size:12px;text-align:center;padding:10px;">Aucun module pour ${getShipFamilyName(shipFamily)}</div>`;
+    root.innerHTML = familyList.length
+      ? `<div style="color:var(--fit-muted);font-size:12px;text-align:center;padding:10px;">Aucun module pour ce filtre</div>`
+      : `<div style="color:var(--fit-muted);font-size:12px;text-align:center;padding:10px;">Aucun module pour ${getShipFamilyName(shipFamily)}</div>`;
     return;
   }
 

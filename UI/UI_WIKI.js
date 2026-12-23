@@ -58,7 +58,7 @@ import { getDroneDesign } from "../DRONE/DRONE_DESIGNS.js";
 import { findCatalogItem } from "../SRC/CORE/CATALOG.js";
 import { PILOT_RANKS } from "../SRC/CORE/PROGRESSION.js";
 import { PILOT_SKILLS, PILOT_MAX_POINTS, LOGDISK_PRICE, LOGDISK_ROWS, PILOT_RESET_BASE, formatPilotEffect } from "../SRC/DATA/PILOT_SKILLS.js";
-import { TITLE_DEFINITIONS, TITLE_RARITIES } from "../SRC/DATA/TITLES.js";
+import { TITLE_DEFINITIONS, TITLE_RARITIES, SECRET_TITLE_MASK, compareTitles } from "../SRC/DATA/TITLES.js";
 import { COLLECTABLE_TYPES } from "../SRC/DATA/COLLECTABLES.js";
 import { BOOTY_KEY_TYPES } from "../SRC/DATA/BOOTY.js";
 import { SKYLAB_MODULES, SKYLAB_MAX_LEVEL } from "../SRC/DATA/SKYLAB.js";
@@ -676,6 +676,7 @@ function pageQuetes() {
     ])),
     card("Titres", list([
       "Certaines quêtes, kills et exploits débloquent des titres.",
+      "Comment les obtenir ? À toi de le découvrir. Certains titres sont secrets : « ??? ».",
       "Choisis le titre affiché sous ton pseudo dans la fenêtre Titres.",
       "La liste complète est dans l'onglet Progression.",
     ])),
@@ -694,7 +695,11 @@ function pageProgression() {
     const seprom = s.levels.reduce((t, l) => t + (l.seprom || 0), 0);
     return [`<b>${esc(s.name)}</b>`, esc(s.desc), num(s.max), gold(esc(formatPilotEffect(last?.effect || {}))), `${money(credits)}${seprom ? ` + ${num(seprom)} Seprom` : ""}`];
   });
-  const titles = TITLE_DEFINITIONS.map((t) => [`<b style="color:${esc(t.color)}">${esc(t.name)}</b>`, esc(TITLE_RARITIES[t.rarity]?.name || t.rarity), esc(t.desc)]);
+  // Aucune condition d'obtention : le joueur découvre les titres en jouant.
+  // Titres secrets : « ??? » (nom et rareté), toujours en fin de liste.
+  const titles = [...TITLE_DEFINITIONS].sort(compareTitles).map((t) => (t.secret === true
+    ? [`<b>${esc(SECRET_TITLE_MASK)}</b>`, esc(SECRET_TITLE_MASK)]
+    : [`<b style="color:${esc(t.color)}">${esc(t.name)}</b>`, esc(TITLE_RARITIES[t.rarity]?.name || t.rarity)]));
   return [
     card("Expérience, honneur, grade", list([
       "<b>Expérience :</b> NPC, quêtes, gates, box. Chaque niveau demande le double du précédent.",
@@ -711,7 +716,7 @@ function pageProgression() {
       `Réinitialisation : ${gold(money(PILOT_RESET_BASE))} la première fois, puis le prix double.`,
       "Chaque compétence a des prérequis (points investis dans d'autres compétences).",
     ]) + table(["Compétence", "Effet", "Niv. max", "Au max", "Coût total"], skills), { span: true }),
-    card(`Titres (${TITLE_DEFINITIONS.length})`, table(["Titre", "Rareté", "Condition"], titles), { span: true }),
+    card(`Titres (${TITLE_DEFINITIONS.length})`, table(["Titre", "Rareté"], titles), { span: true }),
   ];
 }
 
@@ -811,7 +816,7 @@ function pageGates() {
       "Emperor Lordakium : à 66 %, 33 % et 1 PV, il explose et réapparaît en 3 exemplaires éloignés, identiques (nom, PV, bouclier). Les 2 faux ne bougent pas et meurent au premier tir ; chaque faux tué soigne le vrai de 10 %.",
       "Après chaque Emperor : portail de gauche pour continuer, portail de droite pour rentrer à la base. Les murs du sas n'apparaissent qu'une fois le portail de gauche passé.",
       "Aucun NPC ne s'enfuit. Réparation sur place possible tant que la gate a des vies (chaque mort coûte une vie). Plus personne en vie pendant 2 min : Hades perdue.",
-      "Pas de frénésie, pas de PvP. Gate terminée : récompense finale personnelle, retour à la base. Titre légendaire « Empereur du portail Hades ».",
+      "Pas de frénésie, pas de PvP. Gate terminée : récompense finale personnelle, retour à la base.",
     ]), { span: true }),
     card("Samedi Kronos et Dimanche GG", list([
       // Une phrase = un seul texte (traduisible par SRC/I18N, sans gras qui la coupe).

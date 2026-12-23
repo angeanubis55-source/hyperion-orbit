@@ -1,6 +1,6 @@
 "use strict";
 import { getCurrentUserFull, setCurrentUserTitle, setCurrentUserTitleVisible, refreshCurrentUserTitles } from "../SRC/CORE/ACCOUNT.js";
-import { isTitleUnlocked, getAllTitlesSorted } from "../SRC/DATA/TITLES.js";
+import { isTitleUnlocked, getAllTitlesSorted, SECRET_TITLE_MASK } from "../SRC/DATA/TITLES.js";
 import { escapeHtml } from "./UI_DOM.js";
 import { isWindowShown } from "../SRC/CORE/BACKGROUND_REFRESH.js";
 
@@ -51,17 +51,22 @@ export function initTitlesUI() {
           const res = setCurrentUserTitle(def.id);
           if (res?.ok) {
             if (status) status.textContent = `Titre actif : ${def.name}`;
+            try { window.dispatchEvent(new CustomEvent("orbit:title-equipped", { detail: { id: def.id } })); } catch {}
             try { window.dispatchEvent(new CustomEvent("orbit:titles-updated")); } catch {}
           } else if (status) status.textContent = res?.error || "Titre non débloqué.";
         } catch { if (status) status.textContent = "Impossible de changer de titre."; }
         render();
       });
       const txt = document.createElement("span");
-      txt.innerHTML = `<b>&lt; ${escapeHtml(def.name)} &gt;</b>` + (has ? `<small>${escapeHtml(def.desc)}</small>` : "");
+      // Titre secret non débloqué : ni nom, ni condition, ni couleur.
+      const masked = def.secret === true && !has;
+      const shownName = masked ? SECRET_TITLE_MASK : def.name;
+      const shownColor = masked ? "#ffffff" : def.color;
+      txt.innerHTML = `<b>&lt; ${escapeHtml(shownName)} &gt;</b>` + (has ? `<small>${escapeHtml(def.desc)}</small>` : "");
       // Couleur via variable CSS (prioritaire sur le !important des paramètres).
       try {
-        txt.style.setProperty("--tc", def.color);
-        txt.querySelector("b")?.style.setProperty("color", def.color, "important");
+        txt.style.setProperty("--tc", shownColor);
+        txt.querySelector("b")?.style.setProperty("color", shownColor, "important");
       } catch {}
       row.appendChild(input);
       row.appendChild(txt);

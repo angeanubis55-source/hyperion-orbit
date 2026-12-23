@@ -245,6 +245,7 @@ export function initChatUI() {
       }
       return;
     }
+    try { window.dispatchEvent(new CustomEvent("orbit:chat-sent", { detail: { text } })); } catch {}
     input.value = "";
     input.focus();
   }
