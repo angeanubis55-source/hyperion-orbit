@@ -6,6 +6,7 @@ import { apiItemUpgrade, apiGalaxyGateOperation, apiModuleOperation, apiProducti
 // puis refresh async via /api/me (revision canonique).
 try { bootNetFromCache(); } catch {}
 import { findCatalogItem } from "./CATALOG.js";
+import { normalizeGamepadSettings } from "./GAMEPAD.js";
 import { applyItemUpgrade, parseUpgradeId, upgradeMult } from "../DATA/UPGRADES.js";
 import { SHIP_PACKS, getShipDesignBaseId, getShipPackById, getShipFamilyId } from "../../SHIP/SHIP_PACKS.js";
 import { normalizeQuestState, QUEST_DEFINITIONS } from "../../QUEST/QUEST_TYPES.js";
@@ -1306,6 +1307,8 @@ function ensureUserShape(u) {
   // Contrôles téléphone (joysticks + boutons d'action), voir savePhoneControls.
   u.phoneControls = normalizePhoneControls(u.phoneControls);
   if (!u.phoneControls) delete u.phoneControls;
+  // Réglages manette (boutons assignés), voir saveGamepadSettings.
+  if (u.gamepad) u.gamepad = normalizeGamepadSettings(u.gamepad);
 
   // Presets d'équipement (persistés dans le compte) + migration legacy.
   u.fitPresets = normalizeFitPresets(u.fitPresets);
@@ -3165,6 +3168,20 @@ export function savePhoneControls(data) {
   if (!clean) return { ok: false, error: "Contrôles invalides." };
   if (!clean.updatedAt) clean.updatedAt = Date.now();
   u.phoneControls = clean;
+  saveUser(u);
+  writeCurrent({ id: u.id, pseudo: u.pseudo, email: u.email });
+  try { localStorage.setItem("orbit_sync", String(Date.now())); } catch {}
+  if (netActive()) flushNetUser().catch(() => {});
+  return { ok: true, user: u };
+}
+
+// Réglages manette (même principe que les contrôles téléphone).
+export function saveGamepadSettings(data) {
+  const u = getCurrentUserForMutation();
+  if (!u) return { ok: false, error: "Non connecté." };
+  const clean = normalizeGamepadSettings(data);
+  if (!clean.updatedAt) clean.updatedAt = Date.now();
+  u.gamepad = clean;
   saveUser(u);
   writeCurrent({ id: u.id, pseudo: u.pseudo, email: u.email });
   try { localStorage.setItem("orbit_sync", String(Date.now())); } catch {}

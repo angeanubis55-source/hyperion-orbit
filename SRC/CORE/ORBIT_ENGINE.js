@@ -9,6 +9,7 @@ import { drawCombatFloatTexts } from "./COMBAT_TEXT_RENDERER.js";
 import { createSpriteOutlineCache } from "./SPRITE_OUTLINE_CACHE.js";
 import { createSpriteHitCache } from "./SPRITE_HIT_CACHE.js";
 import { createPhoneControls, pickPhoneAimTarget, drawPhoneAimCone, PHONE_AIM_RANGE_MULT } from "./PHONE_CONTROLS.js";
+import { GAMEPAD_BUTTONS, GAMEPAD_COMMANDS, GAMEPAD_SLOT_COUNT, GAMEPAD_MODELS, GAMEPAD_MODEL_IDS, defaultGamepadSettings, normalizeGamepadSettings, isValidGamepadBinding, readGamepad, stickVector, gamepadButtonLabel, gamepadButtonName, gamepadControllerSvg } from "./GAMEPAD.js";
 import { NpcEngine } from "../../NPC/NPC_ENGINE_RENDERER.js";
 import { ShipEngine, engineLayerMatch } from "../../SHIP/SHIP_ENGINE_RENDERER.js";
 import { PetEngine } from "../../PET/PET_ENGINE_RENDERER.js";
@@ -115,6 +116,7 @@ import {
   unlockCurrentUserTitle,
   refreshCurrentUserTitles,
   savePhoneControls,
+  saveGamepadSettings,
 } from "./ACCOUNT.js";
 import { extrasCapacity, fitSlotsWithExtras, shipExtraKeys, EXTRA_RADAR_BONUS, EXTRA_PET_FUEL_THRESHOLD, EXTRA_PET_FUEL_BUY, EXTRA_REPAIR_SEC, EXTRA_AIM_MISS_CUT, EXTRA_SHIELD_REGEN_PCT, RAYGUN_DAMAGE, RAYGUN_VARIANCE, RAYGUN_PROC_CHANCE, RAYGUN_ABILITY, PARTICLE_CANNON_DEFS, PCANNON_SHOT_ORDER, AURUM_BURN_ABILITY, AURUM_BURN_SEC, AURUM_BURN_TICK_DMG, AURUM_BURN_TICKS_PER_SEC, AURUM_BURN_CHUNK_SEC, AURUM_BURN_CHUNK_DMG, AURUM_BURN_CHUNKS, AURUM_SKILL_FRAMES, AURUM_SKILL_FPS, CORROSIVE_SKILL_FRAMES, CORROSIVE_SKILL_FPS, CORROSIVE_PEN_SEC, CORROSIVE_PEN_BONUS, THERMAL_BURST_ABILITY, THERMAL_SKILL_FRAMES, THERMAL_SKILL_FPS, THERMAL_BURST_SEC, THERMAL_BURST_DMG, ELECTRO_ARC_ABILITY, ELECTRO_SKILL_FRAMES, ELECTRO_SKILL_FPS, ELECTRO_ARC_SEC, ELECTRO_ARC_TARGETS, ELECTRO_ARC_RADIUS, ELECTRO_ARC_DMG } from "../DATA/SHIP_EXTRAS.js";
 import { pumpSharedAuction } from "./AUCTION_NET.js";
@@ -1537,6 +1539,8 @@ let isTertiaryActionBarOpen = () => false;
 // Bouton ORIGINAL d'une action de la barre ("ability:…", "ammo:x4"…), renseigné
 // par initializeCustomActionBar (custom events du bot).
 let actionButtonLookup = () => null;
+// Identifiants de toutes les actions du dock (page Manette).
+let dockActionIds = () => [];
 let collapseTertiaryActionBar = () => {};
 let toggleTertiaryActionBar = null;
 // Re-rend l'onglet actif de la palette (ex : Aptitudes après changement de vaisseau).
@@ -8371,6 +8375,7 @@ function initializeCustomActionBar() {
     button.addEventListener("click", () => { playDockSelectSound(player.ammo.active !== key); startAttack(key); });
   }
   actionButtonLookup = (id) => byId.get(String(id)) || null;
+  dockActionIds = () => [...byId.keys()];
   let saved = [];
   try { saved = JSON.parse(localStorage.getItem(ACTION_BAR_LAYOUT_KEY) || "[]"); } catch {}
   const layout = Array.from({ length: 20 }, (_, index) => saved[index] || null);
@@ -11671,7 +11676,7 @@ function renderKeybindRows() {
 function switchSettingsTab(name) {
   const window_ = document.getElementById("settingsWindow");
   if (!window_) return;
-  const valid = ["general", "controls", "sound", "account"];
+  const valid = ["general", "controls", "gamepad", "sound", "account"];
   const target = valid.includes(name) ? name : "general";
   window_.querySelectorAll("[data-settings-tab]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.settingsTab === target);
@@ -29192,9 +29197,10 @@ function phoneAimRange() {
 // le verrouillage se fait toujours au relâchement du joystick.
 let phoneAimCandidate = null;
 
-function phoneAimTarget(angle, depth = null) {
+// Cibles possibles du mode en cours (PVP : joueurs / JPC, PVE : NPC) et
+// filtre de visibilité, communs au cône et au ciblage « le plus proche ».
+function phoneAimPool(range) {
   const locked = Target.get();
-  const range = phoneAimRange();
   const pvp = phoneTargetMode === "pvp";
   const candidates = spatialNpcsNear(player.x, player.y, range);
   // Le joystick utilisait uniquement l'index spatial des NPC : les vaisseaux
@@ -29203,7 +29209,7 @@ function phoneAimTarget(angle, depth = null) {
     try { candidates.push(...netPlayerProxies.values()); } catch {}
     try { candidates.push(...netPetProxies.values()); } catch {}
   }
-  return pickPhoneAimTarget(player, candidates, angle, range, enemy => {
+  const accept = enemy => {
     if (isPhonePvpTarget(enemy) !== pvp) return false;
     if (enemy?._netPlayer != null || enemy?._netPet != null) {
       // Même règle que le verrouillage manuel : un camouflage d'aptitude ou
@@ -29211,7 +29217,29 @@ function phoneAimTarget(angle, depth = null) {
       return enemy._netCloaked !== true && Number(enemy._netIemT || 0) <= 0;
     }
     return shouldDetectNpc(player, enemy, NPC_SENSOR_RANGES.visibility, locked);
-  }, depth);
+  };
+  return { candidates, accept };
+}
+
+function phoneAimTarget(angle, depth = null) {
+  const range = phoneAimRange();
+  const { candidates, accept } = phoneAimPool(range);
+  return pickPhoneAimTarget(player, candidates, angle, range, accept, depth);
+}
+
+// Cible la plus proche du mode en cours ; appuis répétés = suivante.
+function nearestPhoneTarget() {
+  const range = phoneAimRange();
+  const { candidates, accept } = phoneAimPool(range);
+  const list = candidates
+    .filter(enemy => enemy && enemy.hp > 0 && !enemy.isPetTarget && accept(enemy))
+    .map(enemy => ({ enemy, d: Math.hypot(enemy.x - player.x, enemy.y - player.y) }))
+    .filter(item => item.d <= range)
+    .sort((a, b) => a.d - b.d)
+    .map(item => item.enemy);
+  if (!list.length) return null;
+  const index = list.indexOf(Target.get());
+  return list[(index + 1) % list.length];
 }
 
 function releasePhoneAim(angle, ring = 0, depth = null) {
@@ -29239,9 +29267,14 @@ function openPhoneDockEditor() {
 }
 
 function drawPhoneAim(ox, oy) {
-  const angle = phoneControls?.aimAngle();
+  let angle = phoneControls?.aimAngle();
+  let depth = phoneControls?.aimDepth?.();
+  // Stick droit de la manette : même cône que le joystick de visée.
+  if (!Number.isFinite(angle) && gamepadState.aim) {
+    angle = gamepadState.aim.angle;
+    depth = gamepadState.aim.depth;
+  }
   if (!Number.isFinite(angle)) { phoneAimCandidate = null; return; }
-  const depth = phoneControls?.aimDepth?.();
   const target = phoneAimTarget(angle, depth);
   phoneAimCandidate = target || null;
   // NPC et JPC : contour jaune flashy dessiné avec le vaisseau (comme les
@@ -29249,6 +29282,453 @@ function drawPhoneAim(ox, oy) {
   const contour = !!target && target._netPlayer == null && target._netPet == null && !!NPC_TYPES[target.type]?.sprite;
   drawPhoneAimCone(ctx, player, angle, phoneAimRange(), target, ox, oy, { depth, circle: !contour });
 }
+
+// ============================================================
+// Manette (PS4 / PS5 / Xbox…) : voir GAMEPAD.js pour les boutons.
+//  - stick gauche = déplacement (comme le joystick Déplacement)
+//  - stick droit = visée en cône (comme le joystick de visée) ; relâcher
+//    le stick sélectionne la cible visée
+//  - boutons : commandes, slots du dock (1-30) ou actions directes,
+//    réglables dans Paramètres > Manette (sauvegardés sur le compte)
+// Fonctionne aussi sur PC, pas seulement en mode téléphone.
+// ============================================================
+const GAMEPAD_STORE_KEY = "orbit_gamepad_settings_v1";
+let gamepadSettings = defaultGamepadSettings();
+try { gamepadSettings = normalizeGamepadSettings(JSON.parse(localStorage.getItem(GAMEPAD_STORE_KEY) || "null")); } catch {}
+var gamepadSaveTimer = 0;
+let gamepadAccountChecked = false;
+const gamepadState = { id: "", model: "", prev: [], move: null, aim: null, aimHist: [], last: null };
+
+function storeGamepadSettingsLocal() {
+  try { localStorage.setItem(GAMEPAD_STORE_KEY, JSON.stringify(gamepadSettings)); } catch {}
+}
+function saveGamepadSettingsSoon() {
+  gamepadSettings.updatedAt = Date.now();
+  storeGamepadSettingsLocal();
+  clearTimeout(gamepadSaveTimer);
+  gamepadSaveTimer = setTimeout(() => {
+    gamepadSaveTimer = 0;
+    if (!account?.user) return;
+    try {
+      const result = saveGamepadSettings(gamepadSettings);
+      if (result?.ok && result.user) account.user = result.user;
+    } catch {}
+  }, 1000);
+}
+// Réglages du compte plus récents (autre appareil) : adoptés.
+function pullGamepadSettingsFromAccount() {
+  if (gamepadSaveTimer || !account?.user) return;
+  const saved = account.user.gamepad;
+  if (!saved) {
+    // Compte sans réglages manette : on y envoie les réglages locaux, une fois.
+    if (!gamepadAccountChecked && gamepadSettings.updatedAt > 0) saveGamepadSettingsSoon();
+    gamepadAccountChecked = true;
+    return;
+  }
+  gamepadAccountChecked = true;
+  if (!(Number(saved.updatedAt) > Number(gamepadSettings.updatedAt))) return;
+  gamepadSettings = normalizeGamepadSettings(saved);
+  storeGamepadSettingsLocal();
+  try { renderGamepadSettingsPage(); } catch {}
+}
+
+function gamepadVibrate(strong = 0.2, weak = 0.45, ms = 70) {
+  if (gamepadSettings.vibration === false) return;
+  try {
+    gamepadState.last?.pad?.vibrationActuator?.playEffect?.("dual-rumble", {
+      duration: ms, strongMagnitude: strong, weakMagnitude: weak,
+    })?.catch?.(() => {});
+  } catch {}
+}
+
+// Mode PVP / PVE (même effet que le bouton du téléphone).
+function togglePhoneTargetMode() {
+  phoneTargetMode = phoneTargetMode === "pvp" ? "pve" : "pvp";
+  try { localStorage.setItem(PHONE_TARGET_MODE_KEY, phoneTargetMode); } catch {}
+  try { window.__PAINT_PHONE_TARGET_MODE__?.(); } catch {}
+  try { schedulePhoneControlsSave(); } catch {}
+  showToast(phoneTargetMode === "pvp" ? "Mode PVP : sélection des joueurs et JPC" : "Mode PVE : sélection des NPC", 1.4);
+}
+
+// Même chemin qu'un appui clavier (touche relâchée aussitôt).
+function pressGameKey(action) {
+  const code = getKeybind(action);
+  if (!code) return false;
+  try { triggerBoundCommand(code, false); } catch {}
+  try { keyboard.keyUp(code); } catch {}
+  return true;
+}
+
+function cycleGamepadAmmo(dir) {
+  const keys = Object.keys(AMMO).filter(key => key === "x1" || ammoCount(key) > 0);
+  if (!keys.length) return;
+  const index = keys.indexOf(String(player.ammo.active || "x1"));
+  const next = keys[(index + dir + keys.length) % keys.length];
+  if (next === player.ammo.active) return;
+  if (attackActive) {
+    playDockSelectSound(true);
+    startAttack(next);
+  } else {
+    playDockSelectSound(true);
+    setAmmo(next);
+    try { updateAmmoUI(); } catch {}
+  }
+  try { window.__SYNC_PHONE_ACTION_GOLD__?.(); } catch {}
+  showToast(`Munition : ${next.toUpperCase()}`, 1);
+}
+
+function cycleGamepadRocket() {
+  const ids = Object.keys(ROCKET_TYPES).filter(id => {
+    try { return getRocketType(id)?.manual !== false && rocketCount(id) > 0; } catch { return false; }
+  });
+  if (!ids.length) return showToast("Aucune roquette en stock", 1.2);
+  const current = String(player.rocketActive || "").toLowerCase();
+  const next = ids[(ids.indexOf(current) + 1) % ids.length];
+  if (next === current) return;
+  playDockSelectSound(true);
+  player.rocketActive = next;
+  markProgressDirty();
+  try {
+    const out = updateCurrentUserProgress({ rocketActive: next });
+    if (out?.ok && out.user && account) account.user = out.user;
+  } catch {}
+  try { updateAmmoUI(); } catch {}
+  try { window.__SYNC_PHONE_ACTION_GOLD__?.(); } catch {}
+  showToast(`Roquette : ${ROCKET_TYPES[next]?.name || next.toUpperCase()}`, 1);
+}
+
+function lockGamepadTarget(target) {
+  if (!target || !(target.hp > 0) || target.isPetTarget) return false;
+  Target.set(target);
+  try { botNotifyManual(); } catch {}
+  gamepadVibrate(0.1, 0.35, 50);
+  return true;
+}
+
+function runGamepadCommand(binding) {
+  const value = String(binding || "");
+  if (!value) return;
+  const slot = /^slot:(\d{1,2})$/.exec(value);
+  if (slot) {
+    const button = botCeSlotButton(Number(slot[1]));
+    if (button) button.click();
+    else showToast(`Slot ${slot[1]} vide`, 1);
+    return;
+  }
+  if (value.startsWith("action:")) {
+    const button = actionButtonLookup(value.slice("action:".length));
+    if (button) button.click();
+    return;
+  }
+  switch (value) {
+    case "attack": {
+      // Stick droit poussé : verrouille la cible du cône et attaque.
+      const aim = gamepadState.aim;
+      const target = aim ? phoneAimTarget(aim.angle, aim.depth) : null;
+      if (target) {
+        if (lockGamepadTarget(target) && !attackActive) startAttack();
+      } else toggleAttack();
+      return;
+    }
+    case "targetNearest": {
+      const target = nearestPhoneTarget();
+      if (!target) return showToast(phoneTargetMode === "pvp" ? "Aucun joueur à portée" : "Aucun NPC à portée", 1);
+      if (lockGamepadTarget(target) && attackActive) startAttack();
+      return;
+    }
+    case "cancelTarget":
+      stopAttack();
+      try { Target.clear(); } catch {}
+      return;
+    case "fireRocket": tryFireRocket(); return;
+    case "nextAmmo": cycleGamepadAmmo(1); return;
+    case "prevAmmo": cycleGamepadAmmo(-1); return;
+    case "nextRocket": cycleGamepadRocket(); return;
+    case "portal": pressGameKey("portal"); return;
+    case "config": toggleActiveConfigByKey(); return;
+    case "pvpToggle": togglePhoneTargetMode(); return;
+    case "petToggle": togglePetByKey(); return;
+    case "petCombat": activatePetCombatByKey(); return;
+    case "botToggle": botSetActive(!Bot.active); return;
+    default:
+  }
+}
+
+// Stick droit relâché : sélection de la cible visée, avec la position du
+// stick ~120 ms avant le relâchement (le ressort le fait repasser par le
+// centre, ce qui viserait sinon toujours la cible la plus proche).
+function releaseGamepadAim() {
+  const now = performance.now();
+  const hist = gamepadState.aimHist;
+  const past = hist.filter(sample => sample.t <= now - 120);
+  const sample = past.length ? past[past.length - 1] : hist[0];
+  gamepadState.aim = null;
+  gamepadState.aimHist = [];
+  phoneAimCandidate = null;
+  if (!sample || !started || player.dead || isPlayerMovementLocked()) return;
+  lockGamepadTarget(phoneAimTarget(sample.angle, sample.depth));
+}
+
+// Saisie de texte (chat, recherche…) : la manette ne déclenche rien.
+function gamepadTypingFocus() {
+  const el = document.activeElement;
+  return !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable) && el.type !== "checkbox" && el.type !== "range";
+}
+
+// Appelé à chaque image, avant le déplacement.
+function pollGamepad() {
+  const read = readGamepad(navigator);
+  gamepadState.last = read;
+  if (!read) {
+    if (gamepadState.id) {
+      gamepadState.id = "";
+      showToast("Manette déconnectée", 1.6);
+      try { renderGamepadStatus(); } catch {}
+    }
+    gamepadState.move = null;
+    gamepadState.aim = null;
+    gamepadState.aimHist = [];
+    gamepadState.prev = [];
+    return;
+  }
+  if (read.id !== gamepadState.id) {
+    gamepadState.id = read.id;
+    gamepadState.model = read.model;
+    gamepadState.prev = read.pressed.slice();
+    showToast(`Manette connectée : ${GAMEPAD_MODELS[read.model]?.name || "manette"}`, 1.8);
+    try { renderGamepadStatus(); } catch {}
+    try { renderGamepadSettingsPage(); } catch {}
+  }
+  try { paintGamepadLive(read); } catch {}
+  const playing = started && !player.dead && !gamepadTypingFocus();
+  if (!playing) {
+    gamepadState.move = null;
+    gamepadState.aim = null;
+    gamepadState.aimHist = [];
+    gamepadState.prev = read.pressed.slice();
+    return;
+  }
+  // Déplacement : pleine vitesse dans la direction du stick (comme le
+  // joystick du téléphone).
+  const left = stickVector(read.axes[0], read.axes[1]);
+  const wasMoving = !!gamepadState.move;
+  gamepadState.move = left.mag > 0 ? { x: left.x, y: left.y, strength: 1 } : null;
+  if (gamepadState.move && !wasMoving) {
+    try { cancelCollectableTarget(); } catch {}
+    moveTarget.active = false;
+    try { pointer.reset(); } catch {}
+  }
+  // Visée : angle + profondeur (pousser fort = viser plus loin).
+  const right = stickVector(read.axes[2], read.axes[3]);
+  if (right.mag > 0) {
+    const now = performance.now();
+    gamepadState.aim = { angle: right.angle, depth: Math.max(0.06, right.mag) };
+    gamepadState.aimHist.push({ t: now, angle: right.angle, depth: gamepadState.aim.depth });
+    while (gamepadState.aimHist.length && gamepadState.aimHist[0].t < now - 600) gamepadState.aimHist.shift();
+  } else if (gamepadState.aim) {
+    releaseGamepadAim();
+  }
+  // Boutons : action à l'appui (front montant).
+  GAMEPAD_BUTTONS.forEach((button, i) => {
+    if (!read.pressed[i] || gamepadState.prev[i]) return;
+    try { runGamepadCommand(gamepadSettings.bindings[button.id]); } catch {}
+  });
+  gamepadState.prev = read.pressed.slice();
+}
+
+function gamepadMovement() {
+  return gamepadState.move;
+}
+
+// ── Page Paramètres > Manette ──
+function gamepadActionLabel(id) {
+  if (id.startsWith("ability:")) return botCeAbilityName(id.slice(8));
+  if (id.startsWith("tech:")) return botCeTechName(id.slice(5));
+  if (id.startsWith("petmode:")) return `P.E.T ${botCePetLabel(id.slice(8))}`;
+  if (id.startsWith("ammo:")) return `Munition ${id.slice(5).toUpperCase()}`;
+  if (id.startsWith("rocket:")) return ROCKET_TYPES[id.slice(7)]?.name || id.slice(7).toUpperCase();
+  if (id === "skill:launcherUse") return "Salve lance-roquettes";
+  const el = actionButtonLookup(id);
+  const text = el?.querySelector("strong")?.textContent?.trim() || String(el?.title || "").split(/\n| — /)[0].trim();
+  return text || id;
+}
+const GAMEPAD_ACTION_GROUPS = [
+  ["ammo:", "Munitions"], ["rocket:", "Roquettes"], ["skill:", "Extras"], ["tech:", "Techs"],
+  ["formation:", "Formations"], ["ability:", "Aptitudes du vaisseau"], ["petmode:", "P.E.T"],
+  ["mine:", "Mines"], ["firework:", "Feux d'artifice"],
+];
+function gamepadBindingOptions(current) {
+  const opt = (value, label) => `<option value="${escapeHtml(value)}"${value === current ? " selected" : ""}>${escapeHtml(label)}</option>`;
+  let html = opt("", "— Aucune action —");
+  html += `<optgroup label="Commandes">${Object.entries(GAMEPAD_COMMANDS).map(([value, label]) => opt(value, label)).join("")}</optgroup>`;
+  let slots = "";
+  for (let n = 1; n <= GAMEPAD_SLOT_COUNT; n++) {
+    let content = "vide";
+    try { content = botCeSlotContent(n); } catch {}
+    slots += opt(`slot:${n}`, `Slot ${n} du dock (${content})`);
+  }
+  html += `<optgroup label="Slots du dock">${slots}</optgroup>`;
+  let ids = [];
+  try { ids = dockActionIds(); } catch {}
+  let shipAbilities = null;
+  try { shipAbilities = new Set((currentAbilityShipMatch()?.ids || []).map(String)); } catch {}
+  for (const [prefix, title] of GAMEPAD_ACTION_GROUPS) {
+    const group = ids.filter(id => id.startsWith(prefix)
+      && (prefix !== "ability:" || !shipAbilities || shipAbilities.has(id.slice(8))));
+    if (!group.length) continue;
+    html += `<optgroup label="${escapeHtml(title)}">${group.map(id => opt(`action:${id}`, gamepadActionLabel(id))).join("")}</optgroup>`;
+  }
+  // Action enregistrée mais indisponible ici (autre vaisseau…) : gardée.
+  if (current && !html.includes(`value="${escapeHtml(current)}"`)) html += opt(current, `${current} (indisponible)`);
+  return html;
+}
+let gamepadPageBuilt = false;
+let gamepadSelectedButton = "";
+let gamepadArtModel = "";
+// Modèle affiché : choisi dans la liste, sinon celui de la manette branchée.
+function gamepadDisplayModel() {
+  const chosen = gamepadSettings.model;
+  if (chosen && chosen !== "auto" && GAMEPAD_MODELS[chosen]) return chosen;
+  return gamepadState.model || "ps4";
+}
+function renderGamepadStatus() {
+  const status = document.getElementById("padStatus");
+  if (!status) return;
+  const connected = !!gamepadState.id;
+  status.classList.toggle("connected", connected);
+  status.textContent = connected
+    ? `Connectée : ${GAMEPAD_MODELS[gamepadState.model]?.name || gamepadState.id.replace(/\s*\(.*?\)\s*/g, " ").trim()}`
+    : "Aucune manette détectée : branche-la (USB ou Bluetooth) puis appuie sur un bouton";
+}
+// Texte de l'action affectée à un bouton (ligne de la liste).
+function gamepadBindingText(value) {
+  const v = String(value || "");
+  if (!v) return "Aucune action";
+  if (Object.hasOwn(GAMEPAD_COMMANDS, v)) return GAMEPAD_COMMANDS[v];
+  const slot = /^slot:(\d{1,2})$/.exec(v);
+  if (slot) {
+    let content = "vide";
+    try { content = botCeSlotContent(Number(slot[1])); } catch {}
+    return `Slot ${slot[1]} du dock (${content})`;
+  }
+  if (v.startsWith("action:")) {
+    try { return gamepadActionLabel(v.slice(7)); } catch { return v.slice(7); }
+  }
+  return v;
+}
+// Ouvre la liste d'actions d'un bouton (menu natif si le navigateur le permet).
+function openGamepadRowPicker(id) {
+  const select = document.querySelector(`#padBindList select[data-pad-select="${id}"]`);
+  if (!select) return;
+  select.closest("[data-pad-row]")?.scrollIntoView({ block: "nearest" });
+  select.focus({ preventScroll: true });
+  try { select.showPicker?.(); } catch {}
+}
+function renderGamepadSettingsPage() {
+  const list = document.getElementById("padBindList");
+  const art = document.getElementById("padArt");
+  if (!list || !art) return;
+  if (!gamepadPageBuilt) {
+    gamepadPageBuilt = true;
+    const modelSelect = document.getElementById("optPadModel");
+    modelSelect?.addEventListener("change", () => {
+      const value = String(modelSelect.value || "auto");
+      gamepadSettings.model = GAMEPAD_MODEL_IDS.includes(value) ? value : "auto";
+      saveGamepadSettingsSoon();
+      renderGamepadSettingsPage();
+    });
+    art.addEventListener("click", event => {
+      const hot = event.target.closest?.("[data-pad-btn]");
+      if (!hot) return;
+      gamepadSelectedButton = hot.dataset.padBtn;
+      paintGamepadSelection();
+      openGamepadRowPicker(gamepadSelectedButton);
+    });
+    list.addEventListener("change", event => {
+      const select = event.target.closest?.("select[data-pad-select]");
+      if (!select) return;
+      const id = select.dataset.padSelect;
+      const value = String(select.value || "");
+      if (!isValidGamepadBinding(value)) return;
+      gamepadSettings.bindings[id] = value;
+      saveGamepadSettingsSoon();
+      const text = select.closest("[data-pad-row]")?.querySelector(".padRowAction");
+      if (text) {
+        text.textContent = gamepadBindingText(value);
+        text.classList.toggle("empty", !value);
+      }
+    });
+    list.addEventListener("focusin", event => {
+      const row = event.target.closest?.("[data-pad-row]");
+      if (!row) return;
+      gamepadSelectedButton = row.dataset.padRow;
+      paintGamepadSelection();
+    });
+    document.getElementById("optPadVibration")?.addEventListener("change", event => {
+      gamepadSettings.vibration = event.target.checked === true;
+      saveGamepadSettingsSoon();
+      if (gamepadSettings.vibration) gamepadVibrate(0.3, 0.6, 120);
+    });
+    document.getElementById("btnResetGamepad")?.addEventListener("click", () => {
+      gamepadSettings = { ...defaultGamepadSettings(), vibration: gamepadSettings.vibration, model: gamepadSettings.model };
+      saveGamepadSettingsSoon();
+      renderGamepadSettingsPage();
+      showToast("Manette réinitialisée", 1.4);
+    });
+  }
+  const model = gamepadDisplayModel();
+  if (gamepadArtModel !== model) {
+    gamepadArtModel = model;
+    art.innerHTML = gamepadControllerSvg(model);
+  }
+  const modelSelect = document.getElementById("optPadModel");
+  if (modelSelect) {
+    const detected = gamepadState.model ? ` : ${GAMEPAD_MODELS[gamepadState.model]?.name}` : "";
+    modelSelect.innerHTML = GAMEPAD_MODEL_IDS.map(id => `<option value="${id}"${(gamepadSettings.model || "auto") === id ? " selected" : ""}>${escapeHtml(id === "auto" ? `Automatique${detected}` : GAMEPAD_MODELS[id].name)}</option>`).join("");
+  }
+  const chip = (id, text) => `<span class="padChip padChip-${id} padChipModel-${model}">${escapeHtml(text)}</span>`;
+  const fixed = (label, name, text) => `
+    <div class="padBindRow padFixed">${chip("stick", label)}<span class="padRowText"><b>${escapeHtml(name)}</b><em>${escapeHtml(text)}</em></span></div>`;
+  list.innerHTML = fixed("L", "Stick gauche", "Déplacement")
+    + fixed("R", "Stick droit", "Visée en cône · relâcher = sélectionner")
+    + GAMEPAD_BUTTONS.map(button => {
+      const value = gamepadSettings.bindings[button.id] || "";
+      return `
+    <label class="padBindRow" data-pad-row="${button.id}">
+      ${chip(button.id, gamepadButtonLabel(button.id, model))}
+      <span class="padRowText"><b>${escapeHtml(gamepadButtonName(button.id, model))}</b><em class="padRowAction${value ? "" : " empty"}">${escapeHtml(gamepadBindingText(value))}</em></span>
+      <span class="padChevron" aria-hidden="true"></span>
+      <select class="padRowSelect" data-pad-select="${button.id}" aria-label="${escapeHtml(gamepadButtonName(button.id, model))}">${gamepadBindingOptions(value)}</select>
+    </label>`;
+    }).join("");
+  const vibration = document.getElementById("optPadVibration");
+  if (vibration) vibration.checked = gamepadSettings.vibration !== false;
+  renderGamepadStatus();
+  paintGamepadSelection();
+}
+function paintGamepadSelection() {
+  document.querySelectorAll("#padArt [data-pad-btn]").forEach(el => el.classList.toggle("selected", el.dataset.padBtn === gamepadSelectedButton));
+  document.querySelectorAll("#padBindList [data-pad-row]").forEach(el => el.classList.toggle("selected", el.dataset.padRow === gamepadSelectedButton));
+}
+// Page ouverte : boutons pressés et sticks animés en direct.
+function paintGamepadLive(read) {
+  const page = document.querySelector('#settingsWindow [data-settings-page="gamepad"].active');
+  if (!page || !gamepadPageBuilt) return;
+  GAMEPAD_BUTTONS.forEach((button, i) => {
+    const el = page.querySelector(`[data-pad-btn="${button.id}"]`);
+    if (el && el.classList.contains("pressed") !== !!read.pressed[i]) el.classList.toggle("pressed", !!read.pressed[i]);
+  });
+  for (const [name, ax, ay] of [["left", 0, 1], ["right", 2, 3]]) {
+    for (const dot of page.querySelectorAll(`[data-pad-stick="${name}"], [data-pad-ring="${name}"]`)) {
+      dot.setAttribute("cx", String(Number(dot.dataset.cx) + read.axes[ax] * 16));
+      dot.setAttribute("cy", String(Number(dot.dataset.cy) + read.axes[ay] * 16));
+    }
+  }
+}
+document.querySelector('#settingsWindow [data-settings-tab="gamepad"]')?.addEventListener("click", () => {
+  try { renderGamepadSettingsPage(); } catch {}
+});
+window.addEventListener("gamepadconnected", () => { try { renderGamepadStatus(); } catch {} });
 
 const phoneControlsRoot = document.getElementById("phoneControls");
 if (phoneControlsRoot) {
@@ -29294,12 +29774,8 @@ if (phoneControlsRoot) {
   targetModeButton?.addEventListener("click", event => {
     event.preventDefault();
     event.stopPropagation();
-    phoneTargetMode = phoneTargetMode === "pvp" ? "pve" : "pvp";
-    try { localStorage.setItem(PHONE_TARGET_MODE_KEY, phoneTargetMode); } catch {}
-    paintTargetMode();
-    schedulePhoneControlsSave();
+    togglePhoneTargetMode();
     try { navigator.vibrate?.(10); } catch {}
-    showToast(phoneTargetMode === "pvp" ? "Mode PVP : sélection des joueurs et JPC" : "Mode PVE : sélection des NPC", 1.4);
   });
   const layoutButton = document.getElementById("phoneJoystickLayoutBtn");
   const sizeControls = [...document.querySelectorAll(".phoneJoystickSizeControl[data-phone-size]")];
@@ -52465,7 +52941,8 @@ if (startHintT > 0) {
 
   refreshHoldMoveTarget();
   syncPhoneControls();
-  const phoneMove = phoneControls?.movement();
+  try { pullGamepadSettingsFromAccount(); pollGamepad(); } catch {}
+  const phoneMove = phoneControls?.movement() || gamepadMovement();
   if (phoneMove) botNotifyManual();
   const movementStepTarget = botMovementStep(dt);
   let mx = 0, my = 0;

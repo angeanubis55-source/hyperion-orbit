@@ -399,6 +399,7 @@
           <div class="settingsTabRow">
             <button class="settingsTab active" data-settings-tab="general" type="button"><span>Général</span></button>
             <button class="settingsTab" data-settings-tab="controls" type="button"><span>Commandes</span></button>
+            <button class="settingsTab" data-settings-tab="gamepad" type="button"><span>Manette</span></button>
             <button class="settingsTab" data-settings-tab="sound" type="button"><span>Audio</span></button>
             <button class="settingsTab" data-settings-tab="account" type="button"><span>Compte</span></button>
           </div>
@@ -511,6 +512,28 @@
           </div>
           <div class="settingsPageFooter">
             <button id="btnResetKeybinds" class="settingsResetBtn" type="button">Réinitialiser les touches</button>
+          </div>
+        </section>
+        <section class="settingsPage" data-settings-page="gamepad">
+          <div class="padPage">
+            <article class="padCard padMapCard">
+              <header class="padCardHead">
+                <div class="padCardTitle"><h3>Plan de la manette</h3><p>Clique sur un bouton de la manette pour changer son action.</p></div>
+                <select id="optPadModel" class="padModelSelect" aria-label="Modèle de manette"></select>
+              </header>
+              <div id="padStatus" class="padStatus">Aucune manette détectée</div>
+              <div id="padArt" class="padArt"></div>
+              <footer class="padCardFoot">
+                <label class="padToggle" for="optPadVibration"><input id="optPadVibration" type="checkbox" checked /><span class="padToggleTrack"></span><span>Vibrations</span></label>
+                <button id="btnResetGamepad" class="padResetBtn" type="button">Réinitialiser la manette</button>
+              </footer>
+            </article>
+            <article class="padCard padListCard">
+              <header class="padCardHead">
+                <div class="padCardTitle"><h3>Actions des boutons</h3><p>Clique sur une ligne pour choisir son action.</p></div>
+              </header>
+              <div id="padBindList" class="padBindList"></div>
+            </article>
           </div>
         </section>
         <section class="settingsPage" data-settings-page="sound">

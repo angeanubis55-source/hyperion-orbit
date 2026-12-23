@@ -21562,7 +21562,7 @@ input[type=number] {
   grid-template-columns:1fr 1fr !important;
   gap:10px !important;
   margin:0 !important;
-  padding:12px 2px 0 !important;
+  padding:12px 0 0 !important;
   border:0 !important;
   border-top:1px solid rgba(100,200,255,.14) !important;
   background:transparent !important;
@@ -30053,3 +30053,238 @@ html body #botWindow.botCompact .botCompactTime {
   pointer-events:none;
 }
 .phoneActionLauncher button > .phoneActionLabel { pointer-events:none; }
+/* ── Paramètres > Manette ─────────────────────────────────────────────── */
+#settingsWindow .padPage {
+  display:grid;
+  grid-template-columns:minmax(300px,1.12fr) minmax(280px,1fr);
+  gap:12px;
+  align-items:stretch;
+  min-height:0;
+}
+@media (max-width:760px) { #settingsWindow .padPage { grid-template-columns:1fr; } }
+#settingsWindow .padCard {
+  display:flex;
+  flex-direction:column;
+  min-width:0;
+  min-height:0;
+  padding:14px;
+  border:1px solid rgba(124,240,255,.18);
+  border-radius:12px;
+  background:linear-gradient(180deg, rgba(14,30,44,.82), rgba(6,15,24,.88));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.04);
+}
+#settingsWindow .padCardHead {
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:12px;
+  margin-bottom:10px;
+}
+#settingsWindow .padCardTitle { min-width:0; }
+#settingsWindow .padCardTitle h3 { margin:0 0 3px; color:#effbff; font:900 15px/1.2 ui-sans-serif,system-ui; letter-spacing:.2px; }
+#settingsWindow .padCardTitle p { margin:0; color:#8fa9bb; font-size:11px; font-weight:700; line-height:1.35; }
+#settingsWindow .padStatus {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  align-self:flex-start;
+  max-width:100%;
+  padding:5px 11px;
+  border:1px solid rgba(255,190,90,.3);
+  border-radius:999px;
+  color:#ffd9a0;
+  background:rgba(60,40,10,.3);
+  font:800 11px/1.2 ui-sans-serif,system-ui;
+}
+#settingsWindow .padStatus::before {
+  content:"";
+  flex:0 0 auto;
+  width:8px; height:8px;
+  border-radius:50%;
+  background:#ffb648;
+  box-shadow:0 0 8px rgba(255,182,72,.7);
+}
+#settingsWindow .padStatus.connected { border-color:rgba(80,255,170,.35); color:#c9ffe0; background:rgba(16,80,48,.3); }
+#settingsWindow .padStatus.connected::before { background:#4dffa6; box-shadow:0 0 8px rgba(77,255,166,.8); }
+#settingsWindow .padArt {
+  flex:1 1 auto;
+  display:grid;
+  place-items:center;
+  min-height:0;
+  padding:10px 6px 4px;
+}
+#settingsWindow .padSvg { display:block; width:100%; max-width:470px; height:auto; }
+#settingsWindow .padCardFoot {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  margin-top:8px;
+  padding-top:10px;
+  border-top:1px solid rgba(124,240,255,.12);
+}
+#settingsWindow .padToggle { display:inline-flex; align-items:center; gap:8px; color:#dcefff; font:800 12px ui-sans-serif,system-ui; cursor:pointer; }
+#settingsWindow .padToggle input { position:absolute; opacity:0; pointer-events:none; }
+#settingsWindow .padToggleTrack {
+  position:relative;
+  width:34px; height:18px;
+  border-radius:999px;
+  background:#22313f;
+  border:1px solid rgba(124,240,255,.25);
+  transition:background .15s ease;
+}
+#settingsWindow .padToggleTrack::after {
+  content:"";
+  position:absolute; top:2px; left:2px;
+  width:12px; height:12px;
+  border-radius:50%;
+  background:#9fb3c4;
+  transition:transform .15s ease, background .15s ease;
+}
+#settingsWindow .padToggle input:checked + .padToggleTrack { background:#0f6c80; border-color:#7cf0ff; }
+#settingsWindow .padToggle input:checked + .padToggleTrack::after { transform:translateX(16px); background:#eaffff; }
+#settingsWindow .padToggle input:focus-visible + .padToggleTrack { outline:2px solid #7cf0ff; outline-offset:2px; }
+#settingsWindow .padResetBtn {
+  height:28px;
+  padding:0 12px;
+  border:1px solid rgba(124,240,255,.3);
+  border-radius:8px;
+  color:#dff9ff;
+  background:rgba(8,26,38,.9);
+  font:800 11px ui-sans-serif,system-ui;
+  cursor:pointer;
+}
+#settingsWindow .padResetBtn:hover { border-color:#7cf0ff; background:rgba(16,52,70,.9); }
+/* Liste des actions : une ligne = bouton + action ; la liste native s'ouvre au clic. */
+#settingsWindow .padBindList {
+  display:grid;
+  align-content:start;
+  gap:6px;
+  min-height:0;
+  max-height:440px;
+  overflow:auto;
+  padding-right:4px;
+}
+#settingsWindow .padBindRow {
+  position:relative;
+  display:grid;
+  grid-template-columns:40px minmax(0,1fr) 14px;
+  align-items:center;
+  gap:10px;
+  min-height:48px;
+  padding:6px 12px 6px 8px;
+  border:1px solid rgba(124,240,255,.12);
+  border-radius:9px;
+  background:rgba(10,22,34,.75);
+  cursor:pointer;
+  transition:border-color .12s ease, background .12s ease;
+}
+#settingsWindow .padBindRow:hover { border-color:rgba(124,240,255,.4); background:rgba(16,36,52,.85); }
+#settingsWindow .padBindRow.selected { border-color:#7cf0ff; background:rgba(18,52,70,.85); box-shadow:0 0 0 2px rgba(124,240,255,.14); }
+#settingsWindow .padBindRow.padFixed { cursor:default; background:rgba(10,22,34,.45); grid-template-columns:40px minmax(0,1fr); }
+#settingsWindow .padBindRow.padFixed:hover { border-color:rgba(124,240,255,.12); background:rgba(10,22,34,.45); }
+#settingsWindow .padRowText { display:grid; gap:2px; min-width:0; }
+#settingsWindow .padRowText b { color:#f1fbff; font:800 12.5px/1.2 ui-sans-serif,system-ui; }
+#settingsWindow .padRowText em {
+  overflow:hidden;
+  color:#4fe3ff;
+  font:800 11px/1.25 ui-sans-serif,system-ui;
+  font-style:normal;
+  white-space:nowrap;
+  text-overflow:ellipsis;
+}
+#settingsWindow .padBindRow.padFixed .padRowText em { color:#8fa9bb; }
+#settingsWindow .padRowText em.empty { color:#6c8293; }
+#settingsWindow .padChevron {
+  width:8px; height:8px;
+  border-right:2px solid #8fa9bb;
+  border-bottom:2px solid #8fa9bb;
+  transform:rotate(-45deg);
+}
+#settingsWindow .padBindRow:hover .padChevron { border-color:#7cf0ff; }
+#settingsWindow .settingsPage[data-settings-page="gamepad"] select.padRowSelect {
+  position:absolute !important;
+  inset:0 !important;
+  width:100% !important;
+  max-width:none !important;
+  height:100% !important;
+  opacity:0 !important;
+  cursor:pointer !important;
+}
+#settingsWindow .padChip {
+  display:grid;
+  place-items:center;
+  width:34px;
+  height:34px;
+  border:1px solid rgba(124,240,255,.22);
+  border-radius:50%;
+  color:#eaffff;
+  background:#16222e;
+  font:900 11px ui-sans-serif,system-ui;
+}
+#settingsWindow .padChip-cross { color:#7cb8ff; font-size:15px; }
+#settingsWindow .padChip-circle { color:#ff6b7a; font-size:15px; }
+#settingsWindow .padChip-square { color:#ff8ad8; font-size:15px; }
+#settingsWindow .padChip-triangle { color:#3ee8a6; font-size:15px; }
+#settingsWindow .padChipModel-xbox.padChip-cross, #settingsWindow .padChipModel-xbox360.padChip-cross { color:#4cd964; font-size:13px; }
+#settingsWindow .padChipModel-xbox.padChip-circle, #settingsWindow .padChipModel-xbox360.padChip-circle { color:#ff4d4d; font-size:13px; }
+#settingsWindow .padChipModel-xbox.padChip-square, #settingsWindow .padChipModel-xbox360.padChip-square { color:#3d8bff; font-size:13px; }
+#settingsWindow .padChipModel-xbox.padChip-triangle, #settingsWindow .padChipModel-xbox360.padChip-triangle { color:#ffd23f; font-size:13px; }
+#settingsWindow .padChipModel-switch:is(.padChip-cross,.padChip-circle,.padChip-square,.padChip-triangle),
+#settingsWindow .padChipModel-generic:is(.padChip-cross,.padChip-circle,.padChip-square,.padChip-triangle) { color:#eaffff; font-size:13px; }
+#settingsWindow .padChip:is(.padChip-l1,.padChip-r1,.padChip-l2,.padChip-r2,.padChip-share,.padChip-options,.padChip-ps,.padChip-touchpad) { border-radius:9px; font-size:10px; }
+/* Liste du modèle : même style que Général > FPS maximum (menu natif). */
+#settingsWindow .settingsPage[data-settings-page="gamepad"] select.padModelSelect {
+  flex:0 0 auto;
+  min-width:0 !important;
+  width:230px !important;
+  max-width:46% !important;
+  height:26px !important;
+  padding:0 6px !important;
+  background:#051521 !important;
+  color:#effcff !important;
+  border:1px solid rgba(124,240,255,.38) !important;
+  border-radius:8px !important;
+  font:800 11px/1 ui-sans-serif,system-ui !important;
+}
+#settingsWindow .settingsPage[data-settings-page="gamepad"] select option,
+#settingsWindow .settingsPage[data-settings-page="gamepad"] select optgroup { background:#051521; color:#effcff; }
+/* Dessin de la manette. */
+.padSvg { filter:drop-shadow(0 12px 18px rgba(0,0,0,.5)); overflow:visible; }
+.padSvg .padBody { stroke:#1d222a; stroke-width:2.2; stroke-linejoin:round; }
+.padSvg .padPart { stroke-width:1.6; transition:fill .12s ease, stroke .12s ease; }
+.padSvg .padLightPart { fill:#f8fafc; stroke:#2a3039; }
+.padSvg .padDark { fill:#2a2f37; stroke:#12151a; }
+.padSvg .padTrigger { fill:url(#padTriggerShade); stroke:#0d1014; }
+.padSvg .padBumper { fill:#3b424d; stroke:#0d1014; }
+.padSvg .padDarkZone { fill:#1f242b; }
+.padSvg .padWell { fill:#e1e6ec; stroke:#9aa3ae; stroke-width:1.2; }
+.padSvg .padDpadCenter { fill:#2a2f37; pointer-events:none; }
+.padSvg .padGuide { stroke-width:2.4; }
+.padSvg .padLight { fill:#4fa8ff; }
+.padSvg .padLightLine { fill:none; stroke:#3f63ff; stroke-width:3.2; stroke-linecap:round; }
+.padSvg .padMic { fill:#f1f3f6; stroke:#12151a; stroke-width:1; }
+.padSvg .padSpeaker circle { fill:#5b6572; }
+.padSvg .padStickBase { fill:#1f242b; }
+.padSvg .padStickTop { fill:url(#padStickShade); stroke:#0f1216; stroke-width:1.5; pointer-events:none; }
+.padSvg .padStickRing { fill:none; stroke:rgba(255,255,255,.14); stroke-width:1.5; pointer-events:none; }
+.padSvg .padTxt { fill:#59626e; font:900 13px ui-sans-serif,system-ui; text-anchor:middle; pointer-events:none; }
+.padSvg .padTxtOnDark { fill:#c9d1db; }
+.padSvg .padTxtSmall { font-size:10px; }
+.padSvg .padSym { fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; pointer-events:none; }
+.padSvg .padSymLight { fill:none; stroke:#e9edf2; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; pointer-events:none; }
+.padSvg .padArrow, .padSvg .padArrowOnDark { fill:#8b94a0; pointer-events:none; }
+.padSvg .padHot { cursor:pointer; }
+.padSvg .padHot:hover .padPart { stroke:#18b8d6; stroke-width:2.4; }
+.padSvg .padHot.selected .padPart { fill:#7cf0ff !important; stroke:#0a8fb0; stroke-width:2.6; }
+.padSvg .padHot.selected .padTxt { fill:#06303c !important; }
+.padSvg .padHot.pressed .padPart { fill:#ffd84a !important; stroke:#b88a00; stroke-width:2.6; }
+.padSvg .padHot.pressed .padStickTop { fill:#ffd84a; }
+
+/* Paramètres : pas de vide entre les onglets et le contenu de la page. */
+html body #settingsWindow .settingsBody { gap:0 !important; row-gap:0 !important; }
+html body #settingsWindow .settingsPage { padding-top:2px !important; }
+/* Manette : les deux cartes occupent toute la hauteur disponible. */
+#settingsWindow .settingsPage[data-settings-page="gamepad"] .padPage { flex:1 1 auto; min-height:0; }
+#settingsWindow .settingsPage[data-settings-page="gamepad"] .padBindList { flex:1 1 0; max-height:none; }
+html body #settingsWindow .settingsPage[data-settings-page="account"] { padding-top:2px !important; }
