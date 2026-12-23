@@ -5,6 +5,7 @@
 
 export default {
   texts: {
+    "+ 150% Dégats / Bouclier / Hp\\n+ 150% Dégats de toutes les roquettes\\n+ 100% de gains d'experience\\n+ 20% de vitesse\\n\\nBonus appliquée uniquement des cartes x-1 à x-4 de votre firme": "+ 150% Skada / Sköld / HP\\n+ 150% Skada för alla raketer\\n+ 100% erfarenhet\\n+ 20% hastighet\\n\\nBonus gäller endast på ditt företags kartor x-1 till x-4",
     "Boss tué : chaque membre du groupe présent dans la QZ reçoit 2 000 000 crédits, 2 000 000 XP, 50 000 honneur et la récompense de la QZ, puis retourne en X-8. Un joueur mort qui n'est pas revenu avant la fin ne touche rien.": "Bossen dödad: varje gruppmedlem som är i QZ får 2 000 000 krediter, 2 000 000 XP, 50 000 heder och QZ-belöningen och återvänder sedan till X-8. En död spelare som inte kommit tillbaka före slutet får ingenting.",
     "Récompense de la QZ, créditée directement (pas de boîte) : 500 Seprom dans la soute (même pleine), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin et 1 à 20 Huiles indoctrines (1 sûre, +2 à 59 %, +2 à 20 %, +10 à 15 à 0,1 %).": "QZ-belöning, krediteras direkt (ingen låda): 500 Seprom i lastrummet (även om det är fullt), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin och 1 till 20 indoktrineringsoljor (1 säker, +2 vid 59 %, +2 vid 20 %, +10 till 15 vid 0,1 %).",
     "Plus une munition au hasard : 40 000 MCB-50 (50 %), 300 UBR-100 (35 %), 15 000 UCB-100 (13 %) ou 5 000 RSB-75 (2 %), et 5 % de chance d'avoir un laser LF-4.": "Plus slumpmässig ammunition: 40 000 MCB-50 (50 %), 300 UBR-100 (35 %), 15 000 UCB-100 (13 %) eller 5 000 RSB-75 (2 %), och 5 % chans till en LF-4-laser.",
@@ -4812,7 +4813,7 @@ export default {
     "Canon à particules : un rayon en plus sur 25 % de tes tirs.": "Partikelkanon: en extra stråle på 25 % av dina skott.",
     "Paramètres → Disposition → Zoom du jeu : descends jusqu'à 60 %.": "Inställningar → Layout → Spelzoom: gå ner till 60 %.",
     "L'extra Radar + / CPU Radar agrandit la portée de détection.": "Extrat Radar + / Radar-CPU ökar upptäcktsräckvidden.",
-    "Paramètres → Langue : 8 langues disponibles.": "Inställningar → Språk: 8 språk tillgängliga.",
+    "Paramètres → Langue : 21 langues disponibles.": "Inställningar → Språk: 21 språk tillgängliga.",
     "Réduire au bouton lecture / pause": "Krymp till spela / paus-knappen",
     "Durée de la session": "Sessionens längd",
     "Ne pas attaquer les NPC grisés (déjà attaqués)": "Attackera inte gråmarkerade NPC (redan attackerade)",

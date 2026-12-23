@@ -5,6 +5,7 @@
 
 export default {
   texts: {
+    "+ 150% Dégats / Bouclier / Hp\\n+ 150% Dégats de toutes les roquettes\\n+ 100% de gains d'experience\\n+ 20% de vitesse\\n\\nBonus appliquée uniquement des cartes x-1 à x-4 de votre firme": "+ 150% Schaden / Schild / HP\\n+ 150% Schaden aller Raketen\\n+ 100% Erfahrungsgewinn\\n+ 20% Geschwindigkeit\\n\\nBonus gilt nur auf den Karten x-1 bis x-4 deiner Firma",
     "Boss tué : chaque membre du groupe présent dans la QZ reçoit 2 000 000 crédits, 2 000 000 XP, 50 000 honneur et la récompense de la QZ, puis retourne en X-8. Un joueur mort qui n'est pas revenu avant la fin ne touche rien.": "Boss besiegt: Jedes in der QZ anwesende Gruppenmitglied erhält 2.000.000 Credits, 2.000.000 EP, 50.000 Ehre und die QZ-Belohnung und kehrt dann nach X-8 zurück. Ein toter Spieler, der vor dem Ende nicht zurückgekehrt ist, erhält nichts.",
     "Récompense de la QZ, créditée directement (pas de boîte) : 500 Seprom dans la soute (même pleine), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin et 1 à 20 Huiles indoctrines (1 sûre, +2 à 59 %, +2 à 20 %, +10 à 15 à 0,1 %).": "QZ-Belohnung, direkt gutgeschrieben (keine Box): 500 Seprom in den Frachtraum (auch wenn er voll ist), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin und 1 bis 20 Indoktrinationsöle (1 sicher, +2 zu 59 %, +2 zu 20 %, +10 bis 15 zu 0,1 %).",
     "Plus une munition au hasard : 40 000 MCB-50 (50 %), 300 UBR-100 (35 %), 15 000 UCB-100 (13 %) ou 5 000 RSB-75 (2 %), et 5 % de chance d'avoir un laser LF-4.": "Dazu zufällige Munition: 40.000 MCB-50 (50 %), 300 UBR-100 (35 %), 15.000 UCB-100 (13 %) oder 5.000 RSB-75 (2 %), und zu 5 % einen LF-4-Laser.",
@@ -4812,7 +4813,7 @@ export default {
     "Canon à particules : un rayon en plus sur 25 % de tes tirs.": "Partikelkanone: ein zusätzlicher Strahl bei 25 % deiner Schüsse.",
     "Paramètres → Disposition → Zoom du jeu : descends jusqu'à 60 %.": "Einstellungen → Anordnung → Spielzoom: bis 60 % herunter.",
     "L'extra Radar + / CPU Radar agrandit la portée de détection.": "Das Extra Radar + / Radar-CPU vergrößert die Erfassungsreichweite.",
-    "Paramètres → Langue : 8 langues disponibles.": "Einstellungen → Sprache: 8 Sprachen verfügbar.",
+    "Paramètres → Langue : 21 langues disponibles.": "Einstellungen → Sprache: 21 Sprachen verfügbar.",
     "Réduire au bouton lecture / pause": "Auf die Start-/Pause-Taste verkleinern",
     "Durée de la session": "Sitzungsdauer",
     "Ne pas attaquer les NPC grisés (déjà attaqués)": "Ausgegraute NPC nicht angreifen (bereits angegriffen)",

@@ -1104,7 +1104,7 @@ function pageFaq() {
     qa("Comment rendre mes lasers plus forts ?", list([`Fenêtre Amélioration : +${UPGRADE_PCT_PER_LEVEL} % par niveau jusqu'à lvl.${UPGRADE_MAX_LEVEL}.`, "Modules de vaisseau (fenêtre Modules), formations, boosters DMG et arbre pilote.", "Canon à particules : un rayon en plus sur 25 % de tes tirs."])),
     qa("Je vois trop peu de la map", list(["Paramètres → Disposition → Zoom du jeu : descends jusqu'à 60 %.", "L'extra Radar + / CPU Radar agrandit la portée de détection."])),
     qa("Ma booty box ne s'ouvre pas", list(["As-tu la clé de sa couleur (inventaire) ?", "Reste immobile 5 s dessus : bouger annule et relance le compte.", "Une seule couleur par jour : la box du jour change à minuit (heure de Paris)."])),
-    qa("Le jeu n'est pas dans ma langue", list(["Paramètres → Langue : 8 langues disponibles."])),
+    qa("Le jeu n'est pas dans ma langue", list(["Paramètres → Langue : 21 langues disponibles."])),
   ];
 }
 

@@ -5,6 +5,7 @@
 
 export default {
   texts: {
+    "+ 150% Dégats / Bouclier / Hp\\n+ 150% Dégats de toutes les roquettes\\n+ 100% de gains d'experience\\n+ 20% de vitesse\\n\\nBonus appliquée uniquement des cartes x-1 à x-4 de votre firme": "+ 150% урона / щита / HP\\n+ 150% урона всех ракет\\n+ 100% к получаемому опыту\\n+ 20% к скорости\\n\\nБонус действует только на картах x-1 – x-4 вашей компании",
     "Boss tué : chaque membre du groupe présent dans la QZ reçoit 2 000 000 crédits, 2 000 000 XP, 50 000 honneur et la récompense de la QZ, puis retourne en X-8. Un joueur mort qui n'est pas revenu avant la fin ne touche rien.": "Босс убит: каждый участник группы в QZ получает 2 000 000 кредитов, 2 000 000 опыта, 50 000 чести и награду QZ, затем возвращается на X-8. Погибший игрок, не вернувшийся до конца, ничего не получает.",
     "Récompense de la QZ, créditée directement (pas de boîte) : 500 Seprom dans la soute (même pleine), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin et 1 à 20 Huiles indoctrines (1 sûre, +2 à 59 %, +2 à 20 %, +10 à 15 à 0,1 %).": "Награда QZ зачисляется сразу (без коробки): 500 Сепрома в трюм (даже если он полон), 5 Бифенона, 5 Кихалона, 5 Тетратрина и от 1 до 20 масел индоктринации (1 гарантировано, +2 с шансом 59 %, +2 с шансом 20 %, +10–15 с шансом 0,1 %).",
     "Plus une munition au hasard : 40 000 MCB-50 (50 %), 300 UBR-100 (35 %), 15 000 UCB-100 (13 %) ou 5 000 RSB-75 (2 %), et 5 % de chance d'avoir un laser LF-4.": "Плюс случайные боеприпасы: 40 000 MCB-50 (50 %), 300 UBR-100 (35 %), 15 000 UCB-100 (13 %) или 5 000 RSB-75 (2 %), и с шансом 5 % лазер LF-4.",
@@ -4812,7 +4813,7 @@ export default {
     "Canon à particules : un rayon en plus sur 25 % de tes tirs.": "Пушка частиц: дополнительный луч при 25 % выстрелов.",
     "Paramètres → Disposition → Zoom du jeu : descends jusqu'à 60 %.": "Настройки → Расположение → Масштаб игры: до 60 %.",
     "L'extra Radar + / CPU Radar agrandit la portée de détection.": "Экстра «Радар +» / CPU Радар увеличивает дальность обнаружения.",
-    "Paramètres → Langue : 8 langues disponibles.": "Настройки → Язык: доступно 8 языков.",
+    "Paramètres → Langue : 21 langues disponibles.": "Настройки → Язык: доступен 21 язык.",
     "Réduire au bouton lecture / pause": "Свернуть до кнопки пуск / пауза",
     "Durée de la session": "Длительность сессии",
     "Ne pas attaquer les NPC grisés (déjà attaqués)": "Не атаковать серых NPC (уже атакованных)",

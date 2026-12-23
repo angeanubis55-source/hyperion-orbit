@@ -5,6 +5,7 @@
 
 export default {
   texts: {
+    "+ 150% Dégats / Bouclier / Hp\\n+ 150% Dégats de toutes les roquettes\\n+ 100% de gains d'experience\\n+ 20% de vitesse\\n\\nBonus appliquée uniquement des cartes x-1 à x-4 de votre firme": "+ 150% Daño / Escudo / PV\\n+ 150% Daño de todos los cohetes\\n+ 100% de experiencia obtenida\\n+ 20% de velocidad\\n\\nBonificación aplicada solo en los mapas x-1 a x-4 de tu compañía",
     "Boss tué : chaque membre du groupe présent dans la QZ reçoit 2 000 000 crédits, 2 000 000 XP, 50 000 honneur et la récompense de la QZ, puis retourne en X-8. Un joueur mort qui n'est pas revenu avant la fin ne touche rien.": "Jefe destruido: cada miembro del grupo presente en la QZ recibe 2.000.000 créditos, 2.000.000 XP, 50.000 de honor y la recompensa de la QZ, y luego vuelve a X-8. Un jugador muerto que no haya vuelto antes del final no recibe nada.",
     "Récompense de la QZ, créditée directement (pas de boîte) : 500 Seprom dans la soute (même pleine), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin et 1 à 20 Huiles indoctrines (1 sûre, +2 à 59 %, +2 à 20 %, +10 à 15 à 0,1 %).": "Recompensa de la QZ, acreditada directamente (sin caja): 500 de Seprom en la bodega (aunque esté llena), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin y de 1 a 20 aceites de adoctrinamiento (1 seguro, +2 al 59 %, +2 al 20 %, +10 a 15 al 0,1 %).",
     "Plus une munition au hasard : 40 000 MCB-50 (50 %), 300 UBR-100 (35 %), 15 000 UCB-100 (13 %) ou 5 000 RSB-75 (2 %), et 5 % de chance d'avoir un laser LF-4.": "Más munición al azar: 40.000 MCB-50 (50 %), 300 UBR-100 (35 %), 15.000 UCB-100 (13 %) o 5.000 RSB-75 (2 %), y un 5 % de probabilidad de un láser LF-4.",
@@ -4812,7 +4813,7 @@ export default {
     "Canon à particules : un rayon en plus sur 25 % de tes tirs.": "Cañón de partículas: un rayo extra en el 25 % de tus disparos.",
     "Paramètres → Disposition → Zoom du jeu : descends jusqu'à 60 %.": "Ajustes → Disposición → Zoom del juego: baja hasta el 60 %.",
     "L'extra Radar + / CPU Radar agrandit la portée de détection.": "El extra Radar + / CPU Radar amplía el alcance de detección.",
-    "Paramètres → Langue : 8 langues disponibles.": "Ajustes → Idioma: 8 idiomas disponibles.",
+    "Paramètres → Langue : 21 langues disponibles.": "Ajustes → Idioma: 21 idiomas disponibles.",
     "Réduire au bouton lecture / pause": "Reducir al botón de reproducir / pausa",
     "Durée de la session": "Duración de la sesión",
     "Ne pas attaquer les NPC grisés (déjà attaqués)": "No atacar a los NPC en gris (ya atacados)",

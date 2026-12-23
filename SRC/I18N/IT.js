@@ -4805,7 +4805,7 @@ export default {
     "Canon à particules : un rayon en plus sur 25 % de tes tirs.": "Cannone a particelle: un raggio in più sul 25 % dei tuoi colpi.",
     "Paramètres → Disposition → Zoom du jeu : descends jusqu'à 60 %.": "Impostazioni → Disposizione → Zoom del gioco: scendi fino al 60 %.",
     "L'extra Radar + / CPU Radar agrandit la portée de détection.": "L'extra Radar + / CPU Radar aumenta la portata di rilevamento.",
-    "Paramètres → Langue : 8 langues disponibles.": "Impostazioni → Lingua: 8 lingue disponibili.",
+    "Paramètres → Langue : 21 langues disponibles.": "Impostazioni → Lingua: 21 lingue disponibili.",
     "Réduire au bouton lecture / pause": "Riduci al pulsante play / pausa",
     "Durée de la session": "Durata della sessione",
     "Ne pas attaquer les NPC grisés (déjà attaqués)": "Non attaccare gli NPC in grigio (già attaccati)",

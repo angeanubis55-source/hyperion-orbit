@@ -4813,7 +4813,7 @@ export default {
     "Canon à particules : un rayon en plus sur 25 % de tes tirs.": "Particle cannon: an extra beam on 25 % of your shots.",
     "Paramètres → Disposition → Zoom du jeu : descends jusqu'à 60 %.": "Settings → Layout → Game zoom: go down to 60 %.",
     "L'extra Radar + / CPU Radar agrandit la portée de détection.": "The Radar + extra / Radar CPU increases detection range.",
-    "Paramètres → Langue : 8 langues disponibles.": "Settings → Language: 8 languages available.",
+    "Paramètres → Langue : 21 langues disponibles.": "Settings → Language: 21 languages available.",
     "Réduire au bouton lecture / pause": "Shrink to the play / pause button",
     "Durée de la session": "Session duration",
     "Ne pas attaquer les NPC grisés (déjà attaqués)": "Don't attack greyed-out NPCs (already attacked)",

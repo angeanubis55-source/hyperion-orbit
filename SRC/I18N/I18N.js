@@ -23,6 +23,19 @@ export const LANGUAGES = Object.freeze([
   { id: "sv", label: "Svenska", flag: "sv", file: "SV" },
   { id: "ru", label: "Русский", flag: "ru", file: "RU" },
   { id: "ja", label: "日本語", flag: "ja", file: "JA" },
+  { id: "tr", label: "Türkçe", flag: "tr", file: "TR" },
+  { id: "fi", label: "Suomi", flag: "fi", file: "FI" },
+  { id: "pl", label: "Polski", flag: "pl", file: "PL" },
+  { id: "da", label: "Dansk", flag: "da", file: "DA" },
+  { id: "pt", label: "Português", flag: "pt", file: "PT" },
+  { id: "no", label: "Norsk", flag: "no", file: "NO" },
+  { id: "cs", label: "Čeština", flag: "cs", file: "CS" },
+  { id: "sk", label: "Slovenčina", flag: "sk", file: "SK" },
+  { id: "pt-br", label: "Português (Brasil)", flag: "br", file: "BR" },
+  { id: "ro", label: "Română", flag: "ro", file: "RO" },
+  { id: "el", label: "Ελληνικά", flag: "el", file: "EL" },
+  { id: "bg", label: "Български", flag: "bg", file: "BG" },
+  { id: "hu", label: "Magyar", flag: "hu", file: "HU" },
 ]);
 // Drapeaux officiels DarkOrbit (do_img/global/flaggen/plain), 16x11.
 const flagUrl = (code) => new URL(`../../ASSETS/FLAGS/${code}.png`, import.meta.url).href;

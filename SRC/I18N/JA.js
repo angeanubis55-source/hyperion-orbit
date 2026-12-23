@@ -5,6 +5,7 @@
 
 export default {
   texts: {
+    "+ 150% Dégats / Bouclier / Hp\\n+ 150% Dégats de toutes les roquettes\\n+ 100% de gains d'experience\\n+ 20% de vitesse\\n\\nBonus appliquée uniquement des cartes x-1 à x-4 de votre firme": "+ 150% ダメージ / シールド / HP\\n+ 150% 全ロケットのダメージ\\n+ 100% 経験値獲得\\n+ 20% 速度\\n\\nボーナスは自社のx-1〜x-4マップでのみ適用",
     "Boss tué : chaque membre du groupe présent dans la QZ reçoit 2 000 000 crédits, 2 000 000 XP, 50 000 honneur et la récompense de la QZ, puis retourne en X-8. Un joueur mort qui n'est pas revenu avant la fin ne touche rien.": "ボス撃破：QZ内にいるグループメンバー全員が 2,000,000 クレジット、2,000,000 XP、50,000 名誉、QZ報酬を受け取り、X-8 に戻ります。終了までに戻らなかった死亡プレイヤーは何も受け取りません。",
     "Récompense de la QZ, créditée directement (pas de boîte) : 500 Seprom dans la soute (même pleine), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin et 1 à 20 Huiles indoctrines (1 sûre, +2 à 59 %, +2 à 20 %, +10 à 15 à 0,1 %).": "QZ報酬は直接付与（ボックスなし）：積荷に セプロム 500（満杯でも）、ビフェノン 5、キハロン 5、テトラスリン 5、インドクトリンオイル 1〜20（1 確定、59 % で +2、20 % で +2、0.1 % で +10〜15）。",
     "Plus une munition au hasard : 40 000 MCB-50 (50 %), 300 UBR-100 (35 %), 15 000 UCB-100 (13 %) ou 5 000 RSB-75 (2 %), et 5 % de chance d'avoir un laser LF-4.": "さらにランダムな弾薬：MCB-50 40,000（50 %）、UBR-100 300（35 %）、UCB-100 15,000（13 %）、RSB-75 5,000（2 %）。5 % の確率で LF-4 レーザー。",
@@ -4812,7 +4813,7 @@ export default {
     "Canon à particules : un rayon en plus sur 25 % de tes tirs.": "粒子砲：射撃の25 %で追加ビーム。",
     "Paramètres → Disposition → Zoom du jeu : descends jusqu'à 60 %.": "設定 → レイアウト → ゲームズーム：60 %まで下げられます。",
     "L'extra Radar + / CPU Radar agrandit la portée de détection.": "エクストラ「レーダー＋」/ レーダーCPUで探知範囲が広がります。",
-    "Paramètres → Langue : 8 langues disponibles.": "設定 → 言語：8言語に対応。",
+    "Paramètres → Langue : 21 langues disponibles.": "設定 → 言語：21言語に対応。",
     "Réduire au bouton lecture / pause": "再生 / 一時停止ボタンだけに縮小",
     "Durée de la session": "セッション時間",
     "Ne pas attaquer les NPC grisés (déjà attaqués)": "グレー表示のNPC（攻撃済み）を攻撃しない",
