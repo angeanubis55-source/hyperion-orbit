@@ -24,6 +24,14 @@ export function getZoneSpawns(WORLD) {
   ];
 
   function pickQuotaType() {
+    // Empereur toujours tiré en premier : les quotas dépassent parfois le
+    // nombre de camps et l'empereur pouvait ne jamais être placé.
+    const emperor = quota.find((q) => q.left > 0 && q.type.startsWith("npc_Emperor_"));
+    if (emperor) {
+      emperor.left--;
+      return emperor.type;
+    }
+
     const total = quota.reduce((s, q) => s + Math.max(0, q.left), 0);
     if (total <= 0) return "npc_Lordakia"; // fallback
 
