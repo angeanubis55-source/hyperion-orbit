@@ -488,6 +488,29 @@ export const CRAFTING_RECIPES = Object.freeze([
     },
     output: { ships: { sentinel: 1 } },
   }),
+  // ---- Créations originales (assemblage uniquement, masquées de la boutique) ----
+  Object.freeze({
+    id: "craft_scarlet_fang",
+    name: "Scarlet Fang",
+    description: "Vaisseau original, obtenable uniquement à l'assemblage.\nModules équipés x1.35",
+    rarity: "legendary",
+    costs: {
+      credits: 5000000000,
+      resources: { nano_case: 50, nano_condensator: 50, prismatic_socket: 50, hybrid_processor: 50, micro_transistor: 50, high_frequency_cable: 50, seprom: 100000 },
+    },
+    output: { ships: { scarlet_fang: 1 } },
+  }),
+  Object.freeze({
+    id: "craft_azure_talon",
+    name: "Azure Talon",
+    description: "Vaisseau original, obtenable uniquement à l'assemblage.\nModules équipés x1.65",
+    rarity: "legendary",
+    costs: {
+      credits: 5000000000,
+      resources: { nano_case: 50, nano_condensator: 50, prismatic_socket: 50, hybrid_processor: 50, micro_transistor: 50, high_frequency_cable: 50, seprom: 100000 },
+    },
+    output: { ships: { azure_talon: 1 } },
+  }),
   // ---- Designs Neon (assemblage uniquement, masqués de la boutique) ----
   Object.freeze({
     id: "craft_bigboy_neon",

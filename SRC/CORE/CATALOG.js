@@ -439,7 +439,8 @@ export const CATALOG = {
       price: Number(p.price) > 0 ? Number(p.price) : defaultShipPrice(p),
       ship: { id: p.id },
       // Police (admin) : caché de la boutique, comme Prometheus / A-BL.
-      ...(String(p.id).toLowerCase() === "police" ? { shopHidden: true } : {}),
+      // Scarlet Fang / Azure Talon : assemblage uniquement.
+      ...(["police", "scarlet_fang", "azure_talon"].includes(String(p.id).toLowerCase()) ? { shopHidden: true } : {}),
     })),
 
   designs: SHIP_PACKS

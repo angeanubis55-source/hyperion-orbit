@@ -19763,6 +19763,17 @@ function craftingAmmoIcon(ammoId) {
 }
 
 // Vignette d'un vaisseau (même frame que les enchères).
+// Les sprites officiels regardent à gauche sur l'image 1 (angleOffset π) :
+// l'aperçu prend l'image 29 et la retourne (classe assemblyShip). Les
+// créations originales regardent à droite (angleOffset 0) : image 5, même
+// pose (vers le bas-droite), sans retournement.
+function craftingShipFlipped(shipId) {
+  try { return Number(getShipPackByIdData(shipId)?.angleOffset || 0) !== 0; } catch { return true; }
+}
+function craftingRecipeShipClass(recipe) {
+  const shipId = Object.keys(recipe?.output?.ships || {})[0];
+  return shipId && craftingShipFlipped(shipId) ? " assemblyShip" : "";
+}
 function craftingShipIcon(shipId) {
   try {
     const pack = getShipPackByIdData(shipId);
@@ -19770,7 +19781,8 @@ function craftingShipIcon(shipId) {
     const frames = Math.max(1, Number(pack.frames || 1));
     const base = String(pack.path || "");
     const absBase = base.startsWith("/") ? base : `/${base}`;
-    return `${absBase}${Number(pack.firstNumber || 1) + (28 % frames)}${pack.ext || ".png"}`;
+    const index = craftingShipFlipped(shipId) ? 28 : 4;
+    return `${absBase}${Number(pack.firstNumber || 1) + (index % frames)}${pack.ext || ".png"}`;
   } catch {
     return CRAFTING_FALLBACK_ICON;
   }
@@ -19941,7 +19953,7 @@ function describeCraftingOutputs(recipe, quantity) {
     rows.push(describeCraftingOutputRow(def?.icon || CRAFTING_FALLBACK_ICON, def?.name || "P.E.T", Number(amount) * quantity));
   }
   for (const [id, amount] of Object.entries(out.ships || {})) {
-    rows.push(describeCraftingOutputRow(craftingShipIcon(id), craftingShipName(id), Number(amount) * quantity, "assemblyShip"));
+    rows.push(describeCraftingOutputRow(craftingShipIcon(id), craftingShipName(id), Number(amount) * quantity, craftingShipFlipped(id) ? "assemblyShip" : ""));
   }
   for (const [id, amount] of Object.entries(out.techs || {})) {
     const t = TECH_TYPES[id];
@@ -20033,7 +20045,7 @@ function renderCraftingWindow(message = "") {
       const ownershipBlock = getCraftingOwnershipBlock(user, recipe, 1);
       const icon = craftingRecipeMainIcon(recipe);
       const affordable = canAffordCraftingRecipe(user, recipe, 1);
-      return `<button type="button" role="option" aria-selected="${recipe.id === selectedCraftingRecipeId ? "true" : "false"}" class="assemblyThumb rarity-${rarity.id}${Object.keys(recipe.output?.ships || {}).length ? " assemblyShip" : ""}${recipe.id === selectedCraftingRecipeId ? " active" : ""}${ownershipBlock ? " ownedLimit" : ""}${affordable && !ownershipBlock ? "" : " cantAfford"}" data-recipe-id="${escapeHtml(recipe.id)}" title="${escapeHtml(recipe.name)}">`
+      return `<button type="button" role="option" aria-selected="${recipe.id === selectedCraftingRecipeId ? "true" : "false"}" class="assemblyThumb rarity-${rarity.id}${craftingRecipeShipClass(recipe)}${recipe.id === selectedCraftingRecipeId ? " active" : ""}${ownershipBlock ? " ownedLimit" : ""}${affordable && !ownershipBlock ? "" : " cantAfford"}" data-recipe-id="${escapeHtml(recipe.id)}" title="${escapeHtml(recipe.name)}">`
         + `<img src="${escapeHtml(icon)}" alt="${escapeHtml(recipe.name)}" loading="lazy" draggable="false" onerror="this.onerror=null;this.src='${CRAFTING_FALLBACK_ICON}'">`
         // Nom + rareté : visibles seulement en style 2 (liste façon boutique).
         + `<span class="assemblyThumbMeta"><b>${escapeHtml(recipe.name)}</b><span>${escapeHtml(rarity.name)}</span></span></button>`;
@@ -20070,7 +20082,7 @@ function renderCraftingWindow(message = "") {
   const previewFirework = craftingRecipeFirework(recipe);
   ui.craftingDetail.innerHTML = `<div class="assemblyDetailCard rarity-${rarity.id}">`
     + `<div class="assemblyDetailHead">`
-    + `<img class="assemblyMainIcon${Object.keys(recipe.output?.ships || {}).length ? " assemblyShip" : ""}" src="${escapeHtml(mainIcon)}" alt="" loading="lazy" draggable="false" onerror="this.onerror=null;this.src='${CRAFTING_FALLBACK_ICON}'">`
+    + `<img class="assemblyMainIcon${craftingRecipeShipClass(recipe)}" src="${escapeHtml(mainIcon)}" alt="" loading="lazy" draggable="false" onerror="this.onerror=null;this.src='${CRAFTING_FALLBACK_ICON}'">`
     + `<div class="assemblyTitleRow"><span class="assemblyRarity">${escapeHtml(rarity.name)}</span><h3>${escapeHtml(recipe.name)}</h3></div>`
     + `<div class="assemblyDescCol"><p class="assemblyDescription" title="${escapeHtml(description)}">${escapeHtml(description).replace(/\n/g, "<br>")}${recipe.event === "halloween" || recipe.event === "xmas" ? `<br><span class="assemblyEventCountdown${recipe.event === "xmas" ? " isXmas" : ""}">Se termine dans <strong id="hwCountdown">${escapeHtml(formatHalloweenCountdown())}</strong></span>` : ``}</p>`
     + (previewFirework ? `<button type="button" class="assemblyPreviewBtn" data-firework-preview="${escapeHtml(previewFirework.id)}" >${FIREWORK_PLAY_ICON}<span>Aperçu</span></button>` : ``)

@@ -234,6 +234,11 @@ export const SHIP_PACKS = [
   { id: "goliath_plus_helios", name: "Goliath Plus Helios", path: "SHIP/SHIP_SPRITES/SHIP_GOLIATH_PLUS_HELIOS/", frames: 32, firstNumber: 1, ext: ".png", w: 169, h: 150, slots: { lasers: 18, gens: 18, extras: 3, shipMods: 4 }, price: 90000000, hp: 356000, speed: 330, angleOffset: Math.PI },
   { id: "goliath_plus_neikos", name: "Goliath Plus Neikos", path: "SHIP/SHIP_SPRITES/SHIP_GOLIATH_PLUS_NEIKOS/", frames: 32, firstNumber: 1, ext: ".png", w: 169, h: 150, slots: { lasers: 18, gens: 18, extras: 3, shipMods: 4 }, price: 90000000, hp: 356000, speed: 330, angleOffset: Math.PI },
   { id: "goliath_plus_neon", name: "Goliath Plus Neon", path: "SHIP/SHIP_SPRITES/SHIP_GOLIATH_PLUS_NEON/", frames: 32, firstNumber: 1, ext: ".png", w: 169, h: 150, slots: { lasers: 18, gens: 18, extras: 3, shipMods: 4 }, price: 90000000, hp: 356000, speed: 330, angleOffset: Math.PI },
+  // Créations originales (assemblage uniquement) : Goliath Plus +50 000 PV,
+  // modules équipés ×1,35 / ×1,65 (getHullModuleMult). Sprites orientés
+  // comme le jeu (frame 1 = vers la droite) : angleOffset 0.
+  { id: "scarlet_fang", name: "Scarlet Fang", path: "SHIP/SHIP_SPRITES/SHIP_SCARLET_FANG/", frames: 32, firstNumber: 1, ext: ".png", w: 264, h: 236, slots: { lasers: 20, gens: 20, extras: 3, shipMods: 4 }, price: 120000000, hp: 406000, speed: 350, angleOffset: 0 },
+  { id: "azure_talon", name: "Azure Talon", path: "SHIP/SHIP_SPRITES/SHIP_AZURE_TALON/", frames: 32, firstNumber: 1, ext: ".png", w: 264, h: 236, slots: { lasers: 16, gens: 17, extras: 3, shipMods: 4 }, price: 120000000, hp: 406000, speed: 310, angleOffset: 0 },
   { id: "goliath_plus_nobilis", name: "Goliath Plus Nobilis", path: "SHIP/SHIP_SPRITES/SHIP_GOLIATH_PLUS_NOBILIS/", frames: 32, firstNumber: 1, ext: ".png", w: 169, h: 150, slots: { lasers: 18, gens: 18, extras: 3, shipMods: 4 }, price: 90000000, hp: 356000, speed: 330, angleOffset: Math.PI },
   { id: "goliath_plus_osiris", name: "Goliath Plus Osiris", path: "SHIP/SHIP_SPRITES/SHIP_GOLIATH_PLUS_OSIRIS/", frames: 32, firstNumber: 1, ext: ".png", w: 300, h: 244, slots: { lasers: 18, gens: 18, extras: 3, shipMods: 4 }, price: 90000000, hp: 356000, speed: 330, angleOffset: Math.PI },
   { id: "goliath_plus_phantasm", name: "Goliath Plus Phantasm", path: "SHIP/SHIP_SPRITES/SHIP_GOLIATH_PLUS_PHANTASM/", frames: 32, firstNumber: 1, ext: ".png", w: 169, h: 150, slots: { lasers: 18, gens: 18, extras: 3, shipMods: 4 }, price: 90000000, hp: 356000, speed: 330, angleOffset: Math.PI },
@@ -772,6 +777,15 @@ export function isRemovedShipPack(shipId) {
 // (ou un modèle autonome non listé comme design, ex : police, dinde).
 // Insensible à la casse : les ids boutique sont en minuscules mais les
 // hangars / le moteur peuvent fournir "Orcus", "ORCUS_INFERNO".
+// Multiplicateur des % des modules roulette équipés selon la coque (les
+// designs héritent de leur base). Orcus ×1,5 ; créations originales.
+const SHIP_HULL_MODULE_MULT = Object.freeze({ orcus: 1.5, scarlet_fang: 1.35, azure_talon: 1.65 });
+export function getHullModuleMult(shipId) {
+  const raw = String(shipId || "").toLowerCase();
+  const base = getShipDesignBaseId(raw) || raw;
+  return SHIP_HULL_MODULE_MULT[base] || 1;
+}
+
 export function getShipDesignBaseId(shipId) {
   const id = String(shipId || "").toLowerCase();
   if (!id) return null;

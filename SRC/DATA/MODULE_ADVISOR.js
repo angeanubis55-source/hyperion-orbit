@@ -10,7 +10,7 @@
 // Les modules se cumulent de façon additive (SHIP_HANGARS.computeHangarStats),
 // donc on choisit les 4 meilleurs un par un, en tenant compte des plafonds.
 
-import { getShipFamilyId } from "../../SHIP/SHIP_PACKS.js";
+import { getHullModuleMult } from "../../SHIP/SHIP_PACKS.js";
 
 export const ADVISOR_MODULE_SLOTS = 4;
 
@@ -81,10 +81,9 @@ export function advisorWeights(mode, focus) {
   return out;
 }
 
-// Orcus x1,5 (même règle que SHIP_HANGARS).
+// Orcus x1,5, Scarlet Fang x1,35, Azure Talon x1,65 (même règle que SHIP_HANGARS).
 export function advisorHullMult(shipId) {
-  const family = getShipFamilyId(shipId);
-  return family === "orcus" ? 1.5 : 1;
+  return getHullModuleMult(shipId);
 }
 
 function effectivePct(stat, total) {

@@ -38,6 +38,10 @@ const ENGINE_VARIANTS = Object.freeze({
   4: { path: "ASSETS/SHIP_ENGINE_4/", frames: 15, width: 60, height: 60, anchorX: 12, anchorY: 30 },
   5: { path: "ASSETS/SHIP_ENGINE_5/", frames: 16, width: 128, height: 128, anchorX: 11, anchorY: 61 },
   6: { path: "ASSETS/SHIP_ENGINE_6/", frames: 16, width: 128, height: 128, anchorX: 42, anchorY: 69 },
+  // Flamme Neon recolorée (créations originales) : 7 = rouge Scarlet Fang,
+  // 8 = bleu Azure Talon.
+  7: { path: "ASSETS/SHIP_ENGINE_7/", frames: 16, width: 128, height: 128, anchorX: 42, anchorY: 69 },
+  8: { path: "ASSETS/SHIP_ENGINE_8/", frames: 16, width: 128, height: 128, anchorX: 42, anchorY: 69 },
 });
 
 export class ShipEngine {

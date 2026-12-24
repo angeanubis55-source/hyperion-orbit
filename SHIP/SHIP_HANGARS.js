@@ -2,7 +2,7 @@
 import { findCatalogItem } from "../SRC/CORE/CATALOG.js";
 import { getActiveDroneFormation } from "../DRONE/DRONE_TYPES.js";
 import { getDroneDesignBonuses, getDroneFitForHangar } from "../DRONE/DRONE_DESIGNS.js";
-import { getShipDesignBaseId, getShipPackById } from "./SHIP_PACKS.js";
+import { getHullModuleMult, getShipDesignBaseId, getShipPackById } from "./SHIP_PACKS.js";
 import { getShipEffectStats } from "./SHIP_BONUSES.js";
 import { FACTIONS, normalizeFactionId } from "../SRC/CORE/FACTIONS.js";
 import { scaledGgBonus, upgradeMult } from "../SRC/DATA/UPGRADES.js";
@@ -27,9 +27,8 @@ const fit =
   // multipliés (x1.5, ex : +30% PV -> +45%). Les designs
   // cosmétiques héritent de leur base. Lasers, générateurs, drones,
   // formations et effets passifs non concernés.
-  const rawHullId = String(hangar?.shipId || "").toLowerCase();
-  const hullBaseId = getShipDesignBaseId(rawHullId) || rawHullId;
-  const hullModuleMult = hullBaseId === "orcus" ? 1.5 : 1;
+  // Scarlet Fang x1.35, Azure Talon x1.65 (getHullModuleMult).
+  const hullModuleMult = getHullModuleMult(hangar?.shipId);
   
   // ✅ ÉTAPE 1 : calculer les stats de BASE (avant modules %)
   let baseDamage = 0;
