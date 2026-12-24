@@ -70,14 +70,16 @@ export function drawEngineTrailParticles(context, particles, offsetX, offsetY, w
     if (!def) continue;
     const x = particle.x + offsetX;
     const y = particle.y + offsetY;
-    const half = def.size / 2;
+    // Échelle par réacteur (petit réacteur central des créations originales).
+    const size = def.size * (particle.scale || 1);
+    const half = size / 2;
     if (x < -half || y < -half || x > width + half || y > height + half) continue;
     const image = getImage(def.src);
     if (!image) continue;
     const source = particle.color ? tintedStrip(image, particle.color) : image;
     const frame = Math.min(def.frames - 1, Math.floor(particle.t * ENGINE_SMOKE_FPS));
     context.globalAlpha = (def.alpha ?? 1) * (particle.alpha ?? 1);
-    context.drawImage(source, frame * def.size, 0, def.size, def.size, x - half, y - half, def.size, def.size);
+    context.drawImage(source, frame * def.size, 0, def.size, def.size, x - half, y - half, size, size);
   }
   context.restore();
 }

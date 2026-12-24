@@ -30910,7 +30910,7 @@ function drawHoloClones(ox, oy) {
     try {
       if (GAME_SETTINGS.drones && drones.length && droneOffsets.length) {
         const ca = Math.cos(Number(c.angle || 0) + Math.PI), sa = Math.sin(Number(c.angle || 0) + Math.PI);
-        const dframe = (Math.floor(idx * 32 / Math.max(1, frames)) % 32) + 1;
+        const dframe = droneFrameForShip(idx, { frames, angleOffset: pack?.angleOffset });
         drones.forEach((drone, di) => {
           const off = droneOffsets[di % droneOffsets.length];
           const dx = off.x * ca - off.y * sa, dy = off.x * sa + off.y * ca;
@@ -33401,6 +33401,7 @@ function emitEngineTrail(entity, config, dt, ownerNpcId = null, engineKind = "sh
       smokeType,
       color,
       alpha,
+      scale: emitter.scale || 1,
     }, fxDensityCap(ENTITY_LIMITS.engineTrails));
   }
 }
@@ -47940,7 +47941,7 @@ function drawRemoteAbilityFx(r, shipFx) {
       if (GAME_SETTINGS.remoteDrones && offsets.length) {
         const angle = Number(clone.rangle ?? clone.angle) || 0;
         const ca = Math.cos(angle + Math.PI), sa = Math.sin(angle + Math.PI);
-        const frame = Math.floor(view.frame * 32 / Math.max(1, view.pack.frames)) % 32 + 1;
+        const frame = droneFrameForShip(view.frame, view.pack);
         for (let i = 0; i < slots.length; i++) {
           const [type, level, design] = slots[i].split(":");
           const off = offsets[i % offsets.length];
@@ -48840,7 +48841,7 @@ function drawNetplayRemotes(ox, oy) {
         motion.lastAt = now;
         const fa = motion.heading + Math.PI, ca = Math.cos(fa), sa = Math.sin(fa);
         const frames = Math.max(1, Number(pack?.frames) || 1);
-        const dframe = Math.floor(remoteFrame * 32 / frames) % 32 + 1;
+        const dframe = droneFrameForShip(remoteFrame, { frames, angleOffset: pack?.angleOffset });
         for (let i = 0; i < dc; i++) {
           const o = offsets?.[i] || { x: Math.cos(i / dc * TAU) * 70, y: Math.sin(i / dc * TAU) * 70 };
           const visual = motion.drones[i] || { x: o.x, y: o.y };
@@ -50252,6 +50253,18 @@ function localDroneLook(drone) {
   }
 }
 
+// Frame (1-32) des drones pour une frame de coque. L'atlas des drones suit
+// les sprites officiels (image 1 vers la gauche, angleOffset π) : une coque
+// orientée autrement (créations originales, image 1 vers la droite) décale
+// l'index d'autant, sinon les drones regardent à l'envers.
+function droneFrameForShip(shipFrame, pack) {
+  const count = Math.max(1, Number(pack?.frames) || 32);
+  const base = count === 33 ? shipFrame % 32 : Math.floor(shipFrame * 32 / count) % 32;
+  const offset = Number(pack?.angleOffset ?? Math.PI) || 0;
+  const shift = Math.round((Math.PI - offset) / TAU * 32);
+  return ((base + shift) % 32 + 32) % 32 + 1;
+}
+
 function drawPlayerDrones() {
   const droneState = account.user?.drones;
   const drones = droneState?.items || [];
@@ -50281,11 +50294,7 @@ function drawPlayerDrones() {
   const ca = Math.cos(formationAngle), sa = Math.sin(formationAngle);
   // L'atlas progresse dans le sens opposé : cet index correspond à la
   // rotation visuelle demandée de 90° vers la droite.
-  const shipFrameCount = Math.max(1, Number(ACTIVE_SHIP?.frames) || playerImgs.length || 1);
-  const directionalShipFrame = shipFrameCount === 33
-    ? shipFrame % 32
-    : Math.floor(shipFrame * 32 / shipFrameCount) % 32;
-  const frame = directionalShipFrame + 1;
+  const frame = droneFrameForShip(shipFrame, { frames: Number(ACTIVE_SHIP?.frames) || playerImgs.length || 1, angleOffset: ACTIVE_SHIP?.angleOffset });
   drones.forEach((drone, index) => {
     const target = offsets[index];
     const id = String(drone.id || index);

@@ -38,10 +38,13 @@ const ENGINE_VARIANTS = Object.freeze({
   4: { path: "ASSETS/SHIP_ENGINE_4/", frames: 15, width: 60, height: 60, anchorX: 12, anchorY: 30 },
   5: { path: "ASSETS/SHIP_ENGINE_5/", frames: 16, width: 128, height: 128, anchorX: 11, anchorY: 61 },
   6: { path: "ASSETS/SHIP_ENGINE_6/", frames: 16, width: 128, height: 128, anchorX: 42, anchorY: 69 },
-  // Flamme Neon recolorée (créations originales) : 7 = rouge Scarlet Fang,
-  // 8 = bleu Azure Talon.
-  7: { path: "ASSETS/SHIP_ENGINE_7/", frames: 16, width: 128, height: 128, anchorX: 42, anchorY: 69 },
-  8: { path: "ASSETS/SHIP_ENGINE_8/", frames: 16, width: 128, height: 128, anchorX: 42, anchorY: 69 },
+});
+
+// Taille par réacteur (classe de positions -> sortie -> échelle) : flamme
+// et fumée réduites. Créations originales : réacteur central plus petit.
+const ENGINE_OUTPUT_SCALE = Object.freeze({
+  ship_scarlet_fang: { center: 0.55 },
+  ship_azure_talon: { center: 0.55 },
 });
 
 export class ShipEngine {
@@ -110,7 +113,8 @@ export class ShipEngine {
     const drawHeight = Number(pack?.h ?? image?.naturalHeight ?? 1);
     const scaleX = image?.naturalWidth ? drawWidth / image.naturalWidth : 1;
     const scaleY = image?.naturalHeight ? drawHeight / image.naturalHeight : 1;
-    const list = Object.values(outputs).flatMap(points => {
+    const scales = ENGINE_OUTPUT_SCALE[assignment.positionClass] || null;
+    const list = Object.entries(outputs).flatMap(([key, points]) => {
       let point = points?.[frame % points.length];
       if (!point && points?.length) {
         // game.xml officiel incomplet (Spectrum / Spectrum Plus : 31 paires
@@ -123,7 +127,7 @@ export class ShipEngine {
           point = [(first[0] + last[0]) / 2, (first[1] + last[1]) / 2];
         }
       }
-      return point ? [{ x: point[0] * scaleX, y: point[1] * scaleY, calibrated: true }] : [];
+      return point ? [{ x: point[0] * scaleX, y: point[1] * scaleY, calibrated: true, scale: scales?.[key] || 1 }] : [];
     });
     return markEngineLayers(list, this.heading(entity, pack, frame));
   }
@@ -162,6 +166,7 @@ export class ShipEngine {
       ctx.save();
       ctx.translate(emitter.x, emitter.y);
       ctx.rotate(angle + Math.PI);
+      if (emitter.scale && emitter.scale !== 1) ctx.scale(emitter.scale, emitter.scale);
       if (v) ctx.drawImage(image, -v.anchorX, -v.anchorY, v.width, v.height);
       else ctx.drawImage(image, -this.anchorX, -this.anchorY, this.width, this.height);
       ctx.restore();
