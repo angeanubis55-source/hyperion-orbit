@@ -119,6 +119,8 @@ const MINIMAP_GATE_GREEK = Object.freeze({
   // Awakened = Oméga (la fin, la destruction), Nosta = Thêta (le cercle
   // sans fin, comme ses vagues infinies).
   kronos: "Χ", hades: "Ψ", awakened: "Ω", eternal: "Θ",
+  // Spectacle de feux d'artifice (centre des X-2) : une étoile.
+  fireworks: "✦",
 });
 
 function drawMinimapStatic(cctx, cw, ch, world, portals, isZoneMap, safeZone, returnPortal, rallyZone, walls, outline) {

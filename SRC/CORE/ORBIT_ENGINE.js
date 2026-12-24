@@ -151,6 +151,7 @@ import { activeBoosterMults, boosterTimeLeftMs, formatBoosterCountdown, formatBo
 import { pilotSkillMults } from "../DATA/PILOT_SKILLS.js";
 import { CRAFTING_RECIPES, CRAFTING_ENABLED } from "../DATA/CRAFTING.js";
 import { getFireworkType, FIREWORK_TYPES, FIREWORK_FUSE_MS, FIREWORK_EXPLOSION_SPEED } from "../DATA/FIREWORKS.js";
+import { createFireworksShow } from "./FIREWORKS_SHOW.js";
 import { drainNetFireworkInbox, drainNetMineInbox } from "./NETPLAY.js";
 import { MINE_TYPES, MINE_EFFECTS, getMineType } from "../DATA/MINES.js";
 import { EXTRA_TYPES, extraStock } from "../DATA/EXTRAS.js";
@@ -8058,7 +8059,7 @@ function breakCpuCloak(reason) {
 // Camouflage interdit par carte : GG + QZ + Low + Maudite. Boutons grisés
 // et activations refusées sur place (le serveur tranche en autorité).
 const NO_CLOAK_MAPS = new Set(["alpha", "beta", "gamma", "delta", "epsilon",
-  "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "winter", "qz", "low", "maudite", "hades"]);
+  "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "winter", "qz", "low", "maudite", "hades", "fireworks"]);
 function cloakBlockedOnMap(mapId = null) {
   try {
     const id = String(mapId ?? window.__CURRENT_MAP_ID__ ?? currentMapId() ?? "").toLowerCase();
@@ -10963,6 +10964,7 @@ const DEFAULT_SFX_VOLUMES = Object.freeze({
   questFinished: 30, questStep: 30, questWindow: 30, achievement: 30,
   slotMove: 30, cooldownExceeded: 30, chatSignal: 30, questGiverAppear: 30,
   driveShotStart: 30, driveShotEnd: 30, questFailed: 30,
+  baseHangar: 30, baseRefinery: 30, baseRepairInstant: 30,
   aegisHpRepair: 30, aegisShieldRecharge: 30, aegisHealingPod: 30,
   citadelDrawFire: 30, citadelFortifyStart: 30, citadelFortifyStop: 30, citadelProtect: 30, citadelTravel: 30,
   spearheadCloak: 30, spearheadJamx: 30, spearheadMark: 30, spearheadMinimap: 30,
@@ -11077,6 +11079,7 @@ const SFX_ROWS = [
   { id: "quests", label: "Quêtes / Succès", members: ["questFinished", "questStep", "questWindow", "questGiverAppear", "questFailed", "achievement"] },
   { id: "uiClicks", label: "Clics de l'interface", members: ["slotMove", "cooldownExceeded"] },
   { id: "chatSignal", label: "Nouveau message (tchat)", members: ["chatSignal"] },
+  { id: "baseModules", label: "Modules de la base", members: ["baseHangar", "baseRefinery", "baseRepairInstant"] },
   { id: "shieldRecharge", label: "Recharge du bouclier", members: ["shieldRecharge"] },
   { id: "ambience", label: "Ambiance spatiale", members: ["ambience"] },
   { id: "collect", label: "Récolte", members: ["collect"] },
@@ -20147,8 +20150,9 @@ function openFireworkPreview(fireworkId) {
   const root = document.createElement("div");
   root.className = "fireworkPreviewBox";
   root.innerHTML = `<div class="fireworkPreviewHead"><button type="button" class="fireworkPreviewClose" aria-label="Fermer" title="Fermer"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M3.5 3.5 L12.5 12.5 M12.5 3.5 L3.5 12.5" stroke="#eaffff" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>`
-    // Taille réelle du feu (S 200, M 250, L 300 px).
-    + `<canvas class="fireworkPreviewCanvas" width="${type.frameSize}" height="${type.frameSize}" style="width:${type.frameSize}px;height:${type.frameSize}px"></canvas>`
+    // Taille réelle du feu (S 200, M 250, L 300 px) : 1 pixel du feu = 1 pixel
+    // de l'écran (densité d'écran compensée), jamais agrandi.
+    + `<canvas class="fireworkPreviewCanvas" width="${type.frameSize}" height="${type.frameSize}" style="width:${type.frameSize / (window.devicePixelRatio || 1)}px;height:${type.frameSize / (window.devicePixelRatio || 1)}px"></canvas>`
     + `<div class="fireworkPreviewLoading">Chargement…</div>`;
   const canvas = root.querySelector("canvas");
   const ctx = canvas.getContext("2d");
@@ -24894,6 +24898,14 @@ function musicCombatActive() {
 // Appelé à chaque frame : piste de map (changement de map) + fondu combat
 // (entrée 0,5 s comme le client d'origine, sortie 2 s après 3 s de calme).
 function tickMusic() {
+  // Spectacle de feux d'artifice : musique en pause (seuls les feux s'entendent).
+  if (fireworksShow) {
+    try { MUSIC_STATE.audio?.pause(); } catch {}
+    try { MUSIC_STATE.combatAudio?.pause(); } catch {}
+    MUSIC_STATE.faction = null; // reprise forcée au retour
+    MUSIC_STATE.lastTick = performance.now();
+    return;
+  }
   const now = performance.now();
   const dt = MUSIC_STATE.lastTick ? Math.min(0.25, Math.max(0, (now - MUSIC_STATE.lastTick) / 1000)) : 0;
   MUSIC_STATE.lastTick = now;
@@ -28527,7 +28539,8 @@ function formationDrainsShield() {
 }
 
 function tickRepair(dt) {
-  if (player.dead) {
+  // Spectacle de feux d'artifice : aucune réparation (PV pleins à l'entrée).
+  if (player.dead || fireworksShow) {
     player.repairTickT = 0;
     stopRepairSound({ fadeOut: 0 });
     return;
@@ -29202,6 +29215,7 @@ function triggerBaseButton(module) {
     return;
   }
   if (kind === "hangar") {
+    try { SFX.play("baseHangar", { cooldown: 0.5 }); } catch {}
     try { window.HyperionProfile?.openHangar?.(); } catch {}
     return;
   }
@@ -29243,6 +29257,7 @@ window.addEventListener("orbit:base-repair", (event) => {
     showToast(res.reason || "Réparation refusée", 1.8);
     return;
   }
+  try { SFX.play("baseRepairInstant", { cooldown: 0.5 }); } catch {}
   // Coque + bouclier à 100 % (les +X verts/bleus arrivent par le canal soin).
   if (!player.dead) {
     player.hp = player.hpMax;
@@ -30455,6 +30470,7 @@ canvas.addEventListener(
       if (!isPlayerNearTradeModule(pressedTrade)) {
         showToast("Approche-toi du comptoir", 1.4);
       } else {
+        try { SFX.play("baseRefinery", { cooldown: 0.5 }); } catch {}
         openOreTradeWindow(pressedTrade);
       }
     }
@@ -33153,6 +33169,7 @@ function myClanTagSafe() {
 }
 
 function drawPet(ox, oy) {
+  if (fireworksShow) return;
   const pet = account.user?.pet;
   if (!pet?.owned || pet?.active !== true) return;
   if (!(Number(pet.hp) > 0)) return;
@@ -36049,6 +36066,8 @@ function syncNetBoxes(dt) {
 
 function tickCollectables(dt) {
   if (!started || player.dead) return;
+  // Spectacle de feux d'artifice : aucune box (bonus, hiver, cargo...).
+  if (fireworksShow) return;
   if (COLLECTABLE_CFG.enabled === false) return;
 
   // Monde continu : init paresseuse (première frame sur la map) puis
@@ -36733,9 +36752,15 @@ async function launchFirework(id) {
   }
 }
 
+const fireworkSheetCache = new Map();
+function fireworkSheetImage(type) {
+  let image = fireworkSheetCache.get(type.id);
+  if (!image) { image = new Image(); image.src = type.sheet; fireworkSheetCache.set(type.id, image); }
+  return image;
+}
+
 function addFireworkVisual(type, x, y, ageMs = 0, serverId = null) {
-  const sheetImage = new Image();
-  sheetImage.src = type.sheet;
+  const sheetImage = fireworkSheetImage(type);
   fireworkBoxFrames ??= Array.from({ length: FIREWORK_BOX_FRAME_COUNT }, (_, index) => {
     const image = new Image();
     image.src = `ASSETS/COLLECTABLES/FIREWORKS_BOX/${index + 1}.png`;
@@ -36786,6 +36811,8 @@ function drawActiveFireworks(ox, oy) {
     // Pas de son si on arrive sur un feu déjà bien entamé.
     if (!firework.boomPlayed) {
       firework.boomPlayed = true;
+      // Son joué à l'instant où le feu éclate (image 1 de la planche, le son
+      // démarre aussi tout de suite). Muet si on arrive sur un feu entamé.
       if (explosionT < 0.6) playNetSpatialSound(`fireworkBoom${Math.floor(Math.random() * 3)}`, firework.x, firework.y);
     }
     const frame = Math.floor(explosionT * firework.type.fps * FIREWORK_EXPLOSION_SPEED);
@@ -36798,9 +36825,280 @@ function drawActiveFireworks(ox, oy) {
     const image = firework.sheetImage;
     if (image.complete && image.naturalWidth) {
       const col = frame % firework.type.columns, row = Math.floor(frame / firework.type.columns);
-      ctx.drawImage(image, col * firework.type.frameSize, row * firework.type.frameSize, firework.type.frameSize, firework.type.frameSize, x - firework.type.frameSize / 2, y - firework.type.frameSize / 2, firework.type.frameSize, firework.type.frameSize);
+      // Taille réelle, jamais agrandi : 1 pixel du feu = 1 pixel de l'écran,
+      // quels que soient le zoom du jeu et la densité d'écran (le monde est
+      // dessiné à canvasDpr × viewZoom). Position calée au pixel : net.
+      const cell = firework.type.frameSize;
+      const k = Math.max(0.01, (Number(canvasDpr) || 1) * (Number(viewZoom) || 1));
+      const size = cell / k;
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(image, col * cell, row * cell, cell, cell,
+        Math.round((x - size / 2) * k) / k, Math.round((y - size / 2) * k) / k, size, size);
+      ctx.restore();
     }
   }
+}
+
+// ============================================================
+// SPECTACLE DE FEUX D'ARTIFICE (map "fireworks", portail au centre des X-2)
+// Instance solo sans NPC ni box : HUD coupé (classe body fireworksShowActive),
+// vaisseau masqué, immobile au centre, PV et bouclier pleins, aucune
+// réparation. Décompte de 5 s en bannière d'annonce admin, puis ~3 min de
+// feux d'artifice propres au spectacle (SRC/CORE/FIREWORKS_SHOW.js :
+// fusées, bombes, fontaines, mines, chandelles, bouquet final), puis message
+// de fêtes avec décompte de 5 s. Retour à la base à la fin ou par le bouton
+// « Quitter le spectacle ».
+// ============================================================
+let fireworksShow = false;
+const FIREWORKS_SHOW_COUNTDOWN = 5;
+const FIREWORKS_SHOW_OUTRO = 5;
+const fireworksShowState = { t: 0, count: 0, started: false, outroAt: 0, endCount: 0, left: false };
+// Explosions de la dernière seconde : volume adapté à la densité (bouquet).
+const fireworksShowBooms = [];
+let fireworksShowNoise = null;
+
+function fireworksShowAudioOut() {
+  try {
+    if (!SFX?.enabled || !SFX.ctx) return null;
+    return { ac: SFX.ctx, dest: SFX._soundGain?.("fireworkBoom0") || SFX.master || SFX.ctx.destination };
+  } catch { return null; }
+}
+function fireworksShowNoiseBuffer(ac) {
+  if (fireworksShowNoise && fireworksShowNoise.sampleRate === ac.sampleRate) return fireworksShowNoise;
+  const buf = ac.createBuffer(1, Math.floor(ac.sampleRate * 2), ac.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  fireworksShowNoise = buf;
+  return buf;
+}
+function fireworksShowPanned(ac, node, pan, dest) {
+  if (pan && typeof ac.createStereoPanner === "function") {
+    const p = ac.createStereoPanner();
+    p.pan.value = Math.max(-1, Math.min(1, pan));
+    node.connect(p);
+    p.connect(dest);
+  } else node.connect(dest);
+}
+const fireworksShowFx = createFireworksShow({
+  // Explosion : un des 3 sons officiels, joué à l'instant de l'éclatement.
+  boom(pan, size = 1) {
+    const now = performance.now();
+    fireworksShowBooms.push(now);
+    while (fireworksShowBooms.length && now - fireworksShowBooms[0] > 1000) fireworksShowBooms.shift();
+    const vol = clamp(1.5 / Math.sqrt(fireworksShowBooms.length), 0.28, 1) * clamp(0.65 + 0.35 * size, 0.6, 1.2);
+    try { SFX.play(`fireworkBoom${Math.floor(Math.random() * 3)}`, { vol, pan, rate: 0.9 + Math.random() * 0.2 }); } catch {}
+  },
+  // Départ d'une mine / chandelle : petit « pop » (même son, plus aigu).
+  pop(pan) {
+    try { SFX.play(`fireworkBoom${Math.floor(Math.random() * 3)}`, { vol: 0.28, pan, rate: 1.7 + Math.random() * 0.3 }); } catch {}
+  },
+  // Départ d'une fusée : souffle qui monte (bruit filtré, synthétisé).
+  launch(pan) {
+    const out = fireworksShowAudioOut();
+    if (!out) return;
+    try {
+      const { ac, dest } = out, t0 = ac.currentTime;
+      const src = ac.createBufferSource();
+      src.buffer = fireworksShowNoiseBuffer(ac);
+      const bp = ac.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.Q.value = 1.4;
+      bp.frequency.setValueAtTime(350, t0);
+      bp.frequency.exponentialRampToValueAtTime(2200, t0 + 1);
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(0.07, t0 + 0.1);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.1);
+      src.connect(bp);
+      bp.connect(g);
+      fireworksShowPanned(ac, g, pan, dest);
+      src.start(t0, Math.random() * 0.8, 1.2);
+    } catch {}
+  },
+  // Crépitement : petits claquements aléatoires (bruit très court).
+  crackle(pan) {
+    const out = fireworksShowAudioOut();
+    if (!out) return;
+    try {
+      const { ac, dest } = out, t0 = ac.currentTime;
+      const hp = ac.createBiquadFilter();
+      hp.type = "highpass";
+      hp.frequency.value = 2200;
+      fireworksShowPanned(ac, hp, pan, dest);
+      const buf = fireworksShowNoiseBuffer(ac);
+      for (let i = 0; i < 34; i++) {
+        const at = t0 + Math.random() * 1.1;
+        const src = ac.createBufferSource();
+        src.buffer = buf;
+        const g = ac.createGain();
+        g.gain.value = 0.12 + Math.random() * 0.2;
+        src.connect(g);
+        g.connect(hp);
+        src.start(at, Math.random() * 1.5, 0.007);
+      }
+    } catch {}
+  },
+});
+
+function startFireworksShow() {
+  // Décompte de 5 s (+0,5 s d'arrivée) avant les premiers feux.
+  Object.assign(fireworksShowState, { t: -(FIREWORKS_SHOW_COUNTDOWN + 0.5), count: 0, started: false, outroAt: 0, endCount: 0, left: false });
+  fireworksShowBooms.length = 0;
+  fireworksShowFx.start(innerWidth, innerHeight);
+  // Aucune box sur la map du spectacle (bonus, hiver, cargo...).
+  clearFireworksShowCollectables();
+  // Entrée : PV et bouclier pleins.
+  player.hp = player.hpMax;
+  player.sh = player.shMax;
+  holdFireworksShowPlayer();
+  setFireworksShowUi(true);
+  setFireworksShowAudio(true);
+}
+
+// Sons : seuls les feux d'artifice (explosions + sifflements et crépitements,
+// branchés sur le canal fireworkBoom0). Volume propre au spectacle (curseur
+// au-dessus de « Quitter »), mémorisé ; réglages du joueur restaurés après.
+const FIREWORKS_SHOW_SOUNDS = ["fireworkBoom0", "fireworkBoom1", "fireworkBoom2"];
+const FIREWORKS_SHOW_VOLUME_KEY = "orbit_fireworks_show_volume";
+let fireworksShowSavedAudio = null;
+function fireworksShowVolume() {
+  try {
+    const raw = localStorage.getItem(FIREWORKS_SHOW_VOLUME_KEY);
+    const v = Number(raw);
+    return raw !== null && Number.isFinite(v) ? clamp(v, 0, 100) : 80;
+  } catch { return 80; }
+}
+function applyFireworksShowVolume(value) {
+  const v = clamp(Math.round(Number(value) || 0), 0, 100);
+  try { localStorage.setItem(FIREWORKS_SHOW_VOLUME_KEY, String(v)); } catch {}
+  for (const name of FIREWORKS_SHOW_SOUNDS) {
+    try { SFX.setSoundMuted(name, false); SFX.setSoundVolume(name, v / 100); } catch {}
+  }
+}
+function setFireworksShowAudio(on) {
+  if (on === true) {
+    if (!fireworksShowSavedAudio) {
+      fireworksShowSavedAudio = FIREWORKS_SHOW_SOUNDS.map((name) => ({
+        name, vol: SFX.getSoundVolume?.(name) ?? 1, muted: SFX.isSoundMuted?.(name) === true,
+      }));
+    }
+    try { SFX.setExclusive?.(FIREWORKS_SHOW_SOUNDS); } catch {}
+    applyFireworksShowVolume(fireworksShowVolume());
+    return;
+  }
+  try { SFX.setExclusive?.(null); } catch {}
+  if (fireworksShowSavedAudio) {
+    for (const s of fireworksShowSavedAudio) {
+      try { SFX.setSoundVolume(s.name, s.vol); SFX.setSoundMuted(s.name, s.muted); } catch {}
+    }
+    fireworksShowSavedAudio = null;
+  }
+}
+
+function clearFireworksShowCollectables() {
+  if (collectables.length) {
+    collectables.length = 0;
+    invalidateCollectableSpatialIndex();
+  }
+  try { clearNetBoxes(); } catch {}
+}
+
+// HUD coupé + bouton « Quitter le spectacle » (seul élément affiché).
+function setFireworksShowUi(on) {
+  try {
+    document.body.classList.toggle("fireworksShowActive", on === true);
+    let box = document.getElementById("fireworksShowControls");
+    if (on === true && !box) {
+      box = document.createElement("div");
+      box.id = "fireworksShowControls";
+      const label = document.createElement("label");
+      label.className = "fireworksShowVolume";
+      const text = document.createElement("span");
+      text.textContent = "Volume des feux d'artifice";
+      const slider = document.createElement("input");
+      slider.type = "range";
+      slider.min = "0";
+      slider.max = "100";
+      slider.step = "1";
+      const value = document.createElement("b");
+      const sync = () => { value.textContent = `${slider.value}%`; slider.style.setProperty("--fill", `${slider.value}%`); };
+      slider.addEventListener("input", () => { applyFireworksShowVolume(slider.value); sync(); });
+      label.append(text, slider, value);
+      const button = document.createElement("button");
+      button.id = "fireworksShowExit";
+      button.type = "button";
+      button.textContent = "Quitter le spectacle";
+      button.addEventListener("click", leaveFireworksShow);
+      box.append(label, button);
+      document.body.appendChild(box);
+      box._syncVolume = () => { slider.value = String(fireworksShowVolume()); sync(); };
+    }
+    if (box) {
+      box.hidden = on !== true;
+      if (on === true) box._syncVolume?.();
+    }
+  } catch {}
+}
+
+function leaveFireworksShow() {
+  const show = fireworksShowState;
+  if (!fireworksShow || show.left || mapSwitchInProgress) return;
+  show.left = true;
+  runOnKillAction({ tp: { factionBase: true } });
+}
+
+// Vaisseau immobile au centre : ni clic, ni clavier, ni bot ne le déplacent.
+function holdFireworksShowPlayer() {
+  moveTarget.active = false;
+  player.x = WORLD.w / 2;
+  player.y = WORLD.h / 2;
+  if ("vx" in player) player.vx = 0;
+  if ("vy" in player) player.vy = 0;
+}
+
+function showFireworksBanner(text, t = 0.4) {
+  adminBanner = { text: i18nText(text), t };
+}
+
+function tickFireworksShow(dt) {
+  holdFireworksShowPlayer();
+  clearFireworksShowCollectables();
+  const show = fireworksShowState;
+  if (show.left || mapSwitchInProgress) return;
+  const step = Math.min(0.1, Math.max(0, Number(dt) || 0));
+  show.t += step;
+  // Décompte façon annonce admin : 5, 4, 3, 2, 1.
+  if (show.t < 0) {
+    const sec = Math.ceil(-show.t);
+    if (sec <= FIREWORKS_SHOW_COUNTDOWN && sec !== show.count) {
+      show.count = sec;
+      showFireworksBanner(`Le spectacle commence dans ${sec}`);
+    }
+    return;
+  }
+  if (!show.started) {
+    show.started = true;
+    // t = 7 : affichée ~2 s puis fondu (bannière de 10 s).
+    showFireworksBanner("Bon spectacle !", 7);
+  }
+  fireworksShowFx.tick(step, innerWidth, innerHeight);
+  // Fin : dès que le dernier feu s'est éteint, message de fêtes façon
+  // annonce admin avec décompte de 5 s, puis retour à la base.
+  if (!show.outroAt && (fireworksShowFx.done || fireworksShowFx.time > fireworksShowFx.lastCueAt + 8)) show.outroAt = show.t;
+  if (show.outroAt) {
+    const left = Math.ceil(show.outroAt + FIREWORKS_SHOW_OUTRO - show.t);
+    if (left <= 0) { leaveFireworksShow(); return; }
+    if (left !== show.endCount) {
+      show.endCount = left;
+      showFireworksBanner(`Joyeux Noël et bonne année à toutes et à tous, merci d'être avec nous ! Retour à la base dans ${left}`);
+    }
+  }
+}
+
+function drawFireworksShowFx() {
+  if (!fireworksShow || !(fireworksShowState.t >= 0)) return;
+  try { fireworksShowFx.draw(ctx); } catch {}
 }
 
 function drawCollectables(ox, oy) {
@@ -39685,7 +39983,7 @@ function tickWorldSounds() {
     worldSoundState.boosting = boosting;
   } catch {}
   // Arrivée près du bâtiment de quêtes (bouton monde accessible).
-  // TODO base : le rejouer aussi sur le terminal de quêtes de la base après sa refonte.
+  // Inclut le donneur de quêtes des bases (module QUEST_<firme>_BASE).
   try {
     const nearQuest = !!started && hasQuestTerminalAccess();
     if (nearQuest && worldSoundState.nearQuest === false && !fresh) SFX.play("questGiverAppear", { cooldown: 2 });
@@ -43237,7 +43535,11 @@ let znaPortalAt = 0;
 let znaPortalNpcLock = false;
 let znaPlayerHitAt = -Infinity;
 let znaNpcHitAt = -Infinity;
+// Arrivée d'un saut : courte grâce où les coups encore en vol de l'ancienne
+// map (paquets réseau en retard) ne relancent pas le délai de la ZNA.
+let znaArrivalGraceUntil = 0;
 function noteZnaHitLocal(source) {
+  if (performance.now() < znaArrivalGraceUntil) return;
   if (source === "player") znaPlayerHitAt = performance.now();
   else znaNpcHitAt = performance.now();
 }
@@ -44909,6 +45211,9 @@ jumpBaseFade: 1,
   }
 
   winterConvoy = null;
+  fireworksShow = rules?.fireworksShow === true;
+  if (fireworksShow) startFireworksShow();
+  else { setFireworksShowUi(false); setFireworksShowAudio(false); }
   if (isZoneMap && typeof rules.getZoneWalls === "function") {
     zoneWalls = rules.getZoneWalls(WORLD) || [];
   } else {
@@ -45073,6 +45378,12 @@ jumpBaseFade: 1,
     player.combatT = 0;
     player.attackedT = 0;
     player.pvpAttackT = 0;
+    // ZNA instantanée côté arrivée : les coups reçus avant ou pendant le
+    // saut (dans l'ancienne map) ne retardent plus la protection du portail.
+    znaNpcHitAt = -Infinity;
+    znaPlayerHitAt = -Infinity;
+    znaPortalAt = 0;
+    znaArrivalGraceUntil = performance.now() + 1500;
   }
 
   initializeGateEscorts();
@@ -45103,7 +45414,7 @@ jumpBaseFade: 1,
       ? Math.max(1, Math.floor(Number(getCurrentUserFull()?.eternalGate?.wave) || 1))
       : 1;
   wave = Math.max(1, Math.floor(Number(savedGateWave) || 1));
-  if (!isZoneMap && !winterConvoy) beginWave();
+  if (!isZoneMap && !winterConvoy && !fireworksShow) beginWave();
 
   markProgressDirty();
   saveProgressNow();
@@ -45320,7 +45631,7 @@ function die() {
 // ✅ Portails annexes (par destination) : jamais utilisés pour une
 // réapparition au portail — low, QZ, Galaxy Gates (aussi celles des X-1),
 // map maudite et 5-2 (portail central de 4-5).
-const ANNEX_PORTAL_MAPS = new Set(["low", "qz", "hades", "alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "winter", "maudite", "5-2"]);
+const ANNEX_PORTAL_MAPS = new Set(["low", "qz", "hades", "alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "winter", "maudite", "5-2", "fireworks"]);
 
 function isAnnexPortal(portal) {
   // Retour Low : exclu aussi (sinon réapparition sur le portail masqué).
@@ -51371,7 +51682,7 @@ function drawZoneStation(ox, oy) {
 
 function drawToast() {
   // Texte d'origine conservé dans toast.text (comparaisons), traduit au dessin.
-  drawToastMessage(ctx, toast?.text ? { ...toast, text: i18nText(toast.text) } : toast, innerWidth, innerHeight);
+  if (!fireworksShow) drawToastMessage(ctx, toast?.text ? { ...toast, text: i18nText(toast.text) } : toast, innerWidth, innerHeight);
   // Bannière admin : même typo/hauteur que le toast de zone, juste au-dessus.
   if (adminBanner && adminBanner.text) {
     const dur = 10;
@@ -51597,6 +51908,7 @@ try {
 } catch {}
 
 function drawPlayerBars(px, py) {
+  if (fireworksShow) return;
   const stats = account.user?.stats || {};
   // Vaisseau Police : grade admin automatique.
   const isPolice = String(ACTIVE_SHIP?.id || "").toLowerCase() === "police";
@@ -53489,7 +53801,8 @@ if (movementLocked) {
   tickCollectables(dt);
   try { syncNetBoxes(dt); } catch {}
 
-  if (!isZoneMap && !winterConvoy) waveController(dt);
+  if (fireworksShow) tickFireworksShow(dt);
+  else if (!isZoneMap && !winterConvoy) waveController(dt);
   else zoneController(dt);
   syncNetNpcs(dt);
   try { syncNetPlayers(dt); } catch {}
@@ -55397,6 +55710,8 @@ if ((e.type === "npc_Cubikon" || e.cubikonMinions) && e._animPhase) {
 
   tickCamShake(dt);
 
+  if (fireworksShow) holdFireworksShowPlayer();
+
   camera.x += (player.x - camera.x) * (1 - Math.pow(0.0009, dt * 60));
   camera.y += (player.y - camera.y) * (1 - Math.pow(0.0009, dt * 60));
 
@@ -57273,7 +57588,8 @@ function draw() {
   try { drawNetplayAbilityEffects(ox, oy); } catch {}
   drawPet(ox, oy);
   drawTbrClones(ox, oy);
-  if (!player.dead) {
+  // Spectacle de feux d'artifice : aucun vaisseau (ni drones) à l'écran.
+  if (!player.dead && !fireworksShow) {
     ctx.save();
     // Camouflage ultime + hologramme : vaisseau + drones à 50 % d'opacité.
     if (isPlayerCloaked() || isPlayerHoloHidden() || player.cpuCloak === true) ctx.globalAlpha = 0.5;
@@ -57829,6 +58145,8 @@ function draw() {
   drawStarJumpHud(px, py);
   // Fin du monde zoomé : minimap, toasts, radiation en taille écran.
   setScreenTransform();
+  // Spectacle de feux d'artifice : en coordonnées écran, sous la bannière.
+  drawFireworksShowFx();
   drawMinimap();
   drawToast();
   drawRadiationWarning();
@@ -59258,6 +59576,7 @@ function paintStarMapNode(n) {
       if (p.hidden || p.arrival || starMapById.has(String(p.toMap).toLowerCase())) continue;
       if (/^[123]-1$/.test(key) && GALAXY_GATE_DEFINITIONS[String(p.toMap).toLowerCase()]) continue;
       if (String(p.toMap).toLowerCase() === "winter" && !isWinterGateActive()) continue;
+      if (String(p.toMap).toLowerCase() === "fireworks") continue;
       // ✅ Gate Eternal : point masqué tant qu'elle n'est pas posée via CPU.
       if (ETERNAL_INFINITE_MODE && /^[123]-1$/.test(key) && String(p.toMap).toLowerCase() === "eternal"
         && !isEternalGateDeployed(getCurrentUserFull())) continue;

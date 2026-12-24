@@ -174,6 +174,9 @@ export default {
     "Détruit 50 % du bouclier.": "Уничтожает 50 % щита.",
     "Dissipe le camouflage.": "Снимает маскировку.",
     "Feux d'artifice": "Фейерверки",
+    "Bon spectacle !": "Приятного просмотра!",
+    "Quitter le spectacle": "Покинуть шоу",
+    "Volume des feux d'artifice": "Громкость фейерверка",
     "Feux": "Фейерверки",
     // Feux d'artifice (assemblage).
     "Feu d'artifice S · Bleu": "Фейерверк S · синий",
@@ -1957,6 +1960,7 @@ export default {
     "Autres sons": "Другие звуки",
     "Clics de l'interface": "Клики интерфейса",
     "Nouveau message (tchat)": "Новое сообщение в чате",
+    "Modules de la base": "Модули базы",
     "Tir de roquettes": "Пуск ракет",
     "Mort du joueur": "Смерть игрока",
     "Réapparition": "Возрождение",
@@ -5007,6 +5011,8 @@ export default {
     "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.": "Кнопки появляются только на базе твоей компании: подлети к зданию, чтобы нажать.",
   },
   patterns: {
+    "Le spectacle commence dans {0}": "Шоу начнётся через {0}",
+    "Joyeux Noël et bonne année à toutes et à tous, merci d'être avec nous ! Retour à la base dans {0}": "С Рождеством и Новым годом всех, спасибо, что вы с нами! Возвращение на базу через {0}",
     "Vous avez reçu {0} roquettes {1}": "Вы получили {0} ракет {1}",
     "Soute pleine : {0} Seprom perdus": "Трюм полон: {0} Сепрома потеряно",
     "Designs Neon ({0})": "Дизайны Neon ({0})",

@@ -174,6 +174,9 @@ export default {
     "Détruit 50 % du bouclier.": "Destruye el 50 % del escudo.",
     "Dissipe le camouflage.": "Anula el camuflaje.",
     "Feux d'artifice": "Fuegos artificiales",
+    "Bon spectacle !": "¡Buen espectáculo!",
+    "Quitter le spectacle": "Salir del espectáculo",
+    "Volume des feux d'artifice": "Volumen de los fuegos artificiales",
     "Feux": "Fuegos",
     // Feux d'artifice (assemblage).
     "Feu d'artifice S · Bleu": "Fuego artificial S · Azul",
@@ -1957,6 +1960,7 @@ export default {
     "Autres sons": "Otros sonidos",
     "Clics de l'interface": "Clics de la interfaz",
     "Nouveau message (tchat)": "Nuevo mensaje del chat",
+    "Modules de la base": "Módulos de la base",
     "Tir de roquettes": "Disparo de cohetes",
     "Mort du joueur": "Muerte del jugador",
     "Réapparition": "Reaparición",
@@ -5007,6 +5011,8 @@ export default {
     "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.": "Los botones solo aparecen en la base de tu empresa: acércate al edificio para hacer clic.",
   },
   patterns: {
+    "Le spectacle commence dans {0}": "El espectáculo comienza en {0}",
+    "Joyeux Noël et bonne année à toutes et à tous, merci d'être avec nous ! Retour à la base dans {0}": "¡Feliz Navidad y feliz año nuevo a todas y a todos, gracias por estar con nosotros! Regreso a la base en {0}",
     "Vous avez reçu {0} roquettes {1}": "Has recibido {0} cohetes {1}",
     "Soute pleine : {0} Seprom perdus": "Bodega llena: {0} de Seprom perdidos",
     "Designs Neon ({0})": "Diseños Neon ({0})",

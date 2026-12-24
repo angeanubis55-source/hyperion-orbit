@@ -30513,3 +30513,85 @@ html body #settingsWindow .settingsPage[data-settings-page="account"] { padding-
   #craftingWindow.assemblyStyle2 .assemblyFooter { padding:8px; }
   #craftingWindow.assemblyStyle2 .assemblyMessage { padding:0 8px 6px; }
 }
+
+/* Spectacle de feux d'artifice : tout le HUD est coupé, seuls le jeu, le
+   bloc du bas (volume + « Quitter le spectacle ») et les fenêtres de
+   connexion restent. */
+body.fireworksShowActive > *:not(#game):not(#fireworksShowControls):not(#loadingOverlay):not(#linkOverlay):not(#kickOverlay) {
+  display:none !important;
+}
+#fireworksShowControls {
+  position:fixed;
+  left:50%;
+  bottom:calc(24px + env(safe-area-inset-bottom, 0px));
+  transform:translateX(-50%);
+  z-index:50;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:10px;
+}
+#fireworksShowControls[hidden] { display:none; }
+/* Curseur de volume : même style que les réglages de son du jeu. */
+.fireworksShowVolume {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  padding:6px 12px;
+  border:1px solid rgba(124,240,255,.24);
+  border-radius:8px;
+  background:rgba(0,20,32,.55);
+  color:#eaffff;
+  font-size:12px;
+  font-weight:800;
+}
+.fireworksShowVolume b { min-width:36px; text-align:right; font-weight:900; }
+.fireworksShowVolume input[type="range"] {
+  -webkit-appearance:none;
+  appearance:none;
+  width:180px;
+  height:4px;
+  border:0;
+  border-radius:999px;
+  background:linear-gradient(90deg,rgba(0,217,255,.55) var(--fill,80%),rgba(0,217,255,.12) var(--fill,80%));
+  outline:none;
+  cursor:pointer;
+}
+.fireworksShowVolume input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance:none;
+  appearance:none;
+  width:12px;
+  height:12px;
+  border:0;
+  border-radius:50%;
+  background:#7cf0ff;
+  box-shadow:0 0 8px rgba(0,217,255,.9);
+  cursor:pointer;
+}
+.fireworksShowVolume input[type="range"]::-moz-range-thumb {
+  width:12px;
+  height:12px;
+  border:0;
+  border-radius:50%;
+  background:#7cf0ff;
+  box-shadow:0 0 8px rgba(0,217,255,.9);
+  cursor:pointer;
+}
+/* Même style que le bouton « Ajout ». */
+#fireworksShowExit {
+  padding:9px 18px;
+  font-weight:900;
+  border:1px solid rgba(124,240,255,.38);
+  border-radius:8px;
+  color:#eaffff;
+  background:linear-gradient(135deg,rgba(0,145,190,.38),rgba(0,70,100,.34));
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.03);
+  pointer-events:auto;
+  touch-action:manipulation;
+  cursor:pointer;
+}
+#fireworksShowExit:hover {
+  border-color:rgba(124,240,255,.62);
+  background:rgba(0,140,185,.3);
+  box-shadow:0 0 16px rgba(0,217,255,.12);
+}

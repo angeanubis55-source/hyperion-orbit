@@ -174,6 +174,9 @@ export default {
     "Détruit 50 % du bouclier.": "Zerstört 50 % des Schildes.",
     "Dissipe le camouflage.": "Hebt die Tarnung auf.",
     "Feux d'artifice": "Feuerwerke",
+    "Bon spectacle !": "Viel Spaß bei der Show!",
+    "Quitter le spectacle": "Show verlassen",
+    "Volume des feux d'artifice": "Feuerwerk-Lautstärke",
     "Feux": "Feuerwerk",
     // Feux d'artifice (assemblage).
     "Feu d'artifice S · Bleu": "Feuerwerk S · Blau",
@@ -1957,6 +1960,7 @@ export default {
     "Autres sons": "Weitere Sounds",
     "Clics de l'interface": "Interface-Klicks",
     "Nouveau message (tchat)": "Neue Chat-Nachricht",
+    "Modules de la base": "Basismodule",
     "Tir de roquettes": "Raketenfeuer",
     "Mort du joueur": "Spielertod",
     "Réapparition": "Wiedereinstieg",
@@ -5007,6 +5011,8 @@ export default {
     "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.": "Die Buttons erscheinen nur in der Basis deiner Firma: nähere dich dem Gebäude, um zu klicken.",
   },
   patterns: {
+    "Le spectacle commence dans {0}": "Die Show beginnt in {0}",
+    "Joyeux Noël et bonne année à toutes et à tous, merci d'être avec nous ! Retour à la base dans {0}": "Frohe Weihnachten und ein gutes neues Jahr an alle, danke, dass ihr dabei seid! Rückkehr zur Basis in {0}",
     "Vous avez reçu {0} roquettes {1}": "Du hast {0} {1}-Raketen erhalten",
     "Soute pleine : {0} Seprom perdus": "Frachtraum voll: {0} Seprom verloren",
     "Designs Neon ({0})": "Neon-Designs ({0})",

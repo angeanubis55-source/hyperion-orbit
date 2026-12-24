@@ -174,6 +174,9 @@ export default {
     "Détruit 50 % du bouclier.": "Förstör 50 % av skölden.",
     "Dissipe le camouflage.": "Tar bort kamouflaget.",
     "Feux d'artifice": "Fyrverkerier",
+    "Bon spectacle !": "Trevlig show!",
+    "Quitter le spectacle": "Lämna showen",
+    "Volume des feux d'artifice": "Fyrverkeriets volym",
     "Feux": "Fyrverkeri",
     // Feux d'artifice (assemblage).
     "Feu d'artifice S · Bleu": "Fyrverkeri S · Blå",
@@ -1957,6 +1960,7 @@ export default {
     "Autres sons": "Övriga ljud",
     "Clics de l'interface": "Gränssnittsklick",
     "Nouveau message (tchat)": "Nytt chattmeddelande",
+    "Modules de la base": "Basmoduler",
     "Tir de roquettes": "Raketeld",
     "Mort du joueur": "Spelarens död",
     "Réapparition": "Återuppståndelse",
@@ -5007,6 +5011,8 @@ export default {
     "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.": "Knapparna visas bara i ditt företags bas: flyg nära byggnaden för att klicka.",
   },
   patterns: {
+    "Le spectacle commence dans {0}": "Showen börjar om {0}",
+    "Joyeux Noël et bonne année à toutes et à tous, merci d'être avec nous ! Retour à la base dans {0}": "God jul och gott nytt år till alla, tack för att ni är med oss! Tillbaka till basen om {0}",
     "Vous avez reçu {0} roquettes {1}": "Du fick {0} {1}-raketer",
     "Soute pleine : {0} Seprom perdus": "Lastrummet fullt: {0} Seprom förlorade",
     "Designs Neon ({0})": "Neon-designer ({0})",

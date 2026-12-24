@@ -174,6 +174,9 @@ export default {
     "Détruit 50 % du bouclier.": "シールドを50%破壊する。",
     "Dissipe le camouflage.": "クロークを解除する。",
     "Feux d'artifice": "花火",
+    "Bon spectacle !": "ショーをお楽しみください！",
+    "Quitter le spectacle": "ショーを退出",
+    "Volume des feux d'artifice": "花火の音量",
     "Feux": "花火",
     // Feux d'artifice (assemblage).
     "Feu d'artifice S · Bleu": "花火 S · 青",
@@ -1957,6 +1960,7 @@ export default {
     "Autres sons": "その他のサウンド",
     "Clics de l'interface": "インターフェースのクリック",
     "Nouveau message (tchat)": "チャットの新着メッセージ",
+    "Modules de la base": "基地モジュール",
     "Tir de roquettes": "ロケット発射",
     "Mort du joueur": "プレイヤーの死亡",
     "Réapparition": "リスポーン",
@@ -5007,6 +5011,8 @@ export default {
     "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.": "ボタンは自社の基地にのみ表示されます：クリックするには建物に近づいてください。",
   },
   patterns: {
+    "Le spectacle commence dans {0}": "ショー開始まで {0}",
+    "Joyeux Noël et bonne année à toutes et à tous, merci d'être avec nous ! Retour à la base dans {0}": "メリークリスマス、そして皆さん良いお年を！いつもありがとうございます！基地に戻るまで {0}",
     "Vous avez reçu {0} roquettes {1}": "{1} ロケットを {0} 受け取りました",
     "Soute pleine : {0} Seprom perdus": "積荷が満杯：セプロム {0} を失いました",
     "Designs Neon ({0})": "Neonデザイン（{0}）",

@@ -173,6 +173,9 @@ export default {
     "Détruit 50 % du bouclier.": "Destroys 50% of the shield.",
     "Dissipe le camouflage.": "Removes cloaking.",
     "Feux d'artifice": "Fireworks",
+    "Bon spectacle !": "Enjoy the show!",
+    "Quitter le spectacle": "Leave the show",
+    "Volume des feux d'artifice": "Fireworks volume",
     "Feux": "Fireworks",
     // Feux d'artifice (assemblage).
     "Feu d'artifice S · Bleu": "Firework S · Blue",
@@ -1956,6 +1959,7 @@ export default {
     "Autres sons": "Other sounds",
     "Clics de l'interface": "Interface clicks",
     "Nouveau message (tchat)": "New chat message",
+    "Modules de la base": "Base modules",
     "Tir de roquettes": "Rocket fire",
     "Mort du joueur": "Player death",
     "Réapparition": "Respawn",
@@ -5007,6 +5011,8 @@ export default {
     "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.": "Buttons only appear in your company's base: get close to the building to click.",
   },
   patterns: {
+    "Le spectacle commence dans {0}": "The show begins in {0}",
+    "Joyeux Noël et bonne année à toutes et à tous, merci d'être avec nous ! Retour à la base dans {0}": "Merry Christmas and happy new year to everyone, thank you for being with us! Returning to base in {0}",
     "Vous avez reçu {0} roquettes {1}": "You received {0} {1} rockets",
     "Soute pleine : {0} Seprom perdus": "Cargo full: {0} Seprom lost",
     "Designs Neon ({0})": "Neon designs ({0})",

@@ -241,6 +241,8 @@ function winterOverlayFor(category) {
 export function getPortalSkinForMap(toMap) {
   // GG d'hiver : pas (encore) de map enregistrée, normalizeMapId la ramènerait en 1-1.
   if (String(toMap || "").trim().toLowerCase() === "winter") return WINTER_GATE_SKIN;
+  // Spectacle de feux d'artifice (centre des X-2) : même portail que la GG d'hiver.
+  if (String(toMap || "").trim().toLowerCase() === "fireworks") return WINTER_GATE_SKIN;
   // X-BL : portail central de 1-BL / 2-BL / 3-BL.
   if (String(toMap || "").trim().toLowerCase() === "x-bl") return XBL_PORTAL_SKIN;
   const id = normalizeMapId(toMap);

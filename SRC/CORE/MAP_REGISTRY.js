@@ -16,6 +16,7 @@ export const MAP_LOADERS = Object.freeze({
   awakened: () => import("../../MAPS/AWAKENED_MAP/GATE.js"),
   eternal: () => import("../../MAPS/ETERNAL_MAP/GATE.js"),
   winter: () => import("../../MAPS/WINTER_MAP/MAP.js"),
+  fireworks: () => import("../../MAPS/FIREWORKS_MAP/MAP.js"),
   low: () => import("../../MAPS/LOW_MAP/MAP.js"),
   qz: () => import("../../MAPS/BLIGHTED_MAP/MAP.js"),
   hades: () => import("../../MAPS/HADES_MAP/MAP.js"),

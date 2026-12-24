@@ -72,7 +72,7 @@ const ABILITY_CLOAK_SILENT = new Set([
 // Camouflage interdit par carte : GG + QZ + Low + Maudite. Le client grise
 // les boutons, le serveur tranche en autorité (anti-contournement).
 const NO_CLOAK_MAPS = new Set(["alpha", "beta", "gamma", "delta", "epsilon",
-  "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "winter", "qz", "low", "maudite", "hades"]);
+  "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "winter", "qz", "low", "maudite", "hades", "fireworks"]);
 // PvP coupé (joueurs et P.E.T, mines comprises) : GG d'hiver + raids de
 // groupe Low et QZ.
 const PVP_OFF_MAPS = new Set(["winter", "low", "qz", "hades"]);
@@ -368,6 +368,8 @@ function playerZna(s, sim, now) {
 // Origine d'un coup pour la ZNA : joueur (ou bot JPC, faux joueur) ou NPC.
 function noteZnaHit(victim, room, sim, sourceId, now) {
   if (!victim) return;
+  // Arrivée d'un saut : coups encore en vol de l'ancienne map ignorés.
+  if (now < Number(victim._znaArrivalGraceUntil || 0)) return;
   const id = String(sourceId ?? "");
   const shooter = room?.get?.(id)?.state;
   if (shooter || sim?.entries?.get?.(id)?.jpc === true) victim._znaPlayerHitAt = now;
@@ -425,7 +427,7 @@ function applyServerAbilityDamage(room, sim, victim, damage, pen, now, sourceId,
   const secondaryHit = (target, amount, penetration, by) => {
     if (!target || target.safe || !(target.hp > 0)) return;
     const result = abilityDamage(target, amount, penetration, now, context, true);
-    if (room.has(String(by))) target._znaPlayerHitAt = now;
+    if (room.has(String(by)) && !(now < Number(target._znaArrivalGraceUntil || 0))) target._znaPlayerHitAt = now;
     target.pvpAt = now;
     target.pvpFrom = String(by);
     target.dmgBlockUntil = now + 500;
@@ -2625,7 +2627,7 @@ function sendBoxSync(ws, mapId) {
 // suivant est alors un no-op (déjà sur place côté serveur).
 // Refusé : instances, gates, raid Low, même map, cooldowns.
 // Refusé : instances, gates, raid Low, Maudite, 5-2, Blacklight, même map, cooldowns.
-const STAR_JUMP_BLOCKED_MAPS = new Set(["alpha", "beta", "gamma", "eternal", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "qz", "low", "hades", "maudite", "winter", "5-2", "1-bl", "2-bl", "3-bl", "x-bl"]);
+const STAR_JUMP_BLOCKED_MAPS = new Set(["alpha", "beta", "gamma", "eternal", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "qz", "low", "hades", "maudite", "winter", "fireworks", "5-2", "1-bl", "2-bl", "3-bl", "x-bl"]);
 const STAR_JUMP_REUSE_MS = STARMAP_JUMP_REUSE_SEC * 1000;
 const STAR_JUMP_MAP_ALIASES = { low: "LOW_MAP", maudite: "MAUDITE", "1-bl": "1-BL", "2-bl": "2-BL", "3-bl": "3-BL", "x-bl": "X-BL" };
 
@@ -3777,6 +3779,13 @@ wss.on("connection", (ws) => {
       state.y = arrival.y;
     }
     state.serverMap = nextMap;
+    // ZNA instantanée côté arrivée (miroir du jeu) : les coups reçus ou
+    // donnés dans l'ancienne map ne retardent plus la protection du portail.
+    state._znaNpcHitAt = 0;
+    state._znaPlayerHitAt = 0;
+    state._znaAttackAt = 0;
+    state._znaPortalAt = 0;
+    state._znaArrivalGraceUntil = now + 1500;
     state.portalCdUntil = now + 1000; // anti double saut (1 s), le jeu applique le même délai
     return true;
   };

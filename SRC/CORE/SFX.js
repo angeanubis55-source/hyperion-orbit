@@ -79,6 +79,7 @@ export const SFX_SOUND_NAMES = Object.freeze([
   "hitacEngine", "hitacCall", "hitacRelease",
   "slotMove", "cooldownExceeded", "chatSignal", "questGiverAppear",
   "driveShotStart", "driveShotEnd", "questFailed",
+  "baseHangar", "baseRefinery", "baseRepairInstant",
 ]);
 
 export function createSFX() {
@@ -104,6 +105,9 @@ buffers: Object.create(null),
     active: Object.create(null),
     sources: Object.create(null),
     loops: Object.create(null),
+    // Sons exclusifs (Set de noms) : seuls ceux-là sont joués (ex. spectacle
+    // de feux d'artifice). null = tous les sons.
+    exclusive: null,
 enabled: true,
     masterVolume: 0.5,
     // Volume (0..1) et muet par son. Appliqués via un nœud de gain
@@ -333,6 +337,9 @@ enabled: true,
         api.load("driveShotStart", "AUDIO/DRIVE_SHOT_START.mp3"),
         api.load("driveShotEnd", "AUDIO/DRIVE_SHOT_END.mp3"),
         api.load("questFailed", "AUDIO/QUEST_FAILED.mp3"),
+        api.load("baseHangar", "AUDIO/BASE_HANGAR.mp3"),
+        api.load("baseRefinery", "AUDIO/BASE_REFINERY.mp3"),
+        api.load("baseRepairInstant", "AUDIO/BASE_REPAIR_INSTANT.mp3"),
         api.load("sfx_shot_roquettes", "AUDIO/SFX_SHOT_ROQUETTES.mp3"),
         api.load("sfx_shot_lance_roquettes", "AUDIO/SFX_SHOT_LANCE_ROQUETTES.mp3"),
         api.load("rocketsLoadStart", "AUDIO/ROCKETSLOADSTART.mp3"),
@@ -378,8 +385,22 @@ enabled: true,
       ]).catch(() => {});
     },
 
+    // Ne laisse passer que `names` (null = tout) ; coupe aussitôt les autres
+    // sons et boucles en cours (fondu court).
+    setExclusive(names) {
+      api.exclusive = names ? new Set(names) : null;
+      if (!api.exclusive) return;
+      for (const name of Object.keys(api.loops)) {
+        if (!api.exclusive.has(name)) { try { api.stopLoop(name, { fadeOut: 0.3 }); } catch {} }
+      }
+      for (const name of Object.keys(api.sources)) {
+        if (!api.exclusive.has(name)) { try { api.stop(name); } catch {} }
+      }
+    },
+
     play(name, opts = {}) {
       if (!api.enabled || !api.ctx) return;
+      if (api.exclusive && !api.exclusive.has(name)) return;
       const bname = api.bufferAlias[name] || name;
       const pool = api.variants[bname];
       const buf = pool && pool.length > 1 ? pool[Math.floor(Math.random() * pool.length)] : api.buffers[bname];
@@ -479,6 +500,7 @@ enabled: true,
     // Toutes les copies sont identiques : aucune différence audible au démarrage.
     loop(name, opts = {}) {
       if (!api.enabled || !api.ctx) return;
+      if (api.exclusive && !api.exclusive.has(name)) return;
       if (api.loops[name]) return;
       const buf = api.buffers[name];
       if (!buf) return;

@@ -3438,7 +3438,14 @@ function hangarStateView(user, hangar) {
   };
 }
 
+// Spectacle de feux d'artifice : jamais sauvegardé comme position (la
+// dernière position reste celle d'avant le saut, près du portail de la X-2).
+function isUnsavedShowMap(mapId) {
+  return String(mapId || "").toLowerCase() === "fireworks";
+}
+
 export function saveActiveHangarState(x, y, mapId, hpPct, shPct, options = {}) {
+  if (isUnsavedShowMap(mapId)) return { ok: true, skipped: true };
   const u = getCurrentUserFull();
   if (!u) return { ok: false, error: "Non connecté." };
 
@@ -4342,6 +4349,7 @@ export function getHangarStateById(hangarId) {
 
 // ✅ save état dans un hangar précis (IMPORTANT)
 export function saveHangarStateById(hangarId, x, y, mapId, hpPct, shPct, options = {}) {
+  if (isUnsavedShowMap(mapId)) return { ok: true, skipped: true };
   const u = getCurrentUserFull();
   if (!u) return { ok: false, error: "Non connecté." };
 

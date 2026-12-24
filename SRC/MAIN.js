@@ -88,6 +88,21 @@ if (!mapName) {
 
 mapName = normalizeMapId(mapName);
 
+// Spectacle de feux d'artifice : on n'y entre que par son portail (instance
+// ouverte par le serveur au passage). Un rechargement de page dessus (crash,
+// F5, URL) reprend la dernière vraie map sauvegardée, sinon la base.
+if (String(mapName).toLowerCase() === "fireworks") {
+  const saved = String(getActiveHangarState()?.map || "");
+  mapName = normalizeMapId(saved && saved.toLowerCase() !== "fireworks" ? saved : DEFAULT_MAP);
+  try {
+    const cleanUrl = new URL(location.href);
+    cleanUrl.searchParams.set("map", String(mapName));
+    cleanUrl.searchParams.delete("spawn");
+    history.replaceState(history.state ?? null, "", cleanUrl);
+    sessionStorage.setItem("spawnMapId", String(mapName));
+  } catch {}
+}
+
 const spawnPortalId = urlTokenOk ? params.get("spawn") || null : null;
 
 // accessible depuis OrbitEngine

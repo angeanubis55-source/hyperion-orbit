@@ -102,6 +102,14 @@ export function getZonePortals(WORLD) {
       toMap: "3-4",
       toPortal: "p_34_to_32",
     },
+    // Spectacle de feux d'artifice (instance solo) : portail de la GG d'hiver, au centre.
+    {
+      id: "p_32_to_fireworks",
+      x: 5500,
+      y: 3500,
+      r: 260,
+      toMap: "fireworks",
+    },
   ];
 }
 
