@@ -19,7 +19,7 @@ export function getFaction(value) {
 
 // Station ownership also covers controller IDs such as QUEST_MMO_15.
 export function canUseFactionModule(module, factionId) {
-  const owner = /^(?:CENTRE|QUEST)_(MMO|EIC|VRU|PIRATES?)(?:_|$)/i
+  const owner = /^(?:CENTRE|QUEST|HANGAR|REPAIR|REFINERY)_(MMO|EIC|VRU|PIRATES?)(?:_|$)/i
     .exec(String(module?.id || module?.spr || ""))?.[1]?.toLowerCase();
   if (owner === "pirate" || owner === "pirates") return true;
   return !!owner && owner === getFaction(factionId).id;

@@ -156,6 +156,7 @@ import { MINE_TYPES, MINE_EFFECTS, getMineType } from "../DATA/MINES.js";
 import { EXTRA_TYPES, extraStock } from "../DATA/EXTRAS.js";
 import { BOOTY_KEY_TYPES, bootyKeyForBox, bootyKeyStock, bootyBoxActiveToday } from "../DATA/BOOTY.js";
 import { TECH_TYPES, techStock } from "../DATA/TECHS.js";
+import { homebaseModuleSources, baseRepairCost } from "../DATA/HOMEBASE_MODULES.js";
 import { STATION_CORE_HP, STATION_EMPTY_BASE, STATION_HUB, STATION_DESTROYED_SPOT, STATION_INSTALL_CD_SEC, STATION_MODULE_HP, STATION_MODULE_SPRITES, STATION_PRELOAD_SRCS, STATION_RING_COLORS, STATION_DEFLECT_RATE, STATION_DEFLECT_COST, STATION_WEAPON_STATS } from "../DATA/BATTLESTATION.js";
 import { STATION_CENTERS } from "../DATA/STATION_CENTERS.js";
 import { ensureStationSync, isSharedStation, pumpStationNet, resetSharedStation } from "./STATION_NET.js";
@@ -201,7 +202,7 @@ import { renderSpeedGuard } from "./SPEED_GUARD_UI.js";
 import { sendPetLink, takePetLinkDenied, netPortalCooldownLeftMs, netServerMessageAge, netSimulationStep, netGameTimeMs, netSpeedGuardActive, queueGameLogForServer } from "./NETPLAY.js";
   import { pushNetplayLocal, sendNetplayBackgroundState, netplayLocalUpdateDue, getNetplayRemotes, tickNetplayRemotes, getNetNpcs, getNetDeaths, drainNetGone, getNetBoxes, drainNetBoxInbox, drainNetDmgInbox, drainNetHealInbox, drainNetShotEvents, drainNetSkillInbox, drainNetSkillDenied, clearNetShots, clearNetplayGameplay, sendShotEvent, sendSkillUse, sendHealAlly, sendPvpHit, sendPvpPetHit, getNetSelf, setNetInstanceMode, clearNetBoxes, claimNetBox, requestBoxSync, netBoxSyncAgeMs, netBoxSnapshotReady, netInInstance, sendNetHit, netMyId, netplayStatus, sendPing, netLatencyMs, netPongAge, netHelloAckAge, netServerVersion, netConnected, forceNetReconnect, ensureNetplayConnection, drainNetPvpKillInbox, drainNetPvpPetKillInbox, takeNetNpcReward, sendPvpLoot, sendPvpLootTake, sendHadesContinue, drainNetPvpLootInbox,
   drainNetPvpLootTakeInbox, drainNetAdminKickInbox, drainNetAdminBoomInbox, drainNetBannedInbox, drainNetCheatInbox, netDisconnect, drainNetSunInbox, drainNetSundayInbox, drainNetStrikeInbox, sendStrikeClaim, requestStrikeSync, drainNetPcannonInbox, sendPcannonFx, drainNetDecloakInbox, sendExtraUse, drainNetExtraInbox, drainNetIemHitInbox, drainNetBossFxInbox, drainNetStationDmgInbox, getNetClanBases, getNetStationOwners,
-  getNetGroup, getNetLowRaid, takeNetLowRaidReward, getNetWinterGate, takeNetWinterGateReward, setNetNpcRewardHandler, getNetServerRestartAt, getNetRaidResume, consumeNetServerRestart, setNetRestartShield, getNetWelcomeAt, getMyClanTag, getClanRelation, setMyClanTag, setNetDiplo, netIsAuthed, sendStationInstall, sendStationUninstall, sendStationBuild, sendStationReplace, sendStationCancelReplace, sendStationRepair, sendStationDeflectToggle, requestStationSync, sendStationHit, requestStarJumpArrival, requestHangarArrival, finishHangarArrival } from "./NETPLAY.js";
+  getNetGroup, getNetLowRaid, takeNetLowRaidReward, getNetWinterGate, takeNetWinterGateReward, setNetNpcRewardHandler, getNetServerRestartAt, getNetRaidResume, consumeNetServerRestart, setNetRestartShield, getNetWelcomeAt, getMyClanTag, getClanRelation, setMyClanTag, setNetDiplo, netIsAuthed, sendStationInstall, sendStationUninstall, sendStationBuild, sendStationReplace, sendStationCancelReplace, sendStationRepair, sendBaseRepair, sendStationDeflectToggle, requestStationSync, sendStationHit, requestStarJumpArrival, requestHangarArrival, finishHangarArrival } from "./NETPLAY.js";
 import {
   createGatePortalState,
   getGateReturnMap as resolveGateReturnMap,
@@ -21446,6 +21447,7 @@ const IMG = createImageLoader({ concurrency: 6 });
 const loadImage = IMG.load;
 const getCachedImage = IMG.getCached;
 const isImgReady = IMG.isReady;
+const releaseImage = IMG.release;
 
 // ============================================================
 // ✅ Sprites portails personnalisables + animation jump
@@ -21560,6 +21562,25 @@ const CBS_BUTTON = {
   gap: 12,
   proximityRadius: 100,
 };
+
+// Boutons des autres modules de base (bulles officielles clickBubbles) :
+// hangar, station de réparation, QG (classement, bulle à la couleur de la firme).
+const BASE_BUTTON = {
+  w: 88,
+  h: 135,
+  gap: 12,
+  proximityRadius: 450,
+  dirs: {
+    hangar: "ASSETS/BASE_BUTTONS/HANGAR/",
+    repair: "ASSETS/BASE_BUTTONS/REPAIR/",
+    ranking_mmo: "ASSETS/BASE_BUTTONS/HQ_MMO/",
+    ranking_eic: "ASSETS/BASE_BUTTONS/HQ_EIC/",
+    ranking_vru: "ASSETS/BASE_BUTTONS/HQ_VRU/",
+  },
+};
+for (const dir of Object.values(BASE_BUTTON.dirs)) {
+  for (const n of [1, 2, 3]) loadImage(`${dir}${n}.png`, { priority: true });
+}
 
 // Skin de portail par map de destination (ASSETS/PORTAL : NORMAUX / BATTLE / BL / QZ).
 // Les vieux PVP_PORTAL (rouge) et PORTAL_JUMP_RED sont supprimés : les battle
@@ -28932,6 +28953,9 @@ function canUseStation(module) {
 }
 
 function isQuestModule(module) {
+  // Modules décoratifs de base (hangar, raffinerie, donneur de quêtes…) :
+  // pas de bouton tant que le placement des boutons n'est pas défini.
+  if (module?.decor === true) return false;
   return module?.questTerminal === true || String(module?.spr || "").startsWith("QUEST_");
 }
 
@@ -29100,6 +29124,140 @@ function updateTradeButtonCursor(clientX, clientY) {
   return Boolean(hoveredModule);
 }
 
+function baseButtonDir(module) {
+  const kind = String(module?.baseButton || "");
+  if (kind === "ranking") {
+    const firm = /^CENTRE_(MMO|EIC|VRU)/.exec(String(module?.id || ""))?.[1] || "MMO";
+    return BASE_BUTTON.dirs[`ranking_${firm.toLowerCase()}`] || null;
+  }
+  return BASE_BUTTON.dirs[kind] || null;
+}
+
+function isBaseButtonModule(module) {
+  return !!baseButtonDir(module);
+}
+
+function getBaseButtonPosition(module) {
+  const k = worldUiScale();
+  return {
+    x: module.x,
+    y: module.y - Number(module.h || 0) / 2 - (BASE_BUTTON.h / 2 + BASE_BUTTON.gap) * k,
+  };
+}
+
+function isPlayerNearBaseButtonModule(module) {
+  if (!module) return false;
+  if (isPlayerNearBaseModule(module)) return true;
+  const pos = getBaseButtonPosition(module);
+  const radius = Number(BASE_BUTTON.proximityRadius || 450);
+  return dist2(player.x, player.y, pos.x, pos.y) <= radius * radius;
+}
+
+// Bouton réparation désactivé (aspect « trop loin », non cliquable) : vaisseau déjà au
+// max (coque + bouclier), détruit, ou réparation en attente du serveur.
+function isBaseButtonDisabled(module) {
+  if (String(module?.baseButton || "") !== "repair") return false;
+  if (player.dead || performance.now() < baseRepairPendingUntil) return true;
+  const { missHp, missSh } = baseRepairCost(player.hp, player.hpMax, player.sh, player.shMax);
+  return !(missHp > 0) && !(missSh > 0);
+}
+
+function pickBaseButtonAtScreen(clientX, clientY) {
+  if (!isZoneMap || !zoneSafe?.modules?.length) return null;
+  const mouseWorld = screenToWorld(clientX, clientY);
+  const k = worldUiScale();
+  for (let i = zoneSafe.modules.length - 1; i >= 0; i--) {
+    const module = zoneSafe.modules[i];
+    if (!isBaseButtonModule(module) || !canUseStation(module) || isBaseButtonDisabled(module)) continue;
+    const pos = getBaseButtonPosition(module);
+    if (
+      mouseWorld.x >= pos.x - BASE_BUTTON.w / 2 * k &&
+      mouseWorld.x <= pos.x + BASE_BUTTON.w / 2 * k &&
+      mouseWorld.y >= pos.y - BASE_BUTTON.h / 2 * k &&
+      mouseWorld.y <= pos.y + BASE_BUTTON.h / 2 * k
+    ) return module;
+  }
+  return null;
+}
+
+function updateBaseButtonCursor(clientX, clientY) {
+  const hoveredModule = pickBaseButtonAtScreen(clientX, clientY);
+  for (const module of zoneSafe?.modules || []) {
+    if (isBaseButtonModule(module)) module.baseButtonHovered = module === hoveredModule;
+  }
+  if (hoveredModule) canvas.style.cursor = "pointer";
+  return Boolean(hoveredModule);
+}
+
+const BASE_BUTTON_FAR_TOAST = {
+  hangar: "Approche-toi du hangar",
+  repair: "Approche-toi de la station de réparation",
+  ranking: "Approche-toi du QG",
+};
+
+function triggerBaseButton(module) {
+  const kind = String(module?.baseButton || "");
+  if (!isPlayerNearBaseButtonModule(module)) {
+    showToast(BASE_BUTTON_FAR_TOAST[kind] || "Approche-toi du bâtiment", 1.4);
+    return;
+  }
+  if (kind === "hangar") {
+    try { window.HyperionProfile?.openHangar?.(); } catch {}
+    return;
+  }
+  if (kind === "ranking") {
+    try { window.GameWindowManager?.restore?.("rankingWindow"); } catch {}
+    return;
+  }
+  if (kind === "repair") requestBaseRepair();
+}
+
+// Réparation payante : coût affiché avant envoi, le serveur valide (firme,
+// distance, PV) et débite ; les PV reviennent par le canal soin habituel.
+let baseRepairPendingUntil = 0;
+function requestBaseRepair() {
+  if (player.dead) return;
+  const { missHp, missSh, cost } = baseRepairCost(player.hp, player.hpMax, player.sh, player.shMax);
+  if (!(missHp > 0) && !(missSh > 0)) {
+    showToast("Vaisseau déjà en parfait état", 1.4);
+    return;
+  }
+  const credits = Math.max(0, Math.floor(Number(account.user?.credits) || 0));
+  if (credits < cost) {
+    showToast(`Crédits insuffisants : réparation à ${formatInteger(cost)} crédits`, 2);
+    return;
+  }
+  const now = performance.now();
+  if (now < baseRepairPendingUntil) return;
+  baseRepairPendingUntil = now + 2000;
+  if (!sendBaseRepair()) {
+    baseRepairPendingUntil = 0;
+    showToast("Hors ligne — réparation impossible", 1.6);
+  }
+}
+
+window.addEventListener("orbit:base-repair", (event) => {
+  const res = event?.detail || {};
+  baseRepairPendingUntil = 0;
+  if (!res.ok) {
+    showToast(res.reason || "Réparation refusée", 1.8);
+    return;
+  }
+  // Coque + bouclier à 100 % (les +X verts/bleus arrivent par le canal soin).
+  if (!player.dead) {
+    player.hp = player.hpMax;
+    player.sh = player.shMax;
+  }
+  if (account.user && res.credits != null) {
+    account.user.credits = res.credits;
+    account.user.revision = Math.max(Math.floor(Number(account.user.revision) || 0), res.revision);
+    markProgressDirty();
+    saveProgressNow();
+  }
+  showToast(`Vaisseau réparé pour ${formatInteger(res.cost)} crédits`, 1.8);
+  addGameLog(`Réparation en base · -${formatInteger(res.cost)} crédits`, "reward");
+});
+
 // Survol NPC / P.E.T (même main que box, portails et terminaux).
 function updateEnemyCursor(clientX, clientY) {
   let hovered = null;
@@ -29206,11 +29364,13 @@ canvas.addEventListener(
 
     const overTradeButton = updateTradeButtonCursor(e.clientX, e.clientY);
 
+    const overBaseButton = updateBaseButtonCursor(e.clientX, e.clientY);
+
     const overCbsButton = updateCbsButtonCursor(e.clientX, e.clientY);
 
     const overEnemy = updateEnemyCursor(e.clientX, e.clientY);
 
-    if (!overPortalButton && !overQuestButton && !overTradeButton && !overCbsButton && !overEnemy) {
+    if (!overPortalButton && !overQuestButton && !overTradeButton && !overBaseButton && !overCbsButton && !overEnemy) {
       updateCollectableCursor(e.clientX, e.clientY);
     }
   },
@@ -30111,6 +30271,18 @@ if (tradeButton) {
   return;
 }
 
+const baseButton = pickBaseButtonAtScreen(e.clientX, e.clientY);
+
+if (baseButton) {
+  baseButton.baseButtonPressed = true;
+  baseButton.baseButtonHovered = true;
+  pointer.dragArmed = false;
+  pointer.dragging = false;
+  pointer.downOnEnemy = false;
+  pointer.followWhileDown = false;
+  return;
+}
+
 const cbsButton = pickCbsButtonAtScreen(e.clientX, e.clientY);
 
 if (cbsButton) {
@@ -30212,6 +30384,7 @@ canvas.addEventListener(
     );
     const releasedOnQuest = pickQuestButtonAtScreen(e.clientX, e.clientY);
     const releasedOnTrade = pickTradeButtonAtScreen(e.clientX, e.clientY);
+    const releasedOnBase = pickBaseButtonAtScreen(e.clientX, e.clientY);
     const releasedOnCbs = pickCbsButtonAtScreen(e.clientX, e.clientY);
 
     let pressedPortal = null;
@@ -30234,6 +30407,12 @@ canvas.addEventListener(
     for (const module of zoneSafe?.modules || []) {
       if (module.tradeButtonPressed) pressedTrade = module;
       module.tradeButtonPressed = false;
+    }
+
+    let pressedBase = null;
+    for (const module of zoneSafe?.modules || []) {
+      if (module.baseButtonPressed) pressedBase = module;
+      module.baseButtonPressed = false;
     }
 
     // Le clic doit être relâché sur le même bouton
@@ -30278,6 +30457,10 @@ canvas.addEventListener(
       } else {
         openOreTradeWindow(pressedTrade);
       }
+    }
+
+    if (pressedBase && releasedOnBase === pressedBase) {
+      triggerBaseButton(pressedBase);
     }
 
     if (zoneStation?.cbsButtonPressed) {
@@ -30343,6 +30526,8 @@ canvas.addEventListener(
       module.questButtonHovered = false;
       module.tradeButtonPressed = false;
       module.tradeButtonHovered = false;
+      module.baseButtonPressed = false;
+      module.baseButtonHovered = false;
     }
     if (zoneStation) {
       zoneStation.cbsButtonPressed = false;
@@ -44686,6 +44871,7 @@ jumpBaseFade: 1,
   } else {
     zoneSafe = null;
   }
+  releaseUnusedHomebaseImages(zoneSafe);
 
   // Base de Combat de test (ex : 1-3) : station complète posée sur la map.
   if (isZoneMap && typeof rules.getZoneStation === "function") {
@@ -48891,15 +49077,18 @@ if (PORTAL_JUMP_SPR?.src) {
 
 const SAFE_MODULE_SPR = {
   CENTRE_MMO: { src: "ASSETS/MMO/CENTRE.png" },
-  BEACON_MMO: { src: "ASSETS/MMO/BEACON.png" },
+  BEACON_MMO: { src: "ASSETS/MMO/BEACON.png" },       // grande tourelle officielle (turret_big)
+  BEACON_SMALL_MMO: { src: "ASSETS/MMO/BEACON_SMALL.png" }, // petite tourelle officielle (turret_small)
   QUEST_MMO: { src: "ASSETS/MMO/QUEST.png" },
 
   CENTRE_EIC: { src: "ASSETS/EIC/CENTRE.png" },
-  BEACON_EIC: { src: "ASSETS/EIC/BEACON.png" },
+  BEACON_EIC: { src: "ASSETS/EIC/BEACON.png" },       // grande tourelle officielle (turret_big)
+  BEACON_SMALL_EIC: { src: "ASSETS/EIC/BEACON_SMALL.png" }, // petite tourelle officielle (turret_small)
   QUEST_EIC: { src: "ASSETS/EIC/QUEST.png" },
 
   CENTRE_VRU: { src: "ASSETS/VRU/CENTRE.png" },
-  BEACON_VRU: { src: "ASSETS/VRU/BEACON.png" },
+  BEACON_VRU: { src: "ASSETS/VRU/BEACON.png" },       // grande tourelle officielle (turret_big)
+  BEACON_SMALL_VRU: { src: "ASSETS/VRU/BEACON_SMALL.png" }, // petite tourelle officielle (turret_small)
   QUEST_VRU: { src: "ASSETS/VRU/QUEST.png" },
 
   CENTRE_PIRATE: { src: "ASSETS/PIRATES/CENTRE.webp" },
@@ -48911,7 +49100,14 @@ function preloadSafeModuleSprites(sectorRules, world) {
   if (sectorRules?.mode !== "zone" || typeof sectorRules.getZoneSafeModules !== "function") return [];
   const safe = sectorRules.getZoneSafeModules(world);
   const sources = new Set();
+  const jsonJobs = [];
   for (const module of safe?.modules || []) {
+    // Modules officiels : image fixe + atlas de lumières + anim.json.
+    if (module.src) {
+      for (const src of homebaseModuleSources(module)) sources.add(src);
+      if (module.anim) jsonJobs.push(loadHomebaseAnim(module.anim.dir));
+      continue;
+    }
     const sprite = SAFE_MODULE_SPR[module.spr];
     if (sprite?.src) sources.add(sprite.src);
   }
@@ -48919,7 +49115,7 @@ function preloadSafeModuleSprites(sectorRules, world) {
     const sprite = SAFE_MODULE_SPR[beacon.spr] || SAFE_MODULE_SPR.BEACON_MMO;
     if (sprite?.src) sources.add(sprite.src);
   }
-  return [...sources].map(src => loadImage(src, { priority: true }));
+  return [...[...sources].map(src => loadImage(src, { priority: true })), ...jsonJobs];
 }
 
 // Base de Combat : précharge hub + modules (+ frames d'animation lasers).
@@ -50433,6 +50629,85 @@ function drawZonePortals(ox, oy) {
   ctx.globalAlpha = 1;
 }
 
+// ============================================================
+// Modules officiels de base : image fixe (zones animées vidées) + lumières
+// découpées en morceaux dans des atlas (voir SRC/DATA/HOMEBASE_MODULES.js).
+// ============================================================
+const HOMEBASE_ANIM_DATA = new Map(); // dir -> données anim.json (ou promesse en cours)
+
+function loadHomebaseAnim(dir) {
+  const known = HOMEBASE_ANIM_DATA.get(dir);
+  if (known) return known instanceof Promise ? known : Promise.resolve(known);
+  const job = fetch(`${dir}anim.json`)
+    .then(res => (res.ok ? res.json() : null))
+    .catch(() => null)
+    .then(data => {
+      if (data && Array.isArray(data.frames) && data.frames.length) HOMEBASE_ANIM_DATA.set(dir, data);
+      else HOMEBASE_ANIM_DATA.delete(dir);
+      return data;
+    });
+  HOMEBASE_ANIM_DATA.set(dir, job);
+  return job;
+}
+
+// Quitter une base : ses images (fixes + atlas) et données sont libérées.
+let homebaseImagesInUse = new Set();
+function releaseUnusedHomebaseImages(safe) {
+  const next = new Set();
+  for (const module of safe?.modules || []) {
+    if (module?.src) for (const src of homebaseModuleSources(module)) next.add(src);
+  }
+  for (const src of homebaseImagesInUse) {
+    if (next.has(src)) continue;
+    try { releaseImage(src); } catch {}
+    const m = /^(.*\/)base\.webp$/.exec(src);
+    if (m) HOMEBASE_ANIM_DATA.delete(m[1]);
+  }
+  homebaseImagesInUse = next;
+}
+
+// Dessine un module (x, y = coin haut-gauche à l'écran). Module animé : rien
+// tant que tout n'est pas chargé (sinon trous à la place des lumières).
+function drawSafeModuleSprite(m, x, y) {
+  const src = m?.src || SAFE_MODULE_SPR[m?.spr]?.src;
+  if (!src) return false;
+  const img = getCachedImage(src);
+  if (!isImgReady(img)) return false;
+  const anim = m.anim;
+  let data = null;
+  let atlases = null;
+  if (anim) {
+    data = HOMEBASE_ANIM_DATA.get(anim.dir);
+    if (!data) { loadHomebaseAnim(anim.dir); return false; }
+    if (data instanceof Promise) return false;
+    atlases = [];
+    for (let i = 0; i < anim.atlases; i++) {
+      const atlas = getCachedImage(`${anim.dir}atlas${i}.webp`);
+      if (!isImgReady(atlas)) return false;
+      atlases.push(atlas);
+    }
+  }
+  ctx.drawImage(img, x, y, m.w, m.h);
+  if (data) {
+    const fps = Math.max(1, Number(data.fps) || 12);
+    // Aller-retour (1 → n → 1 → n…) : pas de saut brutal de la dernière
+    // image à la première. Période 2n-2 : les extrémités ne sont pas doublées.
+    const n = data.frames.length;
+    const period = Math.max(1, 2 * n - 2);
+    const tick = Math.floor(performance.now() / 1000 * fps) % period;
+    const frame = data.frames[tick < n ? tick : period - tick];
+    const zones = data.zones;
+    for (let z = 0; z < zones.length; z++) {
+      const cell = data.cells[frame[z]];
+      const atlas = cell && atlases[cell[0]];
+      if (!atlas) continue;
+      const zone = zones[z];
+      ctx.drawImage(atlas, cell[1], cell[2], zone[2], zone[3], x + zone[0], y + zone[1], zone[2], zone[3]);
+    }
+  }
+  return true;
+}
+
 function drawSafeModules(ox, oy) {
   if (!isZoneMap || !zoneSafe) return;
 
@@ -50445,12 +50720,6 @@ function drawSafeModules(ox, oy) {
     try {
       if (isBeyondSensorRadius(m.x, m.y, Math.max(Number(m.w) || 0, Number(m.h) || 0) / 2)) continue;
     } catch {}
-    const spr = SAFE_MODULE_SPR[m.spr];
-    if (!spr) continue;
-
-    const img = getCachedImage(spr.src);
-    if (!isImgReady(img)) continue;
-
     const x = m.x + ox;
     const y = m.y + oy;
 
@@ -50459,16 +50728,9 @@ function drawSafeModules(ox, oy) {
     // cher sur 3000×1985 pour zéro différence visuelle sans redimension).
     ctx.imageSmoothingEnabled = false;
     ctx.imageSmoothingQuality = "low";
-
-    ctx.drawImage(
-      img,
-      x - m.w / 2,
-      y - m.h / 2,
-      m.w,
-      m.h
-    );
-
+    const drawn = drawSafeModuleSprite(m, x - m.w / 2, y - m.h / 2);
     ctx.restore();
+    if (!drawn) continue;
 
     if (isQuestModule(m) && canUseStation(m)) {
       const buttonSprite = m.questButtonPressed
@@ -50515,6 +50777,29 @@ function drawSafeModules(ox, oy) {
           tradeBtn.y + oy - TRADE_BUTTON.h / 2 * worldUiScale(),
           TRADE_BUTTON.w * worldUiScale(),
           TRADE_BUTTON.h * worldUiScale()
+        );
+        ctx.restore();
+      }
+    }
+
+    if (isBaseButtonModule(m) && canUseStation(m)) {
+      const disabled = isBaseButtonDisabled(m);
+      const state = disabled ? 1 : m.baseButtonPressed ? 3 : m.baseButtonHovered ? 2 : 1;
+      const baseImg = getCachedImage(`${baseButtonDir(m)}${state}.png`);
+      if (isImgReady(baseImg)) {
+        const k = worldUiScale();
+        const pos = getBaseButtonPosition(m);
+        ctx.save();
+        // Désactivé : même aspect que « trop loin » (semi-transparent).
+        ctx.globalAlpha = disabled || !isPlayerNearBaseButtonModule(m) ? 0.65 : 1;
+        ctx.imageSmoothingEnabled = false;
+        ctx.imageSmoothingQuality = "low";
+        ctx.drawImage(
+          baseImg,
+          pos.x + ox - BASE_BUTTON.w / 2 * k,
+          pos.y + oy - BASE_BUTTON.h / 2 * k,
+          BASE_BUTTON.w * k,
+          BASE_BUTTON.h * k
         );
         ctx.restore();
       }

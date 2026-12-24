@@ -1218,6 +1218,9 @@ export function sendStationCancelReplace(map, slot) {
     slot: String(slot || "").slice(0, 32),
   });
 }
+export function sendBaseRepair() {
+  return sendStationMsg({ t: "baseRepair" });
+}
 export function sendStationRepair(map) {
   return sendStationMsg({
     t: "stationRepair",
@@ -1606,6 +1609,20 @@ export function ensureNetplayConnection() {
     if (msg.t === "auctionSync" || msg.t === "auctionUpdate" || msg.t === "auctionSettle" || msg.t === "auctionBidReject") {
       if (msg.t === "auctionSync") lastHelloAckMs = Date.now();
       pushAuctionEvent(msg);
+      return;
+    }
+    // Réparation payante en base (station de réparation) : réponse serveur
+    // relayée au moteur. Les PV arrivent par le canal soin (skillFx heal).
+    if (msg.t === "baseRepairOk" || msg.t === "baseRepairDenied") {
+      try {
+        window.dispatchEvent(new CustomEvent("orbit:base-repair", { detail: {
+          ok: msg.t === "baseRepairOk",
+          reason: String(msg.reason || "").slice(0, 120),
+          cost: Math.max(0, Math.floor(Number(msg.cost) || 0)),
+          credits: Number.isFinite(Number(msg.credits)) ? Math.max(0, Math.floor(Number(msg.credits))) : null,
+          revision: Math.max(0, Math.floor(Number(msg.revision) || 0)),
+        } }));
+      } catch {}
       return;
     }
     if (msg.t === "stationSync" || msg.t === "stationInstallOk" || msg.t === "stationUninstallOk" || msg.t === "stationReplaceOk" || msg.t === "stationReplaceCancelOk" || msg.t === "stationBuildSettle" || msg.t === "stationReject") {

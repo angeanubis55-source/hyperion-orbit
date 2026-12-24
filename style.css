@@ -490,7 +490,8 @@ body.phoneJoystickLayoutOpen .phoneActionDeleteBtn { display:block; }
   bottom:calc(8px + env(safe-area-inset-bottom, 0px));
   z-index:5;
   padding:8px 12px;
-  border:1px solid transparent;
+  /* Même contour que le bouton « Ajout » à côté. */
+  border:1px solid rgba(124,240,255,.38);
   border-radius:8px;
   color:#eaffff;
   background:linear-gradient(135deg,rgba(0,145,190,.38),rgba(0,70,100,.34));

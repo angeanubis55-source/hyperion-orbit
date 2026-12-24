@@ -1,3 +1,4 @@
+import { buildHomebaseModules } from "../../SRC/DATA/HOMEBASE_MODULES.js";
 const rand = (a,b)=>a+Math.random()*(b-a);
 
 const dist2 = (ax,ay,bx,by)=>{ const dx=ax-bx, dy=ay-by; return dx*dx+dy*dy; };
@@ -925,15 +926,14 @@ export function getZoneSafeModules(WORLD) {
 
 
 
-  const modules = [
-    { id: "CENTRE_VRU", x: 9500, y: 5500, w: 571, h: 1155, spr: "CENTRE_VRU", questTerminal: true, oreTrade: true },
-  ];
+  // QG officiel au centre + 4 modules en croix (SRC/DATA/HOMEBASE_MODULES.js).
+  const modules = buildHomebaseModules("VRU", "HOME", 9500, 5500);
 
 
 
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
 
-  for (const m of modules.slice(0, 1)) {
+  for (const m of modules.filter(item => String(item.id).startsWith("CENTRE_"))) {
     minX = Math.min(minX, m.x - m.w / 2);
 
     minY = Math.min(minY, m.y - m.h / 2);
@@ -960,7 +960,8 @@ export function getZoneSafeModules(WORLD) {
 
   const margin = 800; // Zone autour de la base
 
-  const r = Math.hypot(halfW, halfH) + margin;
+  // Rayon d'origine conservé (calculé sur l'ancien CENTRE.png 571x1155).
+  const r = Math.hypot(571 / 2, 1155 / 2) + margin;
 
 
 
@@ -970,7 +971,10 @@ export function getZoneSafeModules(WORLD) {
 
   const BEACON = {
 
-    spr: "BEACON_VRU",
+    // Tourelles officielles : BEACON_SMALL_VRU = petite, BEACON_VRU = grande
+    // (même cadre 90x165, même centre : le rond ne bouge pas). Le motif se
+    // répète autour du cercle, ex. alterné : ["BEACON_VRU", "BEACON_SMALL_VRU"].
+    pattern: ["BEACON_VRU", "BEACON_SMALL_VRU", "BEACON_SMALL_VRU", "BEACON_SMALL_VRU"], // 1 grande + 3 petites (28 = 7 x 4)
 
 
 
@@ -1015,7 +1019,7 @@ export function getZoneSafeModules(WORLD) {
 
       y: zone.y + Math.sin(a) * rr,
 
-      spr: BEACON.spr,
+      spr: BEACON.pattern[i % BEACON.pattern.length],
 
 
 

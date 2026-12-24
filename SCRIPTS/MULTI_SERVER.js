@@ -37,9 +37,10 @@ import { tickQzRaid, getQzRaidState, qzRaidHomeReturnOpen, qzRaidJoinable, qzRai
 import { tickHadesRaid, getHadesRaidState, hadesRaidHomeReturnOpen, hadesRaidJoinable, hadesRaidIdle, dropHadesRaid, exportHadesRaid, importHadesRaid, hadesRaidKeepMs, hadesRaidContinueSpot } from "./HADES_RAID.js";
 import { tickWinterGate, getWinterGateState, persistWinterGate, winterGateRejoin, winterGateRejoinSpot } from "./WINTER_GATE.js";
 import { damagePlayerLayers } from "../COMBAT/COMBAT_RULES.js";
-import { handleAccountApi, getAccountGameplayData, verifyWsToken, recordPvpKill, recordPvpPetKill, awardNpcKill, awardPvpKill, flushNpcRewards, grantSundayModule, grantSundayTickets, grantSundayAmmo, grantStrikeConsolation, setFireworkLauncher, setMineLayer, consumeExtra, consumeTech, consumeBootyKey, grantBootyStock, grantBootySpecial, listFriends, friendFollowers, findUserByPseudo, hasFriendRequest, isBlockedBy, clanIdOfUser, clanTagOfUser, clanMemberUserIds, setClanPresenceProvider, setClanBasesProvider, onClanTagRenamed, recordClanWarKill, adminGiveCredits, adminGiveExperience, adminGiveHonor, adminGiveModule, adminGiveTitle, adminListAccounts, adminDebugAccount, adminDeleteAccount, adminResetGalaxyGate, adminGiveGalaxyGate, adminDroneDesigns, adminGiveDroneDesign, adminShipFamilies, adminCatalog, adminInventory, adminGiveItem, adminAdjustStock, adminRemoveOwned, adminSetPosition, adminRename, adminSetFaction, adminResetPassword, adminGenerateAccount, appendPlayerLogs, adminPlayerLogs, adminLogAction, adminActionLog, adminStats } from "./ACCOUNT_SERVER.js";
+import { handleAccountApi, getAccountGameplayData, verifyWsToken, recordPvpKill, recordPvpPetKill, awardNpcKill, awardPvpKill, flushNpcRewards, grantSundayModule, grantSundayTickets, grantSundayAmmo, grantStrikeConsolation, setFireworkLauncher, setMineLayer, consumeExtra, consumeTech, spendBaseRepairCredits, consumeBootyKey, grantBootyStock, grantBootySpecial, listFriends, friendFollowers, findUserByPseudo, hasFriendRequest, isBlockedBy, clanIdOfUser, clanTagOfUser, clanMemberUserIds, setClanPresenceProvider, setClanBasesProvider, onClanTagRenamed, recordClanWarKill, adminGiveCredits, adminGiveExperience, adminGiveHonor, adminGiveModule, adminGiveTitle, adminListAccounts, adminDebugAccount, adminDeleteAccount, adminResetGalaxyGate, adminGiveGalaxyGate, adminDroneDesigns, adminGiveDroneDesign, adminShipFamilies, adminCatalog, adminInventory, adminGiveItem, adminAdjustStock, adminRemoveOwned, adminSetPosition, adminRename, adminSetFaction, adminResetPassword, adminGenerateAccount, appendPlayerLogs, adminPlayerLogs, adminLogAction, adminActionLog, adminStats } from "./ACCOUNT_SERVER.js";
 import { pilotSkillMults } from "../SRC/DATA/PILOT_SKILLS.js";
 import { techKeyForSkill } from "../SRC/DATA/TECHS.js";
+import { BASE_REPAIR, baseRepairCost } from "../SRC/DATA/HOMEBASE_MODULES.js";
 import { combatProfile, validateCombatHit, syncDeclaredFormation, accountWithFormation } from "./COMBAT_PROFILE.js";
 import { profileAbilityCooldown } from "../DRONE/DRONE_DESIGNS.js";
 import { CORROSIVE_PEN_SEC, CORROSIVE_PEN_BONUS } from "../SRC/DATA/SHIP_EXTRAS.js";
@@ -1921,6 +1922,25 @@ const MINE_NO_PVP_MAPS = PVP_OFF_MAPS;
 const cpuCloakPaid = new Set();
 // Techs : 1 unité du stock (assemblage) par activation acceptée. Refus :
 // skillDenied (le client annule son effet local) + stock exact.
+// Stations de réparation des bases de firme (x-1 / x-8) : position et firme
+// lues dans MAPS/<map>/SPAWNS.js (modules REPAIR_<FIRME>), une fois par carte.
+const BASE_REPAIR_MAPS = new Set(["1-1", "1-8", "2-1", "2-8", "3-1", "3-8"]);
+const baseRepairSpots = new Map(); // map -> Promise<{ x, y, faction } | null>
+function baseRepairSpot(map) {
+  const key = String(map || "").toLowerCase();
+  if (!BASE_REPAIR_MAPS.has(key)) return Promise.resolve(null);
+  if (!baseRepairSpots.has(key)) {
+    baseRepairSpots.set(key, Promise.all([import(`../MAPS/${key}/WORLD.js`), import(`../MAPS/${key}/SPAWNS.js`)])
+      .then(([{ WORLD }, spawns]) => {
+        const module = (spawns.getZoneSafeModules?.(WORLD)?.modules || [])
+          .find(m => /^REPAIR_(MMO|EIC|VRU)$/.test(String(m?.id || "")));
+        return module ? { x: Number(module.x) || 0, y: Number(module.y) || 0, faction: String(module.id).slice(7).toLowerCase() } : null;
+      })
+      .catch(() => null));
+  }
+  return baseRepairSpots.get(key);
+}
+
 function payTechUse(ws, accountId, skill) {
   const key = techKeyForSkill(skill);
   if (!key) return true;
@@ -5474,6 +5494,44 @@ if (!payTechUse(ws, accountId, skill)) return;
           try { ws.send(JSON.stringify({ t: "stationReject", reason: String(res.reason || "Annulation refusée.") })); } catch {}
         }
       } catch {}
+      return;
+    }
+    if (msg.t === "baseRepair") {
+      const reply = (obj) => { try { if (ws.readyState === 1) ws.send(JSON.stringify(obj)); } catch {} };
+      const deny = (reason) => reply({ t: "baseRepairDenied", reason });
+      if (!authed || !accountId || state.instance === true) { deny("Connecte-toi pour réparer."); return; }
+      const now = Date.now();
+      if (now < Number(state._baseRepairAt || 0) + BASE_REPAIR.cooldownMs) return;
+      state._baseRepairAt = now;
+      const map = mapOfKey(String(mapId || ""));
+      baseRepairSpot(map).then((spot) => {
+        if (!spot) { deny("Pas de station de réparation ici."); return; }
+        const room = rooms.get(rk());
+        if (!room || !room.has(id)) { deny("Réparation indisponible."); return; }
+        // Profil de combat à jour (PV / bouclier max, compte et firme), comme
+        // avant chaque soin de compétence.
+        try { refreshCombatProfile(state, accountId, mapId); } catch {}
+        const faction = String(state?._account?.faction || "").toLowerCase();
+        if (faction !== spot.faction) { deny("Station réservée à sa firme."); return; }
+        if (state.dead === true || state.pvpDead === true || !(Number(state.hp) > 0)) { deny("Vaisseau détruit."); return; }
+        if (state._posOk !== true || Math.hypot(Number(state.x) - spot.x, Number(state.y) - spot.y) > BASE_REPAIR.range) {
+          deny("Approche-toi de la station de réparation."); return;
+        }
+        const hpMax = Math.max(0, Number(state.hpMax) || 0);
+        const shMax = Math.max(0, Number(state.shMax) || 0);
+        const { missHp, missSh, cost } = baseRepairCost(state.hp, hpMax, state.sh, shMax);
+        if (!(missHp > 0) && !(missSh > 0)) { deny("Vaisseau déjà en parfait état."); return; }
+        const paid = spendBaseRepairCredits(accountId, cost);
+        if (!paid.ok) { reply({ t: "baseRepairDenied", reason: paid.reason, cost }); return; }
+        state.hp = hpMax;
+        state.sh = shMax;
+        // Canal soin habituel : le jeu adopte les PV serveur (healSeq) et
+        // affiche les +X, visibles aussi par les autres joueurs.
+        if (missHp > 0) emitAbilityEvent(room, { t: "skillFx", skill: "ability_base_repair", phase: "heal", by: id, target: id, amount: missHp, at: now, until: now });
+        if (missSh > 0) emitAbilityEvent(room, { t: "skillFx", skill: "ability_base_repair", phase: "heal", by: id, target: id, amount: missSh, shield: true, at: now, until: now });
+        reply({ t: "baseRepairOk", cost, credits: paid.credits, revision: paid.revision, hp: missHp, sh: missSh });
+        try { console.log(`[multi:base] réparation ${state.pseudo || id} sur ${map} : ${cost} crédits`); } catch {}
+      }).catch(() => deny("Réparation indisponible."));
       return;
     }
     if (msg.t === "stationRepair") {

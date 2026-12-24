@@ -486,6 +486,12 @@ function pageMaps() {
     card("Niveau requis — maps spéciales", table(["Maps", "Accès"], special.map(([m, l]) => [`<b>${m}</b>`, gold(l)]))),
     card("Bases et comptoirs", list([
       "Chaque firme a une base en X-1 et en X-8 : réparation, comptoir, zone sûre.",
+      "<b>QG :</b> au centre de la base, ouvre le Classement.",
+      "<b>Donneur de quêtes :</b> le terminal de quêtes.",
+      "<b>Raffinerie :</b> le comptoir de vente des minerais.",
+      "<b>Station de réparation :</b> coque et bouclier remis à 100 % pour 1 000 000 crédits, prix fixe. Bouton inactif tant que le vaisseau est intact.",
+      "<b>Hangar :</b> ouvre Hangars & Équipement.",
+      "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.",
       "La map pirate 5-2 a son comptoir.",
       "Le BOT choisit la base de vente la plus proche (ou celle que tu imposes dans l'onglet Soute).",
     ])),

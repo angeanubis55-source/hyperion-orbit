@@ -1208,6 +1208,33 @@ export function awardNpcKill(accountId, npcType, mapId, rewardPercent, ownsKill,
   }
 }
 
+// Réparation payante en base de firme (MULTI_SERVER valide position, firme
+// et PV) : débit passé par le même cache que les récompenses NPC, sinon leur
+// prochaine écriture groupée écraserait la dépense.
+export function spendBaseRepairCredits(accountId, amount) {
+  initAccountDb();
+  const uid = String(accountId || "");
+  const cost = Math.max(0, Math.ceil(Number(amount) || 0));
+  if (!uid) return { ok: false, reason: "Compte introuvable." };
+  try {
+    const entry = npcRewardAccount(uid);
+    if (!entry) return { ok: false, reason: "Compte introuvable." };
+    const data = entry.data;
+    const before = Math.max(0, Math.floor(Number(data.credits) || 0));
+    if (before < cost) return { ok: false, reason: "Crédits insuffisants.", credits: before };
+    data.credits = before - cost;
+    const now = Date.now();
+    const revision = entry.revision + 1;
+    entry.revision = revision;
+    data.revision = revision;
+    data.updatedAt = now;
+    entry.dirtySince ||= now;
+    return { ok: true, credits: data.credits, revision };
+  } catch {
+    return { ok: false, reason: "Erreur serveur." };
+  }
+}
+
 function sessionKey(token) {
   return sha256hex(`session::${String(token || "")}`);
 }

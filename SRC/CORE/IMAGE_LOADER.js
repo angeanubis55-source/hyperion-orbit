@@ -142,5 +142,23 @@ export function createImageLoader({
     return new Promise((resolve) => idleWaiters.add(resolve));
   }
 
-  return { load, getCached, isReady, computeDpr, onProgress, whenIdle, snapshot };
+  // Oublie une image (mémoire décodée rendue au navigateur). Une image
+  // encore en file d'attente en est retirée ; en cours de chargement, son
+  // onload/onerror terminera normalement le compteur.
+  function release(src) {
+    const img = IMG_CACHE.get(src);
+    if (!img) return;
+    const waiting = IMG_QUEUE.findIndex((job) => job.src === src);
+    if (waiting >= 0) {
+      const [job] = IMG_QUEUE.splice(waiting, 1);
+      IMG_DONE++;
+      job.resolve(null);
+    }
+    IMG_CACHE.delete(src);
+    IMG_PROMISE.delete(src);
+    if (waiting >= 0 || img.complete) img.removeAttribute("src");
+    notify(src);
+  }
+
+  return { load, getCached, isReady, computeDpr, onProgress, whenIdle, snapshot, release };
 }
