@@ -4,7 +4,7 @@ import { clamp } from "../SRC/CORE/COLLISION.js";
 
 export function getMinimapPortalColors(portal, isReturn = false) {
   if (isReturn) return { stroke: "rgba(255,178,92,0.9)", fill: "rgba(255,178,92,0.95)" };
-  if (["low", "qz", "hades"].includes(String(portal?.toMap || "").toLowerCase())) {
+  if (["low", "qz"].includes(String(portal?.toMap || "").toLowerCase())) {
     return { stroke: "rgba(190,96,255,0.95)", fill: "rgba(210,130,255,1)" };
   }
   if (Number(portal?.shortcutCreditCost || 0) > 0) {
@@ -111,6 +111,16 @@ function minimapStaticKey(world, portals, isZoneMap, safeZone, returnPortal, wid
   ].join("|");
 }
 
+// Lettre grecque des Galaxy Gates (affichée au centre du portail sur la minimap).
+const MINIMAP_GATE_GREEK = Object.freeze({
+  alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "ε",
+  zeta: "ζ", kappa: "κ", lambda: "λ", omicron: "ο",
+  // Gates spéciales : Kronos = Chi (Chronos, le temps), Hades = Psi (les âmes),
+  // Awakened = Oméga (la fin, la destruction), Nosta = Thêta (le cercle
+  // sans fin, comme ses vagues infinies).
+  kronos: "Χ", hades: "Ψ", awakened: "Ω", eternal: "Θ",
+});
+
 function drawMinimapStatic(cctx, cw, ch, world, portals, isZoneMap, safeZone, returnPortal, rallyZone, walls, outline) {
   cctx.clearRect(0, 0, cw, ch);
   cctx.fillStyle = "rgba(255,255,255,0.04)";
@@ -133,7 +143,23 @@ function drawMinimapStatic(cctx, cw, ch, world, portals, isZoneMap, safeZone, re
       cctx.beginPath();
       cctx.arc(x, y, radius, 0, Math.PI * 2);
       cctx.stroke();
-      // Destination au-dessus du portail (ex : 4-4, LOW, ALPHA).
+      // Portails GG à nom grec (bases X-1) : la lettre grecque au centre
+      // du cercle, à la place de l'étiquette.
+      const greek = MINIMAP_GATE_GREEK[String(portal?.toMap || "").trim().toLowerCase()];
+      if (greek) {
+        cctx.save();
+        cctx.font = "italic 700 11px Georgia, 'Times New Roman', serif";
+        cctx.textAlign = "center";
+        cctx.textBaseline = "middle";
+        cctx.lineWidth = 3;
+        cctx.strokeStyle = "rgba(3,12,20,0.9)";
+        cctx.fillStyle = colors.stroke;
+        cctx.strokeText(greek, x, y + 0.5);
+        cctx.fillText(greek, x, y + 0.5);
+        cctx.restore();
+        continue;
+      }
+      // Destination au-dessus du portail (ex : 4-4, LOW).
       const dest = String(portal?.label || portal?.toMap || "").trim().toUpperCase();
       if (dest) {
         // Portail voisin tout proche (ex : les 2 portails de fin de phase

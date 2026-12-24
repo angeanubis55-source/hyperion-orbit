@@ -359,9 +359,9 @@ export function getZonePortals(WORLD) {
 
       id: "p_11_to_delta",
 
-      x: 9288,
+      x: 6854,
 
-      y: 2800,
+      y: 5639,
 
       r: 260,
 
@@ -423,9 +423,9 @@ export function getZonePortals(WORLD) {
 
       id: "p_11_to_epsilon",
 
-      x: 7739,
+      x: 7182,
 
-      y: 3104,
+      y: 4215,
 
       r: 260,
 
@@ -487,9 +487,9 @@ export function getZonePortals(WORLD) {
 
       id: "p_11_to_zeta",
 
-      x: 8239,
+      x: 8215,
 
-      y: 2334,
+      y: 3182,
 
       r: 260,
 
@@ -551,9 +551,9 @@ export function getZonePortals(WORLD) {
 
       id: "p_11_to_kappa",
 
-      x: 7150,
+      x: 9639,
 
-      y: 4875,
+      y: 2854,
 
       r: 260,
 
@@ -615,9 +615,9 @@ export function getZonePortals(WORLD) {
 
       id: "p_11_to_lambda",
 
-      x: 6905,
+      x: 6380,
 
-      y: 6069,
+      y: 6574,
 
       r: 260,
 
@@ -679,9 +679,9 @@ export function getZonePortals(WORLD) {
 
       id: "p_11_to_omicron",
 
-      x: 5700,
+      x: 6285,
 
-      y: 4600,
+      y: 4758,
 
       r: 260,
 
@@ -743,8 +743,8 @@ export function getZonePortals(WORLD) {
     // construite (posée) ou en cours, comme les autres Galaxy Gates.
     {
       id: "p_31_to_hades",
-      x: 4200,
-      y: 2200,
+      x: 7167,
+      y: 3167,
       r: 260,
       toMap: "hades",
       toPortal: "p_hades_return",
@@ -753,9 +753,9 @@ export function getZonePortals(WORLD) {
 
       id: "p_11_to_kronos",
 
-      x: 6290,
+      x: 8758,
 
-      y: 3756,
+      y: 2285,
 
       r: 260,
 
@@ -767,9 +767,9 @@ export function getZonePortals(WORLD) {
 
       id: "p_11_to_awakened",
 
-      x: 4761,
+      x: 6601,
 
-      y: 5446,
+      y: 2601,
 
       r: 260,
 
@@ -831,9 +831,9 @@ export function getZonePortals(WORLD) {
 
       id: "p_31_to_eternal",
 
-      x: 5500,
+      x: 10574,
 
-      y: 3500,
+      y: 2380,
 
       r: 260,
 
