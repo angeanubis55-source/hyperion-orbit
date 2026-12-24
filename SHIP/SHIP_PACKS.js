@@ -715,7 +715,24 @@ export function getShipFamilyId(shipId) {
   return family || id;
 }
 
+// ------------------------------------------------------------
+// ✅ Module 2.0 : modules roulette propres aux créations originales.
+// Famille de modules commune "module_v2" : un Module 2.0 se monte sur
+// Scarlet Fang ou Azure Talon, et ces deux vaisseaux n'acceptent que lui.
+// ------------------------------------------------------------
+export const MODULE_V2_FAMILY = "module_v2";
+export const MODULE_V2_SHIPS = Object.freeze(["scarlet_fang", "azure_talon"]);
+// Famille de modules acceptée par un vaisseau (à comparer avec familyId).
+export function getShipModuleFamilyId(shipId) {
+  const family = getShipFamilyId(shipId);
+  return MODULE_V2_SHIPS.includes(family) ? MODULE_V2_FAMILY : family;
+}
+export function isModuleV2(module) {
+  return String(module?.familyId || "") === MODULE_V2_FAMILY;
+}
+
 export function getShipFamilyName(familyId) {
+  if (String(familyId || "") === MODULE_V2_FAMILY) return "Module 2.0";
   const pack = getShipPackById(familyId);
   if (pack?.name) return String(pack.name).replace(/^Vaisseau:\s*/i, "");
   return humanizeShipId(familyId);

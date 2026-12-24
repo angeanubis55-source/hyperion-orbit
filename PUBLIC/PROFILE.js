@@ -41,7 +41,7 @@ import { EXTRA_TYPES, extraStock } from "../SRC/DATA/EXTRAS.js";
 import { BOOTY_KEY_TYPES, bootyKeyStock } from "../SRC/DATA/BOOTY.js";
 import { TECH_TYPES } from "../SRC/DATA/TECHS.js";
 import { getPetDesign } from "../PET/PET_DESIGNS.js";
-import { SHIP_PACKS, getShipFamilyId, getShipFamilyIds, getShipFamilyMembers, getShipFamilyName, getShipDesignBaseId, getShipDesignIds, getShipPackById } from "../SHIP/SHIP_PACKS.js";
+import { SHIP_PACKS, MODULE_V2_FAMILY, getShipModuleFamilyId, getShipFamilyId, getShipFamilyIds, getShipFamilyMembers, getShipFamilyName, getShipDesignBaseId, getShipDesignIds, getShipPackById } from "../SHIP/SHIP_PACKS.js";
 import { getShipBonusInfo } from "../SHIP/SHIP_BONUSES.js";
 import { getAbilitiesForShip, getAbilityInfo, policeAbilityIds, abilityShipKeyFor, formatAbilityTiming } from "../SHIP/SHIP_ABILITIES.js";
 import { SHIP_ITEM_DIR, SHIP_ITEM_FULL_IDS, SHIP_ITEM_TRAIT_IDS, SHIP_TRAIT_DIR } from "../SHIP/SHIP_ITEMS.js";
@@ -423,7 +423,7 @@ function advisorStatChips(module, hullMult = 1) {
 
 function advisorModuleName(module) {
   const rarity = moduleRarityMeta(module);
-  return `<img class="advisorModIcon" src="${escapeHtml(moduleIconSrc(module?.type, module?.tier))}" alt="" />`
+  return `<img class="advisorModIcon" src="${escapeHtml(moduleIconSrc(module?.type, module?.tier, module?.familyId))}" alt="" />`
     + `<span class="advisorModName"><strong style="color:${moduleTypeColor(module?.type)};">${escapeHtml(`${String(module?.type || "").toUpperCase()} ${String(module?.tier || "").toUpperCase()}`)}</strong>`
     + ` <small style="color:${escapeHtml(rarity.color)};">${escapeHtml(rarity.name)}</small></span>`;
 }
@@ -458,7 +458,7 @@ function moduleAdvisorHtml(currentUser) {
     moduleAdvisorState.hangarId = (hangars.find((h) => h.active) || hangars[0]).id;
   }
   const hangar = hangars.find((h) => h.id === moduleAdvisorState.hangarId);
-  const family = getShipFamilyId(hangar.shipId);
+  const family = getShipModuleFamilyId(hangar.shipId);
   const allModules = Array.isArray(currentUser?.inventory?.shipModules) ? currentUser.inventory.shipModules : [];
   const modules = allModules.filter((m) => moduleFamilyId(m) === family);
   const cfg = Number(hangar.activeConfig) === 2 ? "2" : "1";
@@ -468,7 +468,7 @@ function moduleAdvisorHtml(currentUser) {
 
   const shipOptions = hangars.map((h) => {
     const name = getShipFamilyName(getShipFamilyId(h.shipId));
-    const count = allModules.filter((m) => moduleFamilyId(m) === getShipFamilyId(h.shipId)).length;
+    const count = allModules.filter((m) => moduleFamilyId(m) === getShipModuleFamilyId(h.shipId)).length;
     return `<option value="${escapeHtml(h.id)}"${h.id === hangar.id ? " selected" : ""}>${escapeHtml(`${name}${h.active ? " (actif)" : ""} · ${count} module${count > 1 ? "s" : ""}`)}</option>`;
   }).join("");
   const seg = (group, entries, current) => `<div class="advisorSeg" role="group">${Object.entries(entries).map(([id, label]) =>
@@ -1132,6 +1132,11 @@ const MODULE_ICONS = {
   "spc-x1": ITEM_ICON_BASE + "SPCX1.png",
   "spc-x2": ITEM_ICON_BASE + "SPCX2.png",
   "spc-x3": ITEM_ICON_BASE + "SPCX3.png",
+  // Module 2.0 (Scarlet Fang / Azure Talon) : même image pour tous les tiers.
+  "hp-v2": ITEM_ICON_BASE + "HPV2.png",
+  "shd-v2": ITEM_ICON_BASE + "SHDV2.png",
+  "dmg-v2": ITEM_ICON_BASE + "DMGV2.png",
+  "spc-v2": ITEM_ICON_BASE + "SPCV2.png",
 };
 
 const MODULE_STAT_ICONS = Object.freeze({
@@ -1159,7 +1164,8 @@ function moduleTypeColor(type) {
   return ({ hp: "#00ff88", shd: "#55aaff", dmg: "#ff5566", spc: "#ffd45a" })[String(type || "").toLowerCase()] || "#ffffff";
 }
 
-function moduleIconSrc(type, tier) {
+function moduleIconSrc(type, tier, familyId = null) {
+  if (familyId === MODULE_V2_FAMILY) return MODULE_ICONS[`${type}-v2`] || FALLBACK_ICON;
   return MODULE_ICONS[`${type}-${tier}`] || FALLBACK_ICON;
 }
 // Pré-décodage des 12 icônes de modules : évite le freeze quand le rail
@@ -1170,10 +1176,10 @@ function preloadModuleIcons() {
   moduleIconsPreloaded = true;
   try {
     for (const type of ["hp", "shd", "dmg", "spc"]) {
-      for (const tier of ["x1", "x2", "x3"]) {
+      for (const tier of ["x1", "x2", "x3", "v2"]) {
         const img = new Image();
         try { img.decoding = "async"; } catch {}
-        img.src = moduleIconSrc(type, tier);
+        img.src = tier === "v2" ? moduleIconSrc(type, tier, MODULE_V2_FAMILY) : moduleIconSrc(type, tier);
       }
     }
   } catch {}
@@ -1215,11 +1221,13 @@ function formatStatLabel(stat) {
 
 function moduleFamilyId(module) {
   if (module?.familyId) return String(module.familyId);
-  return getShipFamilyId(module?.shipId);
+  return getShipModuleFamilyId(module?.shipId);
 }
 
 function familyBaseShipId(familyId) {
   const family = String(familyId || "");
+  // Module 2.0 : aperçu du Scarlet Fang.
+  if (family === MODULE_V2_FAMILY) return "scarlet_fang";
   if (getShipPack(family)) return family;
   const members = getShipFamilyMembers().get(family) || [];
   let best = members[0] || family;
@@ -1294,6 +1302,13 @@ function shipPreviewSrc(shipId, frameIndex = 20) {
   // goliath_crimson n'a pas de png items -> frame 20.png en boutique.
   const forcedFile = SHIP_PREVIEW_FILE_OVERRIDES[String(key || "").toLowerCase()];
   const frames = Number(pack?.frames || 1);
+  // Les index de frame sont pensés pour les sprites officiels (image 1 vers
+  // la gauche, angleOffset π). Une coque orientée autrement (créations
+  // originales, image 1 vers la droite) est décalée pour garder la même pose.
+  if (pack && frames > 1) {
+    const offset = Number(pack.angleOffset ?? Math.PI) || 0;
+    frameIndex += Math.round((offset - Math.PI) / (Math.PI * 2) * (frames === 33 ? 32 : frames));
+  }
   if (forcedFile == null && pack && frames > 1) {
     const idx = ((frameIndex % frames) + frames) % frames;
     const first = Number(pack.firstNumber || 1);
@@ -1765,7 +1780,7 @@ function inventoryItemIcon(entry) {
   if (entry.kind === "pet") return getPetSpritePath(entry.pet, 21);
   if (entry.kind === "droneDesign") return entry.design?.icon || FALLBACK_ICON;
   if (entry.kind === "droneFormation") return entry.formation?.icon || FALLBACK_ICON;
-  if (entry.kind === "module") return moduleIconSrc(entry.module?.type, entry.module?.tier);
+  if (entry.kind === "module") return moduleIconSrc(entry.module?.type, entry.module?.tier, entry.module?.familyId);
   if (entry.kind === "equipment") return iconForItem(entry.item, entry.category);
   if (entry.kind === "tech") return entry.tech?.art || entry.tech?.icon || FALLBACK_ICON;
   if (entry.kind === "ammo") {
@@ -1882,7 +1897,7 @@ function inventoryModuleCardHtml(entry) {
     const cls = pct > 0 ? "invModPos" : pct < 0 ? "invModNeg" : "invModLine";
     return `<span class="${cls}">${escapeHtml(`${sign}${formatNumber(pct)}% ${formatStatLabel(bonus?.stat)}`)}</span>`;
   }).join("") : `<span class="invModLine">Aucun bonus</span>`;
-  return `<img class="invModIcon" src="${escapeHtml(moduleIconSrc(module?.type, module?.tier))}" alt="" />`
+  return `<img class="invModIcon" src="${escapeHtml(moduleIconSrc(module?.type, module?.tier, module?.familyId))}" alt="" />`
     + `<img class="invModShip" src="${escapeHtml(shipPreviewSrc(module?.shipId))}" alt="" />`
     + `<span class="invModStats">${stats}</span>`;
 }
@@ -3199,7 +3214,7 @@ function renderExtrasRoulette(user, host = null) {
       return `
         <div class="moduleHistoryRow">
           <span class="moduleHistoryIndex">${formatNumber(number)}</span>
-          <img src="${moduleIconSrc(module?.type, module?.tier)}" alt="" class="moduleHistoryModImg" />
+          <img src="${moduleIconSrc(module?.type, module?.tier, module?.familyId)}" alt="" class="moduleHistoryModImg" />
           <img src="${familyShipImg}" alt="" class="moduleHistoryShipImg" />
           <div class="moduleHistoryMeta">
             <strong class="moduleHistoryName"><span class="moduleHistoryModName" data-mtype="${escapeHtml(String(module?.type || "").toLowerCase())}" style="color:${moduleTypeColor(module?.type)};">${escapeHtml(String(module?.type || "module").toUpperCase())}-${escapeHtml(String(module?.tier || "x1").toUpperCase())}</span><span style="color:#ffffff;"> &nbsp;—&nbsp; </span><span style="color:#ffffff;">${escapeHtml(getShipFamilyName(familyId))}</span><span style="color:#ffffff;"> &nbsp;—&nbsp; </span><span class="moduleHistoryRarity" style="color:${rarity.color};font-weight:700;">${escapeHtml(rarity.name)}</span><span style="color:#ffffff;"> &nbsp;—&nbsp; </span><time class="moduleHistoryDate">${escapeHtml(obtainedAt)}</time></strong>
@@ -6278,7 +6293,7 @@ function updateFitDropHighlights() {
   // Modules roulette : ne surligne que si la famille correspond au hangar en cours.
   if (compatibleTypes.has("shipMods")) {
     const hangar = (user?.hangars || []).find((x) => x?.id === fitState.hangarId);
-    const shipFamily = hangar ? getShipFamilyId(hangar.shipId) : null;
+    const shipFamily = hangar ? getShipModuleFamilyId(hangar.shipId) : null;
     const allModules = Array.isArray(user?.inventory?.shipModules) ? user.inventory.shipModules : [];
     const anyCompatible = draggedIds.some((id) => {
       if (!isRouletteModuleId(id)) return false;
@@ -6444,7 +6459,7 @@ function equipSelectedInventoryItems(preferredSlotType = null) {
   if (!preferredSlotType || preferredSlotType === "shipMods") {
     const allModules = Array.isArray(user?.inventory?.shipModules) ? user.inventory.shipModules : [];
     const hangar = (user?.hangars || []).find((x) => x?.id === fitState.hangarId);
-    const shipFamily = hangar ? getShipFamilyId(hangar.shipId) : null;
+    const shipFamily = hangar ? getShipModuleFamilyId(hangar.shipId) : null;
     const moduleIds = selected.filter((itemId) => slotTypeForItem(itemId) === "shipMods");
     let blockedSameType = null;
     let blockedFamily = false;
@@ -6547,7 +6562,7 @@ function isItemAllowedInSlot(slotType, itemId) {
     if (!module) return true;
     const hangar = (user?.hangars || []).find((x) => x?.id === fitState.hangarId);
     if (!hangar) return true;
-    return moduleFamilyId(module) === getShipFamilyId(hangar.shipId);
+    return moduleFamilyId(module) === getShipModuleFamilyId(hangar.shipId);
   }
 
   const it = findCatalogItem(itemId);
@@ -7390,7 +7405,7 @@ function renderShipModulesList() {
   }
 
   const all = Array.isArray(u?.inventory?.shipModules) ? u.inventory.shipModules : [];
-  const shipFamily = getShipFamilyId(h.shipId);
+  const shipFamily = getShipModuleFamilyId(h.shipId);
   const familyList = all.filter(m => moduleFamilyId(m) === shipFamily);
   const list = familyList.filter(m => moduleMatchesFilter(m, fitModuleFilter));
 

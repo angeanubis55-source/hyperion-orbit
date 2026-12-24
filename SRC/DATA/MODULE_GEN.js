@@ -19,7 +19,7 @@ import {
   getStatMaxPct,
 } from "./MODULE_DROPS.js";
 import { CATALOG } from "../CORE/CATALOG.js";
-import { getShipFamilyId } from "../../SHIP/SHIP_PACKS.js";
+import { MODULE_V2_FAMILY, MODULE_V2_SHIPS, getShipModuleFamilyId } from "../../SHIP/SHIP_PACKS.js";
 
 function randInt(min, max) {
   min = Math.ceil(min);
@@ -55,9 +55,12 @@ export function generateShipModule(user, opts = {}) {
   const ships = (Array.isArray(opts.ships) ? opts.ships
     : Array.isArray(CATALOG?.ships) ? CATALOG.ships : [])
     .filter((s) => String(s?.ship?.id || "").toLowerCase() !== "police" && !s?.shopHidden);
-  const shipPick = ships.length ? ships[randInt(0, ships.length - 1)] : null;
-  const shipId = opts.shipId || shipPick?.ship?.id || "UnknownShip";
-  const familyId = opts.familyId || getShipFamilyId(shipId);
+  // Module 2.0 (Scarlet Fang / Azure Talon) : une case de plus dans le
+  // tirage, même chance qu'un vaisseau de la boutique.
+  const shipPool = [...ships.map((s) => ({ shipId: s?.ship?.id })), { shipId: MODULE_V2_SHIPS[0], v2: true }];
+  const shipPick = shipPool[randInt(0, shipPool.length - 1)];
+  const shipId = opts.shipId || shipPick?.shipId || "UnknownShip";
+  const familyId = opts.familyId || (!opts.shipId && shipPick?.v2 ? MODULE_V2_FAMILY : getShipModuleFamilyId(shipId));
 
   // Malus (borne basse) fixé par le tier. Le cap positif dépend de la
   // COULEUR du module et de la stat tirée (getStatMaxPct).
@@ -113,7 +116,7 @@ export function generateShipModule(user, opts = {}) {
     type,
     bonuses,
     rarity,
-    iconKey: `${type}-${tier}`,
+    iconKey: familyId === MODULE_V2_FAMILY ? `${type}-v2` : `${type}-${tier}`,
     createdAt: now,
     rerolls: 0,
     rerollCredits: 0,

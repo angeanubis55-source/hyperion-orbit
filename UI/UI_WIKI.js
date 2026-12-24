@@ -5,7 +5,7 @@
 // (boutique, NPC, gates, minerais...) : ils suivent tout seuls les
 // changements d'équilibrage. Seuls les guides sont rédigés à la main.
 //
-// WIKI_SYNC — dernier passage complet sur le wiki : version 0.811 (22/12/2026).
+// WIKI_SYNC — dernier passage complet sur le wiki : version 0.838 (24/12/2026).
 // Couvre les patch notes jusqu'à la Version 783 : Low restructurée et
 // instanciée par groupe, QZ de groupe (Gygerim), reprise des raids et des
 // groupes après redémarrage, condition bot « Allié du groupe sous »,
@@ -22,13 +22,18 @@
 // tirs des Emperor), bot en Galaxy Gates (mode réparation, Hades, aucune
 // récompense d'objet au bot), refonte des récompenses de fin de GG
 // (wiki DarkOrbit, minerais en fourchettes, disques de log, clés vertes).
-// Prochaine grosse mise à jour : repartir des changements APRÈS 0.811
+// 812-838 : bases X-1/X-8 (modules officiels, boutons, réparation),
+// lettres grecques des portails GG sur la minimap, spectacle de feux
+// d'artifice (portail au centre des X-2), zone de non-agression immédiate
+// après un saut, créations originales Scarlet Fang / Azure Talon
+// (assemblage, modules ×1,35 / ×1,65) et Module 2.0.
+// Prochaine grosse mise à jour : repartir des changements APRÈS 0.838
 // (git log / diff depuis le commit qui contient ce marqueur), puis
 // remonter ce numéro. Les textes ajoutés sont aussi à traduire (SRC/I18N).
-export const WIKI_SYNC_VERSION = "0.811";
+export const WIKI_SYNC_VERSION = "0.838";
 
 import { CATALOG } from "../SRC/CORE/CATALOG.js";
-import { SHIP_PACKS, getShipDesignBaseId, getShipDesignIds, isRemovedShipPack } from "../SHIP/SHIP_PACKS.js";
+import { SHIP_PACKS, MODULE_V2_SHIPS, getHullModuleMult, getShipDesignBaseId, getShipDesignIds, isRemovedShipPack } from "../SHIP/SHIP_PACKS.js";
 import { SHIP_THUMB_IDS, SHIP_THUMB_DIR } from "../SHIP/SHIP_THUMBS.js";
 import { NPC_TYPES } from "../NPC/NPC_TYPES.js";
 import { resolveNpcReward } from "../NPC/NPC_BALANCE.js";
@@ -225,11 +230,23 @@ function pageVaisseaux() {
     ...(neonRecipe.costs?.credits ? [`${gold(money(neonRecipe.costs.credits))} <span>crédits</span>`] : []),
     ...Object.entries(neonRecipe.costs?.resources || {}).map(([id, q]) => `${gold(num(q))} <span>${esc(getResourceName(id, q))}</span>`),
   ].join(" · ") : "";
+  // Vaisseaux d'assemblage (masqués de la boutique) : pas de prix.
+  const craftShipIds = new Set(CRAFTING_RECIPES.flatMap((r) => Object.keys(r.output?.ships || {})));
+  const craftOnly = (p) => craftShipIds.has(p.id) && findCatalogItem(`ship_${p.id}`)?.shopHidden === true;
   const rows = ships.map((p) => [
     img(shipIcon(p), "wikiIco wikiIcoShip", shipSprite(p)), `<b>${esc(p.name)}</b>`, gold(num(p.hp)), num(p.speed),
     num(p.slots?.lasers), num(p.slots?.gens), num(p.slots?.extras), num(p.slots?.shipMods),
-    num(getShipDesignIds(p.id).length), p.id === "phoenix_bleu" ? "Départ" : gold(money(p.price)),
+    num(getShipDesignIds(p.id).length), p.id === "phoenix_bleu" ? "Départ" : craftOnly(p) ? "Assemblage" : gold(money(p.price)),
   ]);
+  // Créations originales : Scarlet Fang / Azure Talon (Module 2.0).
+  const originals = MODULE_V2_SHIPS.map((id) => SHIP_PACKS.find((p) => p.id === id)).filter(Boolean);
+  const origRecipe = CRAFTING_RECIPES.find((r) => r.output?.ships?.[MODULE_V2_SHIPS[0]]);
+  const origCost = origRecipe ? [
+    ...(origRecipe.costs?.credits ? [`${gold(money(origRecipe.costs.credits))} <span>crédits</span>`] : []),
+    ...Object.entries(origRecipe.costs?.resources || {}).map(([id, q]) => `${gold(num(q))} <span>${esc(getResourceName(id, q))}</span>`),
+  ].join(" · ") : "";
+  const origRows = originals.map((p) => [img(shipSprite(p), "wikiIco wikiIcoShip"), `<b>${esc(p.name)}</b>`, gold(num(p.hp)), num(p.speed),
+    num(p.slots?.lasers), num(p.slots?.gens), gold(`×${frNum(getHullModuleMult(p.id), { maximumFractionDigits: 2 })}`)]);
   return [
     card(`Tous les vaisseaux (${ships.length})`, table(["", "Vaisseau", "Coque", "Vitesse", "Lasers", "Générateurs", "Extras", "Modules", "Designs", "Prix"], rows, { cls: "wikiTableShips" }),
       { span: true, note: "Prix en crédits. Un design reprend les caractéristiques de son vaisseau de base et n'ajoute que ses bonus propres." }),
@@ -255,6 +272,11 @@ function pageVaisseaux() {
       "Bonus : +10 % de chance de déclencher le canon à particules à chaque tir, +10 % de critique des roquettes et du lance-roquettes.",
       "Recette identique pour les 7 designs :",
     ]) + `<p>${neonCost}</p>` + table(["", "Design", "Vaisseau requis"], neonRows)),
+    card(`Créations originales (${originals.length})`, list([
+      "Vaisseaux originaux, uniquement à l'assemblage (atelier), jamais en boutique.",
+      "Ils n'acceptent que les Modules 2.0 et multiplient leurs bonus (colonne Bonus modules).",
+      "Recette identique pour les 2 vaisseaux :",
+    ]) + `<p>${origCost}</p>` + table(["", "Vaisseau", "Coque", "Vitesse", "Lasers", "Générateurs", "Bonus modules"], origRows)),
     card("Caractéristiques", list([
       "<b>Coque :</b> à 0 tu es détruit.",
       "<b>Bouclier :</b> vient des générateurs de bouclier, absorbe une partie des dégâts avant la coque.",
@@ -349,6 +371,7 @@ function pageEquipement() {
       "Chaque module a une couleur (rareté), un type et 1 à plusieurs statistiques.",
       "L'onglet Comparateur de la fenêtre Modules te dit quoi monter selon ton vaisseau et ton style (PvE / PvP, XP / honneur).",
       "Les tickets de relance et de tirage s'achètent en boutique.",
+      "<b>Module 2.0 :</b> se monte uniquement sur Scarlet Fang et Azure Talon, les seuls modules qu'ils acceptent. Même chance au tirage qu'un vaisseau de la boutique, mêmes raretés et mêmes statistiques.",
     ])),
   ];
 }
@@ -480,6 +503,7 @@ function pageMaps() {
       "La Carte Stellaire permet de sauter directement vers une map débloquée.",
       "Un niveau minimum est demandé pour certaines maps (tableau ci-contre).",
       "Les Galaxy Gates s'ouvrent depuis la fenêtre Galaxy Gates une fois construites.",
+      "Sur la minimap, chaque portail de Galaxy Gate affiche sa lettre grecque : α β γ δ ε ζ κ λ ο, Χ Kronos, Ψ Hades, Ω Awakened, Θ Nosta.",
     ])),
     card("Niveau requis — ta firme", table(["Maps", "Niveau"], own.map(([m, l]) => [`<b>${m}</b>`, gold(l)]))),
     card("Niveau requis — firmes ennemies", table(["Maps", "Niveau"], enemy.map(([m, l]) => [`<b>${m}</b>`, gold(l)]))),
@@ -916,6 +940,11 @@ function pageEvenements() {
       "À partir de la vague 40, le Bonhomme Enneigé arrive avec 99 faux bonhommes identiques : seul le vrai compte, le détruire fait disparaître tous les faux.",
       `Les box de Noël donnent des points givrés : classement Winter (${WINTER_RANKING_ENDS.length} classements, top ${WINTER_RANKING_TOP} récompensé).`,
     ]), { span: true }),
+    card("Spectacle de feux d'artifice", list([
+      "Portail au centre des X-2 (étoile sur la minimap), gratuit et accessible à tous.",
+      "Spectacle solo de près de 5 minutes : tu ne bouges pas et l'interface est masquée.",
+      "Seuls les sons des feux restent, avec un curseur de volume. Le bouton « Quitter le spectacle » ramène à la base à tout moment.",
+    ])),
     card("Halloween", list([
       `Du ${gold(dayAt(HALLOWEEN_START))} au ${gold(dayAt(HALLOWEEN_END))} chaque année.`,
       "Curcubitors sur les maps, Boss Curcubitors, Pumpkin Box, bonbons pour l'assemblage et passe de combat.",

@@ -8,7 +8,7 @@ try { bootNetFromCache(); } catch {}
 import { findCatalogItem } from "./CATALOG.js";
 import { normalizeGamepadSettings } from "./GAMEPAD.js";
 import { applyItemUpgrade, parseUpgradeId, upgradeMult } from "../DATA/UPGRADES.js";
-import { SHIP_PACKS, getShipDesignBaseId, getShipPackById, getShipFamilyId } from "../../SHIP/SHIP_PACKS.js";
+import { SHIP_PACKS, getShipDesignBaseId, getShipPackById, getShipFamilyId, getShipModuleFamilyId } from "../../SHIP/SHIP_PACKS.js";
 import { normalizeQuestState, QUEST_DEFINITIONS } from "../../QUEST/QUEST_TYPES.js";
 import { getBattlepassObjective, isBattlepassComplete, normalizeBattlepassState, mergeBattlepassProgress } from "../../QUEST/BATTLEPASS.js";
 import { QUEST_REWARD_BASELINE_2026 } from "../../QUEST/QUEST_REWARD_BASELINE.js";
@@ -3220,7 +3220,7 @@ export function saveHangarLoadout(hangarId, { ship, drones = {}, pet = null }, c
     for (const id of ids.filter(Boolean)) {
       if (group === "shipMods") {
         const mod = u.inventory.shipModules.find(entry => entry.id === id);
-        if (!mod || String(mod.familyId || getShipFamilyId(mod.shipId)) !== getShipFamilyId(h.shipId)) {
+        if (!mod || String(mod.familyId || getShipModuleFamilyId(mod.shipId)) !== getShipModuleFamilyId(h.shipId)) {
           return { ok: false, error: "Module incompatible avec ce vaisseau." };
         }
       } else {
