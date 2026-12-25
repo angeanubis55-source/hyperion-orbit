@@ -2999,21 +2999,22 @@ function renderExtrasRoulette(user, host = null) {
   const STEP = 74; // 64px (case) + 10px (gap)
   const WINDOW_W = visible * STEP - 10; // 508px, largeur exacte de la fenêtre
 
-  let cells = Array.from({ length: visible }, () => {
-    const tier = pickWeighted(MODULE_TIER_WEIGHTS);
-    const type = pickWeighted(MODULE_TYPE_WEIGHTS);
-    return { type, tier };
-  });
+  let cells = Array.from({ length: visible }, () => randomCell());
   // Si un rail est déjà persisté, on garde les 9 mêmes cellules pour l'idle
   // (sinon le re-render régénèrerait les 9 à chaque lancer).
   if (rouletteRailCells.length) cells = rouletteRailCells.slice(0, visible);
 
+  // Module 2.0 : même chance qu'au vrai tirage (une case de plus parmi
+  // les vaisseaux de la boutique).
   function randomCell() {
-    return { type: pickWeighted(MODULE_TYPE_WEIGHTS), tier: pickWeighted(MODULE_TIER_WEIGHTS) };
+    const cell = { type: pickWeighted(MODULE_TYPE_WEIGHTS), tier: pickWeighted(MODULE_TIER_WEIGHTS) };
+    const shopShips = (CATALOG?.ships || []).filter((x) => !x?.shopHidden && String(x?.ship?.id || "").toLowerCase() !== "police").length;
+    if (Math.random() < 1 / (shopShips + 1)) cell.familyId = MODULE_V2_FAMILY;
+    return cell;
   }
 
   function cellHtml(c) {
-    const src = moduleIconSrc(c.type, c.tier);
+    const src = moduleIconSrc(c.type, c.tier, c.familyId);
     return `
       <div style="
         flex:0 0 auto;width:64px;height:64px;border-radius:14px;
@@ -3954,7 +3955,7 @@ function renderExtrasRoulette(user, host = null) {
         while (rouletteRailCells.length < railLen) rouletteRailCells.push(randomCell());
         return rouletteRailCells.slice(0, railLen);
       },
-      { type: mod.type, tier: mod.tier },
+      { type: mod.type, tier: mod.tier, familyId: moduleFamilyId(mod) },
       finishRoll
     );
   };
@@ -4004,7 +4005,7 @@ function renderExtrasRoulette(user, host = null) {
     const resWait = document.getElementById("rollResult");
     if (resWait) resWait.innerHTML = "";
     // En relance : que des modules identiques (même type/tier) pendant l'attente.
-    const stopIdle = startIdleSpin(() => ({ type: snap.type, tier: snap.tier }));
+    const stopIdle = startIdleSpin(() => ({ type: snap.type, tier: snap.tier, familyId: snap.familyId }));
     const newMod = generateShipModule(user, {
       shipId: snap.shipId,
       familyId: snap.familyId,
@@ -4063,11 +4064,11 @@ function renderExtrasRoulette(user, host = null) {
     stopIdle();
     spinWheel(
       (railLen) => {
-        const uniform = { type: snap.type, tier: snap.tier };
+        const uniform = { type: snap.type, tier: snap.tier, familyId: snap.familyId };
         rouletteRailCells = Array.from({ length: railLen }, () => ({ ...uniform }));
         return rouletteRailCells.slice(0, railLen);
       },
-      { type: snap.type, tier: snap.tier },
+      { type: snap.type, tier: snap.tier, familyId: snap.familyId },
       onStop
     );
       }
