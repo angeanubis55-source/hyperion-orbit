@@ -152,7 +152,7 @@ import { pilotSkillMults } from "../DATA/PILOT_SKILLS.js";
 import { CRAFTING_RECIPES, CRAFTING_ENABLED } from "../DATA/CRAFTING.js";
 import { getFireworkType, FIREWORK_TYPES, FIREWORK_FUSE_MS, FIREWORK_EXPLOSION_SPEED } from "../DATA/FIREWORKS.js";
 import { createFireworksShow } from "./FIREWORKS_SHOW.js";
-import { drainNetFireworkInbox, drainNetMineInbox } from "./NETPLAY.js";
+import { drainNetFireworkInbox, drainNetMineInbox, stepShipTurn } from "./NETPLAY.js";
 import { MINE_TYPES, MINE_EFFECTS, getMineType } from "../DATA/MINES.js";
 import { EXTRA_TYPES, extraStock } from "../DATA/EXTRAS.js";
 import { BOOTY_KEY_TYPES, bootyKeyForBox, bootyKeyStock, bootyBoxActiveToday } from "../DATA/BOOTY.js";
@@ -25247,7 +25247,13 @@ const petEngine = new PetEngine(loadImage, { drawWidth: 154, drawHeight: 137 });
 function getPlayerSpriteFrame() {
   const pack = ACTIVE_SHIP || SHIP_PACKS[0];
   const frames = Math.max(1, Number(pack?.frames) || playerImgs.length || 1);
-  return angleToFrameIndex(player.angle + (pack?.angleOffset || 0), frames);
+  return angleToFrameIndex(playerVisualAngle() + (pack?.angleOffset || 0), frames);
+}
+
+// Angle d'affichage du vaisseau (virage officiel 0,1 s, voir stepShipTurn).
+const playerTurnFx = {};
+function playerVisualAngle() {
+  return Number.isFinite(player.visualAngle) ? player.visualAngle : (Number(player.angle) || 0);
 }
 
 function updateShipEngineFx(dt) {
@@ -25482,8 +25488,10 @@ function ensurePackLoaded(pack) {
 
 function angleToFrameIndex(angle, frames) {
   if (!frames || frames <= 1) return 0;
+  // Frame la plus proche (arrondi), comme le client officiel (ShipClip :
+  // int(n * deg / 360 + 0.5) % n) : chaque frame est centrée sur son angle.
   const a = normAng(angle);
-  return Math.floor((a / TAU) * frames) % frames;
+  return Math.floor((a / TAU) * frames + 0.5) % frames;
 }
 
 // ============================================================
@@ -50276,7 +50284,7 @@ function drawPlayerDrones() {
   // La position de la formation suit l'angle continu du vaisseau. Le sprite
   // reste directionnel, mais les drones ne sautent plus par paliers de frame.
   const shipFrame = getPlayerSpriteFrame();
-  const shipHeading = Number(player.angle) || 0;
+  const shipHeading = playerVisualAngle();
   if (!Number.isFinite(playerDroneFormationMotion.heading)) {
     playerDroneFormationMotion.heading = shipHeading;
     playerDroneFormationMotion.lastAt = now;
@@ -52403,6 +52411,8 @@ function tickEmpWander(e, dt) {
 // Update (MEGA fonction - continuation depuis partie 2)
 // ============================================================
 function update(dt) {
+  if (player.dead) playerTurnFx.a = NaN;
+  player.visualAngle = stepShipTurn(playerTurnFx, player.angle, Math.min(0.1, dt));
   updateShipEngineFx(dt);
   rebuildEnemyIndex();
   player.combatT = Math.max(0, (player.combatT || 0) - dt);

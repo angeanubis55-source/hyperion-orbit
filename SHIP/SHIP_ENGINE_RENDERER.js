@@ -92,7 +92,7 @@ export class ShipEngine {
     const directionalCount = count === 33 ? 32 : count;
     const angle = (entity?.angle || 0) + (pack?.angleOffset || 0);
     const normalized = ((angle % TAU) + TAU) % TAU;
-    return Math.floor(normalized / TAU * directionalCount) % directionalCount;
+    return Math.floor(normalized / TAU * directionalCount + 0.5) % directionalCount;
   }
 
   heading(entity, pack, frame = this.spriteFrame(entity, pack)) {

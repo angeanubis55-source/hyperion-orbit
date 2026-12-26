@@ -403,6 +403,31 @@ function netWrapAngle(a) {
   return Math.atan2(Math.sin(a), Math.cos(a));
 }
 
+// Virage des vaisseaux (rendu seulement), copié du client officiel
+// (main.swf, ShipClip.updateRotation) : à chaque changement de direction,
+// interpolation LINÉAIRE de 0,1 s par le plus court chemin, relancée depuis
+// l'angle affiché. Les frames défilent donc à cadence régulière.
+// st = état par vaisseau { a, from, to, t }.
+const SHIP_TURN_TIME = 0.1;
+const SHIP_TURN_RESTART = Math.PI / 180; // 1°, comme les degrés entiers officiels
+export function stepShipTurn(st, target, dt) {
+  const goal = netWrapAngle(Number(target) || 0);
+  if (!st || typeof st !== "object") return goal;
+  if (!Number.isFinite(st.a)) {
+    st.a = st.from = st.to = goal;
+    st.t = SHIP_TURN_TIME;
+    return goal;
+  }
+  if (Math.abs(netWrapAngle(goal - st.to)) >= SHIP_TURN_RESTART) {
+    st.from = st.a;
+    st.t = 0;
+  }
+  st.to = goal;
+  st.t = Math.min(SHIP_TURN_TIME, st.t + (dt > 0 ? dt : 0));
+  st.a = netWrapAngle(st.from + netWrapAngle(st.to - st.from) * (st.t / SHIP_TURN_TIME));
+  return st.a;
+}
+
 function resetRemoteMotion(r, timeline, keepClock) {
   r.motionBuf = [];
   r.motionT = NaN;
@@ -573,7 +598,7 @@ function renderRemoteMotion(r, now, frameDt) {
   if (!Array.isArray(buf) || !buf.length || !Number.isFinite(r.motionClk)) {
     r.rx = Number(r.x) || 0;
     r.ry = Number(r.y) || 0;
-    r.rangle = Number(r.angle) || 0;
+    r.rangle = stepShipTurn(r.turnFx || (r.turnFx = {}), Number(r.angle) || 0, Math.min(0.1, frameDt));
     return;
   }
   const dtMs = frameDt * 1000;
@@ -603,7 +628,7 @@ function renderRemoteMotion(r, now, frameDt) {
   r.motionErrA = Number(r.motionErrA || 0) * decay;
   r.rx = at.x + r.motionErrX;
   r.ry = at.y + r.motionErrY;
-  r.rangle = at.a + r.motionErrA;
+  r.rangle = stepShipTurn(r.turnFx || (r.turnFx = {}), at.a + r.motionErrA, Math.min(0.1, frameDt));
   const errD = Math.hypot(r.motionErrX, r.motionErrY);
   if (errD > netPerf.maxCorrection) netPerf.maxCorrection = Math.round(errD);
 }
