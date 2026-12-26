@@ -1132,7 +1132,7 @@ const MODULE_ICONS = {
   "spc-x1": ITEM_ICON_BASE + "SPCX1.png",
   "spc-x2": ITEM_ICON_BASE + "SPCX2.png",
   "spc-x3": ITEM_ICON_BASE + "SPCX3.png",
-  // Module 2.0 (Scarlet Fang / Azure Talon) : même image pour tous les tiers.
+  // Module 2.0 (Nemesis) : même image pour tous les tiers.
   "hp-v2": ITEM_ICON_BASE + "HPV2.png",
   "shd-v2": ITEM_ICON_BASE + "SHDV2.png",
   "dmg-v2": ITEM_ICON_BASE + "DMGV2.png",
@@ -1226,8 +1226,8 @@ function moduleFamilyId(module) {
 
 function familyBaseShipId(familyId) {
   const family = String(familyId || "");
-  // Module 2.0 : aperçu du Scarlet Fang.
-  if (family === MODULE_V2_FAMILY) return "scarlet_fang";
+  // Module 2.0 : aperçu du Nemesis.
+  if (family === MODULE_V2_FAMILY) return "nemesis";
   if (getShipPack(family)) return family;
   const members = getShipFamilyMembers().get(family) || [];
   let best = members[0] || family;

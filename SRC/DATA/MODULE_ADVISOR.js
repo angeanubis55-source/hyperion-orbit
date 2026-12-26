@@ -81,7 +81,7 @@ export function advisorWeights(mode, focus) {
   return out;
 }
 
-// Orcus x1,5, Scarlet Fang x1,35, Azure Talon x1,65 (même règle que SHIP_HANGARS).
+// Orcus x1,5, Nemesis x1,75 (même règle que SHIP_HANGARS).
 export function advisorHullMult(shipId) {
   return getHullModuleMult(shipId);
 }

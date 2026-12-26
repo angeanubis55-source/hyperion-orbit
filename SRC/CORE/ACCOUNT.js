@@ -610,9 +610,15 @@ function ensurePetFitsByHangar(u) {
 // Migration doublon starter : "PhoenixBleu" (legacy) et "phoenix_bleu"
 // désignent le même vaisseau. Normalise les ids au canonique et déduplique
 // les hangars par base (garde l'actif).
+// Vaisseaux retirés du jeu, remplacés par un autre (anciennes sauvegardes).
+const RETIRED_SHIP_IDS = Object.freeze({ scarlet_fang: "nemesis", azure_talon: "nemesis" });
+
 export function normalizeStarterShipIds(u) {
   if (!u || typeof u !== "object") return u;
-  const canonical = (sid) => String(getShipPackById(sid)?.id || sid);
+  const canonical = (sid) => {
+    const id = RETIRED_SHIP_IDS[String(sid || "").toLowerCase()] || sid;
+    return String(getShipPackById(id)?.id || id);
+  };
   const baseOf = (sid) => {
     const id = canonical(sid);
     return getShipDesignBaseId(id) || id;

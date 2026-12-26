@@ -43,8 +43,6 @@ const ENGINE_VARIANTS = Object.freeze({
 // Taille par réacteur (classe de positions -> sortie -> échelle) : flamme
 // et fumée réduites. Créations originales : réacteur central plus petit.
 const ENGINE_OUTPUT_SCALE = Object.freeze({
-  ship_scarlet_fang: { center: 0.55 },
-  ship_azure_talon: { center: 0.55 },
 });
 
 export class ShipEngine {

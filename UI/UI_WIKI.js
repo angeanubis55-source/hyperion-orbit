@@ -25,8 +25,8 @@
 // 812-838 : bases X-1/X-8 (modules officiels, boutons, réparation),
 // lettres grecques des portails GG sur la minimap, spectacle de feux
 // d'artifice (portail au centre des X-2), zone de non-agression immédiate
-// après un saut, créations originales Scarlet Fang / Azure Talon
-// (assemblage, modules ×1,35 / ×1,65) et Module 2.0.
+// après un saut, Nemesis exclusif (assemblage, modules ×1,75) et
+// Module 2.0.
 // Prochaine grosse mise à jour : repartir des changements APRÈS 0.838
 // (git log / diff depuis le commit qui contient ce marqueur), puis
 // remonter ce numéro. Les textes ajoutés sont aussi à traduire (SRC/I18N).
@@ -238,7 +238,7 @@ function pageVaisseaux() {
     num(p.slots?.lasers), num(p.slots?.gens), num(p.slots?.extras), num(p.slots?.shipMods),
     num(getShipDesignIds(p.id).length), p.id === "phoenix_bleu" ? "Départ" : craftOnly(p) ? "Assemblage" : gold(money(p.price)),
   ]);
-  // Créations originales : Scarlet Fang / Azure Talon (Module 2.0).
+  // Vaisseau exclusif : Nemesis (Module 2.0).
   const originals = MODULE_V2_SHIPS.map((id) => SHIP_PACKS.find((p) => p.id === id)).filter(Boolean);
   const origRecipe = CRAFTING_RECIPES.find((r) => r.output?.ships?.[MODULE_V2_SHIPS[0]]);
   const origCost = origRecipe ? [
@@ -272,10 +272,10 @@ function pageVaisseaux() {
       "Bonus : +10 % de chance de déclencher le canon à particules à chaque tir, +10 % de critique des roquettes et du lance-roquettes.",
       "Recette identique pour les 7 designs :",
     ]) + `<p>${neonCost}</p>` + table(["", "Design", "Vaisseau requis"], neonRows)),
-    card(`Créations originales (${originals.length})`, list([
-      "Vaisseaux originaux, uniquement à l'assemblage (atelier), jamais en boutique.",
-      "Ils n'acceptent que les Modules 2.0 et multiplient leurs bonus (colonne Bonus modules).",
-      "Recette identique pour les 2 vaisseaux :",
+    card("Vaisseau exclusif", list([
+      "Uniquement à l'assemblage (atelier), jamais en boutique.",
+      "N'accepte que les Modules 2.0 et multiplie leurs bonus (colonne Bonus modules).",
+      "Recette :",
     ]) + `<p>${origCost}</p>` + table(["", "Vaisseau", "Coque", "Vitesse", "Lasers", "Générateurs", "Bonus modules"], origRows)),
     card("Caractéristiques", list([
       "<b>Coque :</b> à 0 tu es détruit.",
@@ -371,7 +371,7 @@ function pageEquipement() {
       "Chaque module a une couleur (rareté), un type et 1 à plusieurs statistiques.",
       "L'onglet Comparateur de la fenêtre Modules te dit quoi monter selon ton vaisseau et ton style (PvE / PvP, XP / honneur).",
       "Les tickets de relance et de tirage s'achètent en boutique.",
-      "<b>Module 2.0 :</b> se monte uniquement sur Scarlet Fang et Azure Talon, les seuls modules qu'ils acceptent. Même chance au tirage qu'un vaisseau de la boutique, mêmes raretés et mêmes statistiques.",
+      "<b>Module 2.0 :</b> se monte uniquement sur le Nemesis, le seul module qu'il accepte. Même chance au tirage qu'un vaisseau de la boutique, mêmes raretés et mêmes statistiques.",
     ])),
   ];
 }

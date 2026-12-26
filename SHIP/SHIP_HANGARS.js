@@ -27,7 +27,7 @@ const fit =
   // multipliés (x1.5, ex : +30% PV -> +45%). Les designs
   // cosmétiques héritent de leur base. Lasers, générateurs, drones,
   // formations et effets passifs non concernés.
-  // Scarlet Fang x1.35, Azure Talon x1.65 (getHullModuleMult).
+  // Nemesis x1.75 (getHullModuleMult).
   const hullModuleMult = getHullModuleMult(hangar?.shipId);
   
   // ✅ ÉTAPE 1 : calculer les stats de BASE (avant modules %)

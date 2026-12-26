@@ -237,8 +237,6 @@ export const SHIP_PACKS = [
   // Créations originales (assemblage uniquement) : Goliath Plus +50 000 PV,
   // modules équipés ×1,35 / ×1,65 (getHullModuleMult). Sprites orientés
   // comme le jeu (frame 1 = vers la droite) : angleOffset 0.
-  { id: "scarlet_fang", name: "Scarlet Fang", path: "SHIP/SHIP_SPRITES/SHIP_SCARLET_FANG/", frames: 32, firstNumber: 1, ext: ".png", w: 264, h: 236, slots: { lasers: 20, gens: 20, extras: 3, shipMods: 4 }, price: 120000000, hp: 406000, speed: 350, angleOffset: 0 },
-  { id: "azure_talon", name: "Azure Talon", path: "SHIP/SHIP_SPRITES/SHIP_AZURE_TALON/", frames: 32, firstNumber: 1, ext: ".png", w: 264, h: 236, slots: { lasers: 16, gens: 17, extras: 3, shipMods: 4 }, price: 120000000, hp: 406000, speed: 310, angleOffset: 0 },
   { id: "goliath_plus_nobilis", name: "Goliath Plus Nobilis", path: "SHIP/SHIP_SPRITES/SHIP_GOLIATH_PLUS_NOBILIS/", frames: 32, firstNumber: 1, ext: ".png", w: 169, h: 150, slots: { lasers: 18, gens: 18, extras: 3, shipMods: 4 }, price: 90000000, hp: 356000, speed: 330, angleOffset: Math.PI },
   { id: "goliath_plus_osiris", name: "Goliath Plus Osiris", path: "SHIP/SHIP_SPRITES/SHIP_GOLIATH_PLUS_OSIRIS/", frames: 32, firstNumber: 1, ext: ".png", w: 300, h: 244, slots: { lasers: 18, gens: 18, extras: 3, shipMods: 4 }, price: 90000000, hp: 356000, speed: 330, angleOffset: Math.PI },
   { id: "goliath_plus_phantasm", name: "Goliath Plus Phantasm", path: "SHIP/SHIP_SPRITES/SHIP_GOLIATH_PLUS_PHANTASM/", frames: 32, firstNumber: 1, ext: ".png", w: 169, h: 150, slots: { lasers: 18, gens: 18, extras: 3, shipMods: 4 }, price: 90000000, hp: 356000, speed: 330, angleOffset: Math.PI },
@@ -333,6 +331,7 @@ export const SHIP_PACKS = [
   { id: "mimesis_inferno", name: "Mimesis Inferno", path: "SHIP/SHIP_SPRITES/SHIP_MIMESIS_INFERNO/", frames: 32, firstNumber: 1, ext: ".png", w: 200, h: 160, slots: { lasers: 12, gens: 14, extras: 3, shipMods: 4 }, price: 30000000, hp: 386000, speed: 300, angleOffset: Math.PI },
   { id: "mimesis_phantasm", name: "Mimesis Phantasm", path: "SHIP/SHIP_SPRITES/SHIP_MIMESIS_PHANTASM/", frames: 32, firstNumber: 1, ext: ".png", w: 200, h: 160, slots: { lasers: 12, gens: 14, extras: 3, shipMods: 4 }, price: 30000000, hp: 386000, speed: 300, angleOffset: Math.PI },
   { id: "mimesis_prometheus", name: "Mimesis Prometheus", path: "SHIP/SHIP_SPRITES/SHIP_MIMESIS_PROMETHEUS/", frames: 32, firstNumber: 1, ext: ".png", w: 200, h: 178, slots: { lasers: 12, gens: 14, extras: 3, shipMods: 4 }, price: 30000000, hp: 386000, speed: 300, angleOffset: Math.PI },
+  { id: "nemesis", name: "Nemesis", path: "SHIP/SHIP_SPRITES/SHIP_NEMESIS/", frames: 32, firstNumber: 1, ext: ".png", w: 250, h: 200, slots: { lasers: 18, gens: 18, extras: 3, shipMods: 4 }, price: 120000000, hp: 406000, speed: 340, angleOffset: Math.PI },
   { id: "nostromo", name: "Nostromo", path: "SHIP/SHIP_SPRITES/SHIP_NOSTROMO/", frames: 32, firstNumber: 1, ext: ".png", w: 143, h: 127, slots: { lasers: 7, gens: 10, extras: 3, shipMods: 4 }, price: 1500000, hp: 220000, speed: 340, angleOffset: Math.PI },
   { id: "nostromo_ambassador", name: "Nostromo Ambassador", path: "SHIP/SHIP_SPRITES/SHIP_NOSTROMO_AMBASSADOR/", frames: 32, firstNumber: 1, ext: ".png", w: 143, h: 127, slots: { lasers: 12, gens: 12, extras: 3, shipMods: 4 }, price: 7500000, hp: 320000, speed: 340, angleOffset: Math.PI },
   { id: "nostromo_ambassador_frost", name: "Nostromo Ambassador Frost", path: "SHIP/SHIP_SPRITES/SHIP_NOSTROMO_AMBASSADOR_FROST/", frames: 32, firstNumber: 1, ext: ".png", w: 143, h: 127, slots: { lasers: 12, gens: 12, extras: 3, shipMods: 4 }, price: 7500000, hp: 320000, speed: 340, angleOffset: Math.PI },
@@ -718,10 +717,10 @@ export function getShipFamilyId(shipId) {
 // ------------------------------------------------------------
 // ✅ Module 2.0 : modules roulette propres aux créations originales.
 // Famille de modules commune "module_v2" : un Module 2.0 se monte sur
-// Scarlet Fang ou Azure Talon, et ces deux vaisseaux n'acceptent que lui.
+// le Nemesis, et le Nemesis n'accepte que lui.
 // ------------------------------------------------------------
 export const MODULE_V2_FAMILY = "module_v2";
-export const MODULE_V2_SHIPS = Object.freeze(["scarlet_fang", "azure_talon"]);
+export const MODULE_V2_SHIPS = Object.freeze(["nemesis"]);
 // Famille de modules acceptée par un vaisseau (à comparer avec familyId).
 export function getShipModuleFamilyId(shipId) {
   const family = getShipFamilyId(shipId);
@@ -796,7 +795,7 @@ export function isRemovedShipPack(shipId) {
 // hangars / le moteur peuvent fournir "Orcus", "ORCUS_INFERNO".
 // Multiplicateur des % des modules roulette équipés selon la coque (les
 // designs héritent de leur base). Orcus ×1,5 ; créations originales.
-const SHIP_HULL_MODULE_MULT = Object.freeze({ orcus: 1.5, scarlet_fang: 1.35, azure_talon: 1.65 });
+const SHIP_HULL_MODULE_MULT = Object.freeze({ orcus: 1.5, nemesis: 1.75 });
 export function getHullModuleMult(shipId) {
   const raw = String(shipId || "").toLowerCase();
   const base = getShipDesignBaseId(raw) || raw;

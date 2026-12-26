@@ -36,9 +36,8 @@ const SHIP_BASE_INFO = {
   mimesis: { effet: "+10% Bouclier, +5% Pénétration", competence: "Brouillage / Sortie de phase" },
   nostromo: { effet: null, competence: null },
   orcus: { effet: "Modules équipés x1.5", competence: "Assimilation" },
-  // Créations originales (assemblage).
-  scarlet_fang: { effet: "Modules équipés x1.35", competence: null },
-  azure_talon: { effet: "Modules équipés x1.65", competence: null },
+  // Vaisseau exclusif (assemblage, Module 2.0).
+  nemesis: { effet: "Modules équipés x1.75", competence: null },
   paladin: { effet: null, competence: "Éventreur / Dernier rempart" },
   phoenix_bleu: { effet: null, competence: null },
   piranha: { effet: null, competence: null },

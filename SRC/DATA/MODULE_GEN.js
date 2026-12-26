@@ -55,7 +55,7 @@ export function generateShipModule(user, opts = {}) {
   const ships = (Array.isArray(opts.ships) ? opts.ships
     : Array.isArray(CATALOG?.ships) ? CATALOG.ships : [])
     .filter((s) => String(s?.ship?.id || "").toLowerCase() !== "police" && !s?.shopHidden);
-  // Module 2.0 (Scarlet Fang / Azure Talon) : une case de plus dans le
+  // Module 2.0 (Nemesis) : une case de plus dans le
   // tirage, même chance qu'un vaisseau de la boutique.
   const shipPool = [...ships.map((s) => ({ shipId: s?.ship?.id })), { shipId: MODULE_V2_SHIPS[0], v2: true }];
   const shipPick = shipPool[randInt(0, shipPool.length - 1)];
