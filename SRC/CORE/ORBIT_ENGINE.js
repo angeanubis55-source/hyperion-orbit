@@ -152,7 +152,7 @@ import { pilotSkillMults } from "../DATA/PILOT_SKILLS.js";
 import { CRAFTING_RECIPES, CRAFTING_ENABLED } from "../DATA/CRAFTING.js";
 import { getFireworkType, FIREWORK_TYPES, FIREWORK_FUSE_MS, FIREWORK_EXPLOSION_SPEED } from "../DATA/FIREWORKS.js";
 import { createFireworksShow } from "./FIREWORKS_SHOW.js";
-import { drainNetFireworkInbox, drainNetMineInbox, stepShipTurn } from "./NETPLAY.js";
+import { drainNetFireworkInbox, drainNetMineInbox } from "./NETPLAY.js";
 import { isGroupPingMode, setGroupPingMode, sendGroupRally } from "./NETPLAY.js";
 import { MINE_TYPES, MINE_EFFECTS, getMineType, MINE_PLACE_COOLDOWN_MS } from "../DATA/MINES.js";
 import { EXTRA_TYPES, extraStock } from "../DATA/EXTRAS.js";
@@ -25251,8 +25251,7 @@ function getPlayerSpriteFrame() {
   return angleToFrameIndex(playerVisualAngle() + (pack?.angleOffset || 0), frames);
 }
 
-// Angle d'affichage du vaisseau (virage officiel 0,1 s, voir stepShipTurn).
-const playerTurnFx = {};
+// Angle d'affichage du vaisseau (instantané : plus de virage de 0,1 s).
 function playerVisualAngle() {
   return Number.isFinite(player.visualAngle) ? player.visualAngle : (Number(player.angle) || 0);
 }
@@ -30949,6 +30948,22 @@ function boxQualityLow() {
 }
 function boxEaseOutQuad(k) { return k * (2 - k); }
 function boxEaseInQuad(k) { return k * k; }
+// Collecte en cours (vaisseau, P.E.T, clone) : la box monte de 50 px et
+// s'efface PENDANT l'animation de collecte (sur toute la durée pour une
+// box normale, sur les 0,5 dernières secondes pour une collecte longue).
+// La collecte qui avance appelle markBoxCollectRise à chaque image ; sans
+// appel (collecte interrompue), la box revient aussitôt à sa place.
+function markBoxCollectRise(c, held, hold) {
+  if (!c) return;
+  const h = Math.max(0.001, Number(hold) || 0.2);
+  const span = Math.min(h, BOX_COLLECT_TIME);
+  c._riseK = Math.max(0, Math.min(1, (Number(held) - (h - span)) / span));
+  c._riseAt = performance.now();
+}
+function boxCollectRiseK(c) {
+  if (!c || !(c._riseAt > 0) || performance.now() - c._riseAt > 120) return 0;
+  return Number(c._riseK) || 0;
+}
 // Apparition : fondu 0,2 s sur place, sans chute (retirée à la demande).
 // Rien d'autre (ni rebond, ni pulsation, ni halo).
 function collectableAppearFx(c) {
@@ -30965,6 +30980,8 @@ function pushCollectableGhost(c, collected) {
     const dx = Number(c.x) - Number(player.x), dy = Number(c.y) - Number(player.y);
     if (!(dx * dx + dy * dy <= visR * visR)) return;
     try { if (isCollectableHiddenByDisplay(c.type)) return; } catch {}
+    // Box qui vient de monter / s'effacer pendant sa collecte : déjà partie.
+    if (collected && boxCollectRiseK(c) > 0) return;
     const fx = collectableAppearFx(c);
     if (collectableFadeGhosts.length > 60) collectableFadeGhosts.shift();
     collectableFadeGhosts.push({ c, collected: !!collected, t0: performance.now(), a0: fx.alpha, dy0: fx.dy, f0: Number(c.frameAcc) || 0 });
@@ -32966,6 +32983,7 @@ function updatePet(dt) {
       petState.vx = 0;
       petState.vy = 0;
       petState.fetchHold = (petState.fetchHold || 0) + dt;
+      markBoxCollectRise(fetchTarget, petState.fetchHold, COLLECTABLE_PICKUP.holdDuration);
       // Même durée que le vaisseau (COLLECTABLE_PICKUP.holdDuration).
       if (petState.fetchHold >= COLLECTABLE_PICKUP.holdDuration && petState.pickCd <= 0) {
         collectPetBox(fetchTarget);
@@ -36582,8 +36600,9 @@ player.y = collectY;
     }
 
     c.collectT = (c.collectT || 0) + collectableDt;
+    markBoxCollectRise(c, c.collectT, collectHoldFor(c));
 
-    // Attente avant collecte (0,2 s, 5 s pour les booty box).
+    // Attente avant collecte (0,35 s, 5 s pour les booty box).
     if (c.collectT >= collectHoldFor(c)) {
       playWorldSound("collect", c.x, { cut: true });
       const collectRes = applyCollectableReward(c);
@@ -36602,22 +36621,19 @@ player.y = collectY;
 // 15 images 107x107 à 24 i/s) : rayon vertical posé sur la box, en boucle.
 const COLLECTOR_BEAM_SRC = "ASSETS/COLLECT/COLLECTOR_BEAM.png";
 // Cadence calée sur la durée de collecte : les 15 images tiennent
-// exactement dans COLLECTABLE_PICKUP_HOLD_SEC (0,2 s -> 75 i/s).
+// exactement dans COLLECTABLE_PICKUP_HOLD_SEC (0,35 s -> ~43 i/s).
 const COLLECTOR_BEAM_FRAMES = 15, COLLECTOR_BEAM_SIZE = 107;
 // Décalage vers le haut : le bas du rayon part du centre de la box, le haut
 // passe sous le vaisseau (rayon visible de y=8 à y=89 dans l'image).
 const COLLECTOR_BEAM_RAISE = 36;
 const COLLECTOR_BEAM_FPS = COLLECTOR_BEAM_FRAMES / Math.max(0.05, Number(COLLECTABLE_PICKUP_HOLD_SEC) || 0.2);
 // Effet indépendant de la box : démarre quand la collecte commence (joueur,
-// PET ou joueur distant), suit la box tant qu'elle existe puis s'efface
-// en 0,5 s après sa disparition (la collecte ne dure que 0,2 s).
+// PET ou joueur distant), suit la box et s'arrête avec la collecte : net si
+// elle est interrompue, à la disparition de la box si elle aboutit.
 // Dessiné après TOUTES les box et avant les vaisseaux (drawCollectBeamFx).
 const collectBeamFx = new Map();
 const COLLECTOR_BEAM_CYCLE = COLLECTOR_BEAM_FRAMES / COLLECTOR_BEAM_FPS;
 const COLLECTOR_BEAM_LOOP_FPS = 24;
-// Fin de collecte officielle (CollectorBeamEffect2D) : le faisceau s'efface
-// en 0,5 s au lieu de s'arrêter net.
-const COLLECTOR_BEAM_FADE_SEC = 0.5;
 function markCollectBeam(key, wx, wy, fps = 0) {
   try {
     const img = getCachedImage(COLLECTOR_BEAM_SRC);
@@ -36639,25 +36655,21 @@ function drawCollectBeamFx(ox, oy) {
   const S = COLLECTOR_BEAM_SIZE;
   for (const [key, fx] of collectBeamFx) {
     const elapsed = now - fx.start;
-    const active = now - fx.seen < 0.1;
-    // Collecte interrompue (joueur, P.E.T ou joueur distant qui bouge) : la
-    // box est toujours là, donc l'animation s'arrête net. Elle ne finit son
-    // cycle que si la box a bien été ramassée (disparue).
-    if (!active) {
-      const boxId = key.startsWith("c:") ? key.slice(2) : "";
-      if (boxId && collectables.some((b) => b && String(b.id) === boxId)) { collectBeamFx.delete(key); continue; }
-    }
+    // Collecte interrompue (joueur, P.E.T ou joueur distant qui bouge) :
+    // plus marquée depuis 2-3 images -> l'animation s'arrête net.
+    const active = now - fx.seen < 0.07;
     const fxFps = fx.fps > 0 ? fx.fps : COLLECTOR_BEAM_FPS;
-    // Fin : box ramassée -> l'animation continue et s'efface en 0,5 s.
-    const fade = active ? 1 : 1 - Math.max(0, now - fx.seen - 0.1) / COLLECTOR_BEAM_FADE_SEC;
-    if (!animsOn || fade <= 0 || elapsed > 30) { collectBeamFx.delete(key); continue; }
+    // Fin : le faisceau s'arrête avec la collecte (box ramassée = plus
+    // d'animation, rien ne traîne après).
+    const boxGone = key.startsWith("c:") && !collectables.some((b) => b && String(b.id) === key.slice(2));
+    if (!animsOn || !active || boxGone || elapsed > 30) { collectBeamFx.delete(key); continue; }
     if (!ready) continue;
     const x = fx.x + ox, y = fx.y + oy - COLLECTOR_BEAM_RAISE;
     if (x < -S || y < -S || x > viewW + S || y > viewH + S) continue;
     const fi = Math.floor(elapsed * fxFps) % COLLECTOR_BEAM_FRAMES;
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
-    ctx.globalAlpha = Math.max(0, Math.min(1, fade));
+    ctx.globalAlpha = 1;
     ctx.drawImage(img, fi * S, 0, S, S, x - S / 2, y - S / 2, S, S);
     ctx.restore();
   }
@@ -37612,7 +37624,10 @@ function drawCollectables(ox, oy) {
     // Client officiel : seul le sprite (et sa propre animation). Pas de
     // rebond, de pulsation ni de halo ; juste le fondu/la chute d'apparition.
     const appear = collectableAppearFx(c);
-    const bob = appear.dy;
+    // Collecte en cours : montée + fondu en même temps que le faisceau.
+    const riseE = boxEaseInQuad(boxCollectRiseK(c));
+    if (riseE > 0) appear.alpha *= 1 - riseE;
+    const bob = appear.dy - BOX_COLLECT_RISE * riseE;
     const visualH = Number(sp.h || img?.naturalHeight || img?.height || 64) * Number(sp.scale || 1);
 
     ctx.save();
@@ -43008,80 +43023,71 @@ function decoyShotLife(dist, spd, fallback) {
   return Math.max(Number(fallback) || 0, (Number(dist) || 0) / Math.max(120, spd) + 0.35);
 }
 
-// Tirs du joueur / P.E.T / clones / escortes / alliés : même règle que les
-// NPC (steerLineShot) : recadrés à chaque image sur le segment entre la
-// position actuelle du tireur et celle de la cible -> toujours un trait
-// droit entre les deux, que l'un, l'autre ou les deux bougent.
-// source : tireur (par défaut déduit du projectile, voir shotSourceOf).
-function steerStraightShot(b, t, dt, source) {
-  return steerLineShot(b, t, dt, b._lw ? null : (source !== undefined ? source : shotSourceOf(b)));
-}
-
-// Tireur d'un tir « joueur » (objet avec x / y, lu en direct à chaque image).
-function shotSourceOf(b) {
-  try {
-    if (b._netVisual) {
-      const ev = b._srcEv;
-      if (!ev) return null;
-      const npc = enemies.find(e => e?.hp > 0 && e._netUid === String(ev.by || ""));
-      if (npc) return npc;
-      const remote = getNetplayRemotes().get(String(ev.by || ""));
-      if (!remote || remote.dead) return null;
-      if (ev.petClone === 0 || ev.petClone === 1) {
-        return { get x() { const c = remote.tbrClones?.[ev.petClone]; return Number(c?.rx ?? c?.x); }, get y() { const c = remote.tbrClones?.[ev.petClone]; return Number(c?.ry ?? c?.y); } };
-      }
-      if (ev.petSource === true) {
-        return { get x() { return Number(remote.petrx ?? remote.petx); }, get y() { return Number(remote.petry ?? remote.pety); } };
-      }
-      return { get x() { return Number(remote.rx ?? remote.x); }, get y() { return Number(remote.ry ?? remote.y); } };
-    }
-    if (b.ownerEscortId === "pet") return petState;
-    if (b.ownerEscortId) return getEscortById(b.ownerEscortId);
-    return player.dead ? null : player;
-  } catch { return null; }
-}
-
-// Tirs des NPC et des JPC : à chaque image, le tir est recadré sur la ligne
-// entre la position ACTUELLE du tireur (bouche comprise) et celle de sa
-// cible, à l'avancement du vol, et son sprite est orienté sur cette ligne.
-// Si le tireur meurt ou disparaît, le départ reste figé à sa dernière
-// position. Renvoie false une fois arrivé (suivi classique en relais).
-function steerLineShot(b, t, dt, src) {
+// Tous les tirs laser (NPC, JPC, joueur, P.E.T, clones, escortes, alliés,
+// SAB / CBO) : calculés dans le repère de l'ÉCRAN, comme si personne ne
+// bougeait. À l'écran, le tir file en ligne droite vers l'endroit où sera
+// sa cible (à l'écran) à son arrivée, et son sprite fait toujours face à
+// sa cible.
+// Cible immobile à l'écran (le joueur visé, au centre) -> trait parfaitement
+// droit ; cible qui glisse à l'écran à vitesse régulière -> trait droit
+// aussi ; changement de cap -> visée corrigée en douceur. Renvoie false une
+// fois arrivé (suivi classique en relais si l'impact n'a pas eu lieu).
+function steerScreenShot(b, t, dt) {
   if (b.straightDone || !t || !Number.isFinite(t.x) || !Number.isFinite(t.y) || !(dt > 0)) return false;
-  let tw = b._lw;
+  // Caméra telle qu'elle sera affichée (update() la recale sur le joueur
+  // juste après les tirs, avec le même lissage).
+  const camK = 1 - Math.pow(0.0009, dt * 60);
+  const cx = (Number(camera.x) || 0) + ((Number(player.x) || 0) - (Number(camera.x) || 0)) * camK;
+  const cy = (Number(camera.y) || 0) + ((Number(player.y) || 0) - (Number(camera.y) || 0)) * camK;
+  const tsx = t.x - cx, tsy = t.y - cy;
+  let tw = b._sw;
   if (!tw) {
     const spd = Math.max(120, Number(b.spd) || Math.hypot(b.vx, b.vy) || 120);
-    const ok = src && Number.isFinite(src.x) && Number.isFinite(src.y);
-    tw = b._lw = {
-      src: ok ? src : null,
-      // Décalage de la bouche (et des tirs en paire) par rapport au tireur.
-      ox: ok ? b.x - src.x : 0, oy: ok ? b.y - src.y : 0,
-      sx: b.x, sy: b.y, t: 0,
+    // Vitesse de la cible à l'écran = la sienne moins celle de la caméra
+    // (qui suit le joueur) ; ensuite mesurée image par image.
+    const self = t === player;
+    const pvx = Number(player.vx) || 0, pvy = Number(player.vy) || 0;
+    const tvx = Number(t.vx), tvy = Number(t.vy);
+    tw = b._sw = {
+      t: 0,
       dur: Math.max(0.05, Math.hypot(t.x - b.x, t.y - b.y) / spd),
+      px: b.x - cx, py: b.y - cy,
+      lx: tsx, ly: tsy,
+      vx: self ? 0 : (Number.isFinite(tvx) ? tvx : 0) - pvx,
+      vy: self ? 0 : (Number.isFinite(tvy) ? tvy : 0) - pvy,
+      ang: null,
     };
-  }
-  const s0 = tw.src;
-  if (s0 && !(Number(s0.hp) <= 0) && !s0.dead && Number.isFinite(s0.x) && Number.isFinite(s0.y)) {
-    tw.sx = s0.x + tw.ox;
-    tw.sy = s0.y + tw.oy;
   } else {
-    tw.src = null;
+    const mvx = (tsx - tw.lx) / dt, mvy = (tsy - tw.ly) / dt;
+    if (Math.hypot(mvx, mvy) < 3000) { // téléport / changement de map : ignoré
+      tw.vx = tw.vx * 0.5 + mvx * 0.5;
+      tw.vy = tw.vy * 0.5 + mvy * 0.5;
+    }
+    tw.lx = tsx; tw.ly = tsy;
   }
+  const remaining = tw.dur - tw.t;
   tw.t = Math.min(tw.dur, tw.t + dt);
-  const k = tw.t / tw.dur;
-  const lx = t.x - tw.sx, ly = t.y - tw.sy;
-  b.vx = (tw.sx + lx * k - b.x) / dt;
-  b.vy = (tw.sy + ly * k - b.y) / dt;
-  b.drawAng = Math.atan2(ly, lx);
-  if (k >= 1) { b.straightDone = true; b.drawAng = undefined; }
+  let nx, ny;
+  if (remaining <= dt) {
+    nx = tsx; ny = tsy;
+    b.straightDone = true;
+  } else {
+    const ax = tsx + tw.vx * remaining, ay = tsy + tw.vy * remaining;
+    const dx = ax - tw.px, dy = ay - tw.py;
+    nx = tw.px + dx * (dt / remaining);
+    ny = tw.py + dy * (dt / remaining);
+  }
+  // Le sprite fait toujours face à sa cible (direction tir -> cible).
+  if (Math.hypot(tsx - nx, tsy - ny) > 2) tw.ang = Math.atan2(tsy - ny, tsx - nx);
+  tw.px = nx; tw.py = ny;
+  b.vx = (nx + cx - b.x) / dt;
+  b.vy = (ny + cy - b.y) / dt;
+  b.drawAng = b.straightDone ? undefined : (tw.ang ?? undefined);
   return true;
 }
-// Tireur d'un tir NPC / JPC (entité vivante, suivie pendant le vol).
-function npcShotSource(b) {
-  try {
-    if (b._srcUid) return enemies.find(e => e?.hp > 0 && e._netUid === b._srcUid) || null;
-    return b.ownerId != null ? getEnemyById(b.ownerId) : null;
-  } catch { return null; }
+// Anciens points d'entrée : même rendu pour tous les tirs.
+function steerStraightShot(b, t, dt) {
+  return steerScreenShot(b, t, dt);
 }
 
 // Portée d'attaque (Polygone : portée fixée à 600 au lieu de 700).
@@ -48060,34 +48066,60 @@ function spawnQzBossShotVisual(ev, from) {
 // Hiver Éternel : canon à particules électrique du Frostfather (même
 // animation et même son que le canon électrique des joueurs). Visuel seul :
 // les dégâts viennent du serveur (multi) ou de la balle locale (solo).
-function spawnFrostfatherCannonVisual(from, tx, ty) {
+// Le Frostfather fait face à sa cible tant qu'il la canarde (il continue
+// sa trajectoire, seule l'orientation est forcée) : voir faceFrostfathers.
+const FROSTFATHER_FACE_MS = 1200;
+function spawnFrostfatherCannonVisual(from, tx, ty, targetRef = null) {
   const sx = Number(from?.x), sy = Number(from?.y);
   if (![sx, sy, tx, ty].every(Number.isFinite)) return;
   preloadRaygun();
   raygunFx.push({ shot: PCANNON_SHOTS[PCANNON_ELECTRO_IDX], t0: performance.now(), ax: sx, ay: sy,
     ar: Number(from?.r) || 52, tx, ty });
   if (raygunFx.length > 6) raygunFx.shift();
-  if (from) from.angle = Math.atan2(ty - sy, tx - sx);
+  if (from) {
+    from.angle = Math.atan2(ty - sy, tx - sx);
+    from._ffFace = { ref: targetRef, x: tx, y: ty, until: performance.now() + FROSTFATHER_FACE_MS };
+  }
   playPcannonSound("pcannonShot", sx, sy, false);
+}
+// Appelé en fin d'update (après IA, synchro réseau et déplacements) :
+// oriente chaque Frostfather qui tire vers la position actuelle de sa cible.
+function faceFrostfathers() {
+  const now = performance.now();
+  for (const e of enemies) {
+    const f = e?._ffFace;
+    if (!f) continue;
+    if (now > f.until || !(e.hp > 0)) { e._ffFace = null; continue; }
+    let tx = f.x, ty = f.y;
+    try {
+      const r = f.ref;
+      if (r && !(Number(r.hp) <= 0) && !r.dead) {
+        const rx = Number(r.rx ?? r.x), ry = Number(r.ry ?? r.y);
+        if (Number.isFinite(rx) && Number.isFinite(ry)) { tx = rx; ty = ry; f.x = rx; f.y = ry; }
+      }
+    } catch {}
+    if (Math.hypot(tx - e.x, ty - e.y) > 1) e.angle = Math.atan2(ty - e.y, tx - e.x);
+  }
 }
 function spawnNetFrostfatherShot(ev, from) {
   const tuid = String(ev.tuid || "");
   let tx = Number(ev.tx), ty = Number(ev.ty);
+  let ref = null;
   if (tuid === String(netMyId())) {
     if (player.dead) return;
-    tx = player.x; ty = player.y;
+    tx = player.x; ty = player.y; ref = player;
   } else {
     try {
       const fr = getNetplayRemotes().get(tuid);
-      if (fr && !fr.dead) { tx = Number(fr.rx ?? fr.x); ty = Number(fr.ry ?? fr.y); }
+      if (fr && !fr.dead) { tx = Number(fr.rx ?? fr.x); ty = Number(fr.ry ?? fr.y); ref = fr; }
       else {
         // Bot JPC visé : le rayon suit sa position affichée.
         const jpc = tuid ? enemies.find((x) => x?.isJpcBot === true && x.hp > 0 && String(x._netUid || "") === tuid) : null;
-        if (jpc) { tx = Number(jpc.x); ty = Number(jpc.y); }
+        if (jpc) { tx = Number(jpc.x); ty = Number(jpc.y); ref = jpc; }
       }
     } catch {}
   }
-  spawnFrostfatherCannonVisual(from || { x: Number(ev.x), y: Number(ev.y), r: 52 }, tx, ty);
+  spawnFrostfatherCannonVisual(from || { x: Number(ev.x), y: Number(ev.y), r: 52 }, tx, ty, ref);
 }
 
 function spawnNetShotVisual(ev) {
@@ -48244,13 +48276,11 @@ function spawnNetShotVisual(ev) {
         // loin derriere des qu'il bouge.
         homing: true, visual: true, spd, sabReverse: sab,
         sabHomeBy: sab ? String(ev.by || "") : "",
-        _srcEv: { by: String(ev.by || ""), petClone: ev.petClone, petSource: ev.petSource === true },
         volleyId: netVolley, volleySize: starts.length,
         miss: netMiss, _netVisual: true,
         // Tir d'un bot JPC (uid map#jpcN) : exempté du cull capteur comme
         // les streaks rouges (le farm a lieu loin du joueur).
         _jpcVisual: /#jpc\d*$/i.test(String(ev.by || "")),
-        _srcUid: /#jpc\d*$/i.test(String(ev.by || "")) ? String(ev.by || "") : undefined,
       }, ENTITY_LIMITS.playerBullets);
     } catch { break; }
   }
@@ -53259,7 +53289,7 @@ function enemyShoot(e, dt, combatTarget = player) {
 
   const baseCd = 1 / Math.max(0.001, e.shootRate || 1);
   e.shootCd = e.isJpcBot === true ? 1 : qzBossShot ? 2 : ffCannon ? Math.max(0.25, Number(ffCannon.every) || 1) : baseCd * (0.85 + Math.random() * 0.3);
-  if (ffCannon) spawnFrostfatherCannonVisual(e, combatTarget.x, combatTarget.y);
+  if (ffCannon) spawnFrostfatherCannonVisual(e, combatTarget.x, combatTarget.y, combatTarget);
   else playNpcShotSound(e);
 
   const ang0 = Math.atan2(combatTarget.y - e.y, combatTarget.x - e.x);
@@ -53464,8 +53494,9 @@ function tickEmpWander(e, dt) {
 // Update (MEGA fonction - continuation depuis partie 2)
 // ============================================================
 function update(dt) {
-  if (player.dead) playerTurnFx.a = NaN;
-  player.visualAngle = stepShipTurn(playerTurnFx, player.angle, Math.min(0.1, dt));
+  // Notre vaisseau : orientation instantanée, sans le virage de 0,1 s
+  // (effet bizarre de côté en tournant vite tout près d'un NPC).
+  player.visualAngle = Number(player.angle) || 0;
   updateShipEngineFx(dt);
   rebuildEnemyIndex();
   player.combatT = Math.max(0, (player.combatT || 0) - dt);
@@ -53926,6 +53957,7 @@ function update(dt) {
             c.vx = 0;
             c.vy = 0;
             c.fetchHold = Number(c.fetchHold || 0) + dt;
+            markBoxCollectRise(fetch, c.fetchHold, COLLECTABLE_PICKUP.holdDuration);
             if (c.fetchHold >= COLLECTABLE_PICKUP.holdDuration && (c.pickCd || 0) <= 0) {
               try { collectPetBox(fetch, c); } catch {}
               c.fetchId = null;
@@ -55452,7 +55484,7 @@ for (let i = bullets.length - 1; i >= 0; i--) {
         }
         // Ligne droite comme le client officiel (absorbeur : tween vers la
         // position du tireur au moment du tir), suivi seulement en fin.
-        if (!steerStraightShot(b, home, dt, t)) {
+        if (!steerStraightShot(b, home, dt)) {
           const hdx = home.x - b.x, hdy = home.y - b.y;
           const hd = Math.hypot(hdx, hdy) || 1;
           const hspd = Math.max(120, Number(b.spd) || Math.hypot(b.vx, b.vy) || 120);
@@ -55467,7 +55499,7 @@ for (let i = bullets.length - 1; i >= 0; i--) {
         }
         // Ligne droite vers l'endroit où sera le vaisseau à l'arrivée
         // (SAB lent : 0,5 s), suivi seulement sur la fin du trajet.
-        if (!steerStraightShot(b, player, dt, t)) {
+        if (!steerStraightShot(b, player, dt)) {
           const pdx = player.x - b.x, pdy = player.y - b.y;
           const pd = Math.hypot(pdx, pdy) || 1;
           const pspd = Math.max(120, Number(b.spd) || Math.hypot(b.vx, b.vy) || 120);
@@ -55481,7 +55513,7 @@ for (let i = bullets.length - 1; i >= 0; i--) {
     const distance = Math.hypot(dx, dy) || 1;
     const baseSpeed = Math.max(120, Number(b.spd) || Math.hypot(b.vx, b.vy) || 120);
     const chaseSpeed = guidedChaseSpeed(baseSpeed, t.vx, t.vy);
-    if (b.isRocket || !(b._jpcVisual && b._srcUid ? steerLineShot(b, t, dt, b._lw ? null : npcShotSource(b)) : steerStraightShot(b, t, dt))) {
+    if (b.isRocket || !steerStraightShot(b, t, dt)) {
       b.vx = dx / distance * chaseSpeed;
       b.vy = dy / distance * chaseSpeed;
     }
@@ -55815,7 +55847,7 @@ for (let i = enemyBullets.length - 1; i >= 0; i--) {
       }
     } catch {}
     if (!fPos) { removeProjectile(enemyBullets, i); continue; }
-    if (!steerLineShot(b, fPos, dt, b._lw ? null : npcShotSource(b))) {
+    if (!steerScreenShot(b, fPos, dt)) {
       const fdx = fPos.x - b.x, fdy = fPos.y - b.y;
       const fd = Math.hypot(fdx, fdy) || 1;
       const fspd = Math.max(120, b.spd || 900);
@@ -55839,7 +55871,7 @@ for (let i = enemyBullets.length - 1; i >= 0; i--) {
 
   // Le tir NPC recalcule sa direction vers sa cible.
   // Donc visuellement, il ne passe plus à côté.
-  if (bulletTarget?.hp > 0 && b.homing && (b.isRocket === true || !steerLineShot(b, bulletTarget, dt, b._lw ? null : npcShotSource(b)))) {
+  if (bulletTarget?.hp > 0 && b.homing && (b.isRocket === true || !steerScreenShot(b, bulletTarget, dt))) {
     const dx = bulletTarget.x - b.x;
     const dy = bulletTarget.y - b.y;
     const d = Math.hypot(dx, dy) || 1;
@@ -56823,6 +56855,7 @@ if ((e.type === "npc_Cubikon" || e.cubikonMinions) && e._animPhase) {
 
   if (fireworksShow) holdFireworksShowPlayer();
 
+  try { faceFrostfathers(); } catch {}
   camera.x += (player.x - camera.x) * (1 - Math.pow(0.0009, dt * 60));
   camera.y += (player.y - camera.y) * (1 - Math.pow(0.0009, dt * 60));
 

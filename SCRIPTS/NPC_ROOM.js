@@ -3553,8 +3553,8 @@ drainPlayerHits() {
         }
       }
       // Hiver Éternel : le Frostfather tire son canon à particules électrique
-      // 1×/s sur un joueur tiré au hasard (à portée, ou qui le tape), qu'il
-      // soit attaqué ou non. Remplace ses tirs normaux.
+      // 1×/s sur un joueur tiré au hasard à portée (900 max, même s'il le
+      // tape de plus loin), qu'il soit attaqué ou non. Remplace ses tirs normaux.
       const ffCannon = NPC_TYPES[e.type]?.frostfatherCannon || null;
       if (ffCannon) {
         e.ffCannonCd = Math.max(0, Number(e.ffCannonCd || 0) - dt);
@@ -3564,8 +3564,8 @@ drainPlayerHits() {
           for (const [pid, p] of this.players) {
             if (!p || p.dead) continue;
             const d = Math.hypot(Number(p.x) - e.x, Number(p.y) - e.y);
-            const attacker = !!(e.dmgBy && e.dmgSeq === e.seq && e.dmgBy.has(String(pid))) && d <= range * 2;
-            const ok = this.validTarget(p) ? (d <= range || attacker) : this.retaliationOpen(e, pid, nowMs);
+            if (d > range) continue;
+            const ok = this.validTarget(p) || this.retaliationOpen(e, pid, nowMs);
             if (ok) pool.push({ id: String(pid), x: Number(p.x) || 0, y: Number(p.y) || 0 });
           }
           // Bots JPC (faux joueurs) : mêmes règles que les joueurs (à portée
@@ -3575,8 +3575,7 @@ drainPlayerHits() {
             if (this.inSafe(tj.x, tj.y)) continue;
             try { if (this.jpcSheltered(tj, nowMs)) continue; } catch {}
             const d = Math.hypot(Number(tj.x) - e.x, Number(tj.y) - e.y);
-            const attacker = !!(e.dmgBy && e.dmgSeq === e.seq && e.dmgBy.has(String(tj.uid))) && d <= range * 2;
-            if (d <= range || attacker) pool.push({ id: String(tj.uid), x: Number(tj.x) || 0, y: Number(tj.y) || 0, jpc: true });
+            if (d <= range) pool.push({ id: String(tj.uid), x: Number(tj.x) || 0, y: Number(tj.y) || 0, jpc: true });
           }
           if (pool.length) {
             const t = pool[(Math.random() * pool.length) | 0];
