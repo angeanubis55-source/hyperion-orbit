@@ -5,16 +5,18 @@ import { readFileSync } from "node:fs";
 import {
   WINTER_CONVOY_DURATION, WINTER_CONVOY_HP, WINTER_CONVOY_LEG, WINTER_CONVOY_LOOP_POINTS,
   WINTER_CONVOY_REWARD, WINTER_CONVOY_SPAWN_DISTANCE, WINTER_CONVOY_SPEED, WINTER_CONVOY_SWAY,
-  WINTER_CONVOY_WAVE_BOSSES, WINTER_CONVOY_WAVE_CAP, WINTER_CONVOY_WAVE_RATE, WINTER_CONVOY_WAVE_TYPES, WINTER_CONVOY_WORLD, WINTER_CONVOY_ID, WINTER_GATE_ENTRY_MS, WINTER_GATE_OPEN_MINUTE,
+  WINTER_CONVOY_WAVE_TYPES, WINTER_CONVOY_WORLD, WINTER_CONVOY_ID, WINTER_GATE_ENTRY_MS, WINTER_GATE_OPEN_MINUTE,
+  WINTER_GATE_PERIOD_MS, WINTER_CONVOY_BOSS_TYPE, WINTER_CONVOY_BOSS_MINION_TYPE, WINTER_CONVOY_BOSS_MINIONS,
+  WINTER_CONVOY_BOSS_FROM_WAVE, WINTER_CONVOY_BOSS_GROWTH,
   createWinterConvoyRoute, newWinterConvoySeed, winterConvoyReward, winterConvoySpawnPoint, winterConvoyWave,
-  winterConvoyWaveCount, winterGateArrival, winterGateSession,
+  winterConvoyWaveCount, winterConvoyTypeCount, winterConvoyBossMult, winterGateArrival, winterGateSession,
 } from "../SRC/CORE/WINTER_CONVOY.js";
 import { ZoneNpcSim } from "./NPC_ROOM.js";
 import { selectNpcCombatTarget } from "../NPC/NPC_COMBAT.js";
 import { computeNpcKiteMove, NPC_DIRECT_SPEED_FACTOR, NPC_KITE } from "../NPC/NPC_AI.js";
 import { applyNpcSeparation } from "../NPC/NPC_MOVEMENT.js";
 import { NPC_TYPES, WINTER_CONVOY_NPC_BASES } from "../NPC/NPC_TYPES.js";
-import { resolveNpcReward } from "../NPC/NPC_BALANCE.js";
+import { resolveNpcReward, WINTER_CONVOY_REWARD_FACTOR } from "../NPC/NPC_BALANCE.js";
 import { getNpcCargoOres } from "../NPC/NPC_CARGO.js";
 import { WORLD } from "../MAPS/WINTER_MAP/WORLD.js";
 import { normalizeMapId } from "../SRC/CORE/MAP_REGISTRY.js";
@@ -25,15 +27,18 @@ const server = read("./MULTI_SERVER.js");
 const npcRoom = read("./NPC_ROOM.js");
 const mapRules = read("./MAP_RULES.js");
 // Graines fixes (reproductibles) + quelques graines tirées au hasard.
+// Vagues d'attaquants (avant le Bonhomme) : types de toutes ces vagues.
+const ATTACK_WAVES = Array.from({ length: WINTER_CONVOY_BOSS_FROM_WAVE - 1 }, (_, i) => winterConvoyWave(i));
+const ATTACK_TYPES = new Set(ATTACK_WAVES.flat());
 const SEEDS = [1, 42, 123456, 2147483647, ...Array.from({ length: 6 }, () => newWinterConvoySeed())];
 
-test("Convoi : map WINTER partagée (zone), survie de 30 minutes", () => {
+test("Convoi : map WINTER partagée (zone), survie de 25 minutes", () => {
   assert.equal(normalizeMapId("winter"), "winter");
   assert.deepEqual([WORLD.w, WORLD.h], [WINTER_CONVOY_WORLD.w, WINTER_CONVOY_WORLD.h]);
   const map = read("../MAPS/WINTER_MAP/MAP.js");
   assert.match(map, /mode: "zone"/);
   assert.match(map, /convoy: true/);
-  assert.equal(WINTER_CONVOY_DURATION, 30 * 60);
+  assert.equal(WINTER_CONVOY_DURATION, 25 * 60);
   assert.equal(WINTER_CONVOY_HP, 1000000000);
 });
 
@@ -72,44 +77,50 @@ for (const seed of SEEDS) {
   });
 }
 
-test("Convoi : vagues de plus en plus nombreuses et grosses", () => {
+test("Convoi : vagues de plus en plus nombreuses et grosses, puis le Bonhomme", () => {
   const durability = (types) => types.reduce((sum, type) => sum + NPC_TYPES[type].hp + NPC_TYPES[type].shield, 0);
   // Début : 10 Kristallin.
   assert.deepEqual(winterConvoyWave(0), Array(10).fill("npc_Convoy_Kristallin"));
-  // Croissance exponentielle douce, plafonnée.
-  assert.ok(WINTER_CONVOY_WAVE_RATE > 1 && WINTER_CONVOY_WAVE_RATE <= 1.12);
-  assert.equal(winterConvoyWaveCount(200), WINTER_CONVOY_WAVE_CAP);
   let prev = 0, prevCount = 0;
-  for (let i = 0; i < 45; i++) {
-    const wave = winterConvoyWave(i);
-    assert.ok(wave.length > 0 && wave.length <= WINTER_CONVOY_WAVE_CAP + 4, `taille vague ${i + 1}`);
+  for (let i = 0; i < WINTER_CONVOY_BOSS_FROM_WAVE - 1; i++) {
+    const n = i + 1, wave = winterConvoyWave(i);
+    assert.equal(wave.length, winterConvoyWaveCount(n), `taille vague ${n}`);
+    // Chaque type arrive à sa vague de départ, puis +1 toutes les N vagues.
+    for (const [type, from, start, every] of WINTER_CONVOY_WAVE_TYPES) {
+      const expected = n < from ? 0 : start + Math.floor((n - from) / every);
+      assert.equal(wave.filter((t) => t === type).length, expected, `${type} vague ${n}`);
+      assert.equal(winterConvoyTypeCount(type, n), expected);
+    }
     // Cumulative : contient toute la vague précédente.
     if (i > 0) {
       const left = [...wave];
       for (const type of winterConvoyWave(i - 1)) {
         const at = left.indexOf(type);
-        assert.ok(at >= 0, `vague ${i + 1} garde ${type}`);
+        assert.ok(at >= 0, `vague ${n} garde ${type}`);
         left.splice(at, 1);
       }
     }
-    for (const type of wave) {
-      assert.ok(NPC_TYPES[type], type);
-    }
-    // Chaque vague est au moins aussi solide que la précédente.
+    for (const type of wave) assert.ok(NPC_TYPES[type], type);
     const d = durability(wave);
-    assert.ok(d >= prev, `crescendo vague ${i + 1}`);
-    prev = d;
-    // De plus en plus de NPC sur la durée (jamais beaucoup moins).
-    assert.ok(wave.length >= prevCount - 3, `nombre vague ${i + 1}`);
-    prevCount = Math.max(prevCount, wave.length);
+    assert.ok(d >= prev, `crescendo vague ${n}`);
+    assert.ok(wave.length >= prevCount, `nombre vague ${n}`);
+    prev = d; prevCount = wave.length;
+    assert.ok(!wave.includes(WINTER_CONVOY_BOSS_TYPE) && !wave.includes(WINTER_CONVOY_BOSS_MINION_TYPE));
   }
-  // Au-delà de la dernière : plafonnée (plus de croissance infinie).
-  const cap = 60;
-  // Emperor et Super Ice : 3 au plus.
-  for (const type of ["npc_Convoy_Emperor_Kristallon", "npc_Convoy_Super_Ice_Meteoroid"]) {
-    assert.equal(winterConvoyWave(cap + 10).filter((t) => t === type).length, 3, type);
+  // Dès la 40e : le Bonhomme en tête, avec ses 99 faux bonshommes, seul.
+  for (const i of [WINTER_CONVOY_BOSS_FROM_WAVE - 1, WINTER_CONVOY_BOSS_FROM_WAVE + 9]) {
+    const wave = winterConvoyWave(i);
+    assert.equal(wave[0], WINTER_CONVOY_BOSS_TYPE);
+    assert.equal(wave.filter((t) => t === WINTER_CONVOY_BOSS_TYPE).length, 1);
+    assert.equal(wave.filter((t) => t === WINTER_CONVOY_BOSS_MINION_TYPE).length, WINTER_CONVOY_BOSS_MINIONS);
+    assert.equal(wave.length, 1 + WINTER_CONVOY_BOSS_MINIONS);
   }
-  assert.deepEqual(winterConvoyWave(cap + 10), winterConvoyWave(cap));
+  assert.ok(NPC_TYPES[WINTER_CONVOY_BOSS_TYPE] && NPC_TYPES[WINTER_CONVOY_BOSS_MINION_TYPE]);
+  // Vie et dégâts du Bonhomme : x1 jusqu'à la 40e, puis x1,5 par vague.
+  assert.equal(winterConvoyBossMult(1), 1);
+  assert.equal(winterConvoyBossMult(WINTER_CONVOY_BOSS_FROM_WAVE), 1);
+  assert.equal(winterConvoyBossMult(WINTER_CONVOY_BOSS_FROM_WAVE + 1), WINTER_CONVOY_BOSS_GROWTH);
+  assert.equal(winterConvoyBossMult(WINTER_CONVOY_BOSS_FROM_WAVE + 2), WINTER_CONVOY_BOSS_GROWTH ** 2);
   // Étape : le convoi roule un moment entre deux vagues.
   assert.ok(WINTER_CONVOY_LEG / WINTER_CONVOY_SPEED >= 20);
 });
@@ -186,8 +197,7 @@ test("Convoi : Mimesis aux stats officielles (wiki), hors du convoi", () => {
     assert.deepEqual([npc.hp, npc.shield, npc.bulletDmg], [hp, shield, dmg], type);
     assert.deepEqual(resolveNpcReward(type), { credits, exp, honor }, type);
   }
-  const used = new Set(winterConvoyWave(60));
-  assert.ok(![...used].some((type) => /Mimesis/.test(type)));
+  assert.ok(![...ATTACK_TYPES].some((type) => /Mimesis/.test(type)));
   assert.ok(!Object.keys(NPC_TYPES).some((type) => /^npc_(Xmas|Frost)_/.test(type)));
 });
 
@@ -207,21 +217,24 @@ test("Convoi : attaquants <=< Kristallin >=> & co (stats, récompenses, soute de
   for (const [type, name] of Object.entries(expected)) {
     const npc = NPC_TYPES[type], base = NPC_TYPES[WINTER_CONVOY_NPC_BASES[type]];
     assert.equal(npc.name, name);
-    for (const k of ["hp", "shield", "speed", "shootRange", "value", "exp", "honor"]) if (!(k === "speed" && type === "npc_Convoy_Emperor_Kristallon")) assert.equal(npc[k], base[k], `${type}.${k}`);
+    for (const k of ["hp", "shield", "speed", "shootRange"]) if (!(k === "speed" && type === "npc_Convoy_Emperor_Kristallon")) assert.equal(npc[k], base[k], `${type}.${k}`);
+    // Récompense : 50 % de celle du NPC de base (crédits, EXP, honneur).
+    for (const k of ["value", "exp", "honor"]) assert.equal(npc[k], Math.floor(base[k] * WINTER_CONVOY_REWARD_FACTOR), `${type}.${k}`);
     if (!/Ice_Meteoroid/.test(type)) assert.equal(npc.bulletDmg, base.bulletDmg, type);
     assert.equal(npc.sprite.path, base.sprite.path);
-    assert.deepEqual(resolveNpcReward(type), resolveNpcReward(WINTER_CONVOY_NPC_BASES[type]));
+    const baseReward = resolveNpcReward(WINTER_CONVOY_NPC_BASES[type]);
+    assert.deepEqual({ ...resolveNpcReward(type) }, Object.fromEntries(Object.entries(baseReward).map(([k, v]) => [k, Math.floor(v * WINTER_CONVOY_REWARD_FACTOR)])));
     assert.deepEqual(getNpcCargoOres(type), getNpcCargoOres(WINTER_CONVOY_NPC_BASES[type]));
     assert.equal(npc.onKill, undefined, type);
     assert.ok(npc.speed > WINTER_CONVOY_SPEED, type);
   }
   assert.equal(NPC_TYPES.npc_Convoy_Ice_Meteoroid.bulletDmg, 25000);
   assert.equal(NPC_TYPES.npc_Convoy_Super_Ice_Meteoroid.bulletDmg, 75000);
-  // Toutes les vagues n'utilisent que ces variantes + l'Icy.
-  const used = new Set(winterConvoyWave(60));
-  assert.deepEqual([...used].sort(), Object.keys(expected).sort());
-  assert.ok(WINTER_CONVOY_WAVE_TYPES.every(([type]) => expected[type]));
-  assert.ok(Object.values(WINTER_CONVOY_WAVE_BOSSES).flat().every((type) => expected[type]));
+  // Les vagues n'utilisent que ces variantes + Ultra Kristallon et Kristalidzione.
+  const extra = ["npc_Convoy_Ultra_Kristallon", "npc_Convoy_Kristalidzione"];
+  assert.deepEqual([...ATTACK_TYPES].sort(), [...Object.keys(expected), ...extra].sort());
+  assert.deepEqual(WINTER_CONVOY_WAVE_TYPES.map(([type]) => type).sort(), [...ATTACK_TYPES].sort());
+  for (const type of extra) assert.ok(NPC_TYPES[type]?.name, type);
 });
 
 test("Convoi : les attaquants se traversent (aucune collision entre eux)", () => {
@@ -234,19 +247,23 @@ test("Convoi : les attaquants se traversent (aucune collision entre eux)", () =>
   assert.doesNotMatch(engine, /fauxVisualOnly|_playerSprite|cfg\.spriteFilter/);
 });
 
-test("Session : entrée de :00 à :05, départ commun à :05, 30 minutes, même circuit pour tous", () => {
+test("Session : entrée de :00 à :05 et de :30 à :35, départ commun 5 min après, 25 minutes, même circuit pour tous", () => {
   // Ouverture de la session (minute WINTER_GATE_OPEN_MINUTE de l'heure).
   const hour = Date.UTC(2026, 11, 20, 14, 0, 0) + WINTER_GATE_OPEN_MINUTE * 60000;
   const at = (min, sec = 0) => winterGateSession(hour + min * 60000 + sec * 1000);
   assert.equal(WINTER_GATE_ENTRY_MS, 5 * 60 * 1000);
   assert.ok(at(0).open && at(4, 59).open);
-  assert.ok(!at(5).open && !at(30).open && !at(59, 59).open);
+  assert.equal(WINTER_GATE_PERIOD_MS, 30 * 60 * 1000);
+  assert.ok(!at(5).open && !at(29, 59).open && !at(35).open && !at(59, 59).open);
+  assert.ok(at(30).open && at(34, 59).open);
   assert.equal(at(0).startAt, hour + 5 * 60000);
-  assert.equal(at(0).endAt, hour + 35 * 60000);
-  assert.equal(at(30).nextOpenAt, hour + 60 * 60000);
-  // Même session = même graine (même circuit) ; heure suivante = autre circuit.
+  assert.equal(at(0).endAt, hour + 30 * 60000);
+  assert.equal(at(10).nextOpenAt, hour + 30 * 60000);
+  assert.equal(at(30).startAt, hour + 35 * 60000);
+  assert.equal(at(30).endAt, hour + 60 * 60000);
+  // Même session = même graine (même circuit) ; session suivante = autre circuit.
   assert.equal(at(0).seed, at(4, 59).seed);
-  assert.notEqual(at(0).seed, winterGateSession(hour + 3600000).seed);
+  assert.notEqual(at(0).seed, at(30).seed);
   // Arrivée : dans la map, juste derrière le convoi au départ.
   const p = createWinterConvoyRoute(at(0).seed).pointAt(0);
   const a = winterGateArrival(hour);
@@ -276,13 +293,14 @@ test("Convoi : branché (serveur : session, PvP coupé ; client : affichage de l
   // Serveur : contrôleur sur la room "winter", état aux arrivants, plus d'instance.
   assert.match(server, /if \(key === "winter"\) \{[\s\S]{0,200}?tickWinterGate\(room, winterSim,/);
   assert.match(server, /if \(nextMap === "winter"\) \{\s+try \{ ws\.send\(JSON\.stringify\(getWinterGateState\(\)\)\); \} catch \{\}/);
-  assert.equal((server.match(/if \(mapId === "winter"\) return;/g) || []).length, 2, "pvpHit + pvpPetHit");
-  assert.match(server, /=== "winter" && !sim\?\.entries\?\.has\(String\(sourceId\)\)\) \{\s+return \{ total: 0, hp: 0, sh: 0, bypass: 0 \};/);
+  assert.match(server, /const PVP_OFF_MAPS = new Set\(\[[^\]]*"winter"/);
+  assert.equal((server.match(/if \(PVP_OFF_MAPS\.has\(mapId\)\) return;/g) || []).length, 2, "pvpHit + pvpPetHit");
+  assert.match(server, /PVP_OFF_MAPS\.has\([^\n]*&& !sim\?\.entries\?\.has\(String\(sourceId\)\)\) \{\s+return \{ total: 0, hp: 0, sh: 0, bypass: 0 \};/);
   assert.match(mapRules, /if \(toMap === "winter" && !winterGateEntryOpen\(now\)\) return null;/);
   assert.match(mapRules, /toMap === "winter" \? \{ \.\.\.winterGateArrival\(now\), radius: 1500 \}/);
   assert.match(mapRules, /if \(fromMap === "winter" && toMap === respawnMap\(faction, fromMap\)/);
   // Client : convoi = escorte réseau, tirs visuels, sortie / récompense.
-  assert.match(engine, /if \(rules\?\.convoy\) startWinterConvoy\(\);/);
+  assert.match(engine, /if \(rules\?\.convoy\) startWinterConvoy\(\{ keepPlayer: keptSavedPos \}\);/);
   assert.match(engine, /tickWinterConvoy\(dt\);/);
   assert.match(engine, /drawWinterConvoy\(ox, oy\);/);
   assert.match(engine, /escortShips\.push\(esc\);/);
@@ -297,10 +315,12 @@ test("Convoi : branché (serveur : session, PvP coupé ; client : affichage de l
   assert.match(read("./WINTER_GATE.js"), /finish\("destroyed", room, sim, ctx, now\);/);
   assert.match(read("./WINTER_GATE.js"), /const reward = winterConvoyReward\(finalWave\);\s+for \(const pid of presentPlayers\(room\)\)/);
   assert.match(engine, /if \(!session\.open\) \{\s+SFX\.play\("swDeny"\);/);
-  assert.match(engine, /if \(\(t\._netPlayer \|\| t\._netPet\) && rules\?\.convoy === true\) \{/);
+  assert.match(engine, /if \(\(t\._netPlayer \|\| t\._netPet\) && \(rules\?\.convoy === true \|\| isLowRaidMap\(\)\)\) \{/);
   assert.match(engine, /"rgba\(255,80,100,0\.95\)", \{ text: DMG_FMT\.format\(dmg\), size: 21/);
-  // Divers : bot coupé, attaquants visibles en minimap.
-  assert.match(engine, /Bot\.status = "Indisponible dans la GG d'hiver";/);
+  // Divers : le bot joue le convoi (attend l'ouverture, se replie autour du
+  // Père Noël), attaquants visibles en minimap.
+  assert.match(engine, /Bot\.status = `Attente GG d'hiver \(ouverture à \$\{winterGateWindowLabel\(\)\.open\}\)`;/);
+  assert.match(engine, /else if \(convoyEsc\) Bot\.target = "Repli autour du Père Noël";/);
   assert.match(engine, /rules\?\.convoy === true \|\| shouldDetectNpc/);
   // Plus de simulation locale du convoi.
   assert.doesNotMatch(engine, /WINTER_CONVOY_STORAGE|spawnWinterConvoyAttackers|startWinterConvoyLeg|_convoyAttacker/);

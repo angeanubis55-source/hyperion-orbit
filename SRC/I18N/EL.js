@@ -6143,5 +6143,8 @@ export default {
     "Crédits insuffisants : réparation à {0} crédits": "Ανεπαρκή credits: η επισκευή κοστίζει {0} credits",
     "Vaisseau réparé pour {0} crédits": "Το σκάφος επισκευάστηκε για {0} credits",
     "Réparation en base · -{0} crédits": "Επισκευή στη βάση · -{0} credits",
+    "Vitesse maximum": "Μέγιστη ταχύτητα",
+    "750, quels que soient le vaisseau, les générateurs, les améliorations, la formation et les designs. Les aptitudes et les techs de vitesse peuvent dépasser ce maximum ; le vaisseau police n'est pas concerné.": "750, ανεξάρτητα από το σκάφος, τις γεννήτριες, τις αναβαθμίσεις, τον σχηματισμό και τα σχέδια. Οι ικανότητες και οι τεχνολογίες ταχύτητας μπορούν να ξεπεράσουν αυτό το μέγιστο· το αστυνομικό σκάφος δεν επηρεάζεται.",
+    "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser.": "Μέγιστη ταχύτητα: 750. Οι ικανότητες και οι τεχνολογίες ταχύτητας μπορούν να την ξεπεράσουν.",
   },
 };

@@ -46,7 +46,7 @@ test("G-REP atteint le vrai maximum sans rollback lors des sauvegardes et relect
   const user = fixture(); connectLocal(t, user);
   const ctx = vm.createContext({ account: { user: getCurrentUserFull() }, getPetVitalLimits, getPetRepairPct,
     PET_SHIELD_REGEN_PCT_PER_SEC, petState: { x: 0, y: 0 }, DMG_FMT: { format: String },
-    addFloatText() {}, markProgressDirty() {}, tickPetLocator() {} });
+    addFloatText() {}, addTargetCombatFloat() {}, markProgressDirty() {}, tickPetLocator() {} });
   vm.runInContext(["petMaxHpWithHeat", "petShieldMaxForHud", "tickPetRecovery"].map(engineFunction).join("\n"), ctx);
   const max = ctx.petMaxHpWithHeat(ctx.account.user.pet);
   assert.ok(max > getPetMaxHp(15) + 100000);

@@ -33,7 +33,8 @@ for (const [id, expected] of Object.entries({ havoc: { damagePct: 10 }, hermes: 
     const baseline = fixture();
     const fitted = fixture(Array(10).fill(DRONE_DESIGNS[id].itemId));
     const effects = getDroneDesignBonuses(fitted.user, 'h1', 1).effects;
-    for (const [key, value] of Object.entries(effects)) assert.equal(value, expected[key] || 0);
+    // Somme de dix designs : comparaison a 1e-9 pres (arrondi flottant).
+    for (const [key, value] of Object.entries(effects)) assert.ok(Math.abs(value - (expected[key] || 0)) < 1e-9, `${key} ${value}`);
     assert.ok(Math.abs(fitted.stats.totalLaserDamage - baseline.stats.totalLaserDamage * (1 + (expected.damagePct || 0) / 100)) < 1e-8);
     assert.ok(Math.abs(fitted.stats.bonusShield - baseline.stats.bonusShield * (1 + (expected.shieldPct || 0) / 100)) < 1e-8);
     assert.equal(fitted.stats.bonusHPPct, expected.hpPct || 0);
@@ -75,7 +76,8 @@ test('chaque design : CPU, image de hangar et 32 frames aux six niveaux pour Iri
     }
     for (const type of ['iris', 'apis', 'zeus']) for (let level = 1; level <= 6; level++) for (let frame = 1; frame <= 32; frame++) {
       const path = getDroneSpritePath({ type, level, fit: { ability: design.itemId } }, frame);
-      assert.ok(path.startsWith(design.sprite + (level - 1) + '/'), path);
+      // Design « plat » (Spartan) : un seul jeu de 32 frames pour tous les niveaux.
+      assert.ok(path.startsWith(design.flat || design.sprite + (level - 1) + '/'), path);
       assert.ok(existsSync(new URL('../' + path, import.meta.url)), path);
     }
     assert.equal(getDroneShopStillPath('zeus', design.itemId), design.shopIcon);

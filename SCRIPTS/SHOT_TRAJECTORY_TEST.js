@@ -270,3 +270,53 @@ test("JPC : même système de tir que nous (6 éclairs double / centre, 12 rapid
   assert.match(source, /const fauxTotal = e\.isJpcBot === true \? jpcVolleyParts\(isPair, ammo\)\.length - 1/);
   assert.match(source, /const legacyParts = jpcVolleyParts\(isPair, jpcAmmo\);/);
 });
+
+test("cas limites : cible morte, partie par un portail ou changement de carte, jamais de degats fantomes ni d'eclair fige", () => {
+  const src = source.replace(/\r\n/g, "\n");
+  // 1) Arrivee : posee sur la cible a l'image d'arrivee, eteinte a l'image suivante.
+  const c = world();
+  const b = { x: 0, y: 0, vx: 3000, vy: 0, spd: 3000, life: 5 };
+  const tgt = { x: 400, y: 0, r: 20 };
+  for (let i = 0; i < 60 && !b.straightDone; i++) { c.steerLineShot(b, tgt, 1 / 60); advanceProjectile(b, 1 / 60); }
+  assert.equal(b.straightDone, true);
+  c.steerLineShot(b, tgt, 1 / 60);
+  assert.equal(b.life, 0, "la munition arrivee s'eteint (aucun eclair fige)");
+  assert.equal(advanceProjectile(b, 1 / 60), true, "expiree des l'image suivante");
+  assert.deepEqual([b.vx, b.vy], [0, 0]);
+  // 2) Cible absente : steerLineShot refuse (pas de vol vers une position fausse).
+  assert.equal(c.steerLineShot({ x: 0, y: 0, vx: 1, vy: 0 }, null, 1 / 60), false);
+  assert.equal(c.steerLineShot({ x: 0, y: 0, vx: 1, vy: 0 }, { x: NaN, y: 0 }, 1 / 60), false);
+  // 3) Nos tirs : cible morte (PV 0) ou retiree (portail, deconnexion) = tir retire sans impact.
+  const lookup = src.slice(src.indexOf("function getEnemyById("), src.indexOf("\n}", src.indexOf("function getEnemyById(")));
+  assert.match(lookup, /return enemy\?\.hp > 0 \? enemy : null;/);
+  const oursAt = src.indexOf("\n  const t = getEnemyById(b.targetId);\n  if (!t) {");
+  assert.ok(oursAt > 0, "boucle de nos tirs introuvable");
+  const ours = src.slice(oursAt, src.indexOf("for (let i = enemyBullets.length - 1; i >= 0; i--) {", oursAt));
+  assert.match(ours, /const t = getEnemyById\(b\.targetId\);\n  if \(!t\) \{\n    removeProjectile\(bullets, i\);/);
+  // SAB : retire si notre vaisseau est mort ou si le copain a disparu.
+  assert.match(ours, /if \(player\.dead \|\| \(player\.hp \|\| 0\) <= 0\) \{\n\s+removeProjectile\(bullets, i\);/);
+  assert.match(ours, /if \(!home\) \{\n\s+removeProjectile\(bullets, i\);/);
+  // 4) Tirs NPC / JPC : collision seulement sur une cible vivante ; visuels JPC retires avec leur cible.
+  const theirsAt = src.indexOf("for (let i = enemyBullets.length - 1; i >= 0; i--) {", oursAt);
+  const theirs = src.slice(theirsAt, src.indexOf("tickLifetimeItems(sparks, dt", theirsAt));
+  assert.match(theirs, /if \(bulletTarget\?\.hp > 0\) \{\n\s+const rr =/);
+  assert.match(theirs, /\(b\.visual === true \|\| \(b\.isRocket === true && b\._jpcShot === true\)\) && !\(bulletTarget\?\.hp > 0\)\) \{\n\s+removeProjectile\(enemyBullets, i\);/);
+  assert.match(theirs, /if \(!fPos\) \{ removeProjectile\(enemyBullets, i\); continue; \}/, "tir vers un copain parti : retire");
+  // 5) Faux tirs en attente : rien ne part vers une cible morte ou retiree.
+  const decoy = src.slice(src.indexOf("function spawnSalvoDecoy(e) {"), src.indexOf("function tickPendingSalvo("));
+  assert.match(decoy, /const t2 = getEnemyById\(e\.targetId\);\n  if \(!t2 \|\| netPvpBlocked\(t2\)\) return;/);
+  const npcFaux = src.slice(src.indexOf("function spawnPendingNpcFaux(entry) {"), src.indexOf("function tickPendingNpcFaux("));
+  assert.match(npcFaux, /const npc = enemies\.find\(x => x\?\.id === entry\.npcId && x\.hp > 0\);\n\s+if \(!npc\) return;/);
+  // 6) Portail et changement de carte : tirs ennemis effaces, file des salves videe.
+  for (const fn of ["function purgeNpcsForJump(", "function startZonePortalJump(", "function startGatePortalJump("]) {
+    const at = src.indexOf(fn);
+    assert.ok(at > 0, fn);
+    assert.match(src.slice(at, src.indexOf("\n}", at)), /enemyBullets\.length = 0/, fn);
+  }
+  const reset = src.slice(src.indexOf("function resetRun("), src.indexOf("\n}", src.indexOf("function resetRun(")));
+  for (const line of ["bullets.length = 0;", "enemyBullets.length = 0;", "clearPendingSalvo();", "clearPendingNpcFaux();"]) {
+    assert.ok(reset.includes(line), `changement de carte : ${line}`);
+  }
+  const death = src.slice(src.indexOf("function die() {"), src.indexOf("\n}", src.indexOf("function die() {")));
+  assert.ok(death.includes("clearPendingSalvo();"), "notre mort coupe nos faux tirs en attente");
+});

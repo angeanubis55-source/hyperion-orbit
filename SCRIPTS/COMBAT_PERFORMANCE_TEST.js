@@ -12,7 +12,7 @@ import { drawCombatFloatTexts } from "../SRC/CORE/COMBAT_TEXT_RENDERER.js";
 import { createSpriteOutlineCache } from "../SRC/CORE/SPRITE_OUTLINE_CACHE.js";
 import { selectNpcSnapshot } from "./NPC_SNAPSHOT.js";
 import { tickFloatingTexts } from "../SRC/CORE/FRAME_SYSTEMS.js";
-import { QUEST_DEFINITIONS, getQuestObjectives, normalizeQuestState, recordQuestProgress, isQuestComplete, claimQuest } from "../QUEST/QUEST_TYPES.js";
+import { QUEST_DEFINITIONS, findQuestDefinition, getQuestObjectives, normalizeQuestState, recordQuestProgress, isQuestComplete, claimQuest } from "../QUEST/QUEST_TYPES.js";
 import { LOGDISK_PACK, LOGDISK_PRICE, normalizePilotSkills } from "../SRC/DATA/PILOT_SKILLS.js";
 import { createDefaultSkylabState, normalizeSkylabState, tickSkylabState } from "../SRC/DATA/SKYLAB.js";
 import { CATALOG, findCatalogItem } from "../SRC/CORE/CATALOG.js";
@@ -20,6 +20,8 @@ import { AMMO } from "../COMBAT/AMMO_TYPES.js";
 import { isJpcBotSheltered } from "../NPC/JPC_BOTS.js";
 import { isHalloweenBossVariant } from "../NPC/NPC_HALLOWEEN.js";
 import { isSundayBossVariant } from "../NPC/NPC_SUNDAY.js";
+import { isMindfireType } from "../NPC/NPC_MINDFIRE.js";
+import { HITAC_SNOW_TYPE, HITAC_SNOW_MINION_TYPE } from "../NPC/NPC_HITAC_SNOW.js";
 import { HYPERION_QA_DAMAGE, HYPERION_QA_BURST_SEC, HYPERION_QA_SALVOS } from "../SHIP/SHIP_ABILITIES.js";
 
 // Exerce les fonctions livrées sans démarrer une session ou un serveur réel.
@@ -67,13 +69,20 @@ function engineFunction(name, source = engine) {
   return source.slice(start, end + 2);
 }
 
+// Constantes du moteur recopiees telles quelles (vitesses, cadences).
+function engineConst(name, source = engine) {
+  const m = source.match(new RegExp(`\\nconst ${name} = [^\\n]*;`));
+  assert.ok(m, name);
+  return m[0].trim();
+}
+
 function salvoHarness({ ammo = 'x4', stock = 100, pair = false } = {}) {
   const target = { id: 'target', x: 200, y: 0, hp: 1000000, r: 18 };
   const packets = [], consumption = [];
   const noop = () => {}, one = () => 1;
   const context = vm.createContext({
     player: { x: 0, y: 0, r: 30, hp: 100000, dead: false, altShot: pair,
-      ammo: { active: ammo, x4: stock, x6: stock, rcb: stock, sab: stock, cbo: stock },
+      ammo: { active: ammo, x3: stock, x4: stock, x6: stock, rcb: stock, sab: stock, cbo: stock },
       baseFireRate: 1, fireRateMult: 1, baseBulletSpeed: 4000, baseDamage: 1000,
       laserMods: [{ damage: 500 }], droneLaserMods: [{ damage: 500 }] },
     Target: { get: () => target }, account: { user: {} }, started: true,
@@ -101,11 +110,17 @@ function salvoHarness({ ammo = 'x4', stock = 100, pair = false } = {}) {
     cancelOwnStationAttack: () => false,
     mirrorConsumedStock: noop, markProgressDirty: noop, updateAmmoUI: noop,
     updateCurrentUserProgress: () => ({}), showNotification: noop, announceLaserCombatRange: noop,
-    sendSkillUse: noop, startQaCooldown: noop,
+    sendSkillUse: noop, startQaCooldown: noop, activeFormationEffects: () => ({}),
+    playerMissMult: one, moduleNpcDamageMult: one, modulePvpDamageMult: one,
+    fireChainImpulse: noop, noteQuestChallengeShot: noop, raygunOnLaserShot: noop, playLocalAbilitySound: noop,
   });
   // Load the actual firing, selection, queue and emission paths together.
   vm.runInContext('const isRsbLike = key => key === "x6" || key === "rcb";\n'
-    + ['rsbLikeCooldown', 'ammoCount', 'setAmmo', 'consumeAmmo', 'countPlayerLasers',
+    + ['LASER_FLIGHT_TIME', 'ABSORBER_FLIGHT_TIME', 'RSB_SHOT_SPEED_MULT', 'PLAYER_SALVO_FLASHES', 'SAB_RAY_DELAYS']
+      .map(name => engineConst(name)).join('\n') + '\n'
+    + ['formationFireRateMult', 'formationBulletSpeedMult', 'laserShotSpeed', 'ammoShotSpeedMult',
+      'decoyShotSpeed', 'decoyShotLife', 'salvoShotCount', 'sabRayDelays', 'retintPendingSalvo',
+      'rsbLikeCooldown', 'ammoCount', 'setAmmo', 'consumeAmmo', 'countPlayerLasers',
       'resolveAmmoMult', 'isBlacklightTargetType', 'laserFitVsExtra', 'laserFitUnstableDelta', 'laserFitOverdrive',
       'clearPendingSalvo', 'scheduleSalvoPart', 'spawnScheduledSalvo', 'spawnSalvoDecoy',
       'tickPendingSalvo', 'scheduleSwitchDecoys', 'tryFireOnce', 'startAttack', 'stopAttack',
@@ -155,7 +170,7 @@ test('JPC protege : aucun laser, faux tir ou roquette, et arret immediat au port
 
 for (const burst of ['x6', 'rcb']) {
   for (const pair of [false, true]) {
-    test(`${burst} : x4 -> rafale -> x4 garde les tirs en attente et en vol (paire=${pair})`, () => {
+    test(`${burst} : x4 -> rafale -> x4 : la rafale remplace les faux x4 et se termine (paire=${pair})`, () => {
       const { context: c, packets, consumption } = salvoHarness({ pair });
       c.startAttack('x4');
       c.tickPendingSalvo(0.21);
@@ -170,7 +185,7 @@ for (const burst of ['x6', 'rcb']) {
       const events = packets.filter(p => p.v === burstId);
       assert.equal(events.length, 12, 'la rafale rapide se termine entierement');
       assert.ok(events.every(p => p.key === burst), 'la munition reseau reste celle du depart');
-      assert.equal(packets.filter(p => p.key === 'x4').length, 6, 'la premiere rafale x4 finit aussi');
+      assert.equal(packets.filter(p => p.key === 'x4').length, 2, 'les faux x4 en attente laissent la place a la rafale');
       assert.equal(c.bullets.filter(b => b.volleyId === burstId).reduce((sum, b) => sum + b.dmg, 0),
         1000 * AMMO[burst].mult);
       assert.deepEqual(consumption, [{ field: 'ammo', key: 'x4', count: 2 },
@@ -190,7 +205,9 @@ for (const burst of ['x6', 'rcb']) {
     c.tickPendingSalvo(2);
     assert.equal(packets.filter(p => p.v === burstId).length, 12);
     assert.ok(packets.filter(p => p.v === burstId).every(p => p.key === burst));
-    assert.equal(packets.filter(p => p.key === 'x4').length, 6);
+    // Retour sur la rafale en recharge : les faux x4 en attente disparaissent
+    // (rien ne part jusqu'a la fin de la recharge), seul le vrai tir x4 reste.
+    assert.equal(packets.filter(p => p.key === 'x4').length, 1);
   });
   test(`${burst} : le dernier stock et le repli automatique x1 preservent la rafale`, () => {
     const { context: c, packets, consumption } = salvoHarness({ ammo: burst, stock: 2 });
@@ -204,16 +221,96 @@ for (const burst of ['x6', 'rcb']) {
   });
 }
 
-for (const ammo of ['sab', 'cbo']) {
-  test(`${ammo} : le switch x4 conserve la munition et le sens de l'absorption`, () => {
-    const { context: c, packets } = salvoHarness({ ammo });
-    c.startAttack(ammo); c.startAttack('x4');
-    c.tickPendingSalvo(2);
-    assert.equal(packets.length, 6);
-    assert.ok(packets.every(p => p.key === ammo && p.sab));
-    assert.ok(c.bullets.every(b => b.key === ammo && b.sabReverse && b.vx < 0));
+for (const pair of [false, true]) {
+  test(`changement de munition : les faux tirs en attente prennent aussitot la nouvelle couleur (paire=${pair})`, () => {
+    const { context: c, packets, consumption } = salvoHarness({ pair });
+    c.startAttack('x4');
+    c.tickPendingSalvo(0.21);
+    const volley = packets[0].v;
+    const sizes = [];
+    c.startAttack('x3');
+    assert.ok(c.pendingSalvo.every(e => e.key === 'x3'), 'file reteinte des le changement');
+    for (let k = 0; k < 40; k++) c.tickPendingSalvo(0.05);
+    const events = packets.filter(p => p.v === volley);
+    for (const p of events) sizes.push(p.n);
+    assert.equal(events.length, 6, 'la salve garde ses 6 eclairs');
+    assert.deepEqual(events.map(p => p.key), ['x4', 'x4', 'x3', 'x3', 'x3', 'x3']);
+    assert.deepEqual(sizes, pair ? [2, 1, 2, 1, 2, 1] : [1, 2, 1, 2, 1, 2], 'alternance double / centre conservee');
+    assert.ok(c.bullets.filter(b => b.visual && b.volleyId === volley).slice(-4).every(b => b.key === 'x3'));
+    assert.deepEqual(consumption, [{ field: 'ammo', key: 'x4', count: 2 }], 'les faux tirs ne consomment rien');
   });
 }
+
+test('changement de munition : SAB -> CBO reteinte les rayons, CBO -> SAB retire les X1', () => {
+  const { context: c, packets } = salvoHarness({ ammo: 'sab' });
+  c.startAttack('sab');
+  c.startAttack('cbo');
+  assert.ok(c.pendingSalvo.length > 0 && c.pendingSalvo.every(e => e.key === 'cbo' && e.sabReverse));
+  c.tickPendingSalvo(2);
+  assert.equal(packets.filter(p => p.key === 'sab').length, 1);
+  assert.equal(packets.filter(p => p.key === 'cbo' && p.sab).length, 7);
+  const r = salvoHarness({ ammo: 'cbo' });
+  r.context.startAttack('cbo');
+  r.context.startAttack('sab');
+  assert.ok(r.context.pendingSalvo.every(e => e.key === 'sab' && e.sabReverse), 'plus aucun X1 en attente');
+  r.context.tickPendingSalvo(2);
+  assert.equal(r.packets.filter(p => p.key === 'x1').length, 1, 'seul le premier X1 deja parti');
+});
+
+for (const ammo of ['sab', 'cbo']) {
+  test(`${ammo} : le switch x4 arrete les rayons et passe aussitot aux faux x4`, () => {
+    const { context: c, packets } = salvoHarness({ ammo });
+    c.startAttack(ammo); c.startAttack('x4');
+    assert.ok(c.pendingSalvo.every(e => !e.sabReverse && e.key === 'x4'));
+    c.tickPendingSalvo(2);
+    assert.equal(packets.filter(p => p.key === ammo).length, 1, 'seul le vrai rayon reste');
+    assert.ok(packets.filter(p => p.key === ammo).every(p => p.sab));
+    assert.equal(packets.filter(p => p.key === 'x4').length, 5);
+    assert.ok(packets.filter(p => p.key === 'x4').every(p => !p.sab));
+    assert.equal(packets.filter(p => p.key === 'x1').length, ammo === 'cbo' ? 1 : 0);
+    assert.ok(c.bullets.filter(b => b.key === ammo).every(b => b.sabReverse && b.vx < 0));
+  });
+}
+
+// Charge reseau : chaque eclair est un message "shot" relaye a toute la map.
+// Taille mesuree comme le serveur la renvoie (by + map ajoutes au relais).
+function relayedShotBytes(packet) {
+  const out = { t: 'shot', by: 'u_0123456789abcdef', map: '1-1', ...packet };
+  for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k];
+  return Buffer.byteLength(JSON.stringify(out));
+}
+for (const [ammo, expected] of [['x4', 6], ['sab', 8], ['cbo', 14], ['x6', 12]]) {
+  test(`charge reseau : ${ammo} = ${expected} messages par attaque, moins de 260 octets chacun`, () => {
+    const { context: c, packets } = salvoHarness({ ammo });
+    c.startAttack(ammo);
+    for (let k = 0; k < 25; k++) c.tickPendingSalvo(0.05);
+    assert.equal(packets.length, expected);
+    const sizes = packets.map(relayedShotBytes);
+    assert.ok(Math.max(...sizes) < 260, `taille max ${Math.max(...sizes)} octets`);
+    // Un seul identifiant de salve par attaque : le son ne joue qu'une fois chez les autres.
+    assert.equal(new Set(packets.map(p => p.v)).size, 1);
+  });
+}
+
+test('charge reseau : budget par joueur et par map (pire cas CBO + P.E.T + 2 clones)', t => {
+  const perAttack = ammo => {
+    const { context: c, packets } = salvoHarness({ ammo });
+    c.startAttack(ammo);
+    for (let k = 0; k < 25; k++) c.tickPendingSalvo(0.05);
+    return { count: packets.length, bytes: packets.reduce((n, p) => n + relayedShotBytes(p), 0) };
+  };
+  const x4 = perAttack('x4'), cbo = perAttack('cbo');
+  // P.E.T et clones : meme salve de 6 eclairs que le vaisseau (lasers normaux).
+  const escort = x4;
+  const worst = { count: cbo.count + 3 * escort.count, bytes: cbo.bytes + 3 * escort.bytes };
+  const usual = { count: x4.count + escort.count, bytes: x4.bytes + escort.bytes };
+  t.diagnostic(`x4 ${x4.count} msg / ${x4.bytes} o, CBO ${cbo.count} msg / ${cbo.bytes} o, pire cas ${worst.count} msg / ${worst.bytes} o/s, habituel ${usual.count} msg / ${usual.bytes} o/s`);
+  assert.equal(worst.count, 32);
+  assert.equal(usual.count, 12);
+  // Une attaque par seconde : envoi d'un joueur, reception d'un joueur parmi 30.
+  assert.ok(worst.bytes < 8000, `pire cas ${worst.bytes} o/s envoyes`);
+  assert.ok(usual.bytes * 29 < 80000, `30 joueurs x4 + P.E.T : ${usual.bytes * 29} o/s recus par joueur`);
+});
 
 test('QA : la rafale reste X0, gratuite et a 125000 degats pendant les switches x6/rcb/x4', () => {
   const { context: c, target, packets, consumption } = salvoHarness();
@@ -277,7 +374,9 @@ test('HUD : un calcul du dock par image, actions immediates entre deux images', 
     pulseCd: 0, ishCd: 0, smbCd: 0, cloakCd: 0,
     setHudText: noop, setHudClass: noop, updateConfigButtons: noop, updateResourceHud: noop,
     updateProgressHud: noop, updatePetHud: noop, updateWaveHud: noop,
-    syncActionDockState: () => dockUpdates++,
+    syncActionDockState: () => dockUpdates++, bootyKeysTotal: () => 0,
+    extraCount: () => 0,
+    repairCooldownSec: () => 0,
   });
   const hudStart = engine.indexOf('function drawUI(');
   const hudEnd = engine.indexOf('\n// ============================================================', hudStart);
@@ -300,7 +399,7 @@ test('restaurer les stocks ne sauvegarde pas la position provisoire du demarrage
   let writes = 0, dirty = 0;
   const ctx = vm.createContext({ player: { x: 5500, y: 3500, ammo: { active: 'x1' } }, account: { user },
     AMMO: { x1: {}, x4: {} }, ROCKET_IDS: ['r310', 'eco10'], ROCKET_TYPES: { r310: {}, eco10: {} },
-    markProgressDirty: () => dirty++, updateAmmoUI() {},
+    markProgressDirty: () => dirty++, updateAmmoUI() {}, phoneAutoOverride: () => null,
     updateCurrentUserProgress() { writes++; user.hangars[0].lastPos = { x: ctx.player.x, y: ctx.player.y }; return { ok: true, user }; },
   });
   vm.runInContext(['ammoCount', 'setAmmo', 'restorePlayerStockFromUser'].map(name => engineFunction(name)).join('\n'), ctx);
@@ -370,7 +469,7 @@ test("recompense NPC partage : compte canonique sans normalisation, gains conser
     getActiveDroneFormation: () => ({}), calculateRankPoints: () => 42, formatInteger,
     addGameLog: () => {}, showNotificationGroup: () => {}, markProgressDirty: () => {}, window: {},
   });
-  vm.runInContext(engineFunction("preserveLivePetVitals") + "\n" + engineFunction("killRewards"), context);
+  vm.runInContext(engineFunction("preserveLivePetVitals") + "\n" + engineFunction("isResourceGateNpc") + "\n" + engineFunction("killRewards"), context);
   context.killRewards({ type: "npc_test", _netUid: "npc1", _netLootOwner: true,
     _netReward: { credits: 20, exp: 30, honor: 5, baseExp: 30, baseHonor: 5,
       totalExp: 40, totalHonor: 7, revision: 2, percent: 100, ownsKill: true } });
@@ -453,6 +552,7 @@ function targetHarness(enemies) {
     blMapDamageMult: () => 1, sundayDamageMult: () => 1,
     diminishWeakened: () => false, holoEnemyWeakened: () => false, isSharedZone: () => true,
     triggerBossEncounterPhase: () => {}, sendNetHit: () => {}, breakLocalRepairLinks: () => {}, netplayNpcActive: () => true,
+    corrodePenOn: () => false,
   });
   const damage = engineFunction('refreshCubikonFromMinionHit') + '\n' + engine.slice(engine.indexOf("function damageEnemy("), engine.indexOf("function applyRocketHit("));
   const deaths = engine.slice(engine.indexOf("function processDeathsMeasured("), engine.indexOf("function scheduleGalaxyGateCompletion("));
@@ -560,7 +660,7 @@ test("raffinage auto : chaine complete, une sauvegarde, debits reseau conserves"
     refineryServerBusy: false,
   });
   const asyncRefine = engine.slice(engine.indexOf("async function refineryRefineAll("), engine.indexOf("\n}\n\nasync function maybeRefineryAuto", engine.indexOf("async function refineryRefineAll(")) + 2);
-  vm.runInContext(engineFunction("refineCurrentUserOre", source) + "\n" + engineFunction("refineryChargeEquipment") + "\n" + asyncRefine, context);
+  vm.runInContext(engineFunction("refineCurrentUserOre", source) + "\n" + engineFunction("refineryChargeEquipment") + "\n" + engineFunction("refineryHasWork") + "\n" + asyncRefine, context);
   assert.equal(await context.refineryRefineAll(), expectedGain);
   assert.deepEqual(user, expected);
   assert.deepEqual(debits, expectedDebits);
@@ -578,6 +678,7 @@ test("notifications : toutes les insertions avant lecture des hauteurs, tous les
       assert.equal(deferHeight, true); events.push("insert");
       return { get scrollHeight() { events.push("read"); return 24; }, style: { setProperty: () => events.push("write") } };
     }, resetVisibleNotificationFlow: () => {},
+    pendingNotifications: [], evictOldestNotifications: () => {}, activeNotificationCount: () => 0,
   });
   vm.runInContext(engineFunction("flushLatestNotificationGroup"), context);
   context.flushLatestNotificationGroup();
@@ -678,6 +779,9 @@ test('la mini-carte reste reactive aux changements de carte et de taille sans re
     isZoneMap: true, zoneStation: null, zoneSafe: null, zoneWalls: [], winterConvoy: null, rules: {}, moveTarget: {}, miniPing: {}, camera: {},
     innerWidth: 1600, innerHeight: 900, Target: { get: () => null },
     renderMinimap: (_, options) => draws.push(options),
+    minimapGridOn: () => true,
+    viewH: 900,
+    viewW: 1600,
   });
   vm.runInContext('let minimapLastDraw = -Infinity, minimapLastWorld = null, minimapLastSize = "";\n' +
     engineFunction('drawMinimap'), context);
@@ -735,7 +839,7 @@ test("mode léger : mêmes chiffres et positions, sans flou ni zoom", () => {
   const drawn = ctx.calls.find(c => c.method === "fillText");
   assert.equal(drawn.args[0], "12,345");
   assert.equal(drawn.blur, 0);
-  assert.equal(drawn.alpha, .8);
+  assert.equal(drawn.alpha, 1, 'pleine opacite pendant les 60 premiers % de la vie');
   assert.deepEqual(item, float);
 });
 test("qualité haute : effets existants préservés et chiffres hors écran ignorés", () => {
@@ -777,6 +881,8 @@ function questHarness() {
   context = vm.createContext({ ui, questState: state, QUEST_DEFINITIONS, recordQuestProgress, isQuestComplete,
     window: { __CURRENT_MAP_ID__: objective.map || "1-1" },
     markProgressDirty: () => counts.dirty++, showToast: () => {},
+    Bot: { active: false },
+    findQuestDefinition,
     claimQuestReward: id => { const result = claimQuest(state, id); assert.ok(result); counts.claims++; },
     renderQuestWindow: () => { counts.journal++; vm.runInContext("questJournalRenderPending = false", context); },
     renderQuestTerminal: () => { counts.terminal++; vm.runInContext("questTerminalRenderPending = false", context); },
@@ -786,7 +892,7 @@ function questHarness() {
   const observerEnd = engine.indexOf("\n}", observerStart) + 2;
   vm.runInContext("let questJournalRenderPending = false; let questTerminalRenderPending = false;\n"
     + engineFunction("refreshPendingQuestViews") + "\n" + engine.slice(observerStart, observerEnd)
-    + "\n" + engineFunction("advanceQuestProgress"), context);
+    + "\n" + engineFunction("questObjectivesDoneCount") + "\n" + engineFunction("advanceQuestProgress"), context);
   return { context, quest, objective, state, ui, counts, observers,
     kill() { context.advanceQuestProgress("kill", objective.type); },
     open(node) { node.style.display = "block"; observers.find(o => o.node === node).callback(); },
@@ -829,6 +935,11 @@ function shotHarness({ shared = true, active = true, shots = false, impacts = fa
     dist2: (x, y, a, b) => (x-a)**2 + (y-b)**2,
     bulletLifeForRange: () => 2.5, vary: n => n, isEntityJammed: () => false,
     npcDroneDamageMult: () => 1,
+    isHadesEmperorShooter: () => false,
+    performance: { now: () => 0 },
+    npcShotSpeed: () => 900,
+    playNpcShotSound: () => null,
+    NPC_TYPES: {},
     addCappedProjectile: (list, bullet) => list.push(bullet), enemyBullets: projectiles,
     NPC_SHOT_RULES: { missChance: 0, homing: true, hitRadiusBonus: 0 }, ENTITY_LIMITS: { enemyBullets: 500 },
   });
@@ -1000,7 +1111,7 @@ test('boutique : tirs et XP REX rafraichissent le solde sans reconstruire les co
   const {getPetLevel}=await import('../PET/PET_TYPES.js');
   const user={credits:1000,inventory:{},drones:{},pet:{owned:true,exp:100,level:0},rockets:{r310:500}};
   let refreshed=0;
-  const signature=JSON.stringify(['ammo',undefined,undefined,undefined,undefined,undefined,true,0,undefined,'','']);
+  const signature=JSON.stringify(['ammo',undefined,undefined,undefined,undefined,undefined,undefined,true,0,undefined,'','']);
   const ctx=vm.createContext({shopCredits:null,shopList:{},shopPreview:{},shopTab:'ammo',lastShopListSignature:signature,getPetLevel,refreshShopBalance:()=>refreshed++,user});
   vm.runInContext(engineFunction('renderShopMeasured',source),ctx);
   for(let i=0;i<10;i++) {user.pet.exp++;user.rockets.r310--;vm.runInContext('renderShopMeasured(user)',ctx);}
@@ -1076,7 +1187,7 @@ test('Maudite : Chaos Cubikon compte en contrats generaux, objectifs specifiques
 test('Maudite : parts groupe sur meme carte totalisent 100, hors carte et instances exclus', () => {
  const source=readFileSync(new URL('./MULTI_SERVER.js',import.meta.url),'utf8').replace(/\r\n/g,'\n');
  const members=[{id:'u_a',map:'MAUDITE',online:true},{id:'u_b',map:'maudite',online:true},{id:'u_c',map:'maudite',online:true},{id:'u_d',map:'1-7',online:true},{id:'u_e',map:'maudite',instance:true},{id:'u_f',map:'maudite',online:false}];
- const ctx=vm.createContext({isHalloweenBossVariant,isSundayBossVariant,socialDescribeGroup:()=>({members}),describePeer:()=>{},death:{uid:'cube',seq:1}});
+ const ctx=vm.createContext({isHalloweenBossVariant,isSundayBossVariant,isMindfireType,HITAC_SNOW_TYPE,HITAC_SNOW_MINION_TYPE,rooms:new Map(),mapOfKey:m=>String(m).split('#')[0].toLowerCase(),socialDescribeGroup:()=>({members}),describePeer:()=>{},death:{uid:'cube',seq:1}});
  vm.runInContext(engineFunction('npcRewardShares',source),ctx);
  const shares=vm.runInContext('npcRewardShares("u_a","maudite",death)',ctx);
  assert.deepEqual(Array.from(shares,s=>s.pid),['u_a','u_b','u_c']);

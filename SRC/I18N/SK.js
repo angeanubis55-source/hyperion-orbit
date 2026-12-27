@@ -6143,5 +6143,8 @@ export default {
     "Crédits insuffisants : réparation à {0} crédits": "Nedostatok kreditov: oprava stojí {0} kreditov",
     "Vaisseau réparé pour {0} crédits": "Loď opravená za {0} kreditov",
     "Réparation en base · -{0} crédits": "Oprava na základni · -{0} kreditov",
+    "Vitesse maximum": "Maximálna rýchlosť",
+    "750, quels que soient le vaisseau, les générateurs, les améliorations, la formation et les designs. Les aptitudes et les techs de vitesse peuvent dépasser ce maximum ; le vaisseau police n'est pas concerné.": "750 bez ohľadu na loď, generátory, vylepšenia, formáciu a vzhľady. Schopnosti a techy rýchlosti môžu toto maximum prekročiť; policajnej lode sa to netýka.",
+    "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser.": "Maximálna rýchlosť: 750. Schopnosti a techy rýchlosti ju môžu prekročiť.",
   },
 };

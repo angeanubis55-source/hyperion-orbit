@@ -6149,5 +6149,8 @@ export default {
     "Crédits insuffisants : réparation à {0} crédits": "Недостаточно кредитов: ремонт стоит {0} кредитов",
     "Vaisseau réparé pour {0} crédits": "Корабль отремонтирован за {0} кредитов",
     "Réparation en base · -{0} crédits": "Ремонт на базе · -{0} кредитов",
+    "Vitesse maximum": "Максимальная скорость",
+    "750, quels que soient le vaisseau, les générateurs, les améliorations, la formation et les designs. Les aptitudes et les techs de vitesse peuvent dépasser ce maximum ; le vaisseau police n'est pas concerné.": "750 независимо от корабля, генераторов, улучшений, формации и дизайнов. Способности и техи скорости могут превысить этот максимум; полицейского корабля это не касается.",
+    "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser.": "Максимальная скорость: 750. Способности и техи скорости могут её превысить.",
   },
 };

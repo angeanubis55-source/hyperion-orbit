@@ -35,10 +35,14 @@
 // recharge partagée des mines (20 s), collecte des box en 0,35 s,
 // Frostfather limité à 900. Le reste (Nemesis, animations, tirs, rotation)
 // est visuel et n'a pas sa place dans le wiki.
-// Prochaine grosse mise à jour : repartir des changements APRÈS 0.853
+// 854-856 (27/12/2026) : vitesse maximum 750 (aptitudes et techs de
+// vitesse au-dessus, vaisseau police exclu). Le reste (vitesse et
+// trajectoire des tirs, SAB / CBO à 8 rayons, tirs des JPC, couleur des
+// faux tirs au changement de munition) est visuel.
+// Prochaine grosse mise à jour : repartir des changements APRÈS 0.856
 // (git log / diff depuis le commit qui contient ce marqueur), puis
 // remonter ce numéro. Les textes ajoutés sont aussi à traduire (SRC/I18N).
-export const WIKI_SYNC_VERSION = "0.853";
+export const WIKI_SYNC_VERSION = "0.856";
 
 import { CATALOG } from "../SRC/CORE/CATALOG.js";
 import { SHIP_PACKS, MODULE_V2_SHIPS, getHullModuleMult, getShipDesignBaseId, getShipDesignIds, isRemovedShipPack } from "../SHIP/SHIP_PACKS.js";
@@ -292,6 +296,7 @@ function pageVaisseaux() {
       "<b>Coque :</b> à 0 tu es détruit.",
       "<b>Bouclier :</b> vient des générateurs de bouclier, absorbe une partie des dégâts avant la coque.",
       "<b>Vitesse :</b> vitesse de base + générateurs de vitesse + minerai chargé.",
+      "<b>Vitesse maximum :</b> 750, quels que soient le vaisseau, les générateurs, les améliorations, la formation et les designs. Les aptitudes et les techs de vitesse peuvent dépasser ce maximum ; le vaisseau police n'est pas concerné.",
       "<b>Lasers / générateurs / extras / modules :</b> nombre d'emplacements disponibles.",
     ]), { span: true }),
   ];
@@ -355,7 +360,8 @@ function pageEquipement() {
     card(`Canons laser (${lasers.length})`, table(["", "Laser", "Dégâts", "Détails", "Montage", "Prix"], lasers), { span: true, note: "Les bonus spéciaux (overdrive, critique, bonus contre NPC) s'appliquent par canon monté, drones compris." }),
     card("Générateurs de bouclier", table(["", "Générateur", "Bouclier", "Absorption", "Montage", "Prix"], shields),
       { note: "L'absorption retenue est la meilleure des générateurs montés (80 % sans générateur)." }),
-    card("Générateurs de vitesse", table(["", "Générateur", "Vitesse", "Prix"], speeds)),
+    card("Générateurs de vitesse", table(["", "Générateur", "Vitesse", "Prix"], speeds),
+      { note: "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser." }),
     card("Charger son équipement (Upgrade)", table(["", "Emplacement", ...oreCols.map((o) => esc(getResourceName(o))), "Durée"], upgrades),
       { span: true, note: `Chaque chargement coûte ${num(UPGRADE_CHARGE_COST)} unités du minerai choisi. Changer de minerai remplace le stock en cours. Le chargement se fait dans la fenêtre Raffinage (onglet Upgrade) ou automatiquement (Soute du BOT).` }),
     card(`Canons à particules (${particles.length})`, list([

@@ -27794,6 +27794,7 @@ function setAmmo(key, { persist = true } = {}) {
   // quand le bot redemande la munition courante).
   if (player.ammo.active === key) return;
   player.ammo.active = key;
+  try { retintPendingSalvo(key); } catch {}
   if (persist) {
     // Persiste les choix du joueur, jamais une simple restauration du compte.
     markProgressDirty();
@@ -42914,8 +42915,8 @@ function startAttack(ammoOverride = null) {
     return;
   }
 
-  // Les rafales deja lancees gardent leur munition et leur cadence,
-  // y compris la QA. La selection ne concerne que les prochains vrais tirs.
+  // Les faux tirs en attente prennent la nouvelle munition (setAmmo) ;
+  // les rafales X6/RCB deja lancees et la QA gardent la leur.
   const switchingToRsbLike = isRsbLike(ammoOverride);
 
   if (ammoOverride) setAmmo(ammoOverride);
@@ -43823,9 +43824,40 @@ const pendingVolleys = new Map();
 
 // Éclatement temporel : faux lasers normaux et salves QA à dégâts réels.
 // les éclairs de la salve sont espacés sur la durée d'un tir.
-// Chaque entree conserve la munition du depart, la cible et la balistique.
-// Changer de selection ne transforme ni les tirs en attente ni ceux en vol.
+// Changer de munition reteinte aussitôt les faux tirs encore en attente
+// (voir retintPendingSalvo) ; les rafales X6/RCB et la QA gardent les leurs.
 const pendingSalvo = [];
+
+// ✅ Changement de munition : les faux tirs pas encore partis prennent tout
+// de suite la couleur de la nouvelle munition, sans attendre la fin de la
+// salve de l'ancienne.
+// - laser -> laser : même rythme, nouvelle munition ;
+// - vers SAB/CBO : les rayons d'absorption changent de munition, les lasers
+//   deviennent les X1 du CBO (ou disparaissent en SAB, qui n'en a pas) ;
+// - SAB/CBO -> laser : les rayons restants disparaissent ;
+// - vers X6/RCB : leur propre rafale remplace les faux tirs en attente.
+// Les rafales X6/RCB déjà lancées et la QA ne sont jamais touchées.
+function retintPendingSalvo(newKey) {
+  if (!pendingSalvo.length || !newKey) return;
+  const toSab = newKey === "sab" || newKey === "cbo";
+  const toBurst = isRsbLike(newKey);
+  for (let i = pendingSalvo.length - 1; i >= 0; i--) {
+    const entry = pendingSalvo[i];
+    if (!entry || entry.ability === "ability_hyperion_qa") continue;
+    const oldKey = entry.forceKey || entry.key || "x1";
+    if (isRsbLike(oldKey)) continue;
+    if (toBurst) { pendingSalvo.splice(i, 1); continue; }
+    if (entry.sabReverse) {
+      if (toSab) { entry.key = newKey; delete entry.forceKey; }
+      else pendingSalvo.splice(i, 1);
+      continue;
+    }
+    if (newKey === "sab") { pendingSalvo.splice(i, 1); continue; }
+    const laserKey = newKey === "cbo" ? "x1" : newKey;
+    entry.key = laserKey;
+    if (entry.forceKey) entry.forceKey = laserKey;
+  }
+}
 
 function clearPendingSalvo({ keepQa = false } = {}) {
   if (!keepQa) {

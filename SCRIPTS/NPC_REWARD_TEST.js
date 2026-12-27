@@ -2,12 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
-import { isHalloweenBossVariant, appendHalloweenCamps, halloweenRoleOf } from "../NPC/NPC_HALLOWEEN.js";
+import { isHalloweenBossVariant, appendHalloweenCamps, halloweenRoleOf, seasonalEventBoxFor } from "../NPC/NPC_HALLOWEEN.js";
 import { isSundayBossVariant } from "../NPC/NPC_SUNDAY.js";
 import { NPC_TYPES } from "../NPC/NPC_TYPES.js";
 import { ZoneNpcSim } from "./NPC_ROOM.js";
 import { npcMapCreditMultiplier } from "../NPC/NPC_BALANCE.js";
-import { QUEST_DEFINITIONS, getQuestObjectives, normalizeQuestState, recordQuestProgress, isQuestComplete } from "../QUEST/QUEST_TYPES.js";
+import { isMindfireType } from "../NPC/NPC_MINDFIRE.js";
+import { HITAC_SNOW_TYPE, HITAC_SNOW_MINION_TYPE } from "../NPC/NPC_HITAC_SNOW.js";
+import { QUEST_DEFINITIONS, findQuestDefinition, getQuestObjectives, normalizeQuestState, recordQuestProgress, isQuestComplete } from "../QUEST/QUEST_TYPES.js";
 import { normalizeBattlepassState, recordBattlepassProgress, getBattlepassObjective, mergeBattlepassProgress } from "../QUEST/BATTLEPASS.js";
 
 const server = readFileSync(new URL("./MULTI_SERVER.js", import.meta.url), "utf8").replace(/\r\n/g, "\n");
@@ -30,6 +32,9 @@ function rewardServer(size = 1, failOnce = false, sun = false, killerBot = false
     Date: { now: () => now }, console: { error: () => {} },
     setTimeout: () => { throw new Error("aucune mise en attente autorisée"); },
     rewardedNpcDeaths: new Map(), serverRunId: "test-run", isHalloweenBossVariant, isSundayBossVariant,
+    mapOfKey: (m) => String(m || "").split("#")[0].toLowerCase(),
+    isMindfireType, HITAC_SNOW_TYPE, HITAC_SNOW_MINION_TYPE, seasonalEventBoxFor,
+    STRIKE_BOX_DROP_CHANCE: Object.freeze({ npc_Hitac_Frost: 0.20, npc_Hitac_Minion_Frost: 0.20 }),
     SUNDAY_MODULE_CHANCE: 0.25, SUNDAY_TICKET_CHANCE: 0.25, SUNDAY_TICKET_QTY: 1, SUNDAY_AMMO_CHANCE: 0.10, SUNDAY_AMMO_QTY: 50000, SUNDAY_RARE_CHANCE: 0.25,
     grantSundayModule: () => ({ ok: false }),
     grantSundayTickets: () => ({ ok: false }),
@@ -324,7 +329,7 @@ test("récompenses tardives : quêtes et gains appliqués après disparition, re
   ];
   const gained = [], quests = [];
   const context = vm.createContext({ window: { __CURRENT_MAP_ID__: "1-3" }, enemies: [existing, laterIncarnation], account: { user: {} },
-    measureGameTask: (_, fn) => fn(),
+    measureGameTask: (_, fn) => fn(), questChallengeContext: () => null,
     advanceQuestProgress: (kind, type, amount, location) => quests.push([kind, type, location.map]),
     killRewards: e => gained.push(e), onStockpileNpcKill: () => {},
   });
@@ -367,7 +372,9 @@ function progressEngine() {
     netList: () => [live], getCurrentUserFull: () => structuredClone(live),
     noteNetServerReward: () => true, getActiveDroneFormation: () => ({}),
     calculateRankPoints: stats => stats.exp + stats.honor,
-    measureGameTask: (_, fn) => fn(), showToast() {}, addGameLog() {},
+    measureGameTask: (_, fn) => fn(), showToast() {}, addGameLog() {}, questChallengeContext: () => null,
+    findQuestDefinition,
+    Bot: { active: false },
     showNotificationGroup: lines => messages.push(lines), formatInteger: value => String(value),
     NPC_TYPES: { npc_Curcubitor_1_3: { name: "Curcubitor" } },
     questJournalRenderPending: false, questTerminalRenderPending: false, refreshPendingQuestViews() {},
@@ -377,7 +384,7 @@ function progressEngine() {
       return { ok: true, user: structuredClone(live) };
     },
   });
-  vm.runInContext(["preserveLivePetVitals", "loadAccountUser", "markProgressDirty", "advanceQuestProgress",
+  vm.runInContext(["preserveLivePetVitals", "isResourceGateNpc", "questObjectivesDoneCount", "loadAccountUser", "markProgressDirty", "advanceQuestProgress",
     "advanceBattlepassProgress", "killRewards", "applyNetNpcReward", "saveProgressNowMeasured"]
     .map(name => functionSource(engine, name)).join("\n"), context);
   const reward = (seq, ownsKill = true) => ({ map: "1-3", uid: "npc", seq, type: "npc_Curcubitor_1_3",
@@ -399,7 +406,12 @@ test("messages : le vrai pseudo du tueur est affiché pour une part reçue hors 
   assert.match(c.messages.at(-1)[0], /^Le pilote Mira a éliminé/);
 });
 
-test("une récompense reçue avant le chargement du compte alimente aussi ses quêtes et son passe", () => {
+// Passe de combat Halloween (hw_kill_7) : horloge fixée en octobre, le passe
+// de Noël prend le relais de novembre à janvier.
+const HALLOWEEN_PASS_DAY = Date.UTC(2026, 9, 20, 12);
+
+test("une récompense reçue avant le chargement du compte alimente aussi ses quêtes et son passe", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: HALLOWEEN_PASS_DAY });
   const c = progressEngine();
   c.context.account.user = null;
   c.context.questState = normalizeQuestState(null);
@@ -408,7 +420,8 @@ test("une récompense reçue avant le chargement du compte alimente aussi ses qu
   assert.equal(c.context.account.user.battlepass.progress.hw_kill_7, 1);
 });
 
-test("5000 kills, sauvegardes et comptes remplacés : quêtes, passe et gains restent exacts", () => {
+test("5000 kills, sauvegardes et comptes remplacés : quêtes, passe et gains restent exacts", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: HALLOWEEN_PASS_DAY });
   const c = progressEngine();
   for (let i = 1; i <= 5000; i++) {
     c.context.applyNetNpcReward(c.reward(i, i % 2 === 0));

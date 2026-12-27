@@ -6143,5 +6143,8 @@ export default {
     "Crédits insuffisants : réparation à {0} crédits": "Yetersiz kredi: onarım {0} kredi",
     "Vaisseau réparé pour {0} crédits": "Gemi {0} krediye onarıldı",
     "Réparation en base · -{0} crédits": "Üste onarım · -{0} kredi",
+    "Vitesse maximum": "Azami hız",
+    "750, quels que soient le vaisseau, les générateurs, les améliorations, la formation et les designs. Les aptitudes et les techs de vitesse peuvent dépasser ce maximum ; le vaisseau police n'est pas concerné.": "Gemi, jeneratörler, yükseltmeler, formasyon ve tasarımlar ne olursa olsun 750. Yetenekler ve hız teknolojileri bu sınırı aşabilir; polis gemisi bundan etkilenmez.",
+    "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser.": "Azami hız: 750. Yetenekler ve hız teknolojileri bunu aşabilir.",
   },
 };

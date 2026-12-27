@@ -6143,5 +6143,8 @@ export default {
     "Crédits insuffisants : réparation à {0} crédits": "Ikke nok credits: reparation koster {0} credits",
     "Vaisseau réparé pour {0} crédits": "Skib repareret for {0} credits",
     "Réparation en base · -{0} crédits": "Reparation i basen · -{0} credits",
+    "Vitesse maximum": "Maksimal hastighed",
+    "750, quels que soient le vaisseau, les générateurs, les améliorations, la formation et les designs. Les aptitudes et les techs de vitesse peuvent dépasser ce maximum ; le vaisseau police n'est pas concerné.": "750, uanset skib, generatorer, opgraderinger, formation og designs. Evner og hastigheds-tek'er kan overskride dette maksimum; politiskibet er ikke berørt.",
+    "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser.": "Maksimal hastighed: 750. Evner og hastigheds-tek'er kan overskride den.",
   },
 };

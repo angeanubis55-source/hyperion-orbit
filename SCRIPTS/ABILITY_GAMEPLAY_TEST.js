@@ -85,6 +85,7 @@ function fixture(ship = "police", npc = false) {
     socialGroupOf: () => null, pvpFeeds: new Map(),
     broadcastRoom: (room, raw) => events.push(JSON.parse(raw)) });
   vm.runInContext(source.slice(source.indexOf("const ABILITY_CLOAK_SILENT"), source.indexOf("import { loadServerMaps")), api);
+  { const at = source.indexOf("function mapOfKey("); vm.runInContext(source.slice(at, source.indexOf("\n}", at) + 2), api); }
   return { caster, target, room, sim, api, events, profile: caster._combat };
 }
 function cast(f, skill, now = NOW, extra = {}) {
@@ -282,7 +283,8 @@ test("SHL sur NPC : vrai impact de simulation, bouclier conserve et transfert au
   Object.assign(f.api, { rooms: new Map([["1-1", f.room]]), npcSims: new Map(), savedNpcRespawns: {},
     ZoneNpcSim: { create: async () => sim } });
   const start = source.indexOf("function ensureNpcSim("), end = source.indexOf("\n}", start) + 2;
-  vm.runInContext(source.slice(start, end), f.api);
+  const mapOfKeyAt = source.indexOf("function mapOfKey(");
+  vm.runInContext(source.slice(mapOfKeyAt, source.indexOf("\n}", mapOfKeyAt) + 2) + "\n" + source.slice(start, end), f.api);
   await f.api.ensureNpcSim("1-1");
   const now = Date.now();
   f.caster._abilityFx = { ability_berserker_shl: { from: now, until: now + 60000, target: npc.uid } };

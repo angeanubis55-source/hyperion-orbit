@@ -6143,5 +6143,8 @@ export default {
     "Crédits insuffisants : réparation à {0} crédits": "Credite insuficiente: reparația costă {0} credite",
     "Vaisseau réparé pour {0} crédits": "Navă reparată pentru {0} credite",
     "Réparation en base · -{0} crédits": "Reparație în bază · -{0} credite",
+    "Vitesse maximum": "Viteză maximă",
+    "750, quels que soient le vaisseau, les générateurs, les améliorations, la formation et les designs. Les aptitudes et les techs de vitesse peuvent dépasser ce maximum ; le vaisseau police n'est pas concerné.": "750, indiferent de navă, generatoare, îmbunătățiri, formație și designuri. Abilitățile și tehnologiile de viteză pot depăși acest maxim; nava de poliție nu este afectată.",
+    "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser.": "Viteză maximă: 750. Abilitățile și tehnologiile de viteză o pot depăși.",
   },
 };

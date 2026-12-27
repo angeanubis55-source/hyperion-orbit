@@ -13,7 +13,8 @@ function section(from, to) {
 
 function harness() {
   const listeners = new Map(), actions = [], saved = [], toasts = [];
-  const canvas = {}, ui = { closest: () => null }, typing = { closest: () => ({}) };
+  // Écouteurs du ping de groupe posés sur le canvas : hors du sujet ici.
+  const canvas = { addEventListener() {} }, ui = { closest: () => null }, typing = { closest: () => ({}) };
   const portal = {};
   const addEventListener = (type, fn) => {
     if (!listeners.has(type)) listeners.set(type, []);

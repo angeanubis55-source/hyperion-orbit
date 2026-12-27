@@ -37,6 +37,8 @@ function boxContext({ walls = [], world = { w: 11000, h: 7000 }, radiation = 0 }
     COLLECTABLE_PICKUP_DY: -70,
     COLLECTABLE_COLLECT_CLEAR: 52,
     Bot: {},
+    // Box classiques : aucune cle booty requise.
+    bootyBoxLocked: () => false,
   });
   vm.runInContext(engineFunction("clampBoxToPlayable"), context);
   vm.runInContext(engineFunction("resolveBoxOutsideWalls"), context);

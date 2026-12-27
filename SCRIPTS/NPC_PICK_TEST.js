@@ -112,7 +112,7 @@ function pickerHarness(config = {}) {
     NPC_TYPES: { npc_test: { sprite: { _ready: true, _imgs: [image(), image(9, 5, (x, y) => x === 7 && y === 2)],
       frames: 2, w: 90, h: 50 }, ...config } },
     spriteHitCache: createSpriteHitCache(factory), getNpcSpriteFrame, getNpcSpriteBrightness, drawCenteredImage,
-    screenToWorldPoint, worldToScreenPoint, innerWidth: 1600, innerHeight: 900,
+    screenToWorldPoint, worldToScreenPoint, innerWidth: 1600, innerHeight: 900, viewW: 1600, viewH: 900, viewZoom: 1, syncWorldView() {},
     camera: { x: 12000, y: 7000 }, enemies: [], TAU: Math.PI * 2,
     normAng: angle => ((angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2),
     isImgReady: img => !!(img?.complete && img.naturalWidth > 0),
@@ -123,6 +123,10 @@ function pickerHarness(config = {}) {
     ctx: { save() {}, restore() {}, beginPath() {}, arc() {}, fill() {}, stroke() {},
       drawImage: (...args) => draws.push(args) },
   });
+  // Masque de forme (lockShapeHit) : sans document, il retombe sur la zone pleine.
+  const shapeFrom = engine.indexOf('const NPC_SHAPE_LOCK_MARGIN'), shapeTo = engine.indexOf('function enemySpriteContainsPoint(');
+  assert.ok(shapeFrom >= 0 && shapeTo > shapeFrom);
+  vm.runInContext(engine.slice(shapeFrom, shapeTo), c);
   vm.runInContext(['screenToWorld', 'angleToFrameIndex', 'getEnemySpriteFrame', 'enemySpriteSize',
     'enemySpriteContainsPoint', 'pickEnemyAtScreen', 'drawEnemyBody', 'updateEnemyCursor']
     .map(engineFunction).join('\n'), c);

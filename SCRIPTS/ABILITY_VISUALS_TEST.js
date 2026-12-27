@@ -14,10 +14,13 @@ import { droneDesignCooldown } from "../DRONE/DRONE_DESIGNS.js";
 import { abilityFxCodeFor, abilityIdForFxCode, healSpecFor, ABILITY_FX_CODES } from "../SRC/CORE/ABILITY_FX.js";
 import { getAbilityInfo, ABILITY_IDS, abilityShipKeyFor } from "../SHIP/SHIP_ABILITIES.js";
 import { SHIP_PACKS, getShipDesignBaseId } from "../SHIP/SHIP_PACKS.js";
-import { ShipEngine } from "../SHIP/SHIP_ENGINE_RENDERER.js";
+import { ShipEngine, engineLayerMatch } from "../SHIP/SHIP_ENGINE_RENDERER.js";
 import { CATALOG } from "../SRC/CORE/CATALOG.js";
 import { isHalloweenVariantType, isHalloweenBossVariant } from "../NPC/NPC_HALLOWEEN.js";
 import { npcMapCreditMultiplier } from "../NPC/NPC_BALANCE.js";
+import { jpcVolleyParts, JPC_LASER } from "../NPC/JPC_BEHAVIOR.js";
+import { HITAC_SNOW_TYPE, HITAC_SNOW_MINION_TYPE } from "../NPC/NPC_HITAC_SNOW.js";
+import { isMindfireType } from "../NPC/NPC_MINDFIRE.js";
 
 // Exécute les vrais chemins du moteur avec un Canvas instrumenté.
 const engine = readFileSync(new URL("../SRC/CORE/ORBIT_ENGINE.js", import.meta.url), "utf8");
@@ -74,7 +77,17 @@ function visuals() {
     ensureShieldShimmerLoaded: () => {}, shieldShimmerImgs: Array(30).fill(image),
     SHIELD_SHIMMER_PACK: { frames: 30, fps: 30 },
     clamp: (value, lo, hi) => Math.max(lo, Math.min(hi, value)),
+    getFireHaloSprite: () => image, hadesIntermissionSides: () => null, hadesSelfPassed: () => true, hadesRemoteHidden: () => false, takePetLinkDenied: () => null, petLink: { until: 0 }, viewW: 1000, viewH: 800, engineLayerMatch, formationBulletSpeedMult: () => 1, jpcVolleyParts, JPC_LASER,
+    worldUiScale: () => 1, BOSS_BAR_TYPES: new Set(), bossBarAnchor: () => 0, BOSS_BAR_TOP: 0,
   });
+  // Vitesses de tir officielles (durée de vol fixe) : vrais calculs du moteur.
+  for (const name of ["laserShotSpeed", "ammoShotSpeedMult", "npcLaserFlightTime", "npcShotSpeed", "decoyShotSpeed", "decoyShotLife"]) {
+    vm.runInContext(section(engine, `function ${name}(`, "\n}") + "\n}", context);
+  }
+  // Sons d'aptitude officiels (Citadel, Aegis, Spearhead...) : vrai choix du moteur.
+  vm.runInContext(section(engine, "function abilitySoundFor(", "function reportMovementAbility("), context);
+  // Chiffres de combat : vrais calculs de position (au-dessus des barres).
+  vm.runInContext(section(engine, "const FLOAT_LANES = ", "function addPlayerCombatFloat("), context);
   vm.runInContext(section(engine, "function showRemoteAbilityHeal(", "function drawNetplayRemotes(")
     .replaceAll("catch {}", "catch (error) { renderErrors.push(error); }"), context);
   vm.runInContext(section(engine, "function drawNebulaAt(", "function startHpRepairCooldown("), context);
@@ -153,7 +166,7 @@ test("Orcus : +X et +0 verts pour le beneficiaire et l observateur qui le verrou
       v.api.Target.get = () => null; v.api.tickNetplayVisuals(0.016);
       assert.equal(v.floats.length, count, "pas de chiffre distant sans lock");
       nextEvent = { by: "friend", target: "friend", skill, phase: "heal", amount };
-      v.api.Target.get = () => ({ _netPlayer: "friend" }); v.api.tickNetplayVisuals(0.016);
+      v.api.Target.get = () => ({ _netPlayer: "friend", x: 300, y: 300 }); v.api.tickNetplayVisuals(0.016);
       assert.equal(v.floats.at(-1)[4].text, `+${amount}`);
       assert.equal(v.floats.at(-1)[3], "rgba(80,255,125,0.98)");
       assert.equal(remote.fxFlash, undefined);
@@ -289,11 +302,49 @@ test("Triple barrage : chaque faux laser part du clone interpole et inflige zero
   for (const bullet of bullets) assert.equal(bullet.dmg, 0);
 });
 
+test("sons des salves alliees : un seul son par attaque (lasers, SAB, CBO, P.E.T, clones, changement de munition)", () => {
+  const v = visuals(), bullets = [];
+  Object.assign(v.api, { bullets, addCappedProjectile: (list, bullet) => list.push(bullet),
+    netVisualTarget: () => "target", getNetGroup: () => null, ENTITY_LIMITS: { playerBullets: 2000 },
+    PLAYER_SHOT_SFX: { x1: "pShotX1", x3: "pShotX3", x4: "pShotX4", x6: "pShotX6", sab: "pShotSab", cbo: "pShotX1" } });
+  vm.runInContext(section(engine, "function netVisualShotOrigin(", "function spawnNetRocketVisual("), v.api);
+  v.remotes.set("ally", { id: "ally", x: 100, y: 100, petx: 150, pety: 120, tbrClones: [{ rx: 100, ry: 200 }, { rx: 300, ry: 400 }] });
+  v.remotes.set("other", { id: "other", x: 900, y: 100 });
+  const shot = (extra) => v.api.spawnNetShotVisual({ t: "shot", by: "ally", x: 100, y: 100, tx: 500, ty: 100, spd: 3000, n: 1, ...extra });
+  const soundsOf = fn => { const from = v.sounds.length; fn(); return v.sounds.slice(from).map(s => s[0]); };
+  // x4 : 6 eclairs double / centre, un son.
+  assert.deepEqual(soundsOf(() => { for (let i = 0; i < 6; i++) shot({ key: "x4", v: 1, n: i % 2 ? 2 : 1 }); }), ["pShotX4"]);
+  // Changement de munition en pleine salve : la meme salve garde un seul son.
+  assert.deepEqual(soundsOf(() => { shot({ key: "x4", v: 2 }); for (let i = 0; i < 5; i++) shot({ key: "x3", v: 2 }); }), ["pShotX4"]);
+  // SAB : 8 rayons, un son d'absorbeur.
+  assert.deepEqual(soundsOf(() => { for (let i = 0; i < 8; i++) shot({ key: "sab", sab: true, v: 3 }); }), ["pShotSab"]);
+  // CBO : le rayon joue absorbeur + laser (comme en local), puis ses 7 rayons
+  // et ses 6 X1 restent muets (meme salve).
+  assert.deepEqual(soundsOf(() => {
+    shot({ key: "cbo", sab: true, v: 4 });
+    for (let i = 0; i < 6; i++) shot({ key: "x1", v: 4, n: i % 2 ? 1 : 2 });
+    for (let i = 0; i < 7; i++) shot({ key: "cbo", sab: true, v: 4 });
+  }), ["pShotSab", "pShotX1"]);
+  // X6 : 12 eclairs rapides, un son.
+  assert.deepEqual(soundsOf(() => { for (let i = 0; i < 12; i++) shot({ key: "x6", v: 5 }); }), ["pShotX6"]);
+  // P.E.T : sa propre salve (son propre), clones : un son pour les deux.
+  assert.deepEqual(soundsOf(() => { for (let i = 0; i < 6; i++) shot({ key: "x4", v: 6, petSource: true }); }), ["pShotX4"]);
+  assert.deepEqual(soundsOf(() => { for (let i = 0; i < 6; i++) for (const petClone of [0, 1]) shot({ key: "x4", v: 7, petClone }); }), ["pShotX4"]);
+  // Deux pilotes differents avec le meme numero de salve : chacun son son.
+  assert.deepEqual(soundsOf(() => {
+    shot({ key: "x4", v: 8 });
+    v.api.spawnNetShotVisual({ t: "shot", by: "other", x: 900, y: 100, tx: 500, ty: 100, spd: 3000, n: 1, key: "x4", v: 8 });
+  }), ["pShotX4", "pShotX4"]);
+  assert.ok(bullets.length > 60 && bullets.every(b => b.dmg === 0), "tous les eclairs sont dessines, sans degats");
+});
+
 test("Solaris / Plus : le halo suit le lanceur en mouvement", () => {
   for (const code of [22, 23]) {
     const v = visuals();
     v.api.drawRemoteAbilityFx({ id: "caster", x: 700, y: 800, afx: [[code, 2, 100, 100, ""]] });
-    assert.equal(v.strokes.length, 2);
+    // Halo pre-rendu (1 image) + 1 cercle : pas de degrade recalcule par image.
+    assert.equal(v.strokes.length, 1);
+    assert.equal(v.draws.length, 1);
     assert.deepEqual(v.translations, [], "le contexte est deja centre sur le lanceur, aucun decalage vers le point de cast");
   }
 });
@@ -317,7 +368,7 @@ test("degats clients : berserk, valour, Spectrum, Holo, Scramble, Tartarus et De
   for (const name of ["berserkDamageMult", "valourDamageMult", "specDamageMult", "holoDamageMult", "scrambleDamageMult", "tartBoostLaserMult", "tempestDischargeMult"]) assert.equal(v.api[name](), 1, name);
 });
 
-test("observateur : annuler un effet l'efface sans flash ni son", () => {
+test("observateur : annuler un effet l'efface sans flash, avec le seul son officiel d'arret", () => {
   const v = visuals();
   const r = { id: "caster", afx: [[10, 5, 0, 0, ""], [18, 5, 0, 0, ""]], fxFlash: { code: 10, until: 9000 } };
   v.remotes.set(r.id, r);
@@ -326,7 +377,7 @@ test("observateur : annuler un effet l'efface sans flash ni son", () => {
   assert.equal(r.afx.length, 1);
   assert.equal(r.afx[0][0], 18);
   assert.equal(r.fxFlash, null);
-  assert.equal(v.sounds.length, 0);
+  assert.deepEqual(v.sounds.map(s => s[0]), ["citadelFortifyStop"]);
 });
 
 test("observateur : une aptitude ne joue pas le son ISH et garde sa durée pour le premier rendu", () => {
@@ -335,10 +386,10 @@ test("observateur : une aptitude ne joue pas le son ISH et garde sa durée pour 
   v.api.drainNetSkillInbox = () => [{ by: r.id, skill: "ability_citadel_fortify", at: 10000, until: 15000 }];
   v.api.tickNetplayVisuals(0.016);
   assert.equal(r.fxFlash.sec, 5);
-  assert.equal(v.sounds.length, 0);
+  assert.deepEqual(v.sounds.map(s => s[0]), ["citadelFortifyStart"], "son officiel de la capacite, jamais celui de l'ISH");
   v.api.drainNetSkillInbox = () => [{ by: r.id, skill: "ish" }];
   v.api.tickNetplayVisuals(0.016);
-  assert.equal(v.sounds[0][0], "ishShield");
+  assert.equal(v.sounds.at(-1)[0], "ishShield");
 });
 
 test("observateur : contour de fortification résolu depuis la coque distante", () => {
@@ -406,7 +457,7 @@ test("Liberator Plus : les +X et +0 apparaissent seulement sur le joueur sélect
   v.api.drainNetSkillInbox = () => [{ by: r.id, skill: "ability_liberator-plus_self-repair", phase: "heal", amount: 35000 }];
   v.api.tickNetplayVisuals(0.016);
   assert.equal(v.floats.length, 0);
-  v.api.Target.get = () => ({ _netPlayer: r.id });
+  v.api.Target.get = () => ({ _netPlayer: r.id, x: 300, y: 300 });
   v.api.tickNetplayVisuals(0.016);
   assert.equal(v.floats[0][4].text, "+35000");
   v.api.drainNetSkillInbox = () => [{ by: r.id, skill: "ability_liberator-plus_self-repair", phase: "heal", amount: 0 }];
@@ -439,7 +490,7 @@ test("pod Aegis : le bénéficiaire adopte le soin et voit son +X sans lock ni d
 test("pod Aegis : le lanceur voit le gain confirmé sur le bénéficiaire sélectionné", () => {
   const v = visuals(), recipient = { id: "recipient", x: 250, y: 250 };
   v.remotes.set(recipient.id, recipient);
-  v.api.Target.get = () => ({ _netPlayer: recipient.id });
+  v.api.Target.get = () => ({ _netPlayer: recipient.id, x: 300, y: 300 });
   v.api.drainNetSkillInbox = () => [{ by: "me", target: recipient.id, skill: "ability_aegis_repair-pod", phase: "heal", amount: 1000 }];
   v.api.tickNetplayVisuals(0.016);
   assert.equal(v.floats[0][4].text, "+1000");
@@ -453,7 +504,7 @@ test("pod Aegis : le lanceur transmet ses +X et +0 uniquement dans le rayon du p
   const sent = [], player = { hp: 90000, hpMax: 100000, x: 700, y: 700, podX: 700, podY: 700 };
   const context = vm.createContext({ player, REPAIR_POD_RADIUS: 400, REPAIR_POD_HEAL: 18000,
     dist2: (x, y, ox, oy) => (x - ox) ** 2 + (y - oy) ** 2, escortShips: [],
-    sendSkillUse: (...args) => sent.push(args), healPlayerAllies: () => {}, addFloatText: () => {}, DMG_FMT: { format: String } });
+    sendSkillUse: (...args) => sent.push(args), healPlayerAllies: () => {}, addFloatText: () => {}, addTargetCombatFloat: () => {}, DMG_FMT: { format: String } });
   vm.runInContext(section(engine, "function healRepairPodTick(", "function drawDeployedPod("), context);
   context.healRepairPodTick(); context.healRepairPodTick();
   assert.equal(sent[0][0], "ability_aegis_repair-pod");
@@ -468,7 +519,7 @@ test("pod Aegis : le lanceur transmet ses +X et +0 uniquement dans le rayon du p
 test("pod Aegis sélectionné : les ticks du lanceur sont visibles avec +X et +0 sans flash doublé", () => {
   const v = visuals(), caster = { id: "caster", x: 700, y: 700 };
   v.remotes.set(caster.id, caster);
-  v.api.Target.get = () => ({ _netPlayer: caster.id });
+  v.api.Target.get = () => ({ _netPlayer: caster.id, x: 300, y: 300 });
   for (const amount of [18000, 0]) {
     v.api.drainNetSkillInbox = () => [{ by: caster.id, skill: "ability_aegis_repair-pod", phase: "heal", amount, shield: false }];
     v.api.tickNetplayVisuals(0.016);
@@ -525,7 +576,7 @@ test("Aegis sélectionné : +X et +0 coque verts, bouclier bleus, sans soin ajou
     const before = v.floats.length;
     v.api.tickNetplayVisuals(0.016);
     assert.equal(v.floats.length, before, "affichage seulement si l'ami est sélectionné");
-    v.api.Target.get = () => ({ _netPlayer: r.id });
+    v.api.Target.get = () => ({ _netPlayer: r.id, x: 300, y: 300 });
     v.api.tickNetplayVisuals(0.016);
     assert.equal(v.floats.at(-1)[4].text, `+${event.amount}`);
     assert.equal(v.floats.at(-1)[3], shield ? "rgba(70,180,255,0.98)" : "rgba(80,255,125,0.98)");
@@ -633,11 +684,12 @@ test("serveur : les auras ciblant un NPC vivant passent le filtre du snapshot", 
   assert.deepEqual(Array.from(context.filtered, entry => entry[4]), ["npc_alive", "peer"]);
 });
 
-async function visualServer(t, extraFixture = "") {
+async function visualServer(t, extraFixture = "", fixtureImports = "") {
   const temporary = await mkdtemp(join(tmpdir(), "orbit-ability-visuals-"));
   // Les dégâts aléatoires des NPC ne doivent pas perturber les assertions de soin.
   const fixture = join(temporary, "visual-fixture.mjs");
   await writeFile(fixture, `import { ZoneNpcSim } from ${JSON.stringify(new URL("./NPC_ROOM.js", import.meta.url).href)};
+${fixtureImports}
 ZoneNpcSim.prototype.drainPlayerHits = function() { this.playerHits.length = 0; return []; };
 ${extraFixture}
 `);
@@ -817,7 +869,8 @@ test("Yamato : démarrage dès le cast confirmé, extinction à la fin et respec
   r.afx = [[16, 0, 0, 0, ""]];
   assert.equal(v.api.remoteBoostInfo(r), null, "pas de boost sur une durée expirée");
   r.afx[0][1] = 3;
-  v.api.GAME_SETTINGS.shipSmoke = false;
+  // Reglage des reacteurs des AUTRES joueurs (distinct du notre).
+  v.api.GAME_SETTINGS.remoteShipSmoke = false;
   v.api.renderRemoteBoost(r, { vx: 400, vy: 0 }, pack, 0);
   assert.equal(v.draws.length, 0);
 });
@@ -1021,7 +1074,7 @@ ZoneNpcSim.create = async function(...args) {
   assert.equal(shot.key, "x1");
   assert.equal(shot.tuid, legacyJpcPackets ? null : "pipeline-prey");
   const v = visuals(), projectiles = [];
-  Object.assign(v.api, { enemyBullets: projectiles, PLAYER_BULLET_SPRITES: { x1: { src: "COMBAT/MUNITIONS/X1.png", w: 52, h: 18 } },
+  Object.assign(v.api, { enemyBullets: projectiles, PLAYER_BULLET_SPRITES: { x1: { src: "COMBAT/MUNITIONS/X1.png", w: 52, h: 18 } }, PLAYER_SHOT_SFX: { x1: "laser" }, getNetGroup: () => null,
     ENTITY_LIMITS: { enemyBullets: 900 }, SIDE_OFFSET: 30, addCappedProjectile: (list, bullet) => list.push(bullet) });
   v.api.enemies.push(...snapshot.npc.list.filter(n => n.alive !== false).map((n, i) => ({ ...n,
     id: i + 1, _netUid: n.uid, isJpcBot: n.jpc === 1, r: 20 })));
@@ -1035,7 +1088,7 @@ ZoneNpcSim.create = async function(...args) {
   vm.runInContext(section(engine, "function drawBulletSprite(", "let ACTIVE_SHIP ="), v.api);
   const drawStart = engine.indexOf("  for (const b of enemyBullets) {", engine.indexOf("  // Raygun"));
   const drawEnd = engine.indexOf("  for (const s of sparks)", drawStart);
-  Object.assign(v.api, { ox: 0, oy: 0, innerWidth: 11000, innerHeight: 7000,
+  Object.assign(v.api, { ox: 0, oy: 0, innerWidth: 11000, innerHeight: 7000, viewW: 11000, viewH: 7000,
     displayNpcShotsOn: () => true, isBeyondSensorRadius: () => false });
   vm.runInContext("function drawJpcTestShots() {\n" + engine.slice(drawStart, drawEnd) + "\n}", v.api);
   v.api.drawJpcTestShots();
@@ -1124,14 +1177,22 @@ ZoneNpcSim.create = async function(...args) {
     Target: { get: () => target, clear: noop }, COLLECTABLE_DEFS: {}, spawnCollectableAt: noop,
     rollNpcAssemblyBox: () => null, rollNpcAssemblyDirect: () => [],
     measureGameTask: (_, callback) => callback(), advanceQuestProgress: (...args) => quests.push(args),
-    killRewards: entity => credited.push(entity._netReward) });
+    isMindfireType,
+    HITAC_SNOW_TYPE,
+    HITAC_SNOW_MINION_DRAW_TYPE: HITAC_SNOW_MINION_TYPE,
+    ETERNAL_INFINITE_MODE: false,
+    isResourceGateNpc: () => false,
+    questChallengeContext: () => null,
+    console, killRewards: entity => credited.push(entity._netReward) });
   vm.runInContext(section(engine, "  // Journal des kills serveur D'ABORD", "  // Index uid -> entite"), context);
   assert.equal(target._netKiller, true);
   assert.equal(target._netLootOwner, true);
   vm.runInContext(section(engine, "function processDeathsMeasured()", "let gateCompletionPending"), context);
   context.processDeathsMeasured();
   context.processDeathsMeasured();
-  assert.deepEqual(quests, [["kill", target.type], ["pvp", "pvp"]]);
+  // Le kill porte aussi son contexte de defi (4e argument) : seuls type et nombre comptent ici.
+  assert.deepEqual(quests.map(q => q.slice(0, 2)), [["kill", target.type], ["pvp", "pvp"]]);
+  assert.equal(quests[0][2], 1);
   assert.deepEqual(credited, [reward]);
 });
 
@@ -1177,7 +1238,7 @@ test("High-tech : gains Energy Leech confirmes +X/+0 visibles sur soi et sur le 
     if (!local) v.remotes.set("friend", actor);
     Object.assign(v.api, { leechBeams: [], netGameTimeMs: () => 50000 });
     Object.assign(v.api.player, { hp: 900, hpMax: 1000, sh: 0, shMax: 0 });
-    v.api.Target.get = () => ({ _netPlayer: "friend" });
+    v.api.Target.get = () => ({ _netPlayer: "friend", x: 300, y: 300 });
     const by = local ? "me" : "friend";
     v.api.applyTechVisualEvent({ by, skill: "ability_tech_energy_leech", at: 49000, until: 1849000 });
     const start = actor.leechFx.startedAt;
@@ -1248,8 +1309,24 @@ ZoneNpcSim.create = async function(...args) {
   Object.assign(npc, { type: "npc_Streuner", jpc: false, uid: "leech-test", x: 4800, y: 3500, hp: 1000000, hpMax: 1000000,
     sh: 0, shMax: 0, canShoot: false, speed: 0 });
   sim.entries.set(npc.uid, npc);
+  // Les techs se paient au stock serveur (jamais via une sauvegarde client) :
+  // chaque pilote de la carte recoit une Energy Leech des son arrivee.
+  const tick = sim.tick.bind(sim), stocked = new Set();
+  sim.tick = function(dt) {
+    for (const pid of this.players.keys()) {
+      if (stocked.has(pid) || !String(pid).startsWith("u_")) continue;
+      stocked.add(pid);
+      const db = initAccountDb(), id = String(pid).slice(2);
+      const row = db.prepare("SELECT * FROM users WHERE id = ?").get(id);
+      if (!row) { stocked.delete(pid); continue; }
+      const data = JSON.parse(row.data || "{}");
+      data.techs = { ...(data.techs || {}), "energy-leech": 1 };
+      db.prepare("UPDATE users SET data = ? WHERE id = ?").run(JSON.stringify(data), id);
+    }
+    return tick(dt);
+  };
   return sim;
-};`);
+};`, `import { initAccountDb } from ${JSON.stringify(new URL("./ACCOUNT_SERVER.js", import.meta.url).href)};`);
   const caster = await connect("leech-caster", "goliath", { position: { x: 4500, y: 3500 } });
   const observer = await connect("leech-viewer", "goliath", { position: { x: 4500, y: 3600 } });
   const skill = "ability_tech_energy_leech";

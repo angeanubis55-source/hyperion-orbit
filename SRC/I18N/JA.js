@@ -6149,5 +6149,8 @@ export default {
     "Crédits insuffisants : réparation à {0} crédits": "クレジット不足：修理には {0} クレジット必要です",
     "Vaisseau réparé pour {0} crédits": "{0} クレジットで船を修理しました",
     "Réparation en base · -{0} crédits": "基地で修理 · -{0} クレジット",
+    "Vitesse maximum": "最高速度",
+    "750, quels que soient le vaisseau, les générateurs, les améliorations, la formation et les designs. Les aptitudes et les techs de vitesse peuvent dépasser ce maximum ; le vaisseau police n'est pas concerné.": "艦、ジェネレーター、強化、フォーメーション、デザインに関係なく 750 です。アビリティと速度テックはこの上限を超えられます。警察艦は対象外です。",
+    "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser.": "最高速度：750。アビリティと速度テックはこれを超えられます。",
   },
 };

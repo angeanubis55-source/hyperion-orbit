@@ -114,31 +114,38 @@ test("Eternal : une reprise apres redemarrage est annoncee et autorisee comme in
     /nextMap === "eternal"[\s\S]*eternalGate\?\.deployed === true[\s\S]*eternalGate\?\.inRun === true/);
   assert.match(multiServerSource, /\|\| eternalRun\)\) arrival = \{ instance: true \}/);
 });
-test('Kronos : recompenses de base et ressources proportionnelles aux 75 millions de credits', () => {
+// Minerais des GG classiques (refonte wiki du 22/12/2026) : [min, max] tirés
+// à chaque fin de gate, Schism fixe selon la gate.
+const GG_ORE_RANGES = { diametrion: [70, 80], kyhalon: [8, 14], tetrathrin: [8, 14], bifenon: [6, 10] };
+test('Kronos : recompenses de fin (refonte wiki du 22/12/2026)', () => {
   const reward = GALAXY_GATE_DEFINITIONS.kronos.completion;
   assert.equal(reward.credits, 75000000);
-  assert.equal(reward.honor, 1000000);
-  assert.equal(reward.exp, 75000000);
-  assert.equal(reward.x4, 100000);
-  assert.equal(reward.energy, 300);
-  assert.equal(reward.xenomit, 1875);
-  assert.deepEqual(reward.resources, { kyhalon: 75, tetrathrin: 75, bifenon: 75, schism: 7, diametrion: 37 });
+  assert.equal(reward.honor, 450000);
+  assert.equal(reward.exp, 12000000);
+  assert.equal(reward.x4, 25000);
+  assert.equal(reward.x6, 5000);
+  assert.deepEqual({ ...reward.rockets }, { ubr100: 500 });
+  assert.equal(reward.energy, 1000);
+  assert.equal(reward.xenomit, 0);
+  assert.equal(reward.logDisks, 15);
+  assert.equal(reward.greenKeys, 10);
+  assert.deepEqual(JSON.parse(JSON.stringify(reward.resources)), { ...GG_ORE_RANGES, schism: 10 });
 });
 test('GG : probabilites exactes, un CPU par gain et un seul tirage par completion', () => {
-  const expected = { delta: ['hermes', 33], zeta: ['havoc', 45], kappa: ['hercules', 25], kronos: ['saturn', 100] };
+  const expected = { delta: ['hermes', 33], zeta: ['havoc', 45], kappa: ['hercules', 37.5], kronos: ['saturn', 100] };
   for (const [id, [design, percentage]] of Object.entries(expected)) {
     const drop = GALAXY_GATE_DRONE_DESIGN_DROPS[id];
     assert.equal(drop.itemId, `drone_design_${design}`);
     assert.equal(drop.chance, percentage / 100);
     let won = 0;
-    for (let i = 0; i < 100; i++) {
-      const reward = rollGalaxyGateDroneDesignReward(drop, () => (i + 0.5) / 100);
+    for (let i = 0; i < 1000; i++) {
+      const reward = rollGalaxyGateDroneDesignReward(drop, () => (i + 0.5) / 1000);
       assert.ok(reward.amount === 0 || reward.amount === 1);
       won += reward.amount;
       assert.deepEqual(rollGalaxyGateDroneDesignReward(reward, () => { throw new Error('pas de second tirage'); }), reward);
       assert.equal(galaxyGateDroneDesignRewardMessage(reward), reward.amount ? `1x Design de drones ${design} reçu` : 'Aucun Design de drones reçu');
     }
-    assert.equal(won, percentage);
+    assert.equal(won, percentage * 10);
     if (percentage < 100) assert.equal(rollGalaxyGateDroneDesignReward(drop, () => drop.chance).amount, 0);
   }
   for (const id of ['alpha','beta','gamma','epsilon','lambda']) assert.equal(rollGalaxyGateDroneDesignReward(GALAXY_GATE_DRONE_DESIGN_DROPS[id]), null);
@@ -160,32 +167,41 @@ test('GG : le premier spin et les suivants memorisent la gate choisie quelle que
     }
   }
 });
-test('GG : Xenomit proportionnel aux credits finaux, et automatiquement recalcule si le montant change', () => {
-  const expected = { alpha: 500, beta: 875, gamma: 1250, delta: 1625, epsilon: 750, zeta: 1125, kappa: 1500, lambda: 375, kronos: 1875 };
-  for (const [id, amount] of Object.entries(expected)) {
-    assert.equal(GALAXY_GATE_DEFINITIONS[id].completion.xenomit, amount);
-    assert.equal(galaxyGateXenomitForCredits(GALAXY_GATE_DEFINITIONS[id].completion.credits), amount);
-  }
+test('GG : Xenomit de fin explicite (wiki), calcul proportionnel aux credits en repli seulement', () => {
+  const expected = { alpha: 200, beta: 400, gamma: 600, eternal: 400, delta: 450, epsilon: 0, zeta: 0, kappa: 0, lambda: 0, kronos: 0 };
+  for (const [id, amount] of Object.entries(expected)) assert.equal(GALAXY_GATE_DEFINITIONS[id].completion.xenomit, amount, id);
   assert.equal(galaxyGateXenomitForCredits(40000000), 1000);
   assert.equal(galaxyGateXenomitForCredits(20039999), 500, 'arrondi a l entier inferieur');
   for (const credits of [0, -40000, NaN, Infinity]) assert.equal(galaxyGateXenomitForCredits(credits), 0);
 });
-test('toutes les GG : 20 de chaque materiau pour 20 millions de credits finaux', () => {
-  const expected = { alpha: 20, beta: 35, gamma: 50, delta: 65, epsilon: 30, zeta: 45, kappa: 60, lambda: 15, kronos: 75 };
-  for (const [id, amount] of Object.entries(expected)) {
-    assert.deepEqual(GALAXY_GATE_DEFINITIONS[id].completion.resources, {
-      kyhalon: amount, tetrathrin: amount, bifenon: amount, schism: Math.floor(amount / 10), diametrion: Math.floor(amount / 2) });
+test('GG classiques : memes fourchettes de minerais, Schism selon la gate', () => {
+  const schism = { alpha: 2, beta: 3, gamma: 5, eternal: 3, delta: 6, epsilon: 3, zeta: 4, kappa: 6, lambda: 1, kronos: 10 };
+  for (const [id, amount] of Object.entries(schism)) {
+    assert.deepEqual(JSON.parse(JSON.stringify(GALAXY_GATE_DEFINITIONS[id].completion.resources)), { ...GG_ORE_RANGES, schism: amount }, id);
   }
+  // Repli (gate sans minerais explicites) : proportionnel aux credits.
   assert.equal(galaxyGateMaterialAmountForCredits(40000000), 40);
   assert.equal(galaxyGateMaterialAmountForCredits(20999999), 20);
   for (const credits of [0, -1000000, NaN, Infinity]) assert.equal(galaxyGateMaterialAmountForCredits(credits), 0);
 });
-test('GG : les montants des materiaux restent identiques a la distribution differee', () => {
+test('GG : un tirage par minerai dans sa fourchette, montants figes pour la distribution differee', () => {
+  const noRandom = () => { throw new Error('aucun tirage aleatoire pour les recompenses fixes'); };
   for (const gate of Object.values(GALAXY_GATE_DEFINITIONS)) {
-    const noRandom = () => { throw new Error('aucun tirage aleatoire pour les recompenses fixes'); };
-    const reward = rollGalaxyGateResourceRewards(gate.completion.resources, noRandom);
-    assert.deepEqual(reward, gate.completion.resources);
-    assert.deepEqual(rollGalaxyGateResourceRewards(reward, noRandom), reward);
+    const resources = gate.completion.resources;
+    for (const rng of [() => 0, () => 0.5, () => 0.999999, () => 1]) {
+      const reward = rollGalaxyGateResourceRewards(resources, rng);
+      for (const [id, value] of Object.entries(resources)) {
+        const [min, max] = Array.isArray(value) ? value : [value, value];
+        assert.ok(Number.isInteger(reward[id]) && reward[id] >= min && reward[id] <= max, `${gate.id}.${id} = ${reward[id]}`);
+      }
+      // Déjà tiré : la distribution différée garde les mêmes montants.
+      assert.deepEqual(rollGalaxyGateResourceRewards(reward, noRandom), reward);
+    }
+    for (const [id, value] of Object.entries(resources)) {
+      if (!Array.isArray(value)) continue;
+      assert.equal(rollGalaxyGateResourceRewards({ [id]: value }, () => 0)[id], value[0]);
+      assert.equal(rollGalaxyGateResourceRewards({ [id]: value }, () => 1)[id], value[1]);
+    }
   }
 });
 test('Schism et Diametrion : icones disponibles et aucun espace de soute utilise', () => {
@@ -223,9 +239,12 @@ function fixture(id = "lambda", plan = lambdaPlan(7)) {
 test("GG : chaque nombre de vagues correspond au plan et Lambda en contient sept", async () => {
   assert.equal(GALAXY_GATE_DEFINITIONS.lambda.maxWaves, 7);
   for (const gate of Object.values(GALAXY_GATE_DEFINITIONS)) {
+    // Hades : raid de groupe piloté par le serveur (SCRIPTS/HADES_RAID.js), sans plan de vagues.
+    if (gate.groupRaid) continue;
     const { WAVE_PLANS, getWavePlan } = await import(`../MAPS/${gate.id.toUpperCase()}_MAP/WAVES.js`);
     assert.equal(WAVE_PLANS.length - 1, gate.maxWaves, gate.id);
-    assert.ok(getWavePlan(gate.maxWaves).spawns.some(spawn => spawn.onKill?.tp?.factionBase), gate.id);
+    // Omicron se termine quand la dernière vague est vidée (contrôleur de vague).
+    if (gate.id !== "omicron") assert.ok(getWavePlan(gate.maxWaves).spawns.some(spawn => spawn.onKill?.tp?.factionBase), gate.id);
     for (let wave = 1; wave <= gate.maxWaves; wave++) {
       const plan = getWavePlan(wave);
       assert.ok(plan.spawns.length > 0, `${gate.id} : vague ${wave}`);
@@ -242,6 +261,7 @@ test("GG : chaque nombre de vagues correspond au plan et Lambda en contient sept
 
 test("toutes les GG : fin unique dans les deux ordres de kills, jamais avant la fin des apparitions", async () => {
   for (const gate of Object.values(GALAXY_GATE_DEFINITIONS)) {
+    if (gate.groupRaid) continue; // Hades : raid serveur, sans plan de vagues
     const { getWavePlan } = await import(`../MAPS/${gate.id.toUpperCase()}_MAP/WAVES.js`);
     const plan = getWavePlan(gate.maxWaves);
     for (const reverse of [false, true]) {

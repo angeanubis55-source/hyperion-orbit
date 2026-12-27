@@ -1,3 +1,4 @@
+import { COLLECTABLE_PICKUP_HOLD_SEC, PET_GEAR_PICK_DELAY } from "../SRC/CORE/COLLECTION_TIMING.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { acMoveTake, acBucket, acPoolResize, acHealTake, acAuditWindow, acAuditScore, acRecordViolation, acRecordCollection } from "./ANTICHEAT.js";
@@ -76,12 +77,17 @@ test("l'audit attend 10 secondes même pour le premier kill", () => {
   assert.equal(r.score, 0);
 });
 
+// Recolte maximale reelle sur 10 s : une box toutes les COLLECTABLE_PICKUP_HOLD_SEC
+// pour le vaisseau, et pour chaque collecteur du PET au rythme de son gear.
+const naturalCollections = (petCollectors = 0) => Math.floor(10 / COLLECTABLE_PICKUP_HOLD_SEC)
+  + petCollectors * Math.floor(10 / Math.max(COLLECTABLE_PICKUP_HOLD_SEC, PET_GEAR_PICK_DELAY));
+
 test("la recolte normale du vaisseau, du PET et de Triple barrage ne cumule aucun soupcon", () => {
   const cases = [
-    { profile: { petOwned: false }, collections: 50 },
-    { profile: { petOwned: true, petCollectors: 1 }, collections: 34 },
-    { profile: { petOwned: true, petCollectors: 1 }, collections: 84 },
-    { profile: { petOwned: true, petCollectors: 3 }, collections: 150 },
+    { profile: { petOwned: false }, collections: naturalCollections(0) },
+    { profile: { petOwned: true, petCollectors: 1 }, collections: Math.floor(naturalCollections(1) * 0.4) },
+    { profile: { petOwned: true, petCollectors: 1 }, collections: naturalCollections(1) },
+    { profile: { petOwned: true, petCollectors: 3 }, collections: naturalCollections(3) },
   ];
   for (const { profile, collections } of cases) {
     const audit = { t: 10000, score: 0 };
@@ -112,10 +118,11 @@ test("des collectes hors cadence restent sanctionnees, meme avec un PET", () => 
 
 test("l'audit conserve les collecteurs de la fenetre sans les reporter sur la suivante", () => {
   const audit = { t: 10000, score: 0 };
-  for (let i = 0; i < 84; i++) acRecordCollection(audit, { petOwned: true, petCollectors: 1 });
+  const withPet = naturalCollections(1);
+  for (let i = 0; i < withPet; i++) acRecordCollection(audit, { petOwned: true, petCollectors: 1 });
   acRecordCollection(audit, { petOwned: false });
   assert.equal(acAuditWindow(audit, 20000).score, 0);
-  for (let i = 0; i < 84; i++) acRecordCollection(audit, { petOwned: false, petCollectors: 999 });
+  for (let i = 0; i < withPet; i++) acRecordCollection(audit, { petOwned: false, petCollectors: 999 });
   const result = acAuditWindow(audit, 30000);
   assert.equal(result.score, 15, "sans PET possede, aucune capacite supplementaire");
 });
@@ -226,7 +233,7 @@ test('activation serveur : seuls les hangars possedes et leur position sauvegard
       npcSims: new Map([['1-1', { inSafe: () => true }]]), getAccountGameplayData: () => user,
       serverMaps: new Map([['1-1', { world: { w: 10000, h: 10000 } }], ['1-2', { world: { w: 10000, h: 10000 } }]]),
       baseArrival: () => ({ x: 1500, y: 1500 }), getFactionHomeMap: () => '1-1',
-      removeFromAllRooms: () => {}, roomFor: () => new Map(), ensureNpcSim: () => {}, sendBoxSync: () => {},
+      removeFromAllRooms: () => {}, roomFor: () => new Map(), ensureNpcSim: () => {}, sendBoxSync: () => {}, HANGAR_SESSION_MAPS: new Set(['winter', 'low', 'qz', 'hades']),
     });
     vm.runInContext(source.slice(from, to + 2), c);
     const activate = key => c.handleHangarArrivalRequest(ws, { id: 'player', state }, 'account', '1-1', key, () => {});

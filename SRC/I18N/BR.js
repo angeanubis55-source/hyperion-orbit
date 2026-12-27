@@ -6143,5 +6143,8 @@ export default {
     "Crédits insuffisants : réparation à {0} crédits": "Créditos insuficientes: o reparo custa {0} créditos",
     "Vaisseau réparé pour {0} crédits": "Nave reparada por {0} créditos",
     "Réparation en base · -{0} crédits": "Reparo na base · -{0} créditos",
+    "Vitesse maximum": "Velocidade máxima",
+    "750, quels que soient le vaisseau, les générateurs, les améliorations, la formation et les designs. Les aptitudes et les techs de vitesse peuvent dépasser ce maximum ; le vaisseau police n'est pas concerné.": "750, seja qual for a nave, os geradores, as melhorias, a formação e os designs. Habilidades e tecs de velocidade podem ultrapassar esse máximo; a nave da polícia não é afetada.",
+    "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser.": "Velocidade máxima: 750. Habilidades e tecs de velocidade podem ultrapassá-la.",
   },
 };

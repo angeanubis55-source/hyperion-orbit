@@ -6,10 +6,19 @@ import { NETWORK_TIMING_GRACE_SEC } from "../SRC/CORE/NETWORK_TIMING.js";
 import { sanitizeAbilityFxList } from "../SRC/CORE/ABILITY_FX.js";
 import { NPC_TYPES } from "../NPC/NPC_TYPES.js";
 import { isJpcBotSheltered } from "../NPC/JPC_BOTS.js";
+import { jpcVolleyParts, JPC_LASER } from "../NPC/JPC_BEHAVIOR.js";
 
 // Execute les vrais handlers du client avec sockets et horloge controles.
-const source = readFileSync(new URL("../SRC/CORE/NETPLAY.js", import.meta.url), "utf8").replace(/^export /gm, "").replace(/^import .*NETWORK_TIMING.*\r?\n/gm, "").replace(/^import .*ABILITY_FX.*\r?\n/gm, "");
+const source = readFileSync(new URL("../SRC/CORE/NETPLAY.js", import.meta.url), "utf8").replace(/^export /gm, "").replace(/^import .*NETWORK_TIMING.*\r?\n/gm, "").replace(/^import .*ABILITY_FX.*\r?\n/gm, "").replace(/^import .*SAFE_RELOAD.*\r?\n/gm, "");
 const engine = readFileSync(new URL("../SRC/CORE/ORBIT_ENGINE.js", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+// Vitesses officielles des tirs (duree de vol fixe) : vrais calculs du moteur.
+const engineFn = name => { const a = engine.indexOf(`function ${name}(`); return engine.slice(a, engine.indexOf("\n}", a) + 2); };
+const engineConst = name => engine.match(new RegExp(`\\nconst ${name} = [^\\n]*;`))[0];
+const shotSpeedCode = ["LASER_FLIGHT_TIME", "ABSORBER_FLIGHT_TIME", "RSB_SHOT_SPEED_MULT"].map(engineConst).join("\n")
+  + "\nfunction formationBulletSpeedMult() { return 1; }\nfunction isHadesEmperorShooter() { return false; }\n"
+  // Sons des tirs : hors sujet ici (pas d'audio dans le test).
+  + "var PLAYER_SHOT_SFX = {};\nfunction playNpcShotSound() {}\nfunction playNetSpatialSound() {}\nfunction shouldPlayNetVolleySound() { return false; }\n"
+  + ["laserShotSpeed", "ammoShotSpeedMult", "npcLaserFlightTime", "npcShotSpeed"].map(engineFn).join("\n") + "\n";
 const linkCheck = engine.slice(engine.indexOf("function netLinkAliveInGame()"), engine.indexOf("function setLinkOverlay("));
 
 function client() {
@@ -22,8 +31,12 @@ function client() {
     receive(message) { this.onmessage({ data: JSON.stringify(message) }); }
     close(code = 1000, reason = "") { this.readyState = 3; this.onclose({ code, reason }); }
   }
+  const reloads = [];
   const context = vm.createContext({
-    NETWORK_TIMING_GRACE_SEC, sanitizeAbilityFxList, window: {}, location: { protocol: "http:", host: "localhost" },
+    NETWORK_TIMING_GRACE_SEC, sanitizeAbilityFxList, window: {},
+    // Minuteurs fiables (Worker en jeu) : ici sur l'horloge controlee du test.
+    reliableTimeout: (fn, ms) => { const id = context.setTimeout(fn, ms); return { cancel: () => context.clearTimeout(id) }; },
+    safeReload: options => reloads.push(options), location: { protocol: "http:", host: "localhost" },
     localStorage: { getItem: () => "test-token" },
     performance: { now: () => now }, Date: { now: () => now }, WebSocket: Socket,
     setInterval: (fn, ms) => { const id = ++nextTimer; intervals.set(id, { fn, ms }); return id; },
@@ -34,7 +47,7 @@ function client() {
   vm.runInContext(source + "\n" + linkCheck, context);
   context.ensureNetplayConnection();
   sockets[0].open();
-  return { api: context, sockets, intervals, timeouts, advance: ms => { now += ms; } };
+  return { api: context, sockets, intervals, timeouts, reloads, advance: ms => { now += ms; } };
 }
 
 function npcMotionClient() {
@@ -152,7 +165,7 @@ test("Boss Cucurbitor : la part de 0.5 % d'un second attaquant est transmise san
 test("JPC : protection portail/base transmise, attaque refusee puis autorisee a la sortie", () => {
   const c = client(), socket = c.sockets[0];
   const target = { id: "bot", isJpcBot: true, x: 100, y: 100 };
-  const context = vm.createContext({ e: target, isJpcBotSheltered, rules: {},
+  const context = vm.createContext({ e: target, isJpcBotSheltered, rules: {}, window: { __CURRENT_MAP_ID__: "1-1" }, isLowRaidMap: () => false,
     npcIsInSafeZone: () => false, // Joueur d'une autre firme.
     performance: { now: () => 10000 }, lastPvpSafeToastAt: 0, showToast: () => {},
     isOwnPetTarget: () => false, isSharedZone: () => true });
@@ -203,9 +216,9 @@ test("lock multi : gris JPC transmis puis rouge apres liberation sans changer de
   const botUid = "1-1#jpc0";
   const render = vm.createContext({ LOCK_SPR: { src: "red" }, LOCK_GREY_SPR: { src: "grey" },
     netMyId: () => "me", getNetGroup: () => null, rules: { mode: "zone" },
-    window: { __CURRENT_MAP_ID__: "1-1" }, jpcPreyClaimedByLiveBot: () => false });
+    window: { __CURRENT_MAP_ID__: "1-1" }, jpcPreyClaimedByLiveBot: () => false, currentMapId: () => "1-1", petTargetProxy: null });
   const start = engine.indexOf("function targetLockSprite("), end = engine.indexOf("function drawLaserBeam(", start);
-  vm.runInContext(engine.slice(start, end), render);
+  vm.runInContext(engineFn("npcClaimedByOther") + "\n" + engine.slice(start, end), render);
   const target = { _netUid: "prey" };
   let at = 10000;
   const adopt = (lock, jpcBy) => {
@@ -273,7 +286,7 @@ test("JPC : les lasers suivent la coque rendue et la cible exacte en x1", () => 
   const context = vm.createContext({ enemies: [shooter, target], player: { hp: 100 },
     netMyId: () => "me", SIDE_OFFSET: 30, enemyBullets: [], PLAYER_BULLET_SPRITES: { x1: { src: "X1.png" } },
     ENTITY_LIMITS: { enemyBullets: 900 }, addCappedProjectile: (_, bullet) => shots.push(bullet) });
-  vm.runInContext(engine.slice(start, end), context);
+  vm.runInContext(shotSpeedCode + engine.slice(start, end), context);
   context.spawnNetShotVisual({ by: shooter._netUid, tuid: "prey", x: 2000, y: 2000, tx: 0, ty: 0, n: 2, key: "x6" });
   assert.equal(shots.length, 2);
   assert.deepEqual(shots.map(s => [s.x, s.y]), [[130, 170], [130, 230]]);
@@ -290,13 +303,13 @@ test("JPC : les paquets du serveur deja lance sans tuid affichent aussi les tirs
   const shooter = { id: 1, hp: 100, isJpcBot: true, _netUid: "1-1#jpc0", x: 100, y: 200, r: 20 };
   const target = { id: 2, hp: 100, _netUid: "prey", x: 500, y: 200 };
   const player = { hp: 100, x: 1000, y: 200 };
-  const context = vm.createContext({ enemies: [shooter, target], player,
+  const context = vm.createContext({ enemies: [shooter, target], player, jpcVolleyParts, JPC_LASER,
     netMyId: () => "me", SIDE_OFFSET: 30, enemyBullets: [], PLAYER_BULLET_SPRITES: { x1: { src: "X1.png" } },
     ENTITY_LIMITS: { enemyBullets: 900 }, addCappedProjectile: (_, bullet) => shots.push(bullet) });
   context.getEnemyById = id => context.enemies.find(e => e.id === id && e.hp > 0);
   const queueStart = engine.indexOf("const pendingNpcFaux = [];");
   const queueEnd = engine.indexOf("const pendingEscortSalvo = [];");
-  vm.runInContext(engine.slice(queueStart, queueEnd) + "\n" + engine.slice(start, end), context);
+  vm.runInContext(shotSpeedCode + engine.slice(queueStart, queueEnd) + "\n" + engine.slice(start, end), context);
   context.spawnNetShotVisual({ t: "shot", by: shooter._netUid, tuid: null, x: 100, y: 200, tx: 500, ty: 200, key: "x1", n: 2, npcShot: false });
   assert.equal(shots.length, 1, "premier vrai tir central");
   const counts = [shots.length];
@@ -326,7 +339,7 @@ test("JPC : les paquets du serveur deja lance sans tuid affichent aussi les tirs
   assert.equal(shots.length, 2, "les eclairs deja emis par le serveur ne sont pas doubles");
 });
 
-test("NPC vers JPC : sprite, vitesse et taille natifs, meme avant le snapshot du tireur", () => {
+test("NPC vers JPC : sprite et taille natifs, duree de vol officielle, meme avant le snapshot du tireur", () => {
   const start = engine.indexOf("function spawnNetShotVisual(ev)"), end = engine.indexOf("function netVisualSabHome(", start);
   const target = { id: 2, hp: 100, _netUid: "jpc", x: 500, y: 200 };
   const shots = [], loaded = [];
@@ -334,14 +347,15 @@ test("NPC vers JPC : sprite, vitesse et taille natifs, meme avant le snapshot du
   const context = vm.createContext({ enemies, NPC_TYPES, enemyBullets: [],
     ENTITY_LIMITS: { enemyBullets: 900 }, addCappedProjectile: (_, shot) => shots.push(shot),
     loadImage: src => loaded.push(src) });
-  vm.runInContext(engine.slice(start, end), context);
+  vm.runInContext(shotSpeedCode + engine.slice(start, end), context);
   for (const type of ["npc_Streuner", "npc_Mordon", "npc_Lordakium", "npc_Kristallin"]) {
     const cfg = NPC_TYPES[type];
     assert.ok(cfg?.bulletSprite?.src, type);
     context.spawnNetShotVisual({ npcShot: true, by: "npc", npcType: type, tuid: "jpc", x: 100, y: 200 });
     const shot = shots.at(-1);
     assert.equal(shot.sprite.src, cfg.bulletSprite.src);
-    assert.equal(shot.spd, cfg.bulletSpeed);
+    // Duree de vol officielle du type (Kristallin 0,5 s, Lordakium 0,3 s...) sur 400 px.
+    assert.equal(shot.spd, Math.max(400, 400 / context.npcLaserFlightTime(type)));
     assert.equal(shot.targetId, target.id);
     assert.equal(shot.dmg, 0);
     assert.notEqual(shot._jpcShot, true);
@@ -352,7 +366,7 @@ test("NPC vers JPC : sprite, vitesse et taille natifs, meme avant le snapshot du
   context.spawnNetShotVisual({ npcShot: true, by: "npc", tuid: "jpc", x: 999, y: 999 });
   assert.equal(shots.at(-1).x, 180);
   assert.equal(shots.at(-1).y, 200);
-  assert.equal(shots.at(-1).spd, 4321);
+  assert.equal(shots.at(-1).spd, Math.max(400, 350 / context.npcLaserFlightTime("npc_Mordon")), "vitesse de la duree officielle, pas de bulletSpeed");
   assert.equal(shots.at(-1).scale, 2);
 });
 
@@ -369,11 +383,11 @@ test("rendu : masquer les tirs NPC conserve les lasers x1 des JPC", () => {
     PLAYER_BULLET_SPRITES: { x1: { src: "X1.png" } },
     ENTITY_LIMITS: { enemyBullets: 900 }, addCappedProjectile: (_, shot) => shots.push(shot),
     displayNpcShotsOn: () => npcShotsOn, isBeyondSensorRadius: () => false,
-    ox: 0, oy: 0, innerWidth: 1000, innerHeight: 800,
+    ox: 0, oy: 0, innerWidth: 1000, innerHeight: 800, viewW: 1000, viewH: 800, ctx: new Proxy({}, { get: () => () => {}, set: () => true }),
     drawBulletSprite: (...args) => drawn.push(args),
   });
   const spawnStart = engine.indexOf("function spawnNetShotVisual(ev)"), spawnEnd = engine.indexOf("function netVisualSabHome(", spawnStart);
-  vm.runInContext(engine.slice(spawnStart, spawnEnd) + "\nfunction drawShots() {\n" + engine.slice(start, end) + "\n}", context);
+  vm.runInContext(shotSpeedCode + engine.slice(spawnStart, spawnEnd) + "\nfunction drawShots() {\n" + engine.slice(start, end) + "\n}", context);
   context.spawnNetShotVisual({ by: "jpc", tuid: "prey", n: 2 });
   shots.push({ x: 100, y: 200, vx: 4000, vy: 0, sprite: NPC_TYPES.npc_Mordon.bulletSprite });
   context.drawShots();

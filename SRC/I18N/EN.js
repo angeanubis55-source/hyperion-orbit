@@ -6149,5 +6149,8 @@ export default {
     "Crédits insuffisants : réparation à {0} crédits": "Not enough credits: repair costs {0} credits",
     "Vaisseau réparé pour {0} crédits": "Ship repaired for {0} credits",
     "Réparation en base · -{0} crédits": "Base repair · -{0} credits",
+    "Vitesse maximum": "Maximum speed",
+    "750, quels que soient le vaisseau, les générateurs, les améliorations, la formation et les designs. Les aptitudes et les techs de vitesse peuvent dépasser ce maximum ; le vaisseau police n'est pas concerné.": "750, whatever the ship, generators, upgrades, formation and designs. Abilities and speed techs can exceed this maximum; the police ship is not affected.",
+    "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser.": "Maximum speed: 750. Abilities and speed techs can exceed it.",
   },
 };

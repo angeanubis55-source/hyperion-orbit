@@ -17,6 +17,9 @@ process.env.ORBIT_DATA_DIR = dataDir;
 const server = await import("./ACCOUNT_SERVER.js");
 const { initAccountDb, payoutWinterRankings, claimWinterRankingRewards, handleAccountApi, WINTER_RANKING_PAYOUT_DELAY_MS } = server;
 const db = initAccountDb();
+// L'ouverture de la base verse les classements déjà finis à la date réelle :
+// on repart d'une table vide pour piloter l'horloge dans les tests.
+db.exec("DELETE FROM winter_ranking_rewards; DELETE FROM winter_ranking_payouts;");
 test.after(() => {
   try { db.close(); } catch {}
   try { rmSync(dataDir, { recursive: true, force: true }); } catch {}
@@ -24,7 +27,8 @@ test.after(() => {
 
 // Heures de Paris (UTC+1 en novembre / décembre).
 const paris = (iso) => Date.parse(`${iso}+01:00`);
-const [P1, P2, P3, P4, P5, P6] = winterRankingPeriods(2026);
+const [P1, P2, P3, P4] = winterRankingPeriods(2026);
+const [Q1, Q2] = winterRankingPeriods(2027);
 const afterPayout = (period) => period.endAt + WINTER_RANKING_PAYOUT_DELAY_MS;
 
 let nextId = 0;
@@ -46,26 +50,34 @@ const account = (id) => JSON.parse(db.prepare("SELECT data FROM users WHERE id =
 const revision = (id) => Number(db.prepare("SELECT revision FROM users WHERE id = ?").get(id).revision);
 const rewardRows = (key) => db.prepare("SELECT user_id, rank, frost_points, reward, claimed_at FROM winter_ranking_rewards WHERE period_key = ? ORDER BY rank").all(key);
 
-test("6 classements par saison, de minuit à minuit (Paris), le 1er démarre avec l'hiver", () => {
-  assert.deepEqual(winterRankingPeriods(2026).map((p) => p.key), ["2026-1", "2026-2", "2026-3", "2026-4", "2026-5", "2026-6"]);
+test("4 classements par saison (3 semaines + semaine bonus après une pause), de minuit à minuit (Paris)", () => {
+  assert.deepEqual(winterRankingPeriods(2026).map((p) => p.key), ["2026-1", "2026-2", "2026-3", "2026-4"]);
   assert.equal(P1.startAt, paris("2026-11-02T00:01:00"));
-  assert.deepEqual([P1, P2, P3, P4, P5, P6].map((p) => p.endAt), [
+  assert.deepEqual([P1, P2, P3, P4].map((p) => p.endAt), [
     paris("2026-11-09T00:00:00"), paris("2026-11-16T00:00:00"), paris("2026-11-23T00:00:00"),
-    paris("2026-11-30T00:00:00"), paris("2026-12-07T00:00:00"), paris("2026-12-14T00:00:00"),
+    paris("2026-12-21T00:00:00"),
   ]);
-  for (let i = 1; i < 6; i++) assert.equal(winterRankingPeriods(2026)[i].startAt, winterRankingPeriods(2026)[i - 1].endAt);
+  for (let i = 1; i < 3; i++) assert.equal(winterRankingPeriods(2026)[i].startAt, winterRankingPeriods(2026)[i - 1].endAt);
+  // Semaine bonus : reprise explicite à 00h01 après la pause.
+  assert.equal(P4.startAt, paris("2026-12-14T00:01:00"));
   assert.equal(winterRankingPeriod(paris("2026-11-02T00:00:59")), null);
   assert.equal(winterRankingPeriod(paris("2026-11-08T23:59:59")).key, "2026-1");
   assert.equal(winterRankingPeriod(paris("2026-11-09T00:00:00")).key, "2026-2");
-  assert.equal(winterRankingPeriod(paris("2026-12-03T12:00:00")).key, "2026-5");
-  assert.equal(winterRankingPeriod(paris("2026-12-13T23:59:59")).key, "2026-6");
-  assert.equal(winterRankingPeriod(paris("2026-12-14T00:00:00")), null);
+  assert.equal(winterRankingPeriod(paris("2026-11-22T23:59:59")).key, "2026-3");
+  assert.equal(winterRankingPeriod(paris("2026-11-23T00:00:00")), null);
+  assert.equal(winterRankingPeriod(paris("2026-12-03T12:00:00")), null);
+  assert.equal(winterRankingPeriod(paris("2026-12-14T00:00:59")), null);
+  assert.equal(winterRankingPeriod(paris("2026-12-14T00:01:00")).key, "2026-4");
+  assert.equal(winterRankingPeriod(paris("2026-12-20T23:59:59")).key, "2026-4");
+  assert.equal(winterRankingPeriod(paris("2026-12-21T00:00:00")), null);
   assert.equal(winterRankingPeriod(paris("2027-11-20T12:00:00")).key, "2027-3");
   // GG d'hiver : jouable pendant les classements seulement.
   if (process.env.WINTER_FORCE !== "1") {
     assert.equal(isWinterGateActive(paris("2026-11-01T12:00:00")), false);
     assert.equal(isWinterGateActive(paris("2026-11-20T12:00:00")), true);
-    assert.equal(isWinterGateActive(paris("2026-12-20T12:00:00")), false);
+    assert.equal(isWinterGateActive(paris("2026-12-03T12:00:00")), false);
+    assert.equal(isWinterGateActive(paris("2026-12-17T12:00:00")), true);
+    assert.equal(isWinterGateActive(paris("2026-12-22T12:00:00")), false);
     assert.equal(isWinterGateActive(paris("2027-01-10T12:00:00")), false);
   }
 });
@@ -98,9 +110,10 @@ test("points givrés : comptés pour leur classement seulement (anciens comptes 
   assert.equal(winterFrostPointsFor({ frostPoints: 40 }, "2027-1"), 0);
   assert.equal(winterFrostPointsFor(null, "2026-1"), 0);
   assert.equal(winterFrostPointsFor({ frostPoints: 40, frostPeriod: "2026-2" }, null), 0);
-  assert.equal(winterPeriodFrostPoints({ frostPoints: 9, frostPeriod: "2026-4" }, paris("2026-11-25T12:00:00")), 9);
-  assert.equal(winterPeriodFrostPoints({ frostPoints: 9, frostPeriod: "2026-4" }, paris("2026-12-01T12:00:00")), 0);
-  assert.equal(winterPeriodFrostPoints({ frostPoints: 9, frostPeriod: "2026-6" }, paris("2026-12-20T12:00:00")), 0);
+  assert.equal(winterPeriodFrostPoints({ frostPoints: 9, frostPeriod: "2026-3" }, paris("2026-11-20T12:00:00")), 9);
+  assert.equal(winterPeriodFrostPoints({ frostPoints: 9, frostPeriod: "2026-3" }, paris("2026-12-17T12:00:00")), 0);
+  assert.equal(winterPeriodFrostPoints({ frostPoints: 9, frostPeriod: "2026-4" }, paris("2026-12-17T12:00:00")), 9);
+  assert.equal(winterPeriodFrostPoints({ frostPoints: 9, frostPeriod: "2026-4" }, paris("2026-12-25T12:00:00")), 0);
 });
 
 test("classement final : top 30 > 0 point, égalités départagées par pseudo", () => {
@@ -211,8 +224,8 @@ test("réclamation : plusieurs classements cumulés pour un joueur revenu plus t
 });
 
 test("POST /api/winter/claim : session requise, gains renvoyés avec le compte à jour", async () => {
-  const id = addPilot("ViaApi", { frostPoints: 3, frostPeriod: "2026-5" });
-  payoutWinterRankings(afterPayout(P5));
+  const id = addPilot("ViaApi", { frostPoints: 3, frostPeriod: "2027-1" });
+  payoutWinterRankings(afterPayout(Q1));
   const token = "winter-ranking-test-token";
   db.prepare("INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)")
     .run(createHash("sha256").update(`session::${token}`, "utf8").digest("hex"), id, Date.now(), Date.now() + 3600_000);
@@ -225,7 +238,7 @@ test("POST /api/winter/claim : session requise, gains renvoyés avec le compte �
   const first = await call({ authorization: `Bearer ${token}` });
   assert.equal(first.status, 200);
   assert.equal(first.body.ok, true);
-  assert.deepEqual(first.body.rewards.map((r) => [r.periodKey, r.rank]), [["2026-5", 1]]);
+  assert.deepEqual(first.body.rewards.map((r) => [r.periodKey, r.rank]), [["2027-1", 1]]);
   assert.equal(first.body.user.credits, 1000 + winterRankingReward(1).credits);
   assert.equal(first.body.user.ammo.ice, 3 + winterRankingReward(1).ice);
   const second = await call({ authorization: `Bearer ${token}` });
@@ -234,10 +247,10 @@ test("POST /api/winter/claim : session requise, gains renvoyés avec le compte �
 });
 
 test("compte supprimé : ses gains en attente disparaissent", () => {
-  const id = addPilot("Parti", { frostPoints: 1, frostPeriod: "2026-6" });
-  payoutWinterRankings(afterPayout(P6));
-  assert.ok(rewardRows("2026-6").some((r) => r.user_id === id));
+  const id = addPilot("Parti", { frostPoints: 1, frostPeriod: "2027-2" });
+  payoutWinterRankings(afterPayout(Q2));
+  assert.ok(rewardRows("2027-2").some((r) => r.user_id === id));
   const out = server.adminDeleteAccount("Parti");
   assert.equal(out?.ok, true, JSON.stringify(out));
-  assert.ok(!rewardRows("2026-6").some((r) => r.user_id === id));
+  assert.ok(!rewardRows("2027-2").some((r) => r.user_id === id));
 });

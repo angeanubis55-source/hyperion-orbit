@@ -26,7 +26,7 @@ function controlsHarness() {
   const document = eventTarget(); document.defaultView = eventTarget(); document.hidden = false;
   const saved = new Map();
   Object.assign(document.defaultView, { innerWidth: 400, innerHeight: 300,
-    requestAnimationFrame: callback => { callback(); return 1; },
+    requestAnimationFrame: callback => { callback(); return 1; }, getComputedStyle: element => ({ display: element?.style?.display || 'block', visibility: element?.style?.visibility || 'visible' }),
     localStorage: { getItem: key => saved.get(key) || null, setItem: (key, value) => saved.set(key, value), removeItem: key => saved.delete(key) } });
   const move = eventTarget(), aim = eventTarget(), quick = eventTarget(), root = eventTarget();
   for (const side of [move, aim, quick]) {

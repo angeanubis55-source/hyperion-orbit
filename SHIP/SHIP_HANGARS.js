@@ -263,8 +263,11 @@ const fit =
     ? baseShield * 500 * shieldMult
     : baseShield * shieldMult;
   // % PV effectif (multiplicatif) : les moteurs appliquent (1 + bonusHPPct / 100).
-  bonusHPPct = (hpMult - 1) * 100;
-  bonusShieldPct = (shieldMult - 1) * 100;
+  // Arrondi au milliardième : (1,2 - 1) x 100 donnait 19,999... et le
+  // plancher des PV max perdait 1 point (ex. 480 000 -> 479 999).
+  const cleanPct = (mult) => Math.round((mult - 1) * 100 * 1e9) / 1e9;
+  bonusHPPct = cleanPct(hpMult);
+  bonusShieldPct = cleanPct(shieldMult);
 
   return { 
     totalLaserDamage, 

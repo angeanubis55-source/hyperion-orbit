@@ -1,10 +1,11 @@
 import test from "node:test";
+import { bootyBoxActiveToday, BOOTY_KEY_TYPES } from "../SRC/DATA/BOOTY.js";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { isHalloweenEventActive, halloweenEventEnd, halloweenCountdown,
-  isHalloweenVariantType, halloweenRoleOf } from "../NPC/NPC_HALLOWEEN.js";
+  isHalloweenVariantType, halloweenRoleOf, isHalloweenSeasonActive } from "../NPC/NPC_HALLOWEEN.js";
 import { COLLECTABLE_TYPES } from "../SRC/DATA/COLLECTABLES.js";
 import { ZoneNpcSim } from "./NPC_ROOM.js";
 import { NPC_TYPES } from "../NPC/NPC_TYPES.js";
@@ -148,12 +149,12 @@ test("serveur : 50 Pumpkin Box à l'ouverture et en direct, exclusions et fin re
     return source.slice(start, end + 2);
   };
   const intervals = [];
-  const context = vm.createContext({ Map, COLLECTABLE_TYPES, isHalloweenEventActive, isWinterEventActive: () => false,
+  const context = vm.createContext({ Map, COLLECTABLE_TYPES, bootyBoxActiveToday, BOOTY_KEY_TYPES, isThanksgivingActive: () => false, isHalloweenEventActive, isHalloweenSeasonActive, isWinterEventActive: () => false,
     boxRooms: new Map(), boxRoomLoads: new Map(), boxRespawns: new Map(), rooms: new Map(), npcSims: new Map(),
     ensureNpcSim: async () => null, randomBoxPosition: () => ({ x: 500, y: 500 }),
     setInterval: fn => intervals.push(fn),
   });
-  vm.runInContext(functionSource("collectableEventOn") + "\n" + functionSource("collectableAllowedOnMap") + "\n" + functionSource("ensureBoxRoom"), context);
+  vm.runInContext(functionSource("mapOfKey") + "\n" + functionSource("collectableEventOn") + "\n" + functionSource("collectableAllowedOnMap") + "\n" + functionSource("ensureBoxRoom"), context);
   const intervalStart = source.indexOf("// Box d'event : apparition / disparition en direct");
   const intervalEnd = source.indexOf("}, 5000);", intervalStart);
   assert.ok(intervalStart >= 0 && intervalEnd > intervalStart);

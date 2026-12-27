@@ -6143,5 +6143,8 @@ export default {
     "Crédits insuffisants : réparation à {0} crédits": "Nincs elég kredit: a javítás {0} kreditbe kerül",
     "Vaisseau réparé pour {0} crédits": "Hajó megjavítva {0} kreditért",
     "Réparation en base · -{0} crédits": "Javítás a bázison · -{0} kredit",
+    "Vitesse maximum": "Maximális sebesség",
+    "750, quels que soient le vaisseau, les générateurs, les améliorations, la formation et les designs. Les aptitudes et les techs de vitesse peuvent dépasser ce maximum ; le vaisseau police n'est pas concerné.": "750, hajótól, generátoroktól, fejlesztésektől, alakzattól és dizájnoktól függetlenül. A képességek és a sebesség-techek túlléphetik ezt a maximumot; a rendőrhajóra ez nem vonatkozik.",
+    "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser.": "Maximális sebesség: 750. A képességek és a sebesség-techek túlléphetik.",
   },
 };

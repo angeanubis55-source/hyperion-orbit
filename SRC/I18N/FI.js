@@ -6143,5 +6143,8 @@ export default {
     "Crédits insuffisants : réparation à {0} crédits": "Ei tarpeeksi krediittejä: korjaus maksaa {0} krediittiä",
     "Vaisseau réparé pour {0} crédits": "Alus korjattu {0} krediitillä",
     "Réparation en base · -{0} crédits": "Korjaus tukikohdassa · -{0} krediittiä",
+    "Vitesse maximum": "Enimmäisnopeus",
+    "750, quels que soient le vaisseau, les générateurs, les améliorations, la formation et les designs. Les aptitudes et les techs de vitesse peuvent dépasser ce maximum ; le vaisseau police n'est pas concerné.": "750 aluksesta, generaattoreista, päivityksistä, muodostelmasta ja muotoiluista riippumatta. Kyvyt ja nopeustekniikat voivat ylittää tämän enimmäisarvon; poliisialus ei kuulu rajoituksen piiriin.",
+    "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser.": "Enimmäisnopeus: 750. Kyvyt ja nopeustekniikat voivat ylittää sen.",
   },
 };

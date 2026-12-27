@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { bootyBoxActiveToday, BOOTY_KEY_TYPES } from "../SRC/DATA/BOOTY.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -367,7 +368,7 @@ test("Icy de l'Ice et du Super Ice : 100k PV, 80k bouclier, 2k dégâts", () => 
   }
 });
 
-test("Hiver : Cargo Box en visuel box0, Bonus Box classiques sans filtre", async () => {
+test("Hiver : Bonus Box en cube de glace, Cargo Box classique, aucun filtre", async () => {
   const { existsSync } = await import("node:fs");
   const { readFileSync } = await import("node:fs");
   const vm = await import("node:vm");
@@ -385,9 +386,10 @@ test("Hiver : Cargo Box en visuel box0, Bonus Box classiques sans filtre", async
   };
   const w = run(true, false), off = run(false, false), h = run(false, true);
   assert.equal(w.sprite("Green_Booty_Box").path, "GREEN/");
-  assert.equal(w.sprite("Cargo_Box").path, "ASSETS/COLLECTABLES/CARGO_BOX_WINTER/");
-  assert.equal(w.sprite("Bonus_Box").path, "BONUS/");
-  for (const sp of [w.sprite("Cargo_Box")]) {
+  // Hiver : seule la Bonus Box prend le visuel givre ; la Cargo Box reste classique.
+  assert.equal(w.sprite("Cargo_Box").path, "CARGO/");
+  assert.equal(w.sprite("Bonus_Box").path, "ASSETS/COLLECTABLES/BONUS_BOX_WINTER/");
+  for (const sp of [w.sprite("Bonus_Box")]) {
     for (let i = sp.firstNumber; i < sp.firstNumber + sp.frames; i++) {
       assert.ok(existsSync(new URL(`../${sp.path}${i}${sp.ext}`, import.meta.url)), `${sp.path} frame ${i}`);
     }
@@ -412,7 +414,9 @@ test("Bot : Ice, Super Ice et Icy listés pendant l'hiver seulement", async () =
   assert.deepEqual(byType.npc_Ice_Meteoroid.maps, ["1-6", "1-7", "2-6", "2-7", "3-6", "3-7"]);
   assert.deepEqual(byType.npc_Super_Ice_Meteoroid.maps, ["4-4", "4-5"]);
   assert.deepEqual(byType.npc_Meteoroid_Icy.maps, [...WINTER_MAPS]);
-  for (const r of Object.values(byType)) assert.equal(r.event, "Hiver");
+  for (const type of ["npc_Ice_Meteoroid", "npc_Super_Ice_Meteoroid", "npc_Meteoroid_Icy"]) assert.equal(byType[type].event, "Hiver");
+  // Les attaquants du convoi ont leur propre groupe « GG d'hiver ».
+  assert.ok(rows.filter((r) => r.event !== "Hiver").every((r) => r.event === "GG d'hiver"));
   assert.equal(buildBotNpcCatalog({ locations: {}, npcTypes: NPC_TYPES, now: new Date(SUMMER) }).length, 0);
 });
 
@@ -483,12 +487,12 @@ test("serveur : 25 Winter Gift Box pendant l'hiver, en direct, exclusions et fin
     return source.slice(start, source.indexOf("\n}", start) + 2);
   };
   const intervals = [];
-  const context = vm.createContext({ Map, COLLECTABLE_TYPES, isHalloweenEventActive: () => false, isWinterEventActive,
+  const context = vm.createContext({ Map, COLLECTABLE_TYPES, bootyBoxActiveToday, BOOTY_KEY_TYPES, isThanksgivingActive: () => false, isHalloweenEventActive: () => false, isHalloweenSeasonActive: () => false, isWinterEventActive,
     boxRooms: new Map(), boxRoomLoads: new Map(), boxRespawns: new Map(), rooms: new Map(), npcSims: new Map(),
     ensureNpcSim: async () => null, randomBoxPosition: () => ({ x: 500, y: 500 }),
     setInterval: (fn) => intervals.push(fn),
   });
-  vm.runInContext(["collectableEventOn", "collectableAllowedOnMap", "ensureBoxRoom"].map(functionSource).join("\n"), context);
+  vm.runInContext(["mapOfKey", "collectableEventOn", "collectableAllowedOnMap", "ensureBoxRoom"].map(functionSource).join("\n"), context);
   const intervalStart = source.indexOf("// Box d'event : apparition / disparition en direct");
   const intervalEnd = source.indexOf("}, 5000);", intervalStart);
   assert.ok(intervalStart >= 0 && intervalEnd > intervalStart);

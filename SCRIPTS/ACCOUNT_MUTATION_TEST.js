@@ -15,6 +15,7 @@ const MONDAY = Date.UTC(2026, 10, 2, 11);
 const SUNDAY = Date.UTC(2026, 10, 1, 11);
 import { GALAXY_GATE_DRONE_DESIGN_DROPS } from '../SRC/CORE/GALAXY_GATES.js';
 import { CATALOG } from "../SRC/CORE/CATALOG.js";
+import { EXTRA_PET_FUEL_THRESHOLD, EXTRA_PET_FUEL_BUY } from "../SRC/DATA/SHIP_EXTRAS.js";
 import { ORE_SELL_PRICES } from "../SRC/DATA/RESOURCES.js";
 import { battlepassObjectives, normalizeBattlepassState } from "../QUEST/BATTLEPASS.js";
 // Objectifs du passe de la saison en cours (Halloween ou Hiver Éternel) :
@@ -73,7 +74,7 @@ function session(t) {
     getCurrentUserFull, updateCurrentUserProgress, SESSION_HANGAR_ID: "h1", questState: loaded.quests,
     hangarLocationTransferPending: () => false, savedHpPct: () => 1, savedShPct: () => 0,
     AMMO: { x1: {}, x3: {}, x4: {} }, ROCKET_IDS: ["plt2026"], ROCKET_TYPES: { plt2026: {}, eco10: {} },
-    ammoCount: key => ctx.player.ammo[key] || 0,
+    ammoCount: key => ctx.player.ammo[key] || 0, phoneAutoOverride: () => null,
   });
   vm.runInContext(["sanitizeRocketsForSave", "saveProgressNowMeasured", "syncPlayerStocksFromAccount"].map(engineFunction).join("\n"), ctx);
   let flushes = 0;
@@ -196,6 +197,7 @@ test("consommer l'essence PET ne recharge pas un ancien compte et ne retire pas 
   const { ctx } = session(t);
   Object.assign(ctx, { petState: { fuelTickT: 0, fuelRest: 0 }, PET_FUEL_TICK_SEC: 2, PET_FUEL_ONESHOT: 3,
     petFuelTickCost: () => 1, petFuelEcoMult: () => 1, noteNetPetFuelConsumed() {},
+    EXTRA_PET_FUEL_THRESHOLD, EXTRA_PET_FUEL_BUY, hasShipExtra: () => false,
     markProgressDirty: () => { ctx.account.dirty = true; } });
   vm.runInContext(["tickPetFuel", "consumePetOneshotFuel"].map(engineFunction).join("\n"), ctx);
   ctx.tickPetFuel(2);
@@ -212,7 +214,7 @@ test("consommer l'essence PET ne recharge pas un ancien compte et ne retire pas 
 test("la synchronisation applique aussi une diminution du stock et revient sur x1 si épuisé", () => {
   const ctx = vm.createContext({ player: { ammo: { active: "x4", x4: 100 }, rockets: { plt2026: 20 } },
     AMMO: { x1: {}, x4: {} }, ROCKET_IDS: ["plt2026"], ROCKET_TYPES: { plt2026: {}, eco10: {} },
-    ammoCount: key => ctx.player.ammo[key] || 0 });
+    ammoCount: key => ctx.player.ammo[key] || 0, phoneAutoOverride: () => null });
   vm.runInContext(engineFunction("syncPlayerStocksFromAccount"), ctx);
   ctx.syncPlayerStocksFromAccount({ ammoActive: "x4", ammo: { x4: 0 }, rockets: { plt2026: 2 } });
   assert.equal(ctx.player.ammo.x4, 0); assert.equal(ctx.player.ammo.active, "x1");
@@ -252,13 +254,14 @@ for (const gateId of ["zeta", "kronos"]) {
     assert.equal(result.reward.credits, base.credits, "crédits jamais doublés");
     for (const key of ["exp", "honor", "x4", "xenomit"]) assert.equal(result.reward[key], base[key] * factor, key);
     assert.equal(result.reward.energy || 0, (base.energy || 0) * factor);
-    for (const [id, amount] of Object.entries(base.resources)) assert.equal(result.reward.resources[id], amount * factor, id);
+    // Minerais tirés (rng = 0 : minimum de la fourchette) puis doublés.
+    for (const [id, amount] of Object.entries(base.resources)) assert.equal(result.reward.resources[id], (Array.isArray(amount) ? amount[0] : amount) * factor, id);
     if (gateId === "zeta") assert.equal(result.reward.droneDesign.amount, 2, "design tiré : x2");
   });
 }
 
 for (const gate of Object.values(GALAXY_GATE_DEFINITIONS)) for (const deferred of [false, true]) {
-  test(`${gate.id} : Xénomit proportionnel aux crédits, gain ${deferred ? 'différé' : 'immédiat'} et unique`, t => {
+  test(`${gate.id} : Xénomit et minerais de fin, gain ${deferred ? 'différé' : 'immédiat'} et unique`, t => {
     const { ctx } = session(t);
     ctx.account.dirty = false;
     const user = ctx.account.user;
@@ -266,7 +269,7 @@ for (const gate of Object.values(GALAXY_GATE_DEFINITIONS)) for (const deferred o
     user.galaxyGates = normalizeGalaxyGateState({ active: gate.id, energy: 17 });
     const before = { credits: user.credits, exp: user.stats.exp, honor: user.stats.honor, x4: user.ammo.x4 };
     const result = completeCurrentUserGalaxyGate(gate.id, user, { deferReward: deferred, now: MONDAY });
-    const xenomit = gate.completion.credits / 40000;
+    const xenomit = gate.completion.xenomit || 0;
     assert.equal(result.ok, true, gate.id);
     const energy = gate.completion.energy || 0;
     assert.equal(result.reward.energy || 0, energy);
@@ -281,9 +284,11 @@ for (const gate of Object.values(GALAXY_GATE_DEFINITIONS)) for (const deferred o
     assert.equal(result.user.inventory.resources.prometium, 3000);
     assert.equal(getCurrentUserFull().inventory.resources.xenomit, 17 + (deferred ? 0 : xenomit), 'gain sauvegardé');
     for (const [id, initial] of [['kyhalon', 11], ['tetrathrin', 12], ['bifenon', 13], ['schism', 14], ['diametrion', 15]]) {
-      const amount = result.reward.resources[id];
-      const creditsPerUnit = id === 'schism' ? 10000000 : id === 'diametrion' ? 2000000 : 1000000;
-      assert.equal(amount, Math.floor(gate.completion.credits / creditsPerUnit), `${gate.id} : ${id} proportionnel aux credits`);
+      // Fourchette [min, max] tirée une fois, ou montant fixe ; absent = rien.
+      const value = gate.completion.resources?.[id];
+      const amount = result.reward.resources[id] || 0;
+      const [min, max] = value == null ? [0, 0] : Array.isArray(value) ? value : [value, value];
+      assert.ok(Number.isInteger(amount) && amount >= min && amount <= max, `${gate.id} : ${id} = ${amount} hors de [${min}, ${max}]`);
       assert.equal(result.user.inventory.resources[id], initial + (deferred ? 0 : amount));
       assert.equal(getCurrentUserFull().inventory.resources[id], initial + (deferred ? 0 : amount));
     }
@@ -291,7 +296,7 @@ for (const gate of Object.values(GALAXY_GATE_DEFINITIONS)) for (const deferred o
     assert.equal(getCurrentUserFull().galaxyGates.energy, 17 + (deferred ? 0 : energy), 'pas de double gain energie');
     assert.equal(getCurrentUserFull().inventory.resources.xenomit, 17 + (deferred ? 0 : xenomit));
     for (const [id, initial] of [['kyhalon', 11], ['tetrathrin', 12], ['bifenon', 13], ['schism', 14], ['diametrion', 15]]) {
-      assert.equal(getCurrentUserFull().inventory.resources[id], initial + (deferred ? 0 : result.reward.resources[id]));
+      assert.equal(getCurrentUserFull().inventory.resources[id], initial + (deferred ? 0 : result.reward.resources[id] || 0));
     }
   });
 }
@@ -306,7 +311,9 @@ for (const deferred of [false, true]) for (const roll of [0.499, 0.5]) {
     const result = completeCurrentUserGalaxyGate('epsilon', user, { deferReward: deferred, now: MONDAY, rng: () => { draws++; return roll; } });
     const amount = roll < 0.5 ? 1 : 0;
     assert.equal(result.ok, true);
-    assert.equal(draws, 1);
+    // Un tirage par minerai en fourchette, puis un seul pour l'Anchorlock.
+    const oreDraws = Object.values(GALAXY_GATE_DEFINITIONS.epsilon.completion.resources).filter(Array.isArray).length;
+    assert.equal(draws, oreDraws + 1);
     assert.deepEqual(result.reward.equipment, { itemId: 'laser_lf5al', amount });
     assert.equal(result.user.inventory.counts.laser_lf5al, 2 + (deferred ? 0 : amount));
     assert.equal(getCurrentUserFull().inventory.counts.laser_lf5al, 2 + (deferred ? 0 : amount));
