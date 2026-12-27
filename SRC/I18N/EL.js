@@ -4,6 +4,23 @@
 "use strict";
 export default {
   texts: {
+    "Ouvrir / fermer la carte stellaire": "Άνοιγμα / κλείσιμο αστρικού χάρτη",
+    "Le chef peut poser un point de rassemblement : un ping vert s'affiche sur la mini-carte des membres présents sur la même carte.": "Ο αρχηγός μπορεί να ορίσει σημείο συγκέντρωσης: ένα πράσινο ping εμφανίζεται στον μίνι χάρτη των μελών που βρίσκονται στον ίδιο χάρτη.",
+    "Touche M (modifiable dans les options) : ouvre la Carte Stellaire. Échap annule un Jump en charge.": "Πλήκτρο M (αλλάζει από τις ρυθμίσεις): ανοίγει τον Αστρικό χάρτη. Το Escape ακυρώνει ένα άλμα που φορτίζει.",
+    "Le panneau de droite de la Carte Stellaire indique le niveau requis et les NPC de la carte choisie.": "Το δεξί πλαίσιο του Αστρικού χάρτη δείχνει το απαιτούμενο επίπεδο και τα NPC του επιλεγμένου χάρτη.",
+    "Sur la mini-carte et la Carte Stellaire, une Base de Combat est verte pour ton clan ou un allié, bleue pour ta firme, jaune pour un PNA et rouge pour un ennemi.": "Στον μίνι χάρτη και στον Αστρικό χάρτη, ένας Σταθμός μάχης είναι πράσινος για τη φατρία σου ή έναν σύμμαχο, μπλε για την εταιρεία σου, κίτρινος για ένα ΣΜΕ και κόκκινος για έναν εχθρό.",
+    "Maps Blacklight : niveau 17 pour celle de ta firme, niveau 24 pour celles des autres firmes et pour la X-BL.": "Χάρτες Blacklight: επίπεδο 17 για αυτόν της εταιρείας σου, επίπεδο 24 για αυτούς των άλλων εταιρειών και για τον X-BL.",
+    "La Carte Stellaire montre toutes les maps et leurs portails : clique une map pour voir son aperçu et le trajet depuis ta position.": "Ο Αστρικός χάρτης δείχνει όλους τους χάρτες και τις πύλες τους: κάνε κλικ σε έναν χάρτη για να δεις την προεπισκόπηση και τη διαδρομή από τη θέση σου.",
+    "Jump : 10 s de charge, puis 30 s d'attente avant le prochain saut. BL, LOW, QZ et 5-2 ne s'atteignent que par les portails.": "Άλμα: 10 δευτ. φόρτιση, μετά 30 δευτ. αναμονή πριν από το επόμενο άλμα. Στα BL, LOW, QZ και 5-2 φτάνεις μόνο από πύλες.",
+    "Sur la minimap, la couleur du contour d'un portail indique sa destination : cyan pour les Galaxy Gates, vert pour un retour vers la base, orange pour LOW et les raccourcis, violet pour les BL, jaune pour X-BL, rose pour QZ, rouge pour les maps PvP.": "Στον μίνι χάρτη, το χρώμα του περιγράμματος μιας πύλης δείχνει τον προορισμό: κυανό για τις Galaxy Gates, πράσινο για επιστροφή στη βάση, πορτοκαλί για το LOW και τις συντομεύσεις, μωβ για τα BL, κίτρινο για το X-BL, ροζ για το QZ, κόκκινο για τους χάρτες PvP.",
+    "Sur la minimap, chaque bâtiment de base a son icône : QG, hangar, réparation, raffinerie et terminal de quêtes.": "Στον μίνι χάρτη, κάθε κτίριο της βάσης έχει το εικονίδιό του: αρχηγείο, υπόστεγο, επισκευή, διυλιστήριο και τερματικό αποστολών.",
+    "Portails uniquement / niveau": "Μόνο πύλες / επίπεδο",
+    "Base": "Βάση",
+    "Clique une carte.": "Κάνε κλικ σε έναν χάρτη.",
+    "Aucun portail.": "Καμία πύλη.",
+    "Validation…": "Επικύρωση…",
+    "Liaisons": "Συνδέσεις",
+    "Niveau requis": "Απαιτούμενο επίπεδο",
     "Boss tué : chaque membre du groupe présent dans la QZ reçoit 2 000 000 crédits, 2 000 000 XP, 50 000 honneur et la récompense de la QZ, puis retourne en X-8. Un joueur mort qui n'est pas revenu avant la fin ne touche rien.": "Ο Boss σκοτώθηκε: κάθε μέλος της ομάδας που βρίσκεται στη QZ λαμβάνει 2.000.000 credits, 2.000.000 XP, 50.000 τιμή και την ανταμοιβή της QZ, και επιστρέφει στο X-8. Ένας νεκρός παίκτης που δεν επέστρεψε πριν το τέλος δεν παίρνει τίποτα.",
     "Récompense de la QZ, créditée directement (pas de boîte) : 500 Seprom dans la soute (même pleine), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin et 1 à 20 Huiles indoctrines (1 sûre, +2 à 59 %, +2 à 20 %, +10 à 15 à 0,1 %).": "Ανταμοιβή QZ, πιστώνεται απευθείας (χωρίς κουτί): 500 Seprom στο αμπάρι (ακόμη κι αν είναι γεμάτο), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin και 1 έως 20 Έλαια κατήχησης (1 εγγυημένο, +2 με 59 %, +2 με 20 %, +10 έως 15 με 0,1 %).",
     "Plus une munition au hasard : 40 000 MCB-50 (50 %), 300 UBR-100 (35 %), 15 000 UCB-100 (13 %) ou 5 000 RSB-75 (2 %), et 5 % de chance d'avoir un laser LF-4.": "Συν τυχαία πυρομαχικά: 40.000 MCB-50 (50 %), 300 UBR-100 (35 %), 15.000 UCB-100 (13 %) ή 5.000 RSB-75 (2 %), και 5 % πιθανότητα για ένα λέιζερ LF-4.",
@@ -5020,6 +5037,8 @@ export default {
     "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.": "Τα κουμπιά εμφανίζονται μόνο στη βάση της εταιρείας σου: πλησίασε το κτίριο για να κάνεις κλικ.",
   },
   patterns: {
+    "Prochain saut dans {0}s": "Επόμενο άλμα σε {0}s",
+    "Jump ({0}s)": "Άλμα ({0}s)",
     "Le spectacle commence dans {0}": "Το θέαμα ξεκινά σε {0}",
     "Joyeux Noël et bonne année à toutes et à tous, merci d'être avec nous ! Retour à la base dans {0}": "Καλά Χριστούγεννα και καλή χρονιά σε όλες και όλους, ευχαριστούμε που είστε μαζί μας! Επιστροφή στη βάση σε {0}",
     "Vous avez reçu {0} roquettes {1}": "Έλαβες {0} ρουκέτες {1}",

@@ -168,6 +168,7 @@ export function suspendNetplay(v) {
     netGroup = null;
     netGroupInviteInbox.length = 0;
     netGroupNoticeInbox.length = 0;
+    netGroupPingInbox.length = 0;
     netWhisperInbox.length = 0;
     netFriendRequestInbox.length = 0;
     netFriendsDirty = false;
@@ -965,6 +966,7 @@ function pushChatMessage(m) {
 let netGroup = null; // null | { id, leader, members:[{id,pseudo,map,online}] }
 const netGroupInviteInbox = [];
 const netGroupNoticeInbox = [];
+const netGroupPingInbox = []; // { map, x, y } : ping de groupe (point de rassemblement)
 const netWhisperInbox = []; // { from, fromPseudo, toPseudo, text, at, mine }
 let netFriendsOnline = []; // [{ id, pseudo }] (comptes suivis, en ligne)
 export function getNetGroup() {
@@ -980,6 +982,10 @@ export function drainNetGroupInviteInbox() {
 export function drainNetGroupNoticeInbox() {
   if (!netGroupNoticeInbox.length) return [];
   return netGroupNoticeInbox.splice(0, netGroupNoticeInbox.length);
+}
+export function drainNetGroupPingInbox() {
+  if (!netGroupPingInbox.length) return [];
+  return netGroupPingInbox.splice(0, netGroupPingInbox.length);
 }
 export function drainNetWhisperInbox() {
   if (!netWhisperInbox.length) return [];
@@ -1018,8 +1024,21 @@ export function sendGroupKick(target) {
 export function sendGroupInviteLock(locked) {
   return sendSocialMsg({ t: "groupInviteLock", locked: locked === true });
 }
+let lastGroupRallyMs = 0;
 export function sendGroupRally() {
-  return sendSocialMsg({ t: "groupRally" });
+  const sent = sendSocialMsg({ t: "groupRally" });
+  // Le chef voit son ping tout de suite (sans attendre l'aller-retour
+  // serveur) ; l'écho du serveur qui lui revient est ignoré.
+  try {
+    const now = Date.now();
+    const amLeader = netGroup && String(netGroup.leader) === String(myId);
+    if (sent && amLeader && instanceMode !== true && pendingLocal && now - lastGroupRallyMs >= 1500) {
+      lastGroupRallyMs = now;
+      if (netGroupPingInbox.length > 8) netGroupPingInbox.shift();
+      netGroupPingInbox.push({ map: currentMapId(), x: Math.round(Number(pendingLocal.x) || 0), y: Math.round(Number(pendingLocal.y) || 0) });
+    }
+  } catch {}
+  return sent;
 }
 export function sendGroupChat(text) {
   const clean = String(text || "").replace(/\s+/g, " ").trim().slice(0, 200);
@@ -1513,6 +1532,12 @@ export function ensureNetplayConnection() {
     if (msg.t === "groupInviteSent") {
       if (netGroupNoticeInbox.length > 20) netGroupNoticeInbox.shift();
       netGroupNoticeInbox.push({ text: `Invitation envoyée à ${String(msg.toPseudo || "Pilote").slice(0, 20)}.`, expiresAt: Number(msg.expiresAt) || (Date.now() + 15_000) });
+      return;
+    }
+    if (msg.t === "groupPing") {
+      if (myId && String(msg.from || "") === String(myId)) return; // déjà affiché localement
+      if (netGroupPingInbox.length > 8) netGroupPingInbox.shift();
+      netGroupPingInbox.push({ map: String(msg.map || "").slice(0, 32), x: Number(msg.x) || 0, y: Number(msg.y) || 0 });
       return;
     }
     if (msg.t === "groupNotice") {

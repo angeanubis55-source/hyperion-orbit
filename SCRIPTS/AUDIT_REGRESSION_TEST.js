@@ -52,7 +52,7 @@ test("un ratio de vie absent ne vaut jamais zéro", () => {
 test("le marqueur de ralliement vit dans la mini-carte, pas dans le son", () => {
   assert.doesNotMatch(section(engine, "function shouldPlayNetVolleySound(ev) {", "function spawnNetShotVisual("), /petLocatorMarkers/);
   const minimap = section(engine, "const petLocatorMarkers = [];", "renderMinimap(mctx, {");
-  assert.match(minimap, /getNetGroup\(\)\?\.rally/);
+  assert.match(minimap, /drainNetGroupPingInbox\(\)/);
 });
 
 test("le nuage toxique touche aussi sa moitié miroir", () => {

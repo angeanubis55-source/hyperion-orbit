@@ -203,7 +203,7 @@ import { renderSpeedGuard } from "./SPEED_GUARD_UI.js";
 import { sendPetLink, takePetLinkDenied, netPortalCooldownLeftMs, netServerMessageAge, netSimulationStep, netGameTimeMs, netSpeedGuardActive, queueGameLogForServer } from "./NETPLAY.js";
   import { pushNetplayLocal, sendNetplayBackgroundState, netplayLocalUpdateDue, getNetplayRemotes, tickNetplayRemotes, getNetNpcs, getNetDeaths, drainNetGone, getNetBoxes, drainNetBoxInbox, drainNetDmgInbox, drainNetHealInbox, drainNetShotEvents, drainNetSkillInbox, drainNetSkillDenied, clearNetShots, clearNetplayGameplay, sendShotEvent, sendSkillUse, sendHealAlly, sendPvpHit, sendPvpPetHit, getNetSelf, setNetInstanceMode, clearNetBoxes, claimNetBox, requestBoxSync, netBoxSyncAgeMs, netBoxSnapshotReady, netInInstance, sendNetHit, netMyId, netplayStatus, sendPing, netLatencyMs, netPongAge, netHelloAckAge, netServerVersion, netConnected, forceNetReconnect, ensureNetplayConnection, drainNetPvpKillInbox, drainNetPvpPetKillInbox, takeNetNpcReward, sendPvpLoot, sendPvpLootTake, sendHadesContinue, drainNetPvpLootInbox,
   drainNetPvpLootTakeInbox, drainNetAdminKickInbox, drainNetAdminBoomInbox, drainNetBannedInbox, drainNetCheatInbox, netDisconnect, drainNetSunInbox, drainNetSundayInbox, drainNetStrikeInbox, sendStrikeClaim, requestStrikeSync, drainNetPcannonInbox, sendPcannonFx, drainNetDecloakInbox, sendExtraUse, drainNetExtraInbox, drainNetIemHitInbox, drainNetBossFxInbox, drainNetStationDmgInbox, getNetClanBases, getNetStationOwners,
-  getNetGroup, getNetLowRaid, takeNetLowRaidReward, getNetWinterGate, takeNetWinterGateReward, setNetNpcRewardHandler, getNetServerRestartAt, getNetRaidResume, consumeNetServerRestart, setNetRestartShield, getNetWelcomeAt, getMyClanTag, getClanRelation, setMyClanTag, setNetDiplo, netIsAuthed, sendStationInstall, sendStationUninstall, sendStationBuild, sendStationReplace, sendStationCancelReplace, sendStationRepair, sendBaseRepair, sendStationDeflectToggle, requestStationSync, sendStationHit, requestStarJumpArrival, requestHangarArrival, finishHangarArrival } from "./NETPLAY.js";
+  getNetGroup, drainNetGroupPingInbox, getNetLowRaid, takeNetLowRaidReward, getNetWinterGate, takeNetWinterGateReward, setNetNpcRewardHandler, getNetServerRestartAt, getNetRaidResume, consumeNetServerRestart, setNetRestartShield, getNetWelcomeAt, getMyClanTag, getClanRelation, setMyClanTag, setNetDiplo, netIsAuthed, sendStationInstall, sendStationUninstall, sendStationBuild, sendStationReplace, sendStationCancelReplace, sendStationRepair, sendBaseRepair, sendStationDeflectToggle, requestStationSync, sendStationHit, requestStarJumpArrival, requestHangarArrival, finishHangarArrival } from "./NETPLAY.js";
 import {
   createGatePortalState,
   getGateReturnMap as resolveGateReturnMap,
@@ -10930,6 +10930,7 @@ const DEFAULT_KEYBINDS = {
   petToggle: "KeyE",
   petCombat: "KeyR",
   botToggle: "KeyX",
+  starMap: "KeyM",
 };
 
 // Volumes par défaut réglés par le joueur (ne pas remettre à 50).
@@ -11564,6 +11565,7 @@ const KEYBIND_LABELS = {
   petToggle: "Activation / Désactivation du P.E.T",
   petCombat: "Activation du P.E.T + combat",
   botToggle: "Start / Stop Bot",
+  starMap: "Ouvrir / fermer la carte stellaire",
 };
 
 function getKeybind(action) {
@@ -28842,6 +28844,13 @@ addEventListener(
     const typingTarget = e.target?.closest?.("input, textarea, select, [contenteditable='true']");
     if (typingTarget) return;
 
+    // Échap : annule la charge d'un Jump (Carte Stellaire) avant validation.
+    if (e.code === "Escape" && StarJump.channel && !StarJump.channel.validating) {
+      e.preventDefault();
+      cancelStarJump("Jump annulé.");
+      return;
+    }
+
 const boundKeys = Object.values(GAME_SETTINGS.keybinds || {});
 const used = [...boundKeys];
 
@@ -28940,6 +28949,15 @@ function triggerBoundCommand(code, repeat = false) {
 
     if (isKeybind("botToggle", code)) {
       botSetActive(!Bot.active);
+      return;
+    }
+
+    if (isKeybind("starMap", code)) {
+      try {
+        const manager = window.GameWindowManager;
+        if (manager?.isOpen("starMapWindow") || starMapWindowShown("starMapWindow")) manager?.minimize("starMapWindow");
+        else manager?.restore("starMapWindow");
+      } catch {}
       return;
     }
 
@@ -42944,55 +42962,82 @@ function decoyShotLife(dist, spd, fallback) {
   return Math.max(Number(fallback) || 0, (Number(dist) || 0) / Math.max(120, spd) + 0.35);
 }
 
-// Tirs NPC : ligne droite dans le repère de la cible. Position = trajet
-// rectiligne départ -> cible au moment du tir + déplacement de la cible
-// depuis le tir. Vu depuis la cible (la caméra suit le joueur), le tir file
-// tout droit sur le vaisseau, sans arc, même en tournant autour du NPC ; et
-// pour une cible à vitesse constante le trajet reste droit dans le monde.
-// L'angle du sprite reste celui du départ (b.drawAng). Renvoie false une
-// fois arrivé (suivi classique en relais si l'impact n'a pas eu lieu).
-function steerRelativeShot(b, t, dt) {
+// Tirs NPC : le tir reste toujours sur la ligne tireur -> cible, comme le
+// client d'origine. Position = départ (bouche du tireur, qui suit le NPC
+// s'il bouge) + (cible actuelle - départ) x avancement, et le sprite est
+// orienté sur cette ligne à chaque image : quand on bouge, la ligne pivote
+// avec nous au lieu que le tir glisse de côté en gardant son angle de
+// départ. Renvoie false une fois arrivé (suivi classique en relais si
+// l'impact n'a pas eu lieu).
+function steerRelativeShot(b, t, dt, source) {
   if (b.straightDone || !t || !Number.isFinite(t.x) || !Number.isFinite(t.y) || !(dt > 0)) return false;
   let tw = b._rw;
   if (!tw) {
     const spd = Math.max(120, Number(b.spd) || Math.hypot(b.vx, b.vy) || 120);
+    let src = source !== undefined ? source : null;
+    if (source === undefined) {
+      try { src = b.ownerId != null ? getEnemyById(b.ownerId) : null; } catch { src = null; }
+    }
+    const srcOk = src && Number.isFinite(src.x) && Number.isFinite(src.y);
     tw = b._rw = {
+      src: srcOk ? src : null,
+      // Décalage de la bouche (et des tirs pairs) par rapport au tireur.
+      ox: srcOk ? b.x - src.x : 0, oy: srcOk ? b.y - src.y : 0,
       sx: b.x, sy: b.y, t: 0,
-      tx0: t.x, ty0: t.y,
       dur: Math.max(0.05, Math.hypot(t.x - b.x, t.y - b.y) / spd),
     };
-    b.drawAng = Math.atan2(t.y - b.y, t.x - b.x);
+  }
+  // Départ : suit le tireur tant qu'il est en vie, sinon reste figé.
+  const src = tw.src;
+  if (src && !(Number(src.hp) <= 0) && !src.dead && Number.isFinite(src.x) && Number.isFinite(src.y)) {
+    tw.sx = src.x + tw.ox;
+    tw.sy = src.y + tw.oy;
+  } else {
+    tw.src = null;
   }
   tw.t = Math.min(tw.dur, tw.t + dt);
   const k = tw.t / tw.dur;
-  const nx = tw.sx + (tw.tx0 - tw.sx) * k + (t.x - tw.tx0);
-  const ny = tw.sy + (tw.ty0 - tw.sy) * k + (t.y - tw.ty0);
+  const lx = t.x - tw.sx, ly = t.y - tw.sy;
+  const nx = tw.sx + lx * k;
+  const ny = tw.sy + ly * k;
   b.vx = (nx - b.x) / dt;
   b.vy = (ny - b.y) / dt;
+  b.drawAng = Math.atan2(ly, lx);
   if (k >= 1) { b.straightDone = true; b.drawAng = undefined; }
   return true;
 }
 
-function steerStraightShot(b, t, dt) {
-  if (b.straightDone || !t || !Number.isFinite(t.x) || !Number.isFinite(t.y) || !(dt > 0)) return false;
-  let tw = b._tw;
-  if (!tw) {
-    const spd = Math.max(120, Number(b.spd) || Math.hypot(b.vx, b.vy) || 120);
-    tw = b._tw = {
-      sx: b.x, sy: b.y, t: 0,
-      tx0: t.x, ty0: t.y,
-      dur: Math.max(0.05, Math.hypot(t.x - b.x, t.y - b.y) / spd),
-    };
-  }
-  tw.t = Math.min(tw.dur, tw.t + dt);
-  const k = tw.t / tw.dur;
-  const k2 = k * k;
-  const nx = tw.sx + (tw.tx0 - tw.sx) * k + (t.x - tw.tx0) * k2;
-  const ny = tw.sy + (tw.ty0 - tw.sy) * k + (t.y - tw.ty0) * k2;
-  b.vx = (nx - b.x) / dt;
-  b.vy = (ny - b.y) / dt;
-  if (k >= 1) b.straightDone = true;
-  return true;
+// Tirs du joueur / P.E.T / clones / escortes / alliés : même règle que les
+// NPC, toujours sur la ligne tireur -> cible (voir steerRelativeShot).
+// source : entité d'où part le tir (suivie pendant le vol) ; par défaut
+// celle déduite du projectile (shotSourceOf).
+function steerStraightShot(b, t, dt, source) {
+  return steerRelativeShot(b, t, dt, source !== undefined ? source : shotSourceOf(b));
+}
+
+// Entité d'où part un tir « joueur » (objet avec x / y, suivi en direct).
+function shotSourceOf(b) {
+  try {
+    if (b._netVisual) {
+      const ev = b._srcEv;
+      if (!ev) return null;
+      const npc = enemies.find(e => e?.hp > 0 && e._netUid === String(ev.by || ""));
+      if (npc) return npc;
+      const remote = getNetplayRemotes().get(String(ev.by || ""));
+      if (!remote || remote.dead) return null;
+      // Position interpolée lue à chaque image via des accesseurs.
+      if (ev.petClone === 0 || ev.petClone === 1) {
+        return { get x() { const c = remote.tbrClones?.[ev.petClone]; return Number(c?.rx ?? c?.x); }, get y() { const c = remote.tbrClones?.[ev.petClone]; return Number(c?.ry ?? c?.y); } };
+      }
+      if (ev.petSource === true) {
+        return { get x() { return Number(remote.petrx ?? remote.petx); }, get y() { return Number(remote.petry ?? remote.pety); } };
+      }
+      return { get x() { return Number(remote.rx ?? remote.x); }, get y() { return Number(remote.ry ?? remote.y); } };
+    }
+    if (b.ownerEscortId === "pet") return petState;
+    if (b.ownerEscortId) return getEscortById(b.ownerEscortId);
+    return player.dead ? null : player;
+  } catch { return null; }
 }
 
 // Portée d'attaque (Polygone : portée fixée à 600 au lieu de 700).
@@ -47172,7 +47217,7 @@ function officialMinimapNpcMark(type) {
 const MINIMAP_STATION_ICONS = Object.freeze({
   own: "battlestation_green",
   friendly: "battlestation_blue",
-  nap: "battlestation_white",
+  nap: "battlestation_yellow",
   enemy: "battlestation_red",
   empty: "battlestation_asteroid",
 });
@@ -47181,6 +47226,10 @@ function minimapStationIcon() {
   catch { return null; }
 }
 
+// Pings de groupe affichés sur la minimap (point de rassemblement).
+const GROUP_PING_PERIOD_SEC = 0.5;
+const GROUP_PING_CYCLES = 3;
+const groupMinimapPings = [];
 function drawMinimap() {
   if (!shouldRefreshWindow("minimap")) return;
   // This independent canvas retains its bitmap. Update at 20 Hz rather
@@ -47206,11 +47255,20 @@ function drawMinimap() {
     const foe = enemiesById.get(petLocator.enemyId);
     if (foe && foe.hp > 0) petLocatorMarkers.push({ x: foe.x, y: foe.y, color: "#ff2e4d", pulse: true });
   }
-  // Point de ralliement du groupe sur la carte courante.
+  // Ping de groupe (point de rassemblement) : marqueur officiel minimapmarker,
+  // 3 cycles de 0,5 s comme le client d'origine, sur la carte courante.
   try {
-    const rally = getNetGroup()?.rally;
-    if (rally && Number(rally.expiresAt) > Date.now() && String(rally.map) === String(window.__CURRENT_MAP_ID__ || "")) {
-      petLocatorMarkers.push({ x: Number(rally.x) || 0, y: Number(rally.y) || 0, color: "#ff3b4f", pulse: true, cross: true });
+    const nowMs = performance.now();
+    const curMap = String(window.__CURRENT_MAP_ID__ || "").toLowerCase();
+    for (const ping of drainNetGroupPingInbox()) {
+      if (String(ping.map).toLowerCase() !== curMap) continue;
+      groupMinimapPings.push({ x: ping.x, y: ping.y, t0: nowMs });
+      if (groupMinimapPings.length > 6) groupMinimapPings.shift();
+    }
+    for (let i = groupMinimapPings.length - 1; i >= 0; i--) {
+      const ping = groupMinimapPings[i];
+      if (nowMs - ping.t0 >= GROUP_PING_PERIOD_SEC * GROUP_PING_CYCLES * 1000) { groupMinimapPings.splice(i, 1); continue; }
+      petLocatorMarkers.push({ x: ping.x, y: ping.y, strip: "minimapmarker", period: GROUP_PING_PERIOD_SEC, t0: ping.t0 });
     }
   } catch {}
   // GG d'hiver : convoi (point vert 4x4, comme les NPC mais plus gros).
@@ -48127,6 +48185,7 @@ function spawnNetShotVisual(ev) {
         // loin derriere des qu'il bouge.
         homing: true, visual: true, spd, sabReverse: sab,
         sabHomeBy: sab ? String(ev.by || "") : "",
+        _srcEv: { by: String(ev.by || ""), petClone: ev.petClone, petSource: ev.petSource === true },
         volleyId: netVolley, volleySize: starts.length,
         miss: netMiss, _netVisual: true,
         // Tir d'un bot JPC (uid map#jpcN) : exempté du cull capteur comme
@@ -55327,7 +55386,7 @@ for (let i = bullets.length - 1; i >= 0; i--) {
         }
         // Ligne droite comme le client officiel (absorbeur : tween vers la
         // position du tireur au moment du tir), suivi seulement en fin.
-        if (!steerStraightShot(b, home, dt)) {
+        if (!steerStraightShot(b, home, dt, t)) {
           const hdx = home.x - b.x, hdy = home.y - b.y;
           const hd = Math.hypot(hdx, hdy) || 1;
           const hspd = Math.max(120, Number(b.spd) || Math.hypot(b.vx, b.vy) || 120);
@@ -55342,7 +55401,7 @@ for (let i = bullets.length - 1; i >= 0; i--) {
         }
         // Ligne droite vers l'endroit où sera le vaisseau à l'arrivée
         // (SAB lent : 0,5 s), suivi seulement sur la fin du trajet.
-        if (!steerStraightShot(b, player, dt)) {
+        if (!steerStraightShot(b, player, dt, t)) {
           const pdx = player.x - b.x, pdy = player.y - b.y;
           const pd = Math.hypot(pdx, pdy) || 1;
           const pspd = Math.max(120, Number(b.spd) || Math.hypot(b.vx, b.vy) || 120);
@@ -58463,7 +58522,7 @@ function draw() {
     let rocketTrailOn = true;
     try { rocketTrailOn = b._netVisual ? GAME_SETTINGS.remoteRocketSmoke !== false : GAME_SETTINGS.rocketSmoke !== false; } catch {}
     if (rocketTrailOn && b.isRocket && b.trail?.length > 1) drawRocketExhaust(b, ox, oy);
-    const ang = Math.atan2(b.vy, b.vx);
+    const ang = Number.isFinite(b.drawAng) ? b.drawAng : Math.atan2(b.vy, b.vx);
     if (PLAYER_BULLET_SPRITES[b.key]?.trail === "gold") drawGoldShotTrail(b, x, y, ang);
     drawBulletSprite(x, y, ang, b.key || "x1", "player", 1.6);
     // Rond rouge de tête chercheuse : roquettes seules, jamais le lance-roquettes.
@@ -60544,7 +60603,17 @@ function ensureStarMapArt() {
           .filter((m) => m && baseModuleIconName(m.id) && Number.isFinite(Number(m.x)) && Number.isFinite(Number(m.y)))
           .map((m) => ({ id: m.id, x: Number(m.x), y: Number(m.y), w: Number(m.w) || 0, h: Number(m.h) || 0 }));
       } catch {}
-      starMapArt.set(key, { w: Number(W.w) || 11000, h: Number(W.h) || 7000, portals, walls, modules, beacons });
+      // NPC présents (panneau de droite) : types des spawns de la carte.
+      let npcs = [];
+      try {
+        const counts = new Map();
+        for (const sp of smod?.getZoneSpawns?.(W) || []) {
+          if (!sp?.type || NPC_TYPES[sp.type]?.hideName === true) continue;
+          counts.set(sp.type, (counts.get(sp.type) || 0) + Math.max(1, Number(sp.maxAlive) || 1));
+        }
+        npcs = [...counts].sort((a, b) => b[1] - a[1]).map(([type, count]) => ({ type, count }));
+      } catch {}
+      starMapArt.set(key, { w: Number(W.w) || 11000, h: Number(W.h) || 7000, portals, walls, modules, beacons, npcs });
     } catch {
       starMapArt.set(key, { failed: true });
     }
@@ -60715,6 +60784,28 @@ function formatStationSince(builtAt) {
 
 // Propriétaire de la Base de Combat d'une carte (snapshot toutes maps ; en
 // solo : station locale courante). null = carte sans base ; { empty } = vide.
+// Membres du groupe connectés par carte (clé en minuscules), sans soi-même.
+function starMapGroupByMap() {
+  const out = new Map();
+  try {
+    const me = String(netMyId?.() ?? "");
+    for (const m of getNetGroup()?.members || []) {
+      if (!m || String(m.id) === me || m.online === false || m.instance === true || !m.map) continue;
+      const key = String(m.map).toLowerCase();
+      if (!starMapById.has(key)) continue;
+      if (!out.has(key)) out.set(key, []);
+      out.get(key).push(String(m.pseudo || "Pilote").slice(0, 20));
+    }
+  } catch {}
+  return out;
+}
+
+// "-=[ Streuner ]=-" -> "Streuner" (décorations DarkOrbit retirées).
+function starMapNpcName(type) {
+  return String(NPC_TYPES[type]?.name || type).replace(/^npc_/, "")
+    .replace(/-=\[|\]=-|<=<|>=>|\.\.::\{|\}::\.\.|\+|\/\/|[[\]{}]/g, " ").replace(/[_\\]/g, " ").replace(/\s+/g, " ").trim();
+}
+
 function starMapStationInfo(key) {
   let center = null;
   try { center = STATION_CENTERS.find((s) => String(s?.map || "") === key) || null; } catch {}
@@ -60735,10 +60826,12 @@ function starMapStationInfo(key) {
   const tag = cleanClanTag(owner.clan);
   let rel = "enemy";
   try { rel = relationKey(tag, owner.firm || ""); } catch {}
-  const icon = rel === "own" ? "station_own" : (rel === "ally" || rel === "nap" || rel === "blue") ? "station_allied" : "station_hostile";
-  // Même code couleur que la mini-carte.
+  // Même code couleur partout (tuile, aperçu, mini-carte) : vert = à nous /
+  // alliés, bleu = même firme, jaune = PNA, rouge = ennemi.
+  const icon = (rel === "own" || rel === "ally") ? "station_own" : rel === "nap" ? "station_nap"
+    : rel === "blue" ? "station_blue" : "station_hostile";
   const mini = (rel === "own" || rel === "ally") ? "battlestation_green" : rel === "blue" ? "battlestation_blue"
-    : rel === "nap" ? "battlestation_white" : "battlestation_red";
+    : rel === "nap" ? "battlestation_yellow" : "battlestation_red";
   let color = "#9aa3ad";
   try { color = stationClanColor(tag, owner.firm || ""); } catch {}
   return { center, empty: false, icon, mini, color, tag, builtAt: owner.builtAt };
@@ -60851,7 +60944,7 @@ function paintStarMapPreview(sel, cur) {
     el.style.left = `${p.x / art.w * 100}%`;
     el.style.top = `${p.y / art.h * 100}%`;
     el.title = `${starMapName(sel.id)} ${pair.oneWay ? "→" : "↔"} ${starMapName(targetId)}`
-      + (p.factionReturn ? " — retour selon votre firme" : p.shortcutCreditCost ? ` — ${formatInteger(p.shortcutCreditCost)} crédits` : "");
+      + (p.factionReturn ? ` ${i18nText("— retour selon votre firme")}` : p.shortcutCreditCost ? ` — ${i18nText(`${formatInteger(p.shortcutCreditCost)} crédits`)}` : "");
     el.setAttribute("aria-label", el.title);
     const tip = document.createElement("span"); tip.className = "starMapPortalTip"; tip.textContent = starMapName(targetId); el.appendChild(tip);
     el.addEventListener("click", e => {
@@ -60893,6 +60986,8 @@ function refreshStarMap() {
     }
     if (!connectionList.childElementCount) connectionList.textContent = StarJump.layout?.routes?.length ? "Aucun portail." : "Chargement des portails…";
   }
+  // Membres du groupe (hors soi, hors Galaxy Gate) : pastille sur leur carte.
+  const groupByMap = starMapGroupByMap();
   // Tuiles : carte actuelle (contour orange), sélection, cadenas (accès par
   // portails ou niveau insuffisant), crâne (PvP/pirates), base de combat.
   for (const [key, el] of starMapEls) {
@@ -60915,10 +61010,27 @@ function refreshStarMap() {
         holder.dataset.sig = iconSig;
         holder.innerHTML = icons.map(name => `<img src="${STARMAP_UI_DIR}${name}.png" alt="" draggable="false">`).join("");
       }
-      const tip = `${starMapName(key)} · ${STARMAP_GROUP_LABELS[nd?.group] || nd?.group || ""}`
-        + (key === cur ? " · Carte actuelle" : "")
-        + (station ? (station.empty ? " · Base vide" : ` · Base de [${station.tag}]`) : "");
-      if (el.title !== tip) el.title = tip;
+      const mates = groupByMap.get(key) || [];
+      let badge = el.querySelector(".starMapHexGroup");
+      if (mates.length && !badge) {
+        badge = document.createElement("span");
+        badge.className = "starMapHexGroup";
+        el.appendChild(badge);
+      }
+      if (badge) {
+        badge.hidden = !mates.length;
+        const text = String(mates.length), tip = mates.join(", ");
+        if (badge.textContent !== text) badge.textContent = text;
+        if (badge.title !== tip) badge.title = tip;
+      }
+      // Bulle traduite morceau par morceau (le traducteur ne connaît pas la phrase entière).
+      const tipSrc = [key, nd?.group, key === cur, station ? (station.empty ? "" : station.tag) : null].join("|");
+      if (el.dataset.tipSrc !== tipSrc) {
+        el.dataset.tipSrc = tipSrc;
+        el.title = `${starMapName(key)} · ${i18nText(STARMAP_GROUP_LABELS[nd?.group] || nd?.group || "")}`
+          + (key === cur ? ` · ${i18nText("Carte actuelle")}` : "")
+          + (station ? ` · ${station.empty ? i18nText("Base vide") : i18nText(`Base de [${station.tag}]`)}` : "");
+      }
     } catch {}
   }
   const locator = ui.starMapNodes?.querySelector(".starMapLocator");
@@ -60950,10 +61062,19 @@ function refreshStarMap() {
           baseHtml = `<div><span>Base</span><b style="color:${escapeHtml(station.color)}">[${escapeHtml(station.tag)}]${since ? ` · ${escapeHtml(since)}` : ""}</b></div>`;
         }
       }
+      // NPC de la carte (sans compteur de joueurs).
+      // ??? : contenu à découvrir sur place, rien n'est listé.
+      const npcs = String(sel.id).toLowerCase() === "maudite" ? [] : (starMapArt.get(String(sel.id).toLowerCase())?.npcs || []);
+      const npcHtml = npcs.length
+        ? `<div class="starMapNpcs"><span>NPC</span><ul>${npcs.slice(0, 8).map(n =>
+            `<li>${escapeHtml(starMapNpcName(n.type))}</li>`).join("")}</ul></div>`
+        : "";
+      const mates = groupByMap.get(String(sel.id).toLowerCase()) || [];
+      const groupHtml = mates.length ? `<div><span>Groupe</span><b class="starMapGroupNames">${escapeHtml(mates.join(", "))}</b></div>` : "";
       ui.starMapSelInfo.innerHTML =
         `<div><span>Liaisons</span><b>${starMapEdgeCount(sel.id)}</b></div>` +
         `<div><span>Niveau requis</span><b${level < req ? ' class="bad"' : ""}>${req}</b></div>` +
-        baseHtml +
+        baseHtml + groupHtml + npcHtml +
         (sel.jumpable !== true && sel.reason ? `<div class="note">${escapeHtml(sel.reason)}</div>` : "") +
         (normalizeMapId(sel.id) === normalizeMapId(cur) ? `<div class="note here">Position actuelle</div>` : "");
     } else if (ui.starMapSelInfo) {

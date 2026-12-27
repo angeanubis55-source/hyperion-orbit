@@ -4,6 +4,23 @@
 "use strict";
 export default {
   texts: {
+    "Ouvrir / fermer la carte stellaire": "Abrir / fechar o mapa estelar",
+    "Le chef peut poser un point de rassemblement : un ping vert s'affiche sur la mini-carte des membres présents sur la même carte.": "O líder pode marcar um ponto de encontro: um ping verde aparece no minimapa dos membros que estão no mesmo mapa.",
+    "Touche M (modifiable dans les options) : ouvre la Carte Stellaire. Échap annule un Jump en charge.": "Tecla M (alterável nas opções): abre o Mapa estelar. Esc cancela um salto em carga.",
+    "Le panneau de droite de la Carte Stellaire indique le niveau requis et les NPC de la carte choisie.": "O painel direito do Mapa estelar mostra o nível necessário e os NPCs do mapa escolhido.",
+    "Sur la mini-carte et la Carte Stellaire, une Base de Combat est verte pour ton clan ou un allié, bleue pour ta firme, jaune pour un PNA et rouge pour un ennemi.": "No minimapa e no Mapa estelar, uma Estação de batalha é verde para seu clã ou um aliado, azul para sua empresa, amarela para um PNA e vermelha para um inimigo.",
+    "Maps Blacklight : niveau 17 pour celle de ta firme, niveau 24 pour celles des autres firmes et pour la X-BL.": "Mapas Blacklight: nível 17 para o da sua empresa, nível 24 para os das outras empresas e para a X-BL.",
+    "La Carte Stellaire montre toutes les maps et leurs portails : clique une map pour voir son aperçu et le trajet depuis ta position.": "O Mapa estelar mostra todos os mapas e seus portais: clique em um mapa para ver a prévia e a rota a partir da sua posição.",
+    "Jump : 10 s de charge, puis 30 s d'attente avant le prochain saut. BL, LOW, QZ et 5-2 ne s'atteignent que par les portails.": "Salto: 10 s de carga, depois 30 s de espera antes do próximo salto. BL, LOW, QZ e 5-2 só são alcançados por portais.",
+    "Sur la minimap, la couleur du contour d'un portail indique sa destination : cyan pour les Galaxy Gates, vert pour un retour vers la base, orange pour LOW et les raccourcis, violet pour les BL, jaune pour X-BL, rose pour QZ, rouge pour les maps PvP.": "No minimapa, a cor do contorno de um portal indica o destino: ciano para as Galaxy Gates, verde para voltar à base, laranja para LOW e os atalhos, roxo para as BL, amarelo para X-BL, rosa para QZ, vermelho para os mapas PvP.",
+    "Sur la minimap, chaque bâtiment de base a son icône : QG, hangar, réparation, raffinerie et terminal de quêtes.": "No minimapa, cada prédio da base tem seu ícone: QG, hangar, reparo, refinaria e terminal de missões.",
+    "Portails uniquement / niveau": "Apenas portais / nível",
+    "Base": "Base",
+    "Clique une carte.": "Clique em um mapa.",
+    "Aucun portail.": "Nenhum portal.",
+    "Validation…": "Validando…",
+    "Liaisons": "Conexões",
+    "Niveau requis": "Nível necessário",
     "Boss tué : chaque membre du groupe présent dans la QZ reçoit 2 000 000 crédits, 2 000 000 XP, 50 000 honneur et la récompense de la QZ, puis retourne en X-8. Un joueur mort qui n'est pas revenu avant la fin ne touche rien.": "Chefe abatido: cada membro do grupo presente na QZ recebe 2.000.000 créditos, 2.000.000 XP, 50.000 de honra e a recompensa da QZ, depois volta para X-8. Um jogador morto que não voltou antes do fim não recebe nada.",
     "Récompense de la QZ, créditée directement (pas de boîte) : 500 Seprom dans la soute (même pleine), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin et 1 à 20 Huiles indoctrines (1 sûre, +2 à 59 %, +2 à 20 %, +10 à 15 à 0,1 %).": "Recompensa da QZ, creditada diretamente (sem caixa): 500 Seprom no compartimento de carga (mesmo cheio), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin e 1 a 20 Óleos de doutrinação (1 garantido, +2 a 59 %, +2 a 20 %, +10 a 15 a 0,1 %).",
     "Plus une munition au hasard : 40 000 MCB-50 (50 %), 300 UBR-100 (35 %), 15 000 UCB-100 (13 %) ou 5 000 RSB-75 (2 %), et 5 % de chance d'avoir un laser LF-4.": "Mais uma munição aleatória: 40.000 MCB-50 (50 %), 300 UBR-100 (35 %), 15.000 UCB-100 (13 %) ou 5.000 RSB-75 (2 %), e 5 % de chance de um laser LF-4.",
@@ -5020,6 +5037,8 @@ export default {
     "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.": "Os botões só aparecem na base da sua empresa: aproxime-se do prédio para clicar.",
   },
   patterns: {
+    "Prochain saut dans {0}s": "Próximo salto em {0}s",
+    "Jump ({0}s)": "Salto ({0}s)",
     "Le spectacle commence dans {0}": "O espetáculo começa em {0}",
     "Joyeux Noël et bonne année à toutes et à tous, merci d'être avec nous ! Retour à la base dans {0}": "Feliz Natal e feliz ano novo a todas e a todos, obrigado por estarem conosco! Retorno à base em {0}",
     "Vous avez reçu {0} roquettes {1}": "Você recebeu {0} foguetes {1}",

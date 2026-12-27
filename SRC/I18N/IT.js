@@ -2,6 +2,23 @@
 "use strict";
 export default {
   texts: {
+    "Ouvrir / fermer la carte stellaire": "Apri / chiudi la mappa stellare",
+    "Le chef peut poser un point de rassemblement : un ping vert s'affiche sur la mini-carte des membres présents sur la même carte.": "Il capo può fissare un punto di raduno: un ping verde appare sulla minimappa dei membri presenti sulla stessa mappa.",
+    "Touche M (modifiable dans les options) : ouvre la Carte Stellaire. Échap annule un Jump en charge.": "Tasto M (modificabile nelle opzioni): apre la Mappa stellare. Esc annulla un salto in carica.",
+    "Le panneau de droite de la Carte Stellaire indique le niveau requis et les NPC de la carte choisie.": "Il pannello destro della Mappa stellare indica il livello richiesto e gli NPC della mappa scelta.",
+    "Sur la mini-carte et la Carte Stellaire, une Base de Combat est verte pour ton clan ou un allié, bleue pour ta firme, jaune pour un PNA et rouge pour un ennemi.": "Sulla minimappa e sulla Mappa stellare, una Stazione di battaglia è verde per il tuo clan o un alleato, blu per la tua compagnia, gialla per un PNA e rossa per un nemico.",
+    "Maps Blacklight : niveau 17 pour celle de ta firme, niveau 24 pour celles des autres firmes et pour la X-BL.": "Mappe Blacklight: livello 17 per quella della tua compagnia, livello 24 per quelle delle altre compagnie e per la X-BL.",
+    "La Carte Stellaire montre toutes les maps et leurs portails : clique une map pour voir son aperçu et le trajet depuis ta position.": "La Mappa stellare mostra tutte le mappe e i loro portali: clicca su una mappa per vederne l'anteprima e il percorso dalla tua posizione.",
+    "Jump : 10 s de charge, puis 30 s d'attente avant le prochain saut. BL, LOW, QZ et 5-2 ne s'atteignent que par les portails.": "Salto: 10 s di carica, poi 30 s di attesa prima del salto successivo. BL, LOW, QZ e 5-2 si raggiungono solo tramite portali.",
+    "Sur la minimap, la couleur du contour d'un portail indique sa destination : cyan pour les Galaxy Gates, vert pour un retour vers la base, orange pour LOW et les raccourcis, violet pour les BL, jaune pour X-BL, rose pour QZ, rouge pour les maps PvP.": "Sulla minimappa, il colore del contorno di un portale indica la destinazione: ciano per le Galaxy Gates, verde per il ritorno alla base, arancione per LOW e le scorciatoie, viola per le BL, giallo per X-BL, rosa per QZ, rosso per le mappe PvP.",
+    "Sur la minimap, chaque bâtiment de base a son icône : QG, hangar, réparation, raffinerie et terminal de quêtes.": "Sulla minimappa, ogni edificio della base ha la sua icona: QG, hangar, riparazione, raffineria e terminale missioni.",
+    "Portails uniquement / niveau": "Solo portali / livello",
+    "Base": "Base",
+    "Clique une carte.": "Clicca su una mappa.",
+    "Aucun portail.": "Nessun portale.",
+    "Validation…": "Convalida…",
+    "Liaisons": "Collegamenti",
+    "Niveau requis": "Livello richiesto",
     "Boss tué : chaque membre du groupe présent dans la QZ reçoit 2 000 000 crédits, 2 000 000 XP, 50 000 honneur et la récompense de la QZ, puis retourne en X-8. Un joueur mort qui n'est pas revenu avant la fin ne touche rien.": "Boss ucciso: ogni membro del gruppo presente nella QZ riceve 2.000.000 crediti, 2.000.000 XP, 50.000 onore e la ricompensa della QZ, poi torna in X-8. Un giocatore morto che non è tornato prima della fine non riceve nulla.",
     "Récompense de la QZ, créditée directement (pas de boîte) : 500 Seprom dans la soute (même pleine), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin et 1 à 20 Huiles indoctrines (1 sûre, +2 à 59 %, +2 à 20 %, +10 à 15 à 0,1 %).": "Ricompensa della QZ, accreditata direttamente (nessun box): 500 Seprom nella stiva (anche se piena), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin e da 1 a 20 Oli d'indottrinamento (1 garantito, +2 al 59 %, +2 al 20 %, da +10 a 15 allo 0,1 %).",
     "Plus une munition au hasard : 40 000 MCB-50 (50 %), 300 UBR-100 (35 %), 15 000 UCB-100 (13 %) ou 5 000 RSB-75 (2 %), et 5 % de chance d'avoir un laser LF-4.": "Più una munizione a caso: 40.000 MCB-50 (50 %), 300 UBR-100 (35 %), 15.000 UCB-100 (13 %) o 5.000 RSB-75 (2 %), e il 5 % di possibilità di ottenere un laser LF-4.",
@@ -5018,6 +5035,8 @@ export default {
     "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.": "I pulsanti compaiono solo nella base della tua compagnia: avvicinati all'edificio per cliccare.",
   },
   patterns: {
+    "Prochain saut dans {0}s": "Prossimo salto tra {0}s",
+    "Jump ({0}s)": "Salto ({0}s)",
     "Le spectacle commence dans {0}": "Lo spettacolo inizia tra {0}",
     "Joyeux Noël et bonne année à toutes et à tous, merci d'être avec nous ! Retour à la base dans {0}": "Buon Natale e felice anno nuovo a tutte e a tutti, grazie di essere con noi! Ritorno alla base tra {0}",
     "Vous avez reçu {0} roquettes {1}": "Hai ricevuto {0} razzi {1}",

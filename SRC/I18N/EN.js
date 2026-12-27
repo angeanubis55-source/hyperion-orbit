@@ -5,6 +5,23 @@
 
 export default {
   texts: {
+    "Ouvrir / fermer la carte stellaire": "Open / close the star map",
+    "Le chef peut poser un point de rassemblement : un ping vert s'affiche sur la mini-carte des membres présents sur la même carte.": "The leader can set a rally point: a green ping appears on the minimap of members on the same map.",
+    "Touche M (modifiable dans les options) : ouvre la Carte Stellaire. Échap annule un Jump en charge.": "M key (can be changed in the options): opens the Star Map. Escape cancels a charging Jump.",
+    "Le panneau de droite de la Carte Stellaire indique le niveau requis et les NPC de la carte choisie.": "The right panel of the Star Map shows the required level and the NPCs of the selected map.",
+    "Sur la mini-carte et la Carte Stellaire, une Base de Combat est verte pour ton clan ou un allié, bleue pour ta firme, jaune pour un PNA et rouge pour un ennemi.": "On the minimap and the Star Map, a Battle Station is green for your clan or an ally, blue for your company, yellow for a NAP and red for an enemy.",
+    "Maps Blacklight : niveau 17 pour celle de ta firme, niveau 24 pour celles des autres firmes et pour la X-BL.": "Blacklight maps: level 17 for your company's, level 24 for the other companies' and for X-BL.",
+    "La Carte Stellaire montre toutes les maps et leurs portails : clique une map pour voir son aperçu et le trajet depuis ta position.": "The Star Map shows every map and its portals: click a map to see its preview and the route from your position.",
+    "Jump : 10 s de charge, puis 30 s d'attente avant le prochain saut. BL, LOW, QZ et 5-2 ne s'atteignent que par les portails.": "Jump: 10 s charge, then a 30 s wait before the next jump. BL, LOW, QZ and 5-2 can only be reached through portals.",
+    "Sur la minimap, la couleur du contour d'un portail indique sa destination : cyan pour les Galaxy Gates, vert pour un retour vers la base, orange pour LOW et les raccourcis, violet pour les BL, jaune pour X-BL, rose pour QZ, rouge pour les maps PvP.": "On the minimap, the outline colour of a portal shows its destination: cyan for Galaxy Gates, green for a return to base, orange for LOW and shortcuts, purple for the BLs, yellow for X-BL, pink for QZ, red for PvP maps.",
+    "Sur la minimap, chaque bâtiment de base a son icône : QG, hangar, réparation, raffinerie et terminal de quêtes.": "On the minimap, every base building has its icon: HQ, hangar, repair, refinery and quest terminal.",
+    "Portails uniquement / niveau": "Portals only / level",
+    "Base": "Base",
+    "Clique une carte.": "Click a map.",
+    "Aucun portail.": "No portal.",
+    "Validation…": "Validating…",
+    "Liaisons": "Links",
+    "Niveau requis": "Required level",
     "Boss tué : chaque membre du groupe présent dans la QZ reçoit 2 000 000 crédits, 2 000 000 XP, 50 000 honneur et la récompense de la QZ, puis retourne en X-8. Un joueur mort qui n'est pas revenu avant la fin ne touche rien.": "Boss killed: every group member present in the QZ receives 2,000,000 credits, 2,000,000 XP, 50,000 honor and the QZ reward, then returns to X-8. A dead player who has not come back before the end gets nothing.",
     "Récompense de la QZ, créditée directement (pas de boîte) : 500 Seprom dans la soute (même pleine), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin et 1 à 20 Huiles indoctrines (1 sûre, +2 à 59 %, +2 à 20 %, +10 à 15 à 0,1 %).": "QZ reward, credited directly (no box): 500 Seprom in the cargo (even if full), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin and 1 to 20 Indoctrine oils (1 guaranteed, +2 at 59 %, +2 at 20 %, +10 to 15 at 0.1 %).",
     "Plus une munition au hasard : 40 000 MCB-50 (50 %), 300 UBR-100 (35 %), 15 000 UCB-100 (13 %) ou 5 000 RSB-75 (2 %), et 5 % de chance d'avoir un laser LF-4.": "Plus random ammo: 40,000 MCB-50 (50 %), 300 UBR-100 (35 %), 15,000 UCB-100 (13 %) or 5,000 RSB-75 (2 %), and a 5 % chance of an LF-4 laser.",
@@ -5026,6 +5043,8 @@ export default {
     "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.": "Buttons only appear in your company's base: get close to the building to click.",
   },
   patterns: {
+    "Prochain saut dans {0}s": "Next jump in {0}s",
+    "Jump ({0}s)": "Jump ({0}s)",
     "Le spectacle commence dans {0}": "The show begins in {0}",
     "Joyeux Noël et bonne année à toutes et à tous, merci d'être avec nous ! Retour à la base dans {0}": "Merry Christmas and happy new year to everyone, thank you for being with us! Returning to base in {0}",
     "Vous avez reçu {0} roquettes {1}": "You received {0} {1} rockets",

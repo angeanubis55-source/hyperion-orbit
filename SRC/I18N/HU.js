@@ -4,6 +4,23 @@
 "use strict";
 export default {
   texts: {
+    "Ouvrir / fermer la carte stellaire": "Csillagtérkép megnyitása / bezárása",
+    "Le chef peut poser un point de rassemblement : un ping vert s'affiche sur la mini-carte des membres présents sur la même carte.": "A vezető gyülekezési pontot jelölhet ki: zöld jelzés jelenik meg az azonos térképen lévő tagok minitérképén.",
+    "Touche M (modifiable dans les options) : ouvre la Carte Stellaire. Échap annule un Jump en charge.": "M billentyű (a beállításokban módosítható): megnyitja a Csillagtérképet. Az Escape megszakítja a töltődő ugrást.",
+    "Le panneau de droite de la Carte Stellaire indique le niveau requis et les NPC de la carte choisie.": "A Csillagtérkép jobb oldali panelje mutatja a kiválasztott térkép szükséges szintjét és NPC-it.",
+    "Sur la mini-carte et la Carte Stellaire, une Base de Combat est verte pour ton clan ou un allié, bleue pour ta firme, jaune pour un PNA et rouge pour un ennemi.": "A minitérképen és a Csillagtérképen a Harci állomás zöld a klánodnak vagy szövetségesnek, kék a cégednek, sárga egy MNA-nak és piros ellenségnek.",
+    "Maps Blacklight : niveau 17 pour celle de ta firme, niveau 24 pour celles des autres firmes et pour la X-BL.": "Blacklight térképek: 17. szint a saját céged térképéhez, 24. szint a többi cégéhez és az X-BL-hez.",
+    "La Carte Stellaire montre toutes les maps et leurs portails : clique une map pour voir son aperçu et le trajet depuis ta position.": "A Csillagtérkép minden térképet és azok portáljait mutatja: kattints egy térképre az előnézetéhez és a pozíciódtól vezető útvonalhoz.",
+    "Jump : 10 s de charge, puis 30 s d'attente avant le prochain saut. BL, LOW, QZ et 5-2 ne s'atteignent que par les portails.": "Ugrás: 10 mp töltés, majd 30 mp várakozás a következő ugrásig. BL, LOW, QZ és 5-2 csak portálon érhető el.",
+    "Sur la minimap, la couleur du contour d'un portail indique sa destination : cyan pour les Galaxy Gates, vert pour un retour vers la base, orange pour LOW et les raccourcis, violet pour les BL, jaune pour X-BL, rose pour QZ, rouge pour les maps PvP.": "A minitérképen a portál körvonalának színe a célt jelzi: cián a Galaxy Gates, zöld a bázisra való visszatérés, narancs a LOW és a rövidítések, lila a BL, sárga az X-BL, rózsaszín a QZ, piros a PvP térképek esetén.",
+    "Sur la minimap, chaque bâtiment de base a son icône : QG, hangar, réparation, raffinerie et terminal de quêtes.": "A minitérképen a bázis minden épületének saját ikonja van: főhadiszállás, hangár, javítás, finomító és küldetésterminál.",
+    "Portails uniquement / niveau": "Csak portálok / szint",
+    "Base": "Bázis",
+    "Clique une carte.": "Kattints egy térképre.",
+    "Aucun portail.": "Nincs portál.",
+    "Validation…": "Ellenőrzés…",
+    "Liaisons": "Kapcsolatok",
+    "Niveau requis": "Szükséges szint",
     "Boss tué : chaque membre du groupe présent dans la QZ reçoit 2 000 000 crédits, 2 000 000 XP, 50 000 honneur et la récompense de la QZ, puis retourne en X-8. Un joueur mort qui n'est pas revenu avant la fin ne touche rien.": "A boss legyőzve: a QZ-ben jelen lévő minden csoporttag 2 000 000 kreditet, 2 000 000 XP-t, 50 000 becsületet és a QZ jutalmát kapja, majd visszatér X-8-ra. Az a halott játékos, aki nem tért vissza a vége előtt, nem kap semmit.",
     "Récompense de la QZ, créditée directement (pas de boîte) : 500 Seprom dans la soute (même pleine), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin et 1 à 20 Huiles indoctrines (1 sûre, +2 à 59 %, +2 à 20 %, +10 à 15 à 0,1 %).": "QZ-jutalom, közvetlenül jóváírva (doboz nélkül): 500 Seprom a raktérbe (akkor is, ha tele van), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin és 1–20 Indoktrinációs olaj (1 garantált, +2 59 %-kal, +2 20 %-kal, +10–15 0,1 %-kal).",
     "Plus une munition au hasard : 40 000 MCB-50 (50 %), 300 UBR-100 (35 %), 15 000 UCB-100 (13 %) ou 5 000 RSB-75 (2 %), et 5 % de chance d'avoir un laser LF-4.": "Plusz egy véletlenszerű lőszer: 40 000 MCB-50 (50 %), 300 UBR-100 (35 %), 15 000 UCB-100 (13 %) vagy 5 000 RSB-75 (2 %), és 5 % esély egy LF-4 lézerre.",
@@ -5020,6 +5037,8 @@ export default {
     "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.": "A gombok csak a cégeid bázisán jelennek meg: menj közel az épülethez a kattintáshoz.",
   },
   patterns: {
+    "Prochain saut dans {0}s": "Következő ugrás {0} mp múlva",
+    "Jump ({0}s)": "Ugrás ({0}s)",
     "Le spectacle commence dans {0}": "A show {0} múlva kezdődik",
     "Joyeux Noël et bonne année à toutes et à tous, merci d'être avec nous ! Retour à la base dans {0}": "Boldog karácsonyt és boldog új évet mindenkinek, köszönjük, hogy velünk vagytok! Vissza a bázisra {0} múlva",
     "Vous avez reçu {0} roquettes {1}": "Kaptál {0} {1} rakétát",

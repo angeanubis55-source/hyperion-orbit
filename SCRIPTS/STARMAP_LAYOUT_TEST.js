@@ -1,72 +1,50 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STARMAP_NODES as nodes, STARMAP_UNIT as unit, STARMAP_NODE as size, STARMAP_ART as art } from '../SRC/DATA/STARMAP.js';
-import { createStarMapLayout, pairStarMapPortals, projectStarMapPortal, findStarMapItinerary } from '../SRC/CORE/STARMAP_LAYOUT.js';
+import { STARMAP_NODES as nodes, STARMAP_BOARD as board, STARMAP_TILE as tile } from '../SRC/DATA/STARMAP.js';
+import { pairStarMapPortals, findStarMapItinerary } from '../SRC/CORE/STARMAP_LAYOUT.js';
 
 const maps = new Map(await Promise.all(nodes.map(async n => {
   const world = await import(`../MAPS/${n.folder}/WORLD.js`);
   const portals = (await import(`../MAPS/${n.folder}/SPAWNS.js`)).getZonePortals(world.WORLD);
   return [n.id, { ...world.WORLD, portals }];
 })));
-const layout = createStarMapLayout(nodes, unit, size, art, maps);
+const layout = { routes: pairStarMapPortals(nodes, maps) };
+const sizeOf = n => n.big ? tile.big : tile.small;
+const centerOf = n => ({ x: n.x + sizeOf(n).w / 2, y: n.y + sizeOf(n).h / 2 });
 
-test('le groupe MMO superieur libere le centre de la 4-4', () => {
-  for (const id of ['1-5', '1-6', '1-7', '1-8']) assert.ok(layout.positions.get(id).y < layout.positions.get('4-4').y, id);
-  for (const node of nodes) assert.ok(layout.positions.get(node.id).y - size.h / 2 >= 48, 'marge haute conservee');
-});
-
-test('deux liaisons ne partagent aucun segment de ligne', () => {
-  const overlaps = [];
-  const segments = layout.routes.flatMap(r => r.points.slice(1).map((p, i) => ({ key: r.key, a: r.points[i], b: p })));
-  for (let i = 0; i < segments.length; i++) for (let j = i + 1; j < segments.length; j++) {
-    const { key: ka, a, b } = segments[i], { key: kb, a: c, b: d } = segments[j];
-    if (ka === kb) continue;
-    const horizontal = a.y === b.y && c.y === d.y && Math.abs(a.y - c.y) < .01;
-    const vertical = a.x === b.x && c.x === d.x && Math.abs(a.x - c.x) < .01;
-    const axis = horizontal ? 'x' : 'y';
-    if ((horizontal || vertical) && Math.min(Math.max(a[axis], b[axis]), Math.max(c[axis], d[axis]))
-      - Math.max(Math.min(a[axis], b[axis]), Math.min(c[axis], d[axis])) > .01) overlaps.push([ka, kb, a, b, c, d]);
+test('les tuiles hexagonales restent dans la planche sans se chevaucher', () => {
+  for (const n of nodes) {
+    const size = sizeOf(n);
+    assert.ok(n.x >= 0 && n.y >= 0 && n.x + size.w <= board.w && n.y + size.h <= board.h, n.id);
   }
-  assert.deepEqual(overlaps, []);
+  for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+    const a = nodes[i], b = nodes[j], ca = centerOf(a), cb = centerOf(b);
+    // Rayon inscrit d'un hexagone = demi-hauteur ; les bordures officielles se recouvrent de quelques px.
+    const min = sizeOf(a).h / 2 + sizeOf(b).h / 2 - 6;
+    assert.ok(Math.hypot(ca.x - cb.x, ca.y - cb.y) >= min, `${a.id}/${b.id}`);
+  }
 });
 
-test('les sept cartes annexes sont visibles sans autoriser Jump', () => {
-  assert.equal(nodes.length, 36);
-  for (const id of ['1-BL', '2-BL', '3-BL', 'X-BL', '5-2', 'low', 'qz']) assert.equal(nodes.find(n => n.id === id)?.jumpable, false, id);
+test('la carte ??? est visible, sans saut ni liaison', () => {
+  const cursed = nodes.find(n => n.id === 'MAUDITE');
+  assert.ok(cursed && cursed.big && cursed.label === '???' && cursed.jumpable === false);
+  assert.ok(!layout.routes.some(r => r.a === 'MAUDITE' || r.b === 'MAUDITE'));
+});
+
+test('les cartes annexes sont visibles sans autoriser Jump', () => {
+  assert.equal(nodes.length, 37);
+  for (const id of ['1-BL', '2-BL', '3-BL', 'X-BL', '5-2', 'low', 'qz', 'MAUDITE']) assert.equal(nodes.find(n => n.id === id)?.jumpable, false, id);
   assert.equal(nodes.filter(n => n.jumpable).length, 29);
 });
 
 test('chaque portail du jeu vers une carte visible possede sa vraie liaison', () => {
   assert.equal(layout.routes.length, 62);
   for (const node of nodes) for (const portal of maps.get(node.id).portals) {
-    if (portal.hidden || portal.factionReturn || !nodes.some(n => n.id.toLowerCase() === String(portal.toMap).toLowerCase())) continue;
+    // ??? : aucune liaison affichée, à trouver soi-même.
+    if (portal.hidden || portal.factionReturn || String(portal.toMap).toLowerCase() === 'maudite' || !nodes.some(n => n.id.toLowerCase() === String(portal.toMap).toLowerCase())) continue;
     const route = layout.routes.find(r => (r.a === node.id && r.source.id === portal.id) || (r.b === node.id && r.destination.id === portal.id));
     assert.ok(route, node.id + '/' + portal.id);
     if (portal.toPortal) assert.equal(route.a === node.id ? route.destination.id : route.source.id, portal.toPortal);
-  }
-});
-
-test('les fils rejoignent les coordonnees exactes des portails sans traverser une autre carte', () => {
-  for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
-    const a = layout.positions.get(nodes[i].id), b = layout.positions.get(nodes[j].id);
-    assert.ok(Math.abs(a.x - b.x) >= size.w || Math.abs(a.y - b.y) >= size.h, `${nodes[i].id}/${nodes[j].id}`);
-  }
-  for (const route of layout.routes) {
-    assert.ok(route.points.length >= 2, route.key);
-    assert.deepEqual(route.points[0], projectStarMapPortal(layout.positions.get(route.a), route.source, maps.get(route.a), size, art));
-    assert.deepEqual(route.points.at(-1), projectStarMapPortal(layout.positions.get(route.b), route.destination, maps.get(route.b), size, art));
-    for (let i = 1; i < route.points.length; i++) {
-      const a = route.points[i - 1], b = route.points[i];
-      assert.ok(a.x === b.x || a.y === b.y, 'liaison orthogonale');
-      for (const node of nodes) {
-        if (node.id === route.a || node.id === route.b) continue;
-        const p = layout.positions.get(node.id), left = p.x - size.w / 2, right = p.x + size.w / 2,
-          top = p.y - size.h / 2, bottom = p.y + size.h / 2;
-        const crosses = (a.x === b.x && a.x > left && a.x < right && Math.max(a.y, b.y) > top && Math.min(a.y, b.y) < bottom)
-          || (a.y === b.y && a.y > top && a.y < bottom && Math.max(a.x, b.x) > left && Math.min(a.x, b.x) < right);
-        assert.equal(crosses, false, `${route.key} traverse ${node.id}`);
-      }
-    }
   }
 });
 

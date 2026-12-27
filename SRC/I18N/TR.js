@@ -4,6 +4,23 @@
 "use strict";
 export default {
   texts: {
+    "Ouvrir / fermer la carte stellaire": "Yıldız haritasını aç / kapat",
+    "Le chef peut poser un point de rassemblement : un ping vert s'affiche sur la mini-carte des membres présents sur la même carte.": "Lider bir toplanma noktası belirleyebilir: aynı haritadaki üyelerin mini haritasında yeşil bir ping belirir.",
+    "Touche M (modifiable dans les options) : ouvre la Carte Stellaire. Échap annule un Jump en charge.": "M tuşu (seçeneklerden değiştirilebilir): Yıldız Haritasını açar. Escape, şarj olan bir atlamayı iptal eder.",
+    "Le panneau de droite de la Carte Stellaire indique le niveau requis et les NPC de la carte choisie.": "Yıldız Haritasının sağ paneli, seçilen haritanın gereken seviyesini ve NPC'lerini gösterir.",
+    "Sur la mini-carte et la Carte Stellaire, une Base de Combat est verte pour ton clan ou un allié, bleue pour ta firme, jaune pour un PNA et rouge pour un ennemi.": "Mini haritada ve Yıldız Haritasında bir Savaş İstasyonu klanın veya bir müttefik için yeşil, şirketin için mavi, bir NAP için sarı, bir düşman için kırmızıdır.",
+    "Maps Blacklight : niveau 17 pour celle de ta firme, niveau 24 pour celles des autres firmes et pour la X-BL.": "Blacklight haritaları: kendi şirketininki için seviye 17, diğer şirketlerinkiler ve X-BL için seviye 24.",
+    "La Carte Stellaire montre toutes les maps et leurs portails : clique une map pour voir son aperçu et le trajet depuis ta position.": "Yıldız Haritası tüm haritaları ve portallarını gösterir: önizlemesini ve bulunduğun yerden rotayı görmek için bir haritaya tıkla.",
+    "Jump : 10 s de charge, puis 30 s d'attente avant le prochain saut. BL, LOW, QZ et 5-2 ne s'atteignent que par les portails.": "Atlama: 10 sn şarj, ardından bir sonraki atlamadan önce 30 sn bekleme. BL, LOW, QZ ve 5-2'ye yalnızca portallardan ulaşılır.",
+    "Sur la minimap, la couleur du contour d'un portail indique sa destination : cyan pour les Galaxy Gates, vert pour un retour vers la base, orange pour LOW et les raccourcis, violet pour les BL, jaune pour X-BL, rose pour QZ, rouge pour les maps PvP.": "Mini haritada bir portalın kenar rengi hedefini gösterir: Galaxy Gates için camgöbeği, üsse dönüş için yeşil, LOW ve kısayollar için turuncu, BL için mor, X-BL için sarı, QZ için pembe, PvP haritaları için kırmızı.",
+    "Sur la minimap, chaque bâtiment de base a son icône : QG, hangar, réparation, raffinerie et terminal de quêtes.": "Mini haritada her üs binasının kendi simgesi vardır: karargâh, hangar, onarım, rafineri ve görev terminali.",
+    "Portails uniquement / niveau": "Yalnızca portallar / seviye",
+    "Base": "Üs",
+    "Clique une carte.": "Bir haritaya tıkla.",
+    "Aucun portail.": "Portal yok.",
+    "Validation…": "Doğrulanıyor…",
+    "Liaisons": "Bağlantılar",
+    "Niveau requis": "Gereken seviye",
     "Boss tué : chaque membre du groupe présent dans la QZ reçoit 2 000 000 crédits, 2 000 000 XP, 50 000 honneur et la récompense de la QZ, puis retourne en X-8. Un joueur mort qui n'est pas revenu avant la fin ne touche rien.": "Boss öldürüldü: QZ'de bulunan her grup üyesi 2.000.000 kredi, 2.000.000 XP, 50.000 onur ve QZ ödülünü alır, ardından X-8'e döner. Sona kadar geri dönmeyen ölü bir oyuncu hiçbir şey alamaz.",
     "Récompense de la QZ, créditée directement (pas de boîte) : 500 Seprom dans la soute (même pleine), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin et 1 à 20 Huiles indoctrines (1 sûre, +2 à 59 %, +2 à 20 %, +10 à 15 à 0,1 %).": "QZ ödülü, doğrudan verilir (kutu yok): kargoya 500 Seprom (dolu olsa bile), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin ve 1 ila 20 Doktrin yağı (1 garanti, %59 ile +2, %20 ile +2, %0,1 ile +10 ila 15).",
     "Plus une munition au hasard : 40 000 MCB-50 (50 %), 300 UBR-100 (35 %), 15 000 UCB-100 (13 %) ou 5 000 RSB-75 (2 %), et 5 % de chance d'avoir un laser LF-4.": "Artı rastgele bir cephane: 40.000 MCB-50 (%50), 300 UBR-100 (%35), 15.000 UCB-100 (%13) veya 5.000 RSB-75 (%2) ve %5 ihtimalle bir LF-4 lazeri.",
@@ -5020,6 +5037,8 @@ export default {
     "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.": "Düğmeler yalnızca şirketinin üssünde görünür: tıklamak için binaya yaklaş.",
   },
   patterns: {
+    "Prochain saut dans {0}s": "Sonraki atlama {0} sn sonra",
+    "Jump ({0}s)": "Atla ({0}s)",
     "Le spectacle commence dans {0}": "Gösteri {0} saniye içinde başlıyor",
     "Joyeux Noël et bonne année à toutes et à tous, merci d'être avec nous ! Retour à la base dans {0}": "Herkese mutlu Noeller ve mutlu yıllar, bizimle olduğunuz için teşekkürler! Üsse dönüş {0} saniye içinde",
     "Vous avez reçu {0} roquettes {1}": "{0} {1} roket aldın",

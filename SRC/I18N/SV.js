@@ -5,6 +5,23 @@
 
 export default {
   texts: {
+    "Ouvrir / fermer la carte stellaire": "Öppna / stäng stjärnkartan",
+    "Le chef peut poser un point de rassemblement : un ping vert s'affiche sur la mini-carte des membres présents sur la même carte.": "Ledaren kan sätta en samlingspunkt: en grön ping visas på minikartan för medlemmar på samma karta.",
+    "Touche M (modifiable dans les options) : ouvre la Carte Stellaire. Échap annule un Jump en charge.": "Tangent M (kan ändras i inställningarna): öppnar Stjärnkartan. Escape avbryter ett hopp som laddas.",
+    "Le panneau de droite de la Carte Stellaire indique le niveau requis et les NPC de la carte choisie.": "Stjärnkartans högra panel visar krävd nivå och NPC:er på den valda kartan.",
+    "Sur la mini-carte et la Carte Stellaire, une Base de Combat est verte pour ton clan ou un allié, bleue pour ta firme, jaune pour un PNA et rouge pour un ennemi.": "På minikartan och Stjärnkartan är en stridsstation grön för din klan eller en allierad, blå för ditt företag, gul för en NAP och röd för en fiende.",
+    "Maps Blacklight : niveau 17 pour celle de ta firme, niveau 24 pour celles des autres firmes et pour la X-BL.": "Blacklight-kartor: nivå 17 för ditt företags, nivå 24 för de andra företagens och för X-BL.",
+    "La Carte Stellaire montre toutes les maps et leurs portails : clique une map pour voir son aperçu et le trajet depuis ta position.": "Stjärnkartan visar alla kartor och deras portaler: klicka på en karta för att se förhandsvisningen och rutten från din position.",
+    "Jump : 10 s de charge, puis 30 s d'attente avant le prochain saut. BL, LOW, QZ et 5-2 ne s'atteignent que par les portails.": "Hopp: 10 s laddning, sedan 30 s väntan före nästa hopp. BL, LOW, QZ och 5-2 nås bara via portaler.",
+    "Sur la minimap, la couleur du contour d'un portail indique sa destination : cyan pour les Galaxy Gates, vert pour un retour vers la base, orange pour LOW et les raccourcis, violet pour les BL, jaune pour X-BL, rose pour QZ, rouge pour les maps PvP.": "På minikartan visar en portals kantfärg dess mål: cyan för Galaxy Gates, grönt för återresa till basen, orange för LOW och genvägar, lila för BL, gult för X-BL, rosa för QZ, rött för PvP-kartor.",
+    "Sur la minimap, chaque bâtiment de base a son icône : QG, hangar, réparation, raffinerie et terminal de quêtes.": "På minikartan har varje basbyggnad sin ikon: HQ, hangar, reparation, raffinaderi och uppdragsterminal.",
+    "Portails uniquement / niveau": "Endast portaler / nivå",
+    "Base": "Bas",
+    "Clique une carte.": "Klicka på en karta.",
+    "Aucun portail.": "Ingen portal.",
+    "Validation…": "Validerar…",
+    "Liaisons": "Länkar",
+    "Niveau requis": "Krävd nivå",
     "+ 150% Dégats / Bouclier / Hp\\n+ 150% Dégats de toutes les roquettes\\n+ 100% de gains d'experience\\n+ 20% de vitesse\\n\\nBonus appliquée uniquement des cartes x-1 à x-4 de votre firme": "+ 150% Skada / Sköld / HP\\n+ 150% Skada för alla raketer\\n+ 100% erfarenhet\\n+ 20% hastighet\\n\\nBonus gäller endast på ditt företags kartor x-1 till x-4",
     "Boss tué : chaque membre du groupe présent dans la QZ reçoit 2 000 000 crédits, 2 000 000 XP, 50 000 honneur et la récompense de la QZ, puis retourne en X-8. Un joueur mort qui n'est pas revenu avant la fin ne touche rien.": "Bossen dödad: varje gruppmedlem som är i QZ får 2 000 000 krediter, 2 000 000 XP, 50 000 heder och QZ-belöningen och återvänder sedan till X-8. En död spelare som inte kommit tillbaka före slutet får ingenting.",
     "Récompense de la QZ, créditée directement (pas de boîte) : 500 Seprom dans la soute (même pleine), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin et 1 à 20 Huiles indoctrines (1 sûre, +2 à 59 %, +2 à 20 %, +10 à 15 à 0,1 %).": "QZ-belöning, krediteras direkt (ingen låda): 500 Seprom i lastrummet (även om det är fullt), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin och 1 till 20 indoktrineringsoljor (1 säker, +2 vid 59 %, +2 vid 20 %, +10 till 15 vid 0,1 %).",
@@ -5026,6 +5043,8 @@ export default {
     "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.": "Knapparna visas bara i ditt företags bas: flyg nära byggnaden för att klicka.",
   },
   patterns: {
+    "Prochain saut dans {0}s": "Nästa hopp om {0}s",
+    "Jump ({0}s)": "Hoppa ({0}s)",
     "Le spectacle commence dans {0}": "Showen börjar om {0}",
     "Joyeux Noël et bonne année à toutes et à tous, merci d'être avec nous ! Retour à la base dans {0}": "God jul och gott nytt år till alla, tack för att ni är med oss! Tillbaka till basen om {0}",
     "Vous avez reçu {0} roquettes {1}": "Du fick {0} {1}-raketer",

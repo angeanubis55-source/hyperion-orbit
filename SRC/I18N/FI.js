@@ -4,6 +4,23 @@
 "use strict";
 export default {
   texts: {
+    "Ouvrir / fermer la carte stellaire": "Avaa / sulje tähtikartta",
+    "Le chef peut poser un point de rassemblement : un ping vert s'affiche sur la mini-carte des membres présents sur la même carte.": "Johtaja voi asettaa kokoontumispisteen: vihreä ping näkyy samalla kartalla olevien jäsenten minikartalla.",
+    "Touche M (modifiable dans les options) : ouvre la Carte Stellaire. Échap annule un Jump en charge.": "M-näppäin (vaihdettavissa asetuksista): avaa tähtikartan. Escape peruu latautuvan hypyn.",
+    "Le panneau de droite de la Carte Stellaire indique le niveau requis et les NPC de la carte choisie.": "Tähtikartan oikea paneeli näyttää valitun kartan vaaditun tason ja NPC:t.",
+    "Sur la mini-carte et la Carte Stellaire, une Base de Combat est verte pour ton clan ou un allié, bleue pour ta firme, jaune pour un PNA et rouge pour un ennemi.": "Minikartalla ja tähtikartalla taisteluasema on vihreä omalle klaanille tai liittolaiselle, sininen omalle yhtiölle, keltainen NAP:lle ja punainen viholliselle.",
+    "Maps Blacklight : niveau 17 pour celle de ta firme, niveau 24 pour celles des autres firmes et pour la X-BL.": "Blacklight-kartat: taso 17 oman yhtiön kartalle, taso 24 muiden yhtiöiden kartoille ja X-BL:lle.",
+    "La Carte Stellaire montre toutes les maps et leurs portails : clique une map pour voir son aperçu et le trajet depuis ta position.": "Tähtikartta näyttää kaikki kartat ja niiden portaalit: napsauta karttaa nähdäksesi esikatselun ja reitin sijainnistasi.",
+    "Jump : 10 s de charge, puis 30 s d'attente avant le prochain saut. BL, LOW, QZ et 5-2 ne s'atteignent que par les portails.": "Hyppy: 10 s lataus, sitten 30 s odotus ennen seuraavaa hyppyä. BL-, LOW-, QZ- ja 5-2-kartoille pääsee vain portaaleista.",
+    "Sur la minimap, la couleur du contour d'un portail indique sa destination : cyan pour les Galaxy Gates, vert pour un retour vers la base, orange pour LOW et les raccourcis, violet pour les BL, jaune pour X-BL, rose pour QZ, rouge pour les maps PvP.": "Minikartalla portaalin reunan väri kertoo kohteen: syaani Galaxy Gateille, vihreä paluulle tukikohtaan, oranssi LOW:lle ja oikoteille, violetti BL-kartoille, keltainen X-BL:lle, pinkki QZ:lle, punainen PvP-kartoille.",
+    "Sur la minimap, chaque bâtiment de base a son icône : QG, hangar, réparation, raffinerie et terminal de quêtes.": "Minikartalla jokaisella tukikohdan rakennuksella on oma kuvake: päämaja, hangaari, korjaamo, jalostamo ja tehtäväpääte.",
+    "Portails uniquement / niveau": "Vain portaalit / taso",
+    "Base": "Tukikohta",
+    "Clique une carte.": "Napsauta karttaa.",
+    "Aucun portail.": "Ei portaaleja.",
+    "Validation…": "Vahvistetaan…",
+    "Liaisons": "Yhteydet",
+    "Niveau requis": "Vaadittu taso",
     "Boss tué : chaque membre du groupe présent dans la QZ reçoit 2 000 000 crédits, 2 000 000 XP, 50 000 honneur et la récompense de la QZ, puis retourne en X-8. Un joueur mort qui n'est pas revenu avant la fin ne touche rien.": "Bossi tuhottu: jokainen QZ:ssa oleva ryhmän jäsen saa 2 000 000 krediittiä, 2 000 000 XP:tä, 50 000 kunniaa ja QZ:n palkinnon, ja palaa sitten X-8:aan. Kuollut pelaaja, joka ei ole palannut ennen loppua, ei saa mitään.",
     "Récompense de la QZ, créditée directement (pas de boîte) : 500 Seprom dans la soute (même pleine), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin et 1 à 20 Huiles indoctrines (1 sûre, +2 à 59 %, +2 à 20 %, +10 à 15 à 0,1 %).": "QZ:n palkinto, hyvitetään suoraan (ei laatikkoa): 500 Seprom lastiruumaan (vaikka se olisi täynnä), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin ja 1–20 Indoktrinaatioöljyä (1 taattu, +2 59 %:n, +2 20 %:n, +10–15 0,1 %:n todennäköisyydellä).",
     "Plus une munition au hasard : 40 000 MCB-50 (50 %), 300 UBR-100 (35 %), 15 000 UCB-100 (13 %) ou 5 000 RSB-75 (2 %), et 5 % de chance d'avoir un laser LF-4.": "Lisäksi satunnainen ammus: 40 000 MCB-50 (50 %), 300 UBR-100 (35 %), 15 000 UCB-100 (13 %) tai 5 000 RSB-75 (2 %), ja 5 %:n mahdollisuus LF-4-laseriin.",
@@ -5020,6 +5037,8 @@ export default {
     "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.": "Painikkeet näkyvät vain oman yhtiösi tukikohdassa: lennä rakennuksen lähelle klikataksesi.",
   },
   patterns: {
+    "Prochain saut dans {0}s": "Seuraava hyppy {0} s kuluttua",
+    "Jump ({0}s)": "Hyppy ({0}s)",
     "Le spectacle commence dans {0}": "Näytös alkaa {0}",
     "Joyeux Noël et bonne année à toutes et à tous, merci d'être avec nous ! Retour à la base dans {0}": "Hyvää joulua ja onnellista uutta vuotta kaikille, kiitos että olette mukana! Paluu tukikohtaan {0}",
     "Vous avez reçu {0} roquettes {1}": "Sait {0} {1} -rakettia",

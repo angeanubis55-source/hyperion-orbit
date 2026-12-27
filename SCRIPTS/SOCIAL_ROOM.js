@@ -21,6 +21,8 @@ const GROUP_MAX = 10;
 const INVITE_TTL_MS = 15_000;
 const DISCONNECT_GRACE_MS = 12_000;
 const RALLY_TTL_MS = 3_000;
+const RALLY_MIN_MS = 1_500; // anti-spam du ping de groupe
+const rallyLast = new Map();
 const WHISPER_MIN_MS = 800;
 const GROUP_CHAT_MIN_MS = 500;
 
@@ -331,8 +333,15 @@ export function handleSocialMessage(ctx, msg) {
       if (!g || String(g.leader) !== me) { ctx.send({ t: "groupNotice", text: "Seul le chef peut poser un rassemblement." }); return true; }
       const d = ctx.describe(me) || {};
       if (d.instance === true) { ctx.send({ t: "groupNotice", text: "Rassemblement indisponible en Galaxy Gate." }); return true; }
-      g.rally = { map: String(d.map || ""), x: Math.round(Number(d.x) || 0), y: Math.round(Number(d.y) || 0), expiresAt: Date.now() + RALLY_TTL_MS };
-      pushGroup(gid, ctx);
+      // Ping de groupe : diffusé une fois à chaque membre (rien de stocké,
+      // donc aucune dépendance à l'horloge des clients).
+      const now = Date.now();
+      if (now - Number(rallyLast.get(me) || 0) < RALLY_MIN_MS) return true;
+      rallyLast.set(me, now);
+      const ping = { t: "groupPing", from: me, map: String(d.map || ""), x: Math.round(Number(d.x) || 0), y: Math.round(Number(d.y) || 0) };
+      for (const m of g.members) {
+        try { ctx.sendTo(m, ping); } catch {}
+      }
       return true;
     }
     if (t === "groupChat") {

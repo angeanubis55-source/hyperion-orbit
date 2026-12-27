@@ -4,6 +4,23 @@
 "use strict";
 export default {
   texts: {
+    "Ouvrir / fermer la carte stellaire": "Åpne / lukk stjernekartet",
+    "Le chef peut poser un point de rassemblement : un ping vert s'affiche sur la mini-carte des membres présents sur la même carte.": "Lederen kan sette et samlingspunkt: et grønt ping vises på minikartet til medlemmer på samme kart.",
+    "Touche M (modifiable dans les options) : ouvre la Carte Stellaire. Échap annule un Jump en charge.": "Tast M (kan endres i innstillingene): åpner Stjernekartet. Escape avbryter et hopp som lades.",
+    "Le panneau de droite de la Carte Stellaire indique le niveau requis et les NPC de la carte choisie.": "Stjernekartets høyre panel viser nødvendig nivå og NPC-ene på det valgte kartet.",
+    "Sur la mini-carte et la Carte Stellaire, une Base de Combat est verte pour ton clan ou un allié, bleue pour ta firme, jaune pour un PNA et rouge pour un ennemi.": "På minikartet og Stjernekartet er en kampstasjon grønn for klanen din eller en alliert, blå for firmaet ditt, gul for en NAP og rød for en fiende.",
+    "Maps Blacklight : niveau 17 pour celle de ta firme, niveau 24 pour celles des autres firmes et pour la X-BL.": "Blacklight-kart: nivå 17 for firmaets eget, nivå 24 for de andre firmaenes og for X-BL.",
+    "La Carte Stellaire montre toutes les maps et leurs portails : clique une map pour voir son aperçu et le trajet depuis ta position.": "Stjernekartet viser alle kart og portalene deres: klikk på et kart for å se forhåndsvisningen og ruten fra posisjonen din.",
+    "Jump : 10 s de charge, puis 30 s d'attente avant le prochain saut. BL, LOW, QZ et 5-2 ne s'atteignent que par les portails.": "Hopp: 10 s lading, deretter 30 s venting før neste hopp. BL, LOW, QZ og 5-2 nås bare via portaler.",
+    "Sur la minimap, la couleur du contour d'un portail indique sa destination : cyan pour les Galaxy Gates, vert pour un retour vers la base, orange pour LOW et les raccourcis, violet pour les BL, jaune pour X-BL, rose pour QZ, rouge pour les maps PvP.": "På minikartet viser kantfargen til en portal destinasjonen: cyan for Galaxy Gates, grønn for retur til basen, oransje for LOW og snarveier, lilla for BL, gul for X-BL, rosa for QZ, rød for PvP-kart.",
+    "Sur la minimap, chaque bâtiment de base a son icône : QG, hangar, réparation, raffinerie et terminal de quêtes.": "På minikartet har hver basebygning sitt ikon: HQ, hangar, reparasjon, raffineri og oppdragsterminal.",
+    "Portails uniquement / niveau": "Kun portaler / nivå",
+    "Base": "Base",
+    "Clique une carte.": "Klikk på et kart.",
+    "Aucun portail.": "Ingen portal.",
+    "Validation…": "Validerer…",
+    "Liaisons": "Koblinger",
+    "Niveau requis": "Påkrevd nivå",
     "Boss tué : chaque membre du groupe présent dans la QZ reçoit 2 000 000 crédits, 2 000 000 XP, 50 000 honneur et la récompense de la QZ, puis retourne en X-8. Un joueur mort qui n'est pas revenu avant la fin ne touche rien.": "Boss drept: hvert gruppemedlem som er til stede i QZ får 2 000 000 kreditter, 2 000 000 XP, 50 000 ære og QZ-belønningen, og returnerer deretter til X-8. En død spiller som ikke har kommet tilbake før slutten, får ingenting.",
     "Récompense de la QZ, créditée directement (pas de boîte) : 500 Seprom dans la soute (même pleine), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin et 1 à 20 Huiles indoctrines (1 sûre, +2 à 59 %, +2 à 20 %, +10 à 15 à 0,1 %).": "QZ-belønning, kreditert direkte (ingen kasse): 500 Seprom i lasterommet (selv om det er fullt), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin og 1 til 20 Indoktrineringsoljer (1 garantert, +2 ved 59 %, +2 ved 20 %, +10 til 15 ved 0,1 %).",
     "Plus une munition au hasard : 40 000 MCB-50 (50 %), 300 UBR-100 (35 %), 15 000 UCB-100 (13 %) ou 5 000 RSB-75 (2 %), et 5 % de chance d'avoir un laser LF-4.": "I tillegg tilfeldig ammunisjon: 40 000 MCB-50 (50 %), 300 UBR-100 (35 %), 15 000 UCB-100 (13 %) eller 5 000 RSB-75 (2 %), og 5 % sjanse for en LF-4-laser.",
@@ -5020,6 +5037,8 @@ export default {
     "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.": "Knappene vises bare i basen til selskapet ditt: fly nær bygningen for å klikke.",
   },
   patterns: {
+    "Prochain saut dans {0}s": "Neste hopp om {0}s",
+    "Jump ({0}s)": "Hopp ({0}s)",
     "Le spectacle commence dans {0}": "Showet begynner om {0}",
     "Joyeux Noël et bonne année à toutes et à tous, merci d'être avec nous ! Retour à la base dans {0}": "God jul og godt nytt år til alle, takk for at dere er med oss! Tilbake til basen om {0}",
     "Vous avez reçu {0} roquettes {1}": "Du mottok {0} {1}-raketter",

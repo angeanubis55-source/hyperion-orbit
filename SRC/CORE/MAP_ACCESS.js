@@ -14,7 +14,8 @@
 // - Niv 14 : X-5 ennemi
 // - Niv 15 : X-6 + X-7 ennemis
 // - Niv 16 : X-1 ennemi
-// - Niv 17 : X-8 ennemi (tout débloqué)
+// - Niv 17 : X-8 ennemi, map Blacklight de sa compagnie (1-BL MMO / 2-BL EIC / 3-BL VRU)
+// - Niv 24 : maps Blacklight des compagnies ennemies et X-BL
 //
 // Maps customs du remake (sans équivalent officiel) :
 // - 4-1 / 4-2 / 4-3 (arènes de combat) : 8, palier des maps PvP
@@ -22,6 +23,7 @@
 // - x-9 / x-10 (contenu endgame) : 12 comme X-8, 17 en territoire ennemi
 // - 5-2 (pirates) : 12 comme les 5-x officiels
 // - MAUDITE (cimetière Cubikon, contenu niveau 4-5) : 12
+// - X-BL (Blacklight commune) : 24, comme les BL ennemies
 // - low / qz : aucune limite (déjà verrouillées par leurs coûts d'entrée)
 // - Galaxy Gates alpha / beta / gamma / delta / epsilon / zeta / kappa / lambda / kronos : 1 (déjà verrouillées par pièces et énergie)
 
@@ -29,6 +31,9 @@ const OWN_SECTOR_LEVELS = Object.freeze({ 1: 1, 2: 1, 3: 2, 4: 3, 5: 10, 6: 11, 
 const ENEMY_SECTOR_LEVELS = Object.freeze({ 1: 16, 2: 13, 3: 5, 4: 5, 5: 14, 6: 15, 7: 15 });
 // X-8 et au-delà (dont les customs x-9 / x-10) : 12 chez soi, 17 chez l'ennemi.
 const OWN_DEEP_UPPER_LEVEL = 12;
+// Blacklight officiel : 17 pour sa propre BL, 24 pour celles des autres firmes.
+const OWN_BLACKLIGHT_LEVEL = 17;
+const ENEMY_BLACKLIGHT_LEVEL = 24;
 const ENEMY_DEEP_UPPER_LEVEL = 17;
 
 const SPECIAL_MAP_LEVELS = Object.freeze({
@@ -39,6 +44,7 @@ const SPECIAL_MAP_LEVELS = Object.freeze({
   "4-5": 12,
   "5-2": 12,
   maudite: 12,
+  "x-bl": ENEMY_BLACKLIGHT_LEVEL,
   alpha: 1,
   beta: 1,
   gamma: 1,
@@ -56,6 +62,11 @@ const SPECIAL_MAP_LEVELS = Object.freeze({
 export function getMapRequiredLevel(mapId, playerSector = null) {
   const id = String(mapId || "").trim().toLowerCase();
   if (Object.hasOwn(SPECIAL_MAP_LEVELS, id)) return SPECIAL_MAP_LEVELS[id];
+  const bl = id.match(/^([123])-bl$/);
+  if (bl) {
+    // Secteur inconnu : on considère la BL comme ennemie (cas le plus strict).
+    return playerSector != null && String(playerSector) === bl[1] ? OWN_BLACKLIGHT_LEVEL : ENEMY_BLACKLIGHT_LEVEL;
+  }
   const match = id.match(/^([123])-(\d+)$/);
   if (!match) return 1;
   const zone = Number(match[2]);

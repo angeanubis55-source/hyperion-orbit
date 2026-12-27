@@ -1295,6 +1295,13 @@ function mapLevelFavoring(mapId, playerSector) {
   if (playerSector != null) return getMapRequiredLevel(mapId, playerSector);
   return Math.min(getMapRequiredLevel(mapId, "1"), getMapRequiredLevel(mapId, "2"), getMapRequiredLevel(mapId, "3"));
 }
+function blacklightQuestLevel(playerSector) {
+  // Sa propre BL (17) : niveau le plus bas pour rester en Blacklight (X-BL : 24).
+  try {
+    const own = playerSector != null ? getMapRequiredLevel(`${playerSector}-bl`, playerSector) : getMapRequiredLevel("1-bl", "1");
+    return Math.min(own, getMapRequiredLevel("x-bl", playerSector));
+  } catch { return 1; }
+}
 function fallbackNpcLevel(type) {
   const name = String(type || "");
   if (HIGH_MAP_NPC_PATTERN.test(name) || PIRATE_NPC_PATTERN.test(name)) return 12;
@@ -1303,14 +1310,25 @@ function fallbackNpcLevel(type) {
 export function getQuestRequiredLevel(quest, playerSector = null, context = {}) {
   const npcLocations = context?.npcLocations || null;
   const collectables = context?.collectables || null;
-  let level = 1;
+  // Chaîne Blacklight : se joue en BL, accès officiel niv. 17 (sa propre BL).
+  let level = /^bl_/.test(String(quest?.id || "")) ? blacklightQuestLevel(playerSector) : 1;
   for (const objective of getQuestObjectives(quest)) {
     const map = objective?.map
       || (objective?.kind === "visit" || objective?.kind === "gate" ? objective?.type : null);
+    if (Array.isArray(map)) {
+      // Plusieurs cartes possibles : la plus accessible fait foi.
+      const easiest = easiestMapLevel(map, playerSector);
+      if (easiest != null) level = Math.max(level, easiest);
+      continue;
+    }
     if (map) {
       try {
         level = Math.max(level, mapLevelFavoring(map, playerSector));
       } catch {}
+      continue;
+    }
+    if (objective?.kind === "stay" && objective?.type === "bl") {
+      level = Math.max(level, blacklightQuestLevel(playerSector));
       continue;
     }
     if (objective?.kind === "kill" && objective?.type && objective.type !== "*") {

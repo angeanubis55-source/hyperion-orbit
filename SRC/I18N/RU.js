@@ -5,6 +5,23 @@
 
 export default {
   texts: {
+    "Ouvrir / fermer la carte stellaire": "Открыть / закрыть звёздную карту",
+    "Le chef peut poser un point de rassemblement : un ping vert s'affiche sur la mini-carte des membres présents sur la même carte.": "Лидер может поставить точку сбора: у участников на той же карте на миникарте появляется зелёный сигнал.",
+    "Touche M (modifiable dans les options) : ouvre la Carte Stellaire. Échap annule un Jump en charge.": "Клавиша M (меняется в настройках): открывает Звёздную карту. Escape отменяет заряжающийся прыжок.",
+    "Le panneau de droite de la Carte Stellaire indique le niveau requis et les NPC de la carte choisie.": "Правая панель Звёздной карты показывает требуемый уровень и NPC выбранной карты.",
+    "Sur la mini-carte et la Carte Stellaire, une Base de Combat est verte pour ton clan ou un allié, bleue pour ta firme, jaune pour un PNA et rouge pour un ennemi.": "На миникарте и Звёздной карте боевая станция зелёная для вашего клана или союзника, синяя для вашей компании, жёлтая для ПНА и красная для врага.",
+    "Maps Blacklight : niveau 17 pour celle de ta firme, niveau 24 pour celles des autres firmes et pour la X-BL.": "Карты Blacklight: уровень 17 для карты своей компании, уровень 24 для карт других компаний и для X-BL.",
+    "La Carte Stellaire montre toutes les maps et leurs portails : clique une map pour voir son aperçu et le trajet depuis ta position.": "Звёздная карта показывает все карты и их порталы: нажмите на карту, чтобы увидеть её превью и маршрут от вашей позиции.",
+    "Jump : 10 s de charge, puis 30 s d'attente avant le prochain saut. BL, LOW, QZ et 5-2 ne s'atteignent que par les portails.": "Прыжок: 10 с зарядки, затем 30 с ожидания до следующего прыжка. BL, LOW, QZ и 5-2 доступны только через порталы.",
+    "Sur la minimap, la couleur du contour d'un portail indique sa destination : cyan pour les Galaxy Gates, vert pour un retour vers la base, orange pour LOW et les raccourcis, violet pour les BL, jaune pour X-BL, rose pour QZ, rouge pour les maps PvP.": "На миникарте цвет контура портала показывает его назначение: голубой — Galaxy Gates, зелёный — возврат на базу, оранжевый — LOW и короткие пути, фиолетовый — BL, жёлтый — X-BL, розовый — QZ, красный — PvP-карты.",
+    "Sur la minimap, chaque bâtiment de base a son icône : QG, hangar, réparation, raffinerie et terminal de quêtes.": "На миникарте у каждого здания базы есть свой значок: штаб, ангар, ремонт, завод и терминал заданий.",
+    "Portails uniquement / niveau": "Только порталы / уровень",
+    "Base": "База",
+    "Clique une carte.": "Нажмите на карту.",
+    "Aucun portail.": "Нет порталов.",
+    "Validation…": "Проверка…",
+    "Liaisons": "Связи",
+    "Niveau requis": "Требуемый уровень",
     "+ 150% Dégats / Bouclier / Hp\\n+ 150% Dégats de toutes les roquettes\\n+ 100% de gains d'experience\\n+ 20% de vitesse\\n\\nBonus appliquée uniquement des cartes x-1 à x-4 de votre firme": "+ 150% урона / щита / HP\\n+ 150% урона всех ракет\\n+ 100% к получаемому опыту\\n+ 20% к скорости\\n\\nБонус действует только на картах x-1 – x-4 вашей компании",
     "Boss tué : chaque membre du groupe présent dans la QZ reçoit 2 000 000 crédits, 2 000 000 XP, 50 000 honneur et la récompense de la QZ, puis retourne en X-8. Un joueur mort qui n'est pas revenu avant la fin ne touche rien.": "Босс убит: каждый участник группы в QZ получает 2 000 000 кредитов, 2 000 000 опыта, 50 000 чести и награду QZ, затем возвращается на X-8. Погибший игрок, не вернувшийся до конца, ничего не получает.",
     "Récompense de la QZ, créditée directement (pas de boîte) : 500 Seprom dans la soute (même pleine), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin et 1 à 20 Huiles indoctrines (1 sûre, +2 à 59 %, +2 à 20 %, +10 à 15 à 0,1 %).": "Награда QZ зачисляется сразу (без коробки): 500 Сепрома в трюм (даже если он полон), 5 Бифенона, 5 Кихалона, 5 Тетратрина и от 1 до 20 масел индоктринации (1 гарантировано, +2 с шансом 59 %, +2 с шансом 20 %, +10–15 с шансом 0,1 %).",
@@ -5026,6 +5043,8 @@ export default {
     "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.": "Кнопки появляются только на базе твоей компании: подлети к зданию, чтобы нажать.",
   },
   patterns: {
+    "Prochain saut dans {0}s": "Следующий прыжок через {0} с",
+    "Jump ({0}s)": "Прыжок ({0}s)",
     "Le spectacle commence dans {0}": "Шоу начнётся через {0}",
     "Joyeux Noël et bonne année à toutes et à tous, merci d'être avec nous ! Retour à la base dans {0}": "С Рождеством и Новым годом всех, спасибо, что вы с нами! Возвращение на базу через {0}",
     "Vous avez reçu {0} roquettes {1}": "Вы получили {0} ракет {1}",

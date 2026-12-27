@@ -46,12 +46,6 @@ export const STARMAP_NODES = Object.freeze([
   N("MAUDITE", 339, 366, "event", false, "MAUDITE", true, "???"),
 ]);
 
-// Anciennes dimensions de l'arbre (STARMAP_LAYOUT, worker) : conservées
-// pour les scripts qui les importent encore.
-export const STARMAP_UNIT = Object.freeze({ w: 260, h: 200 });
-export const STARMAP_NODE = Object.freeze({ w: 224, h: 176 });
-export const STARMAP_ART = Object.freeze({ x: 11, y: 39, w: 202, h: 124 });
-
 // Les liaisons viennent des vrais SPAWNS de chaque carte via STARMAP_LAYOUT.
 
 export const STARMAP_JUMP_CHANNEL_SEC = 10;

@@ -5,6 +5,23 @@
 
 export default {
   texts: {
+    "Ouvrir / fermer la carte stellaire": "星図を開く / 閉じる",
+    "Le chef peut poser un point de rassemblement : un ping vert s'affiche sur la mini-carte des membres présents sur la même carte.": "リーダーは集合地点を設定できます：同じマップにいるメンバーのミニマップに緑のピンが表示されます。",
+    "Touche M (modifiable dans les options) : ouvre la Carte Stellaire. Échap annule un Jump en charge.": "Mキー（オプションで変更可）：星図を開きます。Escapeでチャージ中のジャンプを取り消します。",
+    "Le panneau de droite de la Carte Stellaire indique le niveau requis et les NPC de la carte choisie.": "星図の右パネルには、選択したマップの必要レベルとNPCが表示されます。",
+    "Sur la mini-carte et la Carte Stellaire, une Base de Combat est verte pour ton clan ou un allié, bleue pour ta firme, jaune pour un PNA et rouge pour un ennemi.": "ミニマップと星図では、バトルステーションは自分のクランか同盟なら緑、自分の会社なら青、NAPなら黄、敵なら赤で表示されます。",
+    "Maps Blacklight : niveau 17 pour celle de ta firme, niveau 24 pour celles des autres firmes et pour la X-BL.": "Blacklightマップ：自社のマップはレベル17、他社のマップとX-BLはレベル24。",
+    "La Carte Stellaire montre toutes les maps et leurs portails : clique une map pour voir son aperçu et le trajet depuis ta position.": "星図にはすべてのマップとポータルが表示されます。マップをクリックすると、プレビューと現在地からのルートが見られます。",
+    "Jump : 10 s de charge, puis 30 s d'attente avant le prochain saut. BL, LOW, QZ et 5-2 ne s'atteignent que par les portails.": "ジャンプ：10秒のチャージの後、次のジャンプまで30秒待ちます。BL、LOW、QZ、5-2にはポータルからしか行けません。",
+    "Sur la minimap, la couleur du contour d'un portail indique sa destination : cyan pour les Galaxy Gates, vert pour un retour vers la base, orange pour LOW et les raccourcis, violet pour les BL, jaune pour X-BL, rose pour QZ, rouge pour les maps PvP.": "ミニマップでは、ポータルの縁の色が行き先を示します：Galaxy Gatesはシアン、基地への帰還は緑、LOWと近道はオレンジ、BLは紫、X-BLは黄、QZはピンク、PvPマップは赤。",
+    "Sur la minimap, chaque bâtiment de base a son icône : QG, hangar, réparation, raffinerie et terminal de quêtes.": "ミニマップでは、基地の各施設にアイコンがあります：HQ、ハンガー、修理、精錬所、クエスト端末。",
+    "Portails uniquement / niveau": "ポータルのみ / レベル",
+    "Base": "基地",
+    "Clique une carte.": "マップをクリックしてください。",
+    "Aucun portail.": "ポータルなし。",
+    "Validation…": "確認中…",
+    "Liaisons": "リンク",
+    "Niveau requis": "必要レベル",
     "+ 150% Dégats / Bouclier / Hp\\n+ 150% Dégats de toutes les roquettes\\n+ 100% de gains d'experience\\n+ 20% de vitesse\\n\\nBonus appliquée uniquement des cartes x-1 à x-4 de votre firme": "+ 150% ダメージ / シールド / HP\\n+ 150% 全ロケットのダメージ\\n+ 100% 経験値獲得\\n+ 20% 速度\\n\\nボーナスは自社のx-1〜x-4マップでのみ適用",
     "Boss tué : chaque membre du groupe présent dans la QZ reçoit 2 000 000 crédits, 2 000 000 XP, 50 000 honneur et la récompense de la QZ, puis retourne en X-8. Un joueur mort qui n'est pas revenu avant la fin ne touche rien.": "ボス撃破：QZ内にいるグループメンバー全員が 2,000,000 クレジット、2,000,000 XP、50,000 名誉、QZ報酬を受け取り、X-8 に戻ります。終了までに戻らなかった死亡プレイヤーは何も受け取りません。",
     "Récompense de la QZ, créditée directement (pas de boîte) : 500 Seprom dans la soute (même pleine), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin et 1 à 20 Huiles indoctrines (1 sûre, +2 à 59 %, +2 à 20 %, +10 à 15 à 0,1 %).": "QZ報酬は直接付与（ボックスなし）：積荷に セプロム 500（満杯でも）、ビフェノン 5、キハロン 5、テトラスリン 5、インドクトリンオイル 1〜20（1 確定、59 % で +2、20 % で +2、0.1 % で +10〜15）。",
@@ -5026,6 +5043,8 @@ export default {
     "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.": "ボタンは自社の基地にのみ表示されます：クリックするには建物に近づいてください。",
   },
   patterns: {
+    "Prochain saut dans {0}s": "次のジャンプまで{0}秒",
+    "Jump ({0}s)": "ジャンプ ({0}s)",
     "Le spectacle commence dans {0}": "ショー開始まで {0}",
     "Joyeux Noël et bonne année à toutes et à tous, merci d'être avec nous ! Retour à la base dans {0}": "メリークリスマス、そして皆さん良いお年を！いつもありがとうございます！基地に戻るまで {0}",
     "Vous avez reçu {0} roquettes {1}": "{1} ロケットを {0} 受け取りました",

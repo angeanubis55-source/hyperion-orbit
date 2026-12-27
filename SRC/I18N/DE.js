@@ -5,6 +5,23 @@
 
 export default {
   texts: {
+    "Ouvrir / fermer la carte stellaire": "Sternenkarte öffnen / schließen",
+    "Le chef peut poser un point de rassemblement : un ping vert s'affiche sur la mini-carte des membres présents sur la même carte.": "Der Anführer kann einen Sammelpunkt setzen: Ein grüner Ping erscheint auf der Minikarte der Mitglieder auf derselben Karte.",
+    "Touche M (modifiable dans les options) : ouvre la Carte Stellaire. Échap annule un Jump en charge.": "Taste M (in den Optionen änderbar): öffnet die Sternenkarte. Escape bricht einen ladenden Sprung ab.",
+    "Le panneau de droite de la Carte Stellaire indique le niveau requis et les NPC de la carte choisie.": "Das rechte Feld der Sternenkarte zeigt die benötigte Stufe und die NPCs der gewählten Karte.",
+    "Sur la mini-carte et la Carte Stellaire, une Base de Combat est verte pour ton clan ou un allié, bleue pour ta firme, jaune pour un PNA et rouge pour un ennemi.": "Auf der Minikarte und der Sternenkarte ist eine Kampfstation grün für deinen Clan oder einen Verbündeten, blau für deine Firma, gelb für einen NAP und rot für einen Feind.",
+    "Maps Blacklight : niveau 17 pour celle de ta firme, niveau 24 pour celles des autres firmes et pour la X-BL.": "Blacklight-Karten: Stufe 17 für die deiner Firma, Stufe 24 für die der anderen Firmen und für die X-BL.",
+    "La Carte Stellaire montre toutes les maps et leurs portails : clique une map pour voir son aperçu et le trajet depuis ta position.": "Die Sternenkarte zeigt alle Karten und ihre Portale: Klicke auf eine Karte, um ihre Vorschau und die Route von deiner Position aus zu sehen.",
+    "Jump : 10 s de charge, puis 30 s d'attente avant le prochain saut. BL, LOW, QZ et 5-2 ne s'atteignent que par les portails.": "Sprung: 10 s Aufladen, danach 30 s Wartezeit bis zum nächsten Sprung. BL, LOW, QZ und 5-2 sind nur über Portale erreichbar.",
+    "Sur la minimap, la couleur du contour d'un portail indique sa destination : cyan pour les Galaxy Gates, vert pour un retour vers la base, orange pour LOW et les raccourcis, violet pour les BL, jaune pour X-BL, rose pour QZ, rouge pour les maps PvP.": "Auf der Minikarte zeigt die Randfarbe eines Portals sein Ziel: Cyan für Galaxy Gates, Grün für die Rückkehr zur Basis, Orange für LOW und Abkürzungen, Violett für die BL, Gelb für X-BL, Rosa für QZ, Rot für PvP-Karten.",
+    "Sur la minimap, chaque bâtiment de base a son icône : QG, hangar, réparation, raffinerie et terminal de quêtes.": "Auf der Minikarte hat jedes Basisgebäude sein Symbol: HQ, Hangar, Reparatur, Raffinerie und Questterminal.",
+    "Portails uniquement / niveau": "Nur Portale / Level",
+    "Base": "Basis",
+    "Clique une carte.": "Klicke auf eine Karte.",
+    "Aucun portail.": "Kein Portal.",
+    "Validation…": "Wird bestätigt…",
+    "Liaisons": "Verbindungen",
+    "Niveau requis": "Erforderliches Level",
     "+ 150% Dégats / Bouclier / Hp\\n+ 150% Dégats de toutes les roquettes\\n+ 100% de gains d'experience\\n+ 20% de vitesse\\n\\nBonus appliquée uniquement des cartes x-1 à x-4 de votre firme": "+ 150% Schaden / Schild / HP\\n+ 150% Schaden aller Raketen\\n+ 100% Erfahrungsgewinn\\n+ 20% Geschwindigkeit\\n\\nBonus gilt nur auf den Karten x-1 bis x-4 deiner Firma",
     "Boss tué : chaque membre du groupe présent dans la QZ reçoit 2 000 000 crédits, 2 000 000 XP, 50 000 honneur et la récompense de la QZ, puis retourne en X-8. Un joueur mort qui n'est pas revenu avant la fin ne touche rien.": "Boss besiegt: Jedes in der QZ anwesende Gruppenmitglied erhält 2.000.000 Credits, 2.000.000 EP, 50.000 Ehre und die QZ-Belohnung und kehrt dann nach X-8 zurück. Ein toter Spieler, der vor dem Ende nicht zurückgekehrt ist, erhält nichts.",
     "Récompense de la QZ, créditée directement (pas de boîte) : 500 Seprom dans la soute (même pleine), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin et 1 à 20 Huiles indoctrines (1 sûre, +2 à 59 %, +2 à 20 %, +10 à 15 à 0,1 %).": "QZ-Belohnung, direkt gutgeschrieben (keine Box): 500 Seprom in den Frachtraum (auch wenn er voll ist), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin und 1 bis 20 Indoktrinationsöle (1 sicher, +2 zu 59 %, +2 zu 20 %, +10 bis 15 zu 0,1 %).",
@@ -5026,6 +5043,8 @@ export default {
     "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.": "Die Buttons erscheinen nur in der Basis deiner Firma: nähere dich dem Gebäude, um zu klicken.",
   },
   patterns: {
+    "Prochain saut dans {0}s": "Nächster Sprung in {0}s",
+    "Jump ({0}s)": "Sprung ({0}s)",
     "Le spectacle commence dans {0}": "Die Show beginnt in {0}",
     "Joyeux Noël et bonne année à toutes et à tous, merci d'être avec nous ! Retour à la base dans {0}": "Frohe Weihnachten und ein gutes neues Jahr an alle, danke, dass ihr dabei seid! Rückkehr zur Basis in {0}",
     "Vous avez reçu {0} roquettes {1}": "Du hast {0} {1}-Raketen erhalten",

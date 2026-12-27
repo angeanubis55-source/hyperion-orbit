@@ -4,6 +4,23 @@
 "use strict";
 export default {
   texts: {
+    "Ouvrir / fermer la carte stellaire": "Deschide / închide harta stelară",
+    "Le chef peut poser un point de rassemblement : un ping vert s'affiche sur la mini-carte des membres présents sur la même carte.": "Liderul poate stabili un punct de adunare: un ping verde apare pe miniharta membrilor aflați pe aceeași hartă.",
+    "Touche M (modifiable dans les options) : ouvre la Carte Stellaire. Échap annule un Jump en charge.": "Tasta M (modificabilă în opțiuni): deschide Harta stelară. Escape anulează un salt în încărcare.",
+    "Le panneau de droite de la Carte Stellaire indique le niveau requis et les NPC de la carte choisie.": "Panoul din dreapta al Hărții stelare arată nivelul necesar și NPC-urile hărții alese.",
+    "Sur la mini-carte et la Carte Stellaire, une Base de Combat est verte pour ton clan ou un allié, bleue pour ta firme, jaune pour un PNA et rouge pour un ennemi.": "Pe minihartă și pe Harta stelară, o Stație de luptă este verde pentru clanul tău sau un aliat, albastră pentru compania ta, galbenă pentru un PNA și roșie pentru un inamic.",
+    "Maps Blacklight : niveau 17 pour celle de ta firme, niveau 24 pour celles des autres firmes et pour la X-BL.": "Hărți Blacklight: nivelul 17 pentru cea a companiei tale, nivelul 24 pentru cele ale celorlalte companii și pentru X-BL.",
+    "La Carte Stellaire montre toutes les maps et leurs portails : clique une map pour voir son aperçu et le trajet depuis ta position.": "Harta stelară arată toate hărțile și portalurile lor: fă clic pe o hartă pentru a-i vedea previzualizarea și traseul de la poziția ta.",
+    "Jump : 10 s de charge, puis 30 s d'attente avant le prochain saut. BL, LOW, QZ et 5-2 ne s'atteignent que par les portails.": "Salt: 10 s de încărcare, apoi 30 s de așteptare până la următorul salt. BL, LOW, QZ și 5-2 se ating doar prin portaluri.",
+    "Sur la minimap, la couleur du contour d'un portail indique sa destination : cyan pour les Galaxy Gates, vert pour un retour vers la base, orange pour LOW et les raccourcis, violet pour les BL, jaune pour X-BL, rose pour QZ, rouge pour les maps PvP.": "Pe minihartă, culoarea conturului unui portal arată destinația: cyan pentru Galaxy Gates, verde pentru întoarcerea la bază, portocaliu pentru LOW și scurtături, violet pentru BL, galben pentru X-BL, roz pentru QZ, roșu pentru hărțile PvP.",
+    "Sur la minimap, chaque bâtiment de base a son icône : QG, hangar, réparation, raffinerie et terminal de quêtes.": "Pe minihartă, fiecare clădire a bazei are pictograma ei: cartier general, hangar, reparații, rafinărie și terminal de misiuni.",
+    "Portails uniquement / niveau": "Doar portaluri / nivel",
+    "Base": "Bază",
+    "Clique une carte.": "Fă clic pe o hartă.",
+    "Aucun portail.": "Niciun portal.",
+    "Validation…": "Se validează…",
+    "Liaisons": "Legături",
+    "Niveau requis": "Nivel necesar",
     "Boss tué : chaque membre du groupe présent dans la QZ reçoit 2 000 000 crédits, 2 000 000 XP, 50 000 honneur et la récompense de la QZ, puis retourne en X-8. Un joueur mort qui n'est pas revenu avant la fin ne touche rien.": "Boss ucis: fiecare membru al grupului prezent în QZ primește 2.000.000 de credite, 2.000.000 XP, 50.000 de onoare și recompensa QZ, apoi se întoarce în X-8. Un jucător mort care nu a revenit înainte de final nu primește nimic.",
     "Récompense de la QZ, créditée directement (pas de boîte) : 500 Seprom dans la soute (même pleine), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin et 1 à 20 Huiles indoctrines (1 sûre, +2 à 59 %, +2 à 20 %, +10 à 15 à 0,1 %).": "Recompensa QZ, creditată direct (fără cutie): 500 Seprom în cală (chiar dacă e plină), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin și între 1 și 20 Uleiuri de îndoctrinare (1 garantat, +2 la 59 %, +2 la 20 %, +10 până la 15 la 0,1 %).",
     "Plus une munition au hasard : 40 000 MCB-50 (50 %), 300 UBR-100 (35 %), 15 000 UCB-100 (13 %) ou 5 000 RSB-75 (2 %), et 5 % de chance d'avoir un laser LF-4.": "Plus o muniție aleatorie: 40.000 MCB-50 (50 %), 300 UBR-100 (35 %), 15.000 UCB-100 (13 %) sau 5.000 RSB-75 (2 %) și 5 % șansă pentru un laser LF-4.",
@@ -5020,6 +5037,8 @@ export default {
     "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.": "Butoanele apar doar în baza companiei tale: apropie-te de clădire pentru a da clic.",
   },
   patterns: {
+    "Prochain saut dans {0}s": "Următorul salt în {0}s",
+    "Jump ({0}s)": "Salt ({0}s)",
     "Le spectacle commence dans {0}": "Spectacolul începe în {0}",
     "Joyeux Noël et bonne année à toutes et à tous, merci d'être avec nous ! Retour à la base dans {0}": "Crăciun fericit și un an nou fericit tuturor, vă mulțumim că sunteți alături de noi! Întoarcere la bază în {0}",
     "Vous avez reçu {0} roquettes {1}": "Ai primit {0} rachete {1}",

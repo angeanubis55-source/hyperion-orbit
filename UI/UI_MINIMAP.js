@@ -62,6 +62,16 @@ export function minimapIcon(name) {
   return img.complete && img.naturalWidth ? img : null;
 }
 
+// Planche d'animation officielle (25 images côte à côte, taille native).
+function drawMinimapStrip(g, name, frame, x, y, frames = 25) {
+  const img = minimapIcon(name);
+  if (!img) return false;
+  const fw = img.naturalWidth / frames, fh = img.naturalHeight;
+  const f = Math.max(0, Math.min(frames - 1, Math.floor(frame)));
+  g.drawImage(img, f * fw, 0, fw, fh, Math.round(x - fw / 2), Math.round(y - fh / 2), fw, fh);
+  return true;
+}
+
 // Icône d'un module de base d'après son id (CENTRE_MMO, HANGAR_EIC, QUEST_…).
 export function baseModuleIconName(id) {
   const s = String(id || "").toUpperCase();
@@ -599,6 +609,13 @@ export function renderMinimap(context, options) {
     if (!marker || !Number.isFinite(Number(marker.x)) || !Number.isFinite(Number(marker.y))) continue;
     const mx = marker.x * scaleX;
     const my = marker.y * scaleY;
+    if (marker.strip) {
+      // Ping de groupe officiel (minimapmarker) : 25 images par cycle.
+      const period = Number(marker.period) > 0 ? Number(marker.period) : 0.5;
+      const elapsed = Math.max(0, (performance.now() - Number(marker.t0 || 0)) / 1000);
+      drawMinimapStrip(context, marker.strip, ((elapsed % period) / period) * 25, mx, my);
+      continue;
+    }
     if (marker.square) {
       // Point carré plein, comme les NPC mais à la taille demandée.
       const size = Number(marker.square) || 4;

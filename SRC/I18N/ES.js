@@ -5,6 +5,23 @@
 
 export default {
   texts: {
+    "Ouvrir / fermer la carte stellaire": "Abrir / cerrar el mapa estelar",
+    "Le chef peut poser un point de rassemblement : un ping vert s'affiche sur la mini-carte des membres présents sur la même carte.": "El líder puede marcar un punto de reunión: aparece un ping verde en el minimapa de los miembros que están en el mismo mapa.",
+    "Touche M (modifiable dans les options) : ouvre la Carte Stellaire. Échap annule un Jump en charge.": "Tecla M (modificable en las opciones): abre el Mapa estelar. Escape cancela un salto en carga.",
+    "Le panneau de droite de la Carte Stellaire indique le niveau requis et les NPC de la carte choisie.": "El panel derecho del Mapa estelar indica el nivel necesario y los NPC del mapa elegido.",
+    "Sur la mini-carte et la Carte Stellaire, une Base de Combat est verte pour ton clan ou un allié, bleue pour ta firme, jaune pour un PNA et rouge pour un ennemi.": "En el minimapa y en el Mapa estelar, una Estación de batalla es verde para tu clan o un aliado, azul para tu compañía, amarilla para un PNA y roja para un enemigo.",
+    "Maps Blacklight : niveau 17 pour celle de ta firme, niveau 24 pour celles des autres firmes et pour la X-BL.": "Mapas Blacklight: nivel 17 para el de tu compañía, nivel 24 para los de las otras compañías y para la X-BL.",
+    "La Carte Stellaire montre toutes les maps et leurs portails : clique une map pour voir son aperçu et le trajet depuis ta position.": "El Mapa estelar muestra todos los mapas y sus portales: haz clic en un mapa para ver su vista previa y la ruta desde tu posición.",
+    "Jump : 10 s de charge, puis 30 s d'attente avant le prochain saut. BL, LOW, QZ et 5-2 ne s'atteignent que par les portails.": "Salto: 10 s de carga y luego 30 s de espera antes del siguiente salto. BL, LOW, QZ y 5-2 solo se alcanzan por portales.",
+    "Sur la minimap, la couleur du contour d'un portail indique sa destination : cyan pour les Galaxy Gates, vert pour un retour vers la base, orange pour LOW et les raccourcis, violet pour les BL, jaune pour X-BL, rose pour QZ, rouge pour les maps PvP.": "En el minimapa, el color del contorno de un portal indica su destino: cian para las Galaxy Gates, verde para volver a la base, naranja para LOW y los atajos, violeta para las BL, amarillo para X-BL, rosa para QZ, rojo para los mapas PvP.",
+    "Sur la minimap, chaque bâtiment de base a son icône : QG, hangar, réparation, raffinerie et terminal de quêtes.": "En el minimapa, cada edificio de la base tiene su icono: cuartel general, hangar, reparación, refinería y terminal de misiones.",
+    "Portails uniquement / niveau": "Solo portales / nivel",
+    "Base": "Base",
+    "Clique une carte.": "Haz clic en un mapa.",
+    "Aucun portail.": "Ningún portal.",
+    "Validation…": "Validando…",
+    "Liaisons": "Enlaces",
+    "Niveau requis": "Nivel requerido",
     "+ 150% Dégats / Bouclier / Hp\\n+ 150% Dégats de toutes les roquettes\\n+ 100% de gains d'experience\\n+ 20% de vitesse\\n\\nBonus appliquée uniquement des cartes x-1 à x-4 de votre firme": "+ 150% Daño / Escudo / PV\\n+ 150% Daño de todos los cohetes\\n+ 100% de experiencia obtenida\\n+ 20% de velocidad\\n\\nBonificación aplicada solo en los mapas x-1 a x-4 de tu compañía",
     "Boss tué : chaque membre du groupe présent dans la QZ reçoit 2 000 000 crédits, 2 000 000 XP, 50 000 honneur et la récompense de la QZ, puis retourne en X-8. Un joueur mort qui n'est pas revenu avant la fin ne touche rien.": "Jefe destruido: cada miembro del grupo presente en la QZ recibe 2.000.000 créditos, 2.000.000 XP, 50.000 de honor y la recompensa de la QZ, y luego vuelve a X-8. Un jugador muerto que no haya vuelto antes del final no recibe nada.",
     "Récompense de la QZ, créditée directement (pas de boîte) : 500 Seprom dans la soute (même pleine), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin et 1 à 20 Huiles indoctrines (1 sûre, +2 à 59 %, +2 à 20 %, +10 à 15 à 0,1 %).": "Recompensa de la QZ, acreditada directamente (sin caja): 500 de Seprom en la bodega (aunque esté llena), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin y de 1 a 20 aceites de adoctrinamiento (1 seguro, +2 al 59 %, +2 al 20 %, +10 a 15 al 0,1 %).",
@@ -5026,6 +5043,8 @@ export default {
     "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.": "Los botones solo aparecen en la base de tu empresa: acércate al edificio para hacer clic.",
   },
   patterns: {
+    "Prochain saut dans {0}s": "Próximo salto en {0}s",
+    "Jump ({0}s)": "Saltar ({0}s)",
     "Le spectacle commence dans {0}": "El espectáculo comienza en {0}",
     "Joyeux Noël et bonne année à toutes et à tous, merci d'être avec nous ! Retour à la base dans {0}": "¡Feliz Navidad y feliz año nuevo a todas y a todos, gracias por estar con nosotros! Regreso a la base en {0}",
     "Vous avez reçu {0} roquettes {1}": "Has recibido {0} cohetes {1}",

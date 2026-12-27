@@ -4630,6 +4630,10 @@ html body #profileOverlay .profileHeaderTop .profileTitle, html body #profileOve
 .starMapHexIcons img { position:static; width:auto; height:11px; filter:drop-shadow(0 0 1px #000); }
 .starMapHex.big .starMapHexIcons { bottom:9px; }
 .starMapHex.big .starMapHexIcons img { height:14px; }
+.starMapHexGroup { position:absolute; top:4px; left:50%; transform:translateX(-50%); z-index:3; min-width:13px; height:13px; padding:0 3px; border-radius:7px; background:#3dd06a; color:#04150a; font:800 9px/13px Arial, sans-serif; text-align:center; box-shadow:0 0 0 1px #0b2414, 0 0 5px rgba(61,208,106,.7); pointer-events:auto; }
+.starMapHex.big .starMapHexGroup { top:9px; }
+.starMapHexGroup[hidden] { display:none; }
+.starMapGroupNames { color:#7dff9e !important; text-align:right; }
 .starMapRouteStep {
   position:absolute;
   left:0; right:0; top:5px;
@@ -4739,6 +4743,10 @@ html body #profileOverlay .profileHeaderTop .profileTitle, html body #profileOve
 .starMapSelInfo b.bad { color:#ff6b6b; }
 .starMapSelInfo .note { display:block; border:0; color:#9fc6d4; font-size:11px; }
 .starMapSelInfo .note.here { color:#ffc067; font-weight:800; }
+.starMapSelInfo > div.starMapNpcs { display:block; }
+.starMapNpcs ul { margin:2px 0 0; padding:0; list-style:none; display:flex; flex-wrap:wrap; gap:2px 6px; }
+.starMapNpcs li { color:#fff; font-size:11px; font-weight:700; }
+.starMapNpcs li:not(:last-child)::after { content:","; color:#9fc6d4; }
 .starMapSideScroll {
   flex:1;
   min-height:0;

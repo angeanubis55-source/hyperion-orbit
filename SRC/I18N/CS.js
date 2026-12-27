@@ -4,6 +4,23 @@
 "use strict";
 export default {
   texts: {
+    "Ouvrir / fermer la carte stellaire": "Otevřít / zavřít hvězdnou mapu",
+    "Le chef peut poser un point de rassemblement : un ping vert s'affiche sur la mini-carte des membres présents sur la même carte.": "Velitel může určit místo srazu: na minimapě členů na stejné mapě se objeví zelený ping.",
+    "Touche M (modifiable dans les options) : ouvre la Carte Stellaire. Échap annule un Jump en charge.": "Klávesa M (lze změnit v nastavení): otevře Hvězdnou mapu. Escape zruší nabíjející se skok.",
+    "Le panneau de droite de la Carte Stellaire indique le niveau requis et les NPC de la carte choisie.": "Pravý panel Hvězdné mapy ukazuje požadovanou úroveň a NPC vybrané mapy.",
+    "Sur la mini-carte et la Carte Stellaire, une Base de Combat est verte pour ton clan ou un allié, bleue pour ta firme, jaune pour un PNA et rouge pour un ennemi.": "Na minimapě a Hvězdné mapě je Bojová stanice zelená pro tvůj klan nebo spojence, modrá pro tvou společnost, žlutá pro PNA a červená pro nepřítele.",
+    "Maps Blacklight : niveau 17 pour celle de ta firme, niveau 24 pour celles des autres firmes et pour la X-BL.": "Mapy Blacklight: úroveň 17 pro mapu tvé společnosti, úroveň 24 pro mapy ostatních společností a pro X-BL.",
+    "La Carte Stellaire montre toutes les maps et leurs portails : clique une map pour voir son aperçu et le trajet depuis ta position.": "Hvězdná mapa ukazuje všechny mapy a jejich portály: klikni na mapu a uvidíš její náhled a trasu ze své pozice.",
+    "Jump : 10 s de charge, puis 30 s d'attente avant le prochain saut. BL, LOW, QZ et 5-2 ne s'atteignent que par les portails.": "Skok: 10 s nabíjení, pak 30 s čekání před dalším skokem. Na BL, LOW, QZ a 5-2 se dostaneš jen portály.",
+    "Sur la minimap, la couleur du contour d'un portail indique sa destination : cyan pour les Galaxy Gates, vert pour un retour vers la base, orange pour LOW et les raccourcis, violet pour les BL, jaune pour X-BL, rose pour QZ, rouge pour les maps PvP.": "Na minimapě barva obrysu portálu ukazuje cíl: azurová pro Galaxy Gates, zelená pro návrat na základnu, oranžová pro LOW a zkratky, fialová pro BL, žlutá pro X-BL, růžová pro QZ, červená pro PvP mapy.",
+    "Sur la minimap, chaque bâtiment de base a son icône : QG, hangar, réparation, raffinerie et terminal de quêtes.": "Na minimapě má každá budova základny svou ikonu: velitelství, hangár, oprava, rafinerie a terminál úkolů.",
+    "Portails uniquement / niveau": "Pouze portály / úroveň",
+    "Base": "Základna",
+    "Clique une carte.": "Klikni na mapu.",
+    "Aucun portail.": "Žádný portál.",
+    "Validation…": "Ověřování…",
+    "Liaisons": "Propojení",
+    "Niveau requis": "Požadovaná úroveň",
     "Boss tué : chaque membre du groupe présent dans la QZ reçoit 2 000 000 crédits, 2 000 000 XP, 50 000 honneur et la récompense de la QZ, puis retourne en X-8. Un joueur mort qui n'est pas revenu avant la fin ne touche rien.": "Boss zabit: každý člen skupiny přítomný v QZ obdrží 2 000 000 kreditů, 2 000 000 XP, 50 000 cti a odměnu QZ, poté se vrátí na X-8. Mrtvý hráč, který se nevrátil před koncem, nedostane nic.",
     "Récompense de la QZ, créditée directement (pas de boîte) : 500 Seprom dans la soute (même pleine), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin et 1 à 20 Huiles indoctrines (1 sûre, +2 à 59 %, +2 à 20 %, +10 à 15 à 0,1 %).": "Odměna QZ, připsaná přímo (bez bedny): 500 Seprom do nákladového prostoru (i když je plný), 5 Bifenon, 5 Kyhalon, 5 Tetrathrin a 1 až 20 Indoktrinačních olejů (1 zaručený, +2 s 59 %, +2 s 20 %, +10 až 15 s 0,1 %).",
     "Plus une munition au hasard : 40 000 MCB-50 (50 %), 300 UBR-100 (35 %), 15 000 UCB-100 (13 %) ou 5 000 RSB-75 (2 %), et 5 % de chance d'avoir un laser LF-4.": "Plus náhodná munice: 40 000 MCB-50 (50 %), 300 UBR-100 (35 %), 15 000 UCB-100 (13 %) nebo 5 000 RSB-75 (2 %) a 5% šance na laser LF-4.",
@@ -5020,6 +5037,8 @@ export default {
     "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.": "Tlačítka se zobrazují jen na základně tvé společnosti: přibliž se k budově, abys mohl kliknout.",
   },
   patterns: {
+    "Prochain saut dans {0}s": "Další skok za {0} s",
+    "Jump ({0}s)": "Skok ({0}s)",
     "Le spectacle commence dans {0}": "Představení začne za {0}",
     "Joyeux Noël et bonne année à toutes et à tous, merci d'être avec nous ! Retour à la base dans {0}": "Veselé Vánoce a šťastný nový rok všem, děkujeme, že jste s námi! Návrat na základnu za {0}",
     "Vous avez reçu {0} roquettes {1}": "Získal jsi {0} raket {1}",

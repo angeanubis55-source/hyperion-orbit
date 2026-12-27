@@ -27,6 +27,10 @@
 // d'artifice (portail au centre des X-2), zone de non-agression immédiate
 // après un saut, Nemesis exclusif (assemblage, modules ×1,75) et
 // Module 2.0.
+// Hors marqueur (0.847) : Carte Stellaire refaite (aperçu, trajet, 30 s
+// entre deux sauts) et couleurs / icônes de la minimap, déjà intégrées.
+// Aussi : niveaux Blacklight (17 / 24), touche M, Échap, ping de groupe,
+// alerte d'attaque, NPC du panneau, couleurs des bases.
 // Prochaine grosse mise à jour : repartir des changements APRÈS 0.838
 // (git log / diff depuis le commit qui contient ce marqueur), puis
 // remonter ce numéro. Les textes ajoutés sont aussi à traduire (SRC/I18N).
@@ -482,9 +486,9 @@ function npcTableHtml(entries) {
 }
 
 function pageMaps() {
-  const own = [["X-1, X-2", 1], ["X-3", 2], ["X-4", 3], ["X-5", 10], ["X-6, X-7", 11], ["X-8", 12]];
-  const enemy = [["X-3, X-4", 5], ["X-2", 13], ["X-5", 14], ["X-6, X-7", 15], ["X-1", 16], ["X-8", 17]];
-  const special = [["4-1, 4-2, 4-3", 8], ["4-4", 9], ["4-5", 12], ["5-2 (pirates)", 12], ["Maudite", 12], ["Galaxy Gates", "Pièces"],
+  const own = [["X-1, X-2", 1], ["X-3", 2], ["X-4", 3], ["X-5", 10], ["X-6, X-7", 11], ["X-8", 12], ["BL", 17]];
+  const enemy = [["X-3, X-4", 5], ["X-2", 13], ["X-5", 14], ["X-6, X-7", 15], ["X-1", 16], ["X-8", 17], ["BL", 24]];
+  const special = [["4-1, 4-2, 4-3", 8], ["4-4", 9], ["4-5", 12], ["5-2 (pirates)", 12], ["Maudite", 12], ["X-BL", 24], ["Galaxy Gates", "Pièces"],
     ["Low (X-3)", "Groupe 3–10"], ["QZ (X-7)", "Groupe 3–10 + 30 alliages"]];
   return [
     card("Secteurs des firmes", list([
@@ -501,9 +505,14 @@ function pageMaps() {
     card("Portails et voyage", list([
       "Vole sur un portail puis appuie sur la touche Portail.",
       "La Carte Stellaire permet de sauter directement vers une map débloquée.",
+      "La Carte Stellaire montre toutes les maps et leurs portails : clique une map pour voir son aperçu et le trajet depuis ta position.",
+      "Jump : 10 s de charge, puis 30 s d'attente avant le prochain saut. BL, LOW, QZ et 5-2 ne s'atteignent que par les portails.",
+      "Touche M (modifiable dans les options) : ouvre la Carte Stellaire. Échap annule un Jump en charge.",
+      "Le panneau de droite de la Carte Stellaire indique le niveau requis et les NPC de la carte choisie.",
       "Un niveau minimum est demandé pour certaines maps (tableau ci-contre).",
+      "Maps Blacklight : niveau 17 pour celle de ta firme, niveau 24 pour celles des autres firmes et pour la X-BL.",
       "Les Galaxy Gates s'ouvrent depuis la fenêtre Galaxy Gates une fois construites.",
-      "Sur la minimap, chaque portail de Galaxy Gate affiche sa lettre grecque : α β γ δ ε ζ κ λ ο, Χ Kronos, Ψ Hades, Ω Awakened, Θ Nosta.",
+      "Sur la minimap, la couleur du contour d'un portail indique sa destination : cyan pour les Galaxy Gates, vert pour un retour vers la base, orange pour LOW et les raccourcis, violet pour les BL, jaune pour X-BL, rose pour QZ, rouge pour les maps PvP.",
     ])),
     card("Niveau requis — ta firme", table(["Maps", "Niveau"], own.map(([m, l]) => [`<b>${m}</b>`, gold(l)]))),
     card("Niveau requis — firmes ennemies", table(["Maps", "Niveau"], enemy.map(([m, l]) => [`<b>${m}</b>`, gold(l)]))),
@@ -517,6 +526,8 @@ function pageMaps() {
       "<b>Hangar :</b> ouvre Hangars & Équipement.",
       "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.",
       "La map pirate 5-2 a son comptoir.",
+      "Sur la minimap, chaque bâtiment de base a son icône : QG, hangar, réparation, raffinerie et terminal de quêtes.",
+      "Sur la mini-carte et la Carte Stellaire, une Base de Combat est verte pour ton clan ou un allié, bleue pour ta firme, jaune pour un PNA et rouge pour un ennemi.",
       "Le BOT choisit la base de vente la plus proche (ou celle que tu imposes dans l'onglet Soute).",
     ])),
   ];
@@ -1101,7 +1112,7 @@ function pageSocial() {
       "Invite un joueur ; l'invitation expire après 15 s.",
       "Le chef (couronne) peut verrouiller les invitations et exclure un membre.",
       "Chaque carte de membre montre vaisseau, map, distance, coque, bouclier et sa cible.",
-      "Le chef peut poser un point de ralliement sur la mini-carte.",
+      "Le chef peut poser un point de rassemblement : un ping vert s'affiche sur la mini-carte des membres présents sur la même carte.",
       "Après un redémarrage ou une mise à jour du serveur, les groupes sont reconstruits automatiquement.",
     ])),
     card("Partage en groupe", list([
