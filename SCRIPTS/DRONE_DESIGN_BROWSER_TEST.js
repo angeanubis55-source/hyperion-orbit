@@ -199,7 +199,16 @@ try {
   await page.locator('[data-drone-design="d1"]').click({ delay: 30 });
   await page.keyboard.up('Control');
   assert.equal(await page.locator('.droneDesignSlot.selected').count(), 2, 'Ctrl ajoute des designs a la selection');
-  await page.locator('[data-drone-design="d0"]').dragTo(page.locator('.fitInventoryPane'), { targetPosition: { x: 5, y: 5 } });
+  // Edge headless perd parfois tout le geste (aucun mousedown ne parvient a
+  // la page) : nouvel essai tant que rien n'a bouge (selection intacte).
+  for (let attempt = 0; attempt < 4; attempt++) {
+    await page.locator('[data-drone-design="d0"]').dragTo(page.locator('.fitInventoryPane'), { targetPosition: { x: 5, y: 5 } });
+    const untouched = await page.evaluate(() => window.__droneProfileAudit.snapshot().d0.ability !== null
+      && document.querySelectorAll('.droneDesignSlot.selected').length === 2);
+    if (!untouched) break;
+    await page.mouse.up().catch(() => {});
+    await page.waitForTimeout(300);
+  }
   const returned = await page.evaluate(() => window.__droneProfileAudit.snapshot());
   assert.equal(returned.d0.ability, null); assert.equal(returned.d1.ability, null);
   assert.equal(returned.d2.ability, lastItem, 'le design non selectionne reste equipe');

@@ -107,15 +107,35 @@ test("les choix non confirmes survivent au rechargement et sont isoles par compt
   reloaded.api.enterNetMode("other-token", { ...user(), id: "other" }); reloaded.check(before);
 });
 
-test("deux flush simultanes partagent l'envoi en cours et le dernier choix reste sauvegardable", async () => {
+const saves = c => c.requests.filter(r => r.path === "/api/save");
+const waitSaves = async (c, count) => { for (let i = 0; i < 50 && saves(c).length < count; i++) await new Promise(r => setImmediate(r)); };
+
+test("deux flush simultanes : un seul envoi a la fois, le second part tout seul juste apres avec le dernier choix", async () => {
   const c = client(); c.api.enterNetMode("token", user()); c.choose(before);
-  const first = c.api.flushNetUser(); c.choose(after); const second = c.api.flushNetUser();
-  assert.equal(c.requests.filter(r => r.path === "/api/save").length, 1);
-  c.requests[0].reply(200, { ok: true, user: c.requests[0].body.user });
-  await Promise.all([first, second]); c.check(after);
-  const latest = c.api.flushNetUser(), request = c.requests.at(-1);
-  assert.equal(request.body.user.ammoActive, after.ammoActive);
-  request.reply(200, { ok: true, user: request.body.user }); await latest; c.check(after);
+  const first = c.api.flushNetUser(); c.choose(after); const second = c.api.flushNetUser(); const third = c.api.flushNetUser();
+  assert.equal(saves(c).length, 1, "jamais deux envois en meme temps");
+  saves(c)[0].reply(200, { ok: true, user: saves(c)[0].body.user });
+  await first;
+  await waitSaves(c, 2);
+  assert.equal(saves(c).length, 2, "la sauvegarde urgente repart sans attendre l'autosave");
+  const followUp = saves(c)[1];
+  assert.equal(followUp.body.user.ammoActive, after.ammoActive);
+  assert.equal(followUp.body.baseRevision, saves(c)[0].body.user.revision, "part de la revision confirmee : pas de 409");
+  followUp.reply(200, { ok: true, user: followUp.body.user });
+  const [r2, r3] = await Promise.all([second, third]);
+  assert.equal(r2.ok, true); assert.equal(r3.ok, true);
+  assert.equal(saves(c).length, 2, "les appels arrives pendant l'envoi partagent la meme suite");
+  c.check(after);
+});
+
+test("flush pendant un envoi sans nouveau changement : aucun envoi en plus", async () => {
+  const c = client(); c.api.enterNetMode("token", user()); c.choose(after);
+  const first = c.api.flushNetUser(); const second = c.api.flushNetUser();
+  saves(c)[0].reply(200, { ok: true, user: saves(c)[0].body.user });
+  assert.equal((await first).ok, true); assert.equal((await second).ok, true);
+  await waitSaves(c, 2);
+  assert.equal(saves(c).length, 1);
+  c.check(after);
 });
 
 test("une reponse recue apres deconnexion ne reactive pas l'ancien compte", async () => {

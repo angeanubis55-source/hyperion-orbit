@@ -1503,12 +1503,26 @@ function adoptServerUserScoped(user, { base, admin, reason, conflicts }) {
   }
 }
 
-async function pushNow() {
+// Sauvegarde urgente demandée pendant un envoi : une seule à la suite,
+// partagée par tous les appels arrivés pendant cet envoi.
+let followUpPush = null;
+async function pushNow({ urgent = false } = {}) {
   saveTimer = null;
   if (authoritativeWriter) { schedulePush(); return { ok: false, busy: true }; }
   if (saveInFlight) {
-    if (netActive()) schedulePush();
-    return saveInFlight;
+    if (!netActive()) return saveInFlight;
+    if (!urgent) { schedulePush(); return saveInFlight; }
+    // Urgent (achat, tirage, portail…) : part juste après l'envoi en cours,
+    // depuis sa révision confirmée, au lieu d'attendre l'autosave (~10 s).
+    if (!followUpPush) {
+      const prior = saveInFlight;
+      const next = prior.catch(() => null).then(result => {
+        if (followUpPush === next) followUpPush = null;
+        return netActive() && netHasPendingSave() ? pushNow({ urgent: true }) : result || { ok: false };
+      });
+      followUpPush = next;
+    }
+    return followUpPush;
   }
   const flight = pushSnapshot();
   saveInFlight = flight;
@@ -1596,7 +1610,7 @@ export async function flushNetUser() {
   if (saveInFlight || authoritativeWriter) flushAccountCache();
   try { clearTimeout(saveTimer); } catch {}
   saveTimer = null;
-  return pushNow();
+  return pushNow({ urgent: true });
 }
 
 export function netHasPendingSave() {

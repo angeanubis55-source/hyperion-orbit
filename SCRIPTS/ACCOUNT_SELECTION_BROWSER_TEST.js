@@ -189,11 +189,11 @@ try {
     const update = await fetch(url + "/api/save", { method: "POST", headers,
       body: JSON.stringify({ user: { ...remote, revision: remote.revision + 100, credits: remote.credits + 500 } }) });
     assert.ok(update.ok);
-    // Une sauvegarde automatique déjà en vol renvoie son propre résultat :
-    // le flush suivant part bien de l'ancienne révision (409 attendu).
-    let pushed = await flush();
-    if (pushed.status !== 409) pushed = await flush();
-    assert.equal(pushed.status, 409);
+    // Révision serveur plus récente : le flush tombe en conflit (409) puis
+    // fusionne. Si une autosave était déjà en vol, la sauvegarde urgente
+    // repart juste après depuis la révision fusionnée (réussite directe).
+    const pushed = await flush();
+    assert.ok(pushed.status === 409 || pushed.ok === true, JSON.stringify(pushed));
     const local = await readUser();
     assert.equal(local.pilotSkills.disks, beforeBuy.pilotSkills.disks - EXCHANGE_COST);
     assert.equal(local.pilotSkills.points, beforeBuy.pilotSkills.points + 1);

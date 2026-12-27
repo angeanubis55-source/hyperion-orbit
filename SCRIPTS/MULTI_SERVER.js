@@ -5,6 +5,8 @@ import { ETERNAL_INFINITE_MODE } from "../SRC/CORE/GALAXY_GATES.js";
 import { FIREWORK_TYPES, FIREWORK_FUSE_MS, FIREWORK_EXPLOSION_SPEED } from "../SRC/DATA/FIREWORKS.js";
 import { MINE_TYPES, MINE_EFFECTS, MINE_ARM_MS, MINE_TRIGGER_RADIUS, MINE_BLAST_RADIUS, MINE_LIFETIME_MS, MINE_PLACE_COOLDOWN_MS, MINE_MAX_PER_PLAYER } from "../SRC/DATA/MINES.js";
 import { createServer } from "node:http";
+import { promisify } from "node:util";
+import { brotliCompress, gzip, constants as zlibConstants } from "node:zlib";
 import { readFile, stat, mkdir, writeFile, rename } from "node:fs/promises";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, extname, join, normalize, resolve } from "node:path";
@@ -1754,6 +1756,64 @@ const mimeTypes = {
   ".woff2": "font/woff2",
 };
 
+// Compression des fichiers texte (code, styles, données) : ~5x moins
+// d'octets à chaque lancement (le code est en no-store, donc retéléchargé
+// à chaque fois). Préparée une seule fois par fichier et par version
+// (etag), puis servie depuis la mémoire.
+const COMPRESSIBLE_EXTENSIONS = new Set([".js", ".mjs", ".css", ".json", ".html", ".svg", ".txt"]);
+const COMPRESS_MIN_BYTES = 1024;
+const COMPRESSED_CACHE_MAX_BYTES = 96 * 1024 * 1024;
+const compressedCache = new Map(); // `${file}|${etag}|${encoding}` -> Promise<Buffer>
+let compressedCacheBytes = 0;
+const brotliAsync = promisify(brotliCompress);
+const gzipAsync = promisify(gzip);
+function pickContentEncoding(acceptEncoding) {
+  const accepted = new Map();
+  for (const part of String(acceptEncoding || "").toLowerCase().split(",")) {
+    const [name, ...params] = part.trim().split(";");
+    if (!name) continue;
+    const q = params.map(v => v.trim()).find(v => v.startsWith("q="));
+    accepted.set(name, q ? Number(q.slice(2)) : 1);
+  }
+  if ((accepted.get("br") ?? 0) > 0) return "br";
+  if ((accepted.get("gzip") ?? 0) > 0) return "gzip";
+  return null;
+}
+const compressedSizes = new Map(); // clé -> octets (versions prêtes)
+function dropCompressed(key) {
+  compressedCache.delete(key);
+  const size = compressedSizes.get(key);
+  if (size != null) { compressedSizes.delete(key); compressedCacheBytes -= size; }
+}
+function compressedFile(file, etag, encoding, load) {
+  const key = `${file}|${etag}|${encoding}`;
+  let job = compressedCache.get(key);
+  if (job) {
+    compressedCache.delete(key); compressedCache.set(key, job); // plus récent
+    return job;
+  }
+  // Ancienne version du même fichier : remplacée.
+  for (const old of [...compressedCache.keys()]) {
+    if (old.startsWith(`${file}|`) && old.endsWith(`|${encoding}`)) dropCompressed(old);
+  }
+  job = Promise.resolve().then(load).then(body => encoding === "br"
+    ? brotliAsync(body, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 9, [zlibConstants.BROTLI_PARAM_SIZE_HINT]: body.length } })
+    : gzipAsync(body, { level: 7 })
+  ).then(out => {
+    if (compressedCache.get(key) === job) {
+      compressedSizes.set(key, out.length);
+      compressedCacheBytes += out.length;
+      while (compressedCacheBytes > COMPRESSED_CACHE_MAX_BYTES && compressedSizes.size > 1) {
+        dropCompressed(compressedSizes.keys().next().value);
+      }
+    }
+    return out;
+  });
+  job.catch(() => dropCompressed(key));
+  compressedCache.set(key, job);
+  return job;
+}
+
 // --- Serveur unique : HTTP statique + API comptes + WebSocket ---
 const server = createServer(async (request, response) => {
   try {
@@ -1814,8 +1874,22 @@ const server = createServer(async (request, response) => {
       response.end();
       return;
     }
+    const contentType = mimeTypes[extension] || "application/octet-stream";
+    const encoding = COMPRESSIBLE_EXTENSIONS.has(extension) && info.size >= COMPRESS_MIN_BYTES
+      ? pickContentEncoding(request.headers["accept-encoding"]) : null;
+    if (COMPRESSIBLE_EXTENSIONS.has(extension)) response.setHeader("vary", "accept-encoding");
+    if (encoding) {
+      let packed = null;
+      try { packed = await compressedFile(file, etag, encoding, () => readFile(file)); } catch {}
+      if (packed) {
+        response.writeHead(200, { "content-type": contentType, "cache-control": cacheControl,
+          "content-encoding": encoding, "content-length": packed.length });
+        response.end(request.method === "HEAD" ? undefined : packed);
+        return;
+      }
+    }
     response.writeHead(200, {
-      "content-type": mimeTypes[extname(file).toLowerCase()] || "application/octet-stream",
+      "content-type": contentType,
       "cache-control": cacheControl,
     });
     response.end(request.method === "HEAD" ? undefined : await readFile(file));
