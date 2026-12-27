@@ -43008,54 +43008,80 @@ function decoyShotLife(dist, spd, fallback) {
   return Math.max(Number(fallback) || 0, (Number(dist) || 0) / Math.max(120, spd) + 0.35);
 }
 
-// Tous les tirs laser (NPC, JPC, joueur, P.E.T, clones, escortes, alliés) :
-// le tir vole en ligne droite vers le point où sera la cible à l'arrivée
-// (position actuelle + vitesse x temps restant). Cible à vitesse constante
-// -> trajet parfaitement droit dans le monde ET impact à l'heure ; si elle
-// change de cap, la visée se corrige en douceur au lieu de décrire un arc.
-// Le sprite suit le sens du vol. Renvoie false une fois arrivé (suivi
-// classique en relais si l'impact n'a pas eu lieu).
-function steerRelativeShot(b, t, dt) {
-  if (b.straightDone || !t || !Number.isFinite(t.x) || !Number.isFinite(t.y) || !(dt > 0)) return false;
-  let tw = b._rw;
-  if (!tw) {
-    const spd = Math.max(120, Number(b.spd) || Math.hypot(b.vx, b.vy) || 120);
-    const tvx = Number(t.vx), tvy = Number(t.vy);
-    tw = b._rw = {
-      t: 0,
-      dur: Math.max(0.05, Math.hypot(t.x - b.x, t.y - b.y) / spd),
-      lx: t.x, ly: t.y,
-      // Vitesse de la cible : la sienne si connue, sinon mesurée image par image.
-      vx: Number.isFinite(tvx) ? tvx : 0, vy: Number.isFinite(tvy) ? tvy : 0,
-    };
-  } else {
-    const mvx = (t.x - tw.lx) / dt, mvy = (t.y - tw.ly) / dt;
-    if (Math.hypot(mvx, mvy) < 3000) { // téléport / changement de map : ignoré
-      tw.vx = tw.vx * 0.5 + mvx * 0.5;
-      tw.vy = tw.vy * 0.5 + mvy * 0.5;
-    }
-    tw.lx = t.x; tw.ly = t.y;
-  }
-  const remaining = tw.dur - tw.t;
-  tw.t = Math.min(tw.dur, tw.t + dt);
-  if (remaining <= dt) {
-    b.vx = (t.x - b.x) / dt;
-    b.vy = (t.y - b.y) / dt;
-    b.straightDone = true;
-    b.drawAng = undefined;
-    return true;
-  }
-  const ax = t.x + tw.vx * remaining, ay = t.y + tw.vy * remaining;
-  const f = dt / remaining;
-  b.vx = (ax - b.x) * f / dt;
-  b.vy = (ay - b.y) * f / dt;
-  b.drawAng = undefined;
-  return true;
+// Tirs du joueur / P.E.T / clones / escortes / alliés : même règle que les
+// NPC (steerLineShot) : recadrés à chaque image sur le segment entre la
+// position actuelle du tireur et celle de la cible -> toujours un trait
+// droit entre les deux, que l'un, l'autre ou les deux bougent.
+// source : tireur (par défaut déduit du projectile, voir shotSourceOf).
+function steerStraightShot(b, t, dt, source) {
+  return steerLineShot(b, t, dt, b._lw ? null : (source !== undefined ? source : shotSourceOf(b)));
 }
 
-// Tirs du joueur / P.E.T / clones / escortes / alliés : même règle.
-function steerStraightShot(b, t, dt) {
-  return steerRelativeShot(b, t, dt);
+// Tireur d'un tir « joueur » (objet avec x / y, lu en direct à chaque image).
+function shotSourceOf(b) {
+  try {
+    if (b._netVisual) {
+      const ev = b._srcEv;
+      if (!ev) return null;
+      const npc = enemies.find(e => e?.hp > 0 && e._netUid === String(ev.by || ""));
+      if (npc) return npc;
+      const remote = getNetplayRemotes().get(String(ev.by || ""));
+      if (!remote || remote.dead) return null;
+      if (ev.petClone === 0 || ev.petClone === 1) {
+        return { get x() { const c = remote.tbrClones?.[ev.petClone]; return Number(c?.rx ?? c?.x); }, get y() { const c = remote.tbrClones?.[ev.petClone]; return Number(c?.ry ?? c?.y); } };
+      }
+      if (ev.petSource === true) {
+        return { get x() { return Number(remote.petrx ?? remote.petx); }, get y() { return Number(remote.petry ?? remote.pety); } };
+      }
+      return { get x() { return Number(remote.rx ?? remote.x); }, get y() { return Number(remote.ry ?? remote.y); } };
+    }
+    if (b.ownerEscortId === "pet") return petState;
+    if (b.ownerEscortId) return getEscortById(b.ownerEscortId);
+    return player.dead ? null : player;
+  } catch { return null; }
+}
+
+// Tirs des NPC et des JPC : à chaque image, le tir est recadré sur la ligne
+// entre la position ACTUELLE du tireur (bouche comprise) et celle de sa
+// cible, à l'avancement du vol, et son sprite est orienté sur cette ligne.
+// Si le tireur meurt ou disparaît, le départ reste figé à sa dernière
+// position. Renvoie false une fois arrivé (suivi classique en relais).
+function steerLineShot(b, t, dt, src) {
+  if (b.straightDone || !t || !Number.isFinite(t.x) || !Number.isFinite(t.y) || !(dt > 0)) return false;
+  let tw = b._lw;
+  if (!tw) {
+    const spd = Math.max(120, Number(b.spd) || Math.hypot(b.vx, b.vy) || 120);
+    const ok = src && Number.isFinite(src.x) && Number.isFinite(src.y);
+    tw = b._lw = {
+      src: ok ? src : null,
+      // Décalage de la bouche (et des tirs en paire) par rapport au tireur.
+      ox: ok ? b.x - src.x : 0, oy: ok ? b.y - src.y : 0,
+      sx: b.x, sy: b.y, t: 0,
+      dur: Math.max(0.05, Math.hypot(t.x - b.x, t.y - b.y) / spd),
+    };
+  }
+  const s0 = tw.src;
+  if (s0 && !(Number(s0.hp) <= 0) && !s0.dead && Number.isFinite(s0.x) && Number.isFinite(s0.y)) {
+    tw.sx = s0.x + tw.ox;
+    tw.sy = s0.y + tw.oy;
+  } else {
+    tw.src = null;
+  }
+  tw.t = Math.min(tw.dur, tw.t + dt);
+  const k = tw.t / tw.dur;
+  const lx = t.x - tw.sx, ly = t.y - tw.sy;
+  b.vx = (tw.sx + lx * k - b.x) / dt;
+  b.vy = (tw.sy + ly * k - b.y) / dt;
+  b.drawAng = Math.atan2(ly, lx);
+  if (k >= 1) { b.straightDone = true; b.drawAng = undefined; }
+  return true;
+}
+// Tireur d'un tir NPC / JPC (entité vivante, suivie pendant le vol).
+function npcShotSource(b) {
+  try {
+    if (b._srcUid) return enemies.find(e => e?.hp > 0 && e._netUid === b._srcUid) || null;
+    return b.ownerId != null ? getEnemyById(b.ownerId) : null;
+  } catch { return null; }
 }
 
 // Portée d'attaque (Polygone : portée fixée à 600 au lieu de 700).
@@ -48218,11 +48244,13 @@ function spawnNetShotVisual(ev) {
         // loin derriere des qu'il bouge.
         homing: true, visual: true, spd, sabReverse: sab,
         sabHomeBy: sab ? String(ev.by || "") : "",
+        _srcEv: { by: String(ev.by || ""), petClone: ev.petClone, petSource: ev.petSource === true },
         volleyId: netVolley, volleySize: starts.length,
         miss: netMiss, _netVisual: true,
         // Tir d'un bot JPC (uid map#jpcN) : exempté du cull capteur comme
         // les streaks rouges (le farm a lieu loin du joueur).
         _jpcVisual: /#jpc\d*$/i.test(String(ev.by || "")),
+        _srcUid: /#jpc\d*$/i.test(String(ev.by || "")) ? String(ev.by || "") : undefined,
       }, ENTITY_LIMITS.playerBullets);
     } catch { break; }
   }
@@ -55424,7 +55452,7 @@ for (let i = bullets.length - 1; i >= 0; i--) {
         }
         // Ligne droite comme le client officiel (absorbeur : tween vers la
         // position du tireur au moment du tir), suivi seulement en fin.
-        if (!steerStraightShot(b, home, dt)) {
+        if (!steerStraightShot(b, home, dt, t)) {
           const hdx = home.x - b.x, hdy = home.y - b.y;
           const hd = Math.hypot(hdx, hdy) || 1;
           const hspd = Math.max(120, Number(b.spd) || Math.hypot(b.vx, b.vy) || 120);
@@ -55439,7 +55467,7 @@ for (let i = bullets.length - 1; i >= 0; i--) {
         }
         // Ligne droite vers l'endroit où sera le vaisseau à l'arrivée
         // (SAB lent : 0,5 s), suivi seulement sur la fin du trajet.
-        if (!steerStraightShot(b, player, dt)) {
+        if (!steerStraightShot(b, player, dt, t)) {
           const pdx = player.x - b.x, pdy = player.y - b.y;
           const pd = Math.hypot(pdx, pdy) || 1;
           const pspd = Math.max(120, Number(b.spd) || Math.hypot(b.vx, b.vy) || 120);
@@ -55453,7 +55481,7 @@ for (let i = bullets.length - 1; i >= 0; i--) {
     const distance = Math.hypot(dx, dy) || 1;
     const baseSpeed = Math.max(120, Number(b.spd) || Math.hypot(b.vx, b.vy) || 120);
     const chaseSpeed = guidedChaseSpeed(baseSpeed, t.vx, t.vy);
-    if (b.isRocket || !steerStraightShot(b, t, dt)) {
+    if (b.isRocket || !(b._jpcVisual && b._srcUid ? steerLineShot(b, t, dt, b._lw ? null : npcShotSource(b)) : steerStraightShot(b, t, dt))) {
       b.vx = dx / distance * chaseSpeed;
       b.vy = dy / distance * chaseSpeed;
     }
@@ -55787,7 +55815,7 @@ for (let i = enemyBullets.length - 1; i >= 0; i--) {
       }
     } catch {}
     if (!fPos) { removeProjectile(enemyBullets, i); continue; }
-    if (!steerRelativeShot(b, fPos, dt)) {
+    if (!steerLineShot(b, fPos, dt, b._lw ? null : npcShotSource(b))) {
       const fdx = fPos.x - b.x, fdy = fPos.y - b.y;
       const fd = Math.hypot(fdx, fdy) || 1;
       const fspd = Math.max(120, b.spd || 900);
@@ -55811,7 +55839,7 @@ for (let i = enemyBullets.length - 1; i >= 0; i--) {
 
   // Le tir NPC recalcule sa direction vers sa cible.
   // Donc visuellement, il ne passe plus à côté.
-  if (bulletTarget?.hp > 0 && b.homing && (b.isRocket === true || !steerRelativeShot(b, bulletTarget, dt))) {
+  if (bulletTarget?.hp > 0 && b.homing && (b.isRocket === true || !steerLineShot(b, bulletTarget, dt, b._lw ? null : npcShotSource(b)))) {
     const dx = bulletTarget.x - b.x;
     const dy = bulletTarget.y - b.y;
     const d = Math.hypot(dx, dy) || 1;
