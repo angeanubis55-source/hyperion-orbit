@@ -30913,7 +30913,7 @@ function pushCollectableGhost(c, collected) {
     try { if (isCollectableHiddenByDisplay(c.type)) return; } catch {}
     const fx = collectableAppearFx(c);
     if (collectableFadeGhosts.length > 60) collectableFadeGhosts.shift();
-    collectableFadeGhosts.push({ c, collected: !!collected, t0: performance.now(), a0: fx.alpha, dy0: fx.dy });
+    collectableFadeGhosts.push({ c, collected: !!collected, t0: performance.now(), a0: fx.alpha, dy0: fx.dy, f0: Number(c.frameAcc) || 0 });
   } catch {}
 }
 const npcSpatialIndex = new SpatialIndex(700);
@@ -37622,7 +37622,9 @@ function drawCollectableGhosts(ox, oy) {
     const frames = Math.max(1, Number(sp.frames || sp._imgs?.length || 1));
     let boxAnimsOn = true;
     try { boxAnimsOn = GAME_SETTINGS.boxAnims !== false; } catch {}
-    const img = sp._imgs?.[boxAnimsOn ? Math.floor(Number(c.frameAcc) || 0) % frames : 0];
+    // La box continue de tourner pendant la récolte et la disparition.
+    const ghostFps = Math.max(0.01, Number(sp.fps ?? sp.speed ?? 12));
+    const img = sp._imgs?.[boxAnimsOn ? Math.floor(g.f0 + g.t * ghostFps) % frames : 0];
     if (!img || !isImgReady(img)) continue;
     let drawImg = img;
     try { const tint = seasonalBoxTint(c.type); if (tint) drawImg = tintedBox(img, tint) || img; } catch {}
