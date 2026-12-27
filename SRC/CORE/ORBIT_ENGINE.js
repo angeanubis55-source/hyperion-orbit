@@ -42962,38 +42962,23 @@ function decoyShotLife(dist, spd, fallback) {
   return Math.max(Number(fallback) || 0, (Number(dist) || 0) / Math.max(120, spd) + 0.35);
 }
 
-// Tirs NPC : le tir reste toujours sur la ligne tireur -> cible, comme le
-// client d'origine. Position = départ (bouche du tireur, qui suit le NPC
-// s'il bouge) + (cible actuelle - départ) x avancement, et le sprite est
-// orienté sur cette ligne à chaque image : quand on bouge, la ligne pivote
-// avec nous au lieu que le tir glisse de côté en gardant son angle de
-// départ. Renvoie false une fois arrivé (suivi classique en relais si
-// l'impact n'a pas eu lieu).
-function steerRelativeShot(b, t, dt, source) {
+// Tous les tirs laser (NPC, joueur, P.E.T, clones, escortes, alliés) :
+// départ figé au point de tir (le tireur qui bouge n'entraîne pas le tir,
+// sinon il décrit un arc), arrivée sur la position actuelle de la cible.
+// Position = départ + (cible actuelle - départ) x avancement : le tir reste
+// sur la ligne point de tir -> cible et file droit si la cible est immobile.
+// Le sprite est orienté sur cette ligne à chaque image (il ne garde plus
+// l'angle du départ quand la cible bouge). Renvoie false une fois arrivé
+// (suivi classique en relais si l'impact n'a pas eu lieu).
+function steerRelativeShot(b, t, dt) {
   if (b.straightDone || !t || !Number.isFinite(t.x) || !Number.isFinite(t.y) || !(dt > 0)) return false;
   let tw = b._rw;
   if (!tw) {
     const spd = Math.max(120, Number(b.spd) || Math.hypot(b.vx, b.vy) || 120);
-    let src = source !== undefined ? source : null;
-    if (source === undefined) {
-      try { src = b.ownerId != null ? getEnemyById(b.ownerId) : null; } catch { src = null; }
-    }
-    const srcOk = src && Number.isFinite(src.x) && Number.isFinite(src.y);
     tw = b._rw = {
-      src: srcOk ? src : null,
-      // Décalage de la bouche (et des tirs pairs) par rapport au tireur.
-      ox: srcOk ? b.x - src.x : 0, oy: srcOk ? b.y - src.y : 0,
       sx: b.x, sy: b.y, t: 0,
       dur: Math.max(0.05, Math.hypot(t.x - b.x, t.y - b.y) / spd),
     };
-  }
-  // Départ : suit le tireur tant qu'il est en vie, sinon reste figé.
-  const src = tw.src;
-  if (src && !(Number(src.hp) <= 0) && !src.dead && Number.isFinite(src.x) && Number.isFinite(src.y)) {
-    tw.sx = src.x + tw.ox;
-    tw.sy = src.y + tw.oy;
-  } else {
-    tw.src = null;
   }
   tw.t = Math.min(tw.dur, tw.t + dt);
   const k = tw.t / tw.dur;
@@ -43007,37 +42992,9 @@ function steerRelativeShot(b, t, dt, source) {
   return true;
 }
 
-// Tirs du joueur / P.E.T / clones / escortes / alliés : même règle que les
-// NPC, toujours sur la ligne tireur -> cible (voir steerRelativeShot).
-// source : entité d'où part le tir (suivie pendant le vol) ; par défaut
-// celle déduite du projectile (shotSourceOf).
-function steerStraightShot(b, t, dt, source) {
-  return steerRelativeShot(b, t, dt, source !== undefined ? source : shotSourceOf(b));
-}
-
-// Entité d'où part un tir « joueur » (objet avec x / y, suivi en direct).
-function shotSourceOf(b) {
-  try {
-    if (b._netVisual) {
-      const ev = b._srcEv;
-      if (!ev) return null;
-      const npc = enemies.find(e => e?.hp > 0 && e._netUid === String(ev.by || ""));
-      if (npc) return npc;
-      const remote = getNetplayRemotes().get(String(ev.by || ""));
-      if (!remote || remote.dead) return null;
-      // Position interpolée lue à chaque image via des accesseurs.
-      if (ev.petClone === 0 || ev.petClone === 1) {
-        return { get x() { const c = remote.tbrClones?.[ev.petClone]; return Number(c?.rx ?? c?.x); }, get y() { const c = remote.tbrClones?.[ev.petClone]; return Number(c?.ry ?? c?.y); } };
-      }
-      if (ev.petSource === true) {
-        return { get x() { return Number(remote.petrx ?? remote.petx); }, get y() { return Number(remote.petry ?? remote.pety); } };
-      }
-      return { get x() { return Number(remote.rx ?? remote.x); }, get y() { return Number(remote.ry ?? remote.y); } };
-    }
-    if (b.ownerEscortId === "pet") return petState;
-    if (b.ownerEscortId) return getEscortById(b.ownerEscortId);
-    return player.dead ? null : player;
-  } catch { return null; }
+// Tirs du joueur / P.E.T / clones / escortes / alliés : même règle.
+function steerStraightShot(b, t, dt) {
+  return steerRelativeShot(b, t, dt);
 }
 
 // Portée d'attaque (Polygone : portée fixée à 600 au lieu de 700).
@@ -48185,7 +48142,6 @@ function spawnNetShotVisual(ev) {
         // loin derriere des qu'il bouge.
         homing: true, visual: true, spd, sabReverse: sab,
         sabHomeBy: sab ? String(ev.by || "") : "",
-        _srcEv: { by: String(ev.by || ""), petClone: ev.petClone, petSource: ev.petSource === true },
         volleyId: netVolley, volleySize: starts.length,
         miss: netMiss, _netVisual: true,
         // Tir d'un bot JPC (uid map#jpcN) : exempté du cull capteur comme
@@ -55386,7 +55342,7 @@ for (let i = bullets.length - 1; i >= 0; i--) {
         }
         // Ligne droite comme le client officiel (absorbeur : tween vers la
         // position du tireur au moment du tir), suivi seulement en fin.
-        if (!steerStraightShot(b, home, dt, t)) {
+        if (!steerStraightShot(b, home, dt)) {
           const hdx = home.x - b.x, hdy = home.y - b.y;
           const hd = Math.hypot(hdx, hdy) || 1;
           const hspd = Math.max(120, Number(b.spd) || Math.hypot(b.vx, b.vy) || 120);
@@ -55401,7 +55357,7 @@ for (let i = bullets.length - 1; i >= 0; i--) {
         }
         // Ligne droite vers l'endroit où sera le vaisseau à l'arrivée
         // (SAB lent : 0,5 s), suivi seulement sur la fin du trajet.
-        if (!steerStraightShot(b, player, dt, t)) {
+        if (!steerStraightShot(b, player, dt)) {
           const pdx = player.x - b.x, pdy = player.y - b.y;
           const pd = Math.hypot(pdx, pdy) || 1;
           const pspd = Math.max(120, Number(b.spd) || Math.hypot(b.vx, b.vy) || 120);
