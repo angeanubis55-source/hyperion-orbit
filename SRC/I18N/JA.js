@@ -6,7 +6,7 @@
 export default {
   texts: {
     "Ouvrir / fermer la carte stellaire": "星図を開く / 閉じる",
-    "Le chef peut poser un point de rassemblement : un ping vert s'affiche sur la mini-carte des membres présents sur la même carte.": "リーダーは集合地点を設定できます：同じマップにいるメンバーのミニマップに緑のピンが表示されます。",
+    "Le chef clique sur Point de rassemblement puis sur un endroit de la carte ou de la mini-carte : un ping vert s'y affiche sur la mini-carte des membres présents sur la même carte.": "リーダーが「集合地点」を押してからマップまたはミニマップの場所をクリックすると、同じマップにいるメンバーのミニマップのその場所に緑のピンが表示されます。",
     "Touche M (modifiable dans les options) : ouvre la Carte Stellaire. Échap annule un Jump en charge.": "Mキー（オプションで変更可）：星図を開きます。Escapeでチャージ中のジャンプを取り消します。",
     "Le panneau de droite de la Carte Stellaire indique le niveau requis et les NPC de la carte choisie.": "星図の右パネルには、選択したマップの必要レベルとNPCが表示されます。",
     "Sur la mini-carte et la Carte Stellaire, une Base de Combat est verte pour ton clan ou un allié, bleue pour ta firme, jaune pour un PNA et rouge pour un ennemi.": "ミニマップと星図では、バトルステーションは自分のクランか同盟なら緑、自分の会社なら青、NAPなら黄、敵なら赤で表示されます。",

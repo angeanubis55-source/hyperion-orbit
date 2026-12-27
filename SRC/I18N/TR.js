@@ -5,7 +5,7 @@
 export default {
   texts: {
     "Ouvrir / fermer la carte stellaire": "Yıldız haritasını aç / kapat",
-    "Le chef peut poser un point de rassemblement : un ping vert s'affiche sur la mini-carte des membres présents sur la même carte.": "Lider bir toplanma noktası belirleyebilir: aynı haritadaki üyelerin mini haritasında yeşil bir ping belirir.",
+    "Le chef clique sur Point de rassemblement puis sur un endroit de la carte ou de la mini-carte : un ping vert s'y affiche sur la mini-carte des membres présents sur la même carte.": "Lider Toplanma noktası'na, ardından haritada veya mini haritada bir yere tıklar: aynı haritadaki üyelerin mini haritasında orada yeşil bir ping belirir.",
     "Touche M (modifiable dans les options) : ouvre la Carte Stellaire. Échap annule un Jump en charge.": "M tuşu (seçeneklerden değiştirilebilir): Yıldız Haritasını açar. Escape, şarj olan bir atlamayı iptal eder.",
     "Le panneau de droite de la Carte Stellaire indique le niveau requis et les NPC de la carte choisie.": "Yıldız Haritasının sağ paneli, seçilen haritanın gereken seviyesini ve NPC'lerini gösterir.",
     "Sur la mini-carte et la Carte Stellaire, une Base de Combat est verte pour ton clan ou un allié, bleue pour ta firme, jaune pour un PNA et rouge pour un ennemi.": "Mini haritada ve Yıldız Haritasında bir Savaş İstasyonu klanın veya bir müttefik için yeşil, şirketin için mavi, bir NAP için sarı, bir düşman için kırmızıdır.",

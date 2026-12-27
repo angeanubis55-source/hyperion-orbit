@@ -5,7 +5,7 @@
 export default {
   texts: {
     "Ouvrir / fermer la carte stellaire": "Otvoriť / zavrieť hviezdnu mapu",
-    "Le chef peut poser un point de rassemblement : un ping vert s'affiche sur la mini-carte des membres présents sur la même carte.": "Veliteľ môže určiť miesto zrazu: na minimape členov na tej istej mape sa objaví zelený ping.",
+    "Le chef clique sur Point de rassemblement puis sur un endroit de la carte ou de la mini-carte : un ping vert s'y affiche sur la mini-carte des membres présents sur la même carte.": "Veliteľ klikne na Miesto zrazu a potom na miesto na mape alebo minimape: na minimape členov na tej istej mape sa tam objaví zelený ping.",
     "Touche M (modifiable dans les options) : ouvre la Carte Stellaire. Échap annule un Jump en charge.": "Kláves M (dá sa zmeniť v nastaveniach): otvorí Hviezdnu mapu. Escape zruší nabíjajúci sa skok.",
     "Le panneau de droite de la Carte Stellaire indique le niveau requis et les NPC de la carte choisie.": "Pravý panel Hviezdnej mapy ukazuje požadovanú úroveň a NPC vybranej mapy.",
     "Sur la mini-carte et la Carte Stellaire, une Base de Combat est verte pour ton clan ou un allié, bleue pour ta firme, jaune pour un PNA et rouge pour un ennemi.": "Na minimape a Hviezdnej mape je Bojová stanica zelená pre tvoj klan alebo spojenca, modrá pre tvoju spoločnosť, žltá pre PNA a červená pre nepriateľa.",

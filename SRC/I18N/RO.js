@@ -5,7 +5,7 @@
 export default {
   texts: {
     "Ouvrir / fermer la carte stellaire": "Deschide / închide harta stelară",
-    "Le chef peut poser un point de rassemblement : un ping vert s'affiche sur la mini-carte des membres présents sur la même carte.": "Liderul poate stabili un punct de adunare: un ping verde apare pe miniharta membrilor aflați pe aceeași hartă.",
+    "Le chef clique sur Point de rassemblement puis sur un endroit de la carte ou de la mini-carte : un ping vert s'y affiche sur la mini-carte des membres présents sur la même carte.": "Liderul apasă Punct de adunare, apoi un loc de pe hartă sau de pe minihartă: acolo apare un ping verde pe miniharta membrilor aflați pe aceeași hartă.",
     "Touche M (modifiable dans les options) : ouvre la Carte Stellaire. Échap annule un Jump en charge.": "Tasta M (modificabilă în opțiuni): deschide Harta stelară. Escape anulează un salt în încărcare.",
     "Le panneau de droite de la Carte Stellaire indique le niveau requis et les NPC de la carte choisie.": "Panoul din dreapta al Hărții stelare arată nivelul necesar și NPC-urile hărții alese.",
     "Sur la mini-carte et la Carte Stellaire, une Base de Combat est verte pour ton clan ou un allié, bleue pour ta firme, jaune pour un PNA et rouge pour un ennemi.": "Pe minihartă și pe Harta stelară, o Stație de luptă este verde pentru clanul tău sau un aliat, albastră pentru compania ta, galbenă pentru un PNA și roșie pentru un inamic.",

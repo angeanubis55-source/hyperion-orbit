@@ -5,7 +5,7 @@
 export default {
   texts: {
     "Ouvrir / fermer la carte stellaire": "Avaa / sulje tähtikartta",
-    "Le chef peut poser un point de rassemblement : un ping vert s'affiche sur la mini-carte des membres présents sur la même carte.": "Johtaja voi asettaa kokoontumispisteen: vihreä ping näkyy samalla kartalla olevien jäsenten minikartalla.",
+    "Le chef clique sur Point de rassemblement puis sur un endroit de la carte ou de la mini-carte : un ping vert s'y affiche sur la mini-carte des membres présents sur la même carte.": "Johtaja napsauttaa Kokoontumispiste ja sitten kohtaa kartalla tai minikartalla: siihen ilmestyy vihreä ping samalla kartalla olevien jäsenten minikartalle.",
     "Touche M (modifiable dans les options) : ouvre la Carte Stellaire. Échap annule un Jump en charge.": "M-näppäin (vaihdettavissa asetuksista): avaa tähtikartan. Escape peruu latautuvan hypyn.",
     "Le panneau de droite de la Carte Stellaire indique le niveau requis et les NPC de la carte choisie.": "Tähtikartan oikea paneeli näyttää valitun kartan vaaditun tason ja NPC:t.",
     "Sur la mini-carte et la Carte Stellaire, une Base de Combat est verte pour ton clan ou un allié, bleue pour ta firme, jaune pour un PNA et rouge pour un ennemi.": "Minikartalla ja tähtikartalla taisteluasema on vihreä omalle klaanille tai liittolaiselle, sininen omalle yhtiölle, keltainen NAP:lle ja punainen viholliselle.",

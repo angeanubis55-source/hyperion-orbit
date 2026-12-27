@@ -6,7 +6,7 @@
 export default {
   texts: {
     "Ouvrir / fermer la carte stellaire": "Öppna / stäng stjärnkartan",
-    "Le chef peut poser un point de rassemblement : un ping vert s'affiche sur la mini-carte des membres présents sur la même carte.": "Ledaren kan sätta en samlingspunkt: en grön ping visas på minikartan för medlemmar på samma karta.",
+    "Le chef clique sur Point de rassemblement puis sur un endroit de la carte ou de la mini-carte : un ping vert s'y affiche sur la mini-carte des membres présents sur la même carte.": "Ledaren klickar på Samlingspunkt och sedan på en plats på kartan eller minikartan: en grön ping visas där på minikartan för medlemmar på samma karta.",
     "Touche M (modifiable dans les options) : ouvre la Carte Stellaire. Échap annule un Jump en charge.": "Tangent M (kan ändras i inställningarna): öppnar Stjärnkartan. Escape avbryter ett hopp som laddas.",
     "Le panneau de droite de la Carte Stellaire indique le niveau requis et les NPC de la carte choisie.": "Stjärnkartans högra panel visar krävd nivå och NPC:er på den valda kartan.",
     "Sur la mini-carte et la Carte Stellaire, une Base de Combat est verte pour ton clan ou un allié, bleue pour ta firme, jaune pour un PNA et rouge pour un ennemi.": "På minikartan och Stjärnkartan är en stridsstation grön för din klan eller en allierad, blå för ditt företag, gul för en NAP och röd för en fiende.",

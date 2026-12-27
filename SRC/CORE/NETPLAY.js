@@ -1024,18 +1024,38 @@ export function sendGroupKick(target) {
 export function sendGroupInviteLock(locked) {
   return sendSocialMsg({ t: "groupInviteLock", locked: locked === true });
 }
+// Ping de groupe officiel : le chef active le mode (bouton du groupe) puis
+// clique un endroit de la carte ou de la mini-carte (voir le moteur).
 let lastGroupRallyMs = 0;
-export function sendGroupRally() {
-  const sent = sendSocialMsg({ t: "groupRally" });
+let groupPingMode = false;
+function amGroupLeader() {
+  return !!(netGroup && String(netGroup.leader) === String(myId));
+}
+export function isGroupPingMode() {
+  if (groupPingMode && (!amGroupLeader() || instanceMode === true)) groupPingMode = false;
+  return groupPingMode;
+}
+export function setGroupPingMode(on) {
+  groupPingMode = on === true && amGroupLeader() && instanceMode !== true;
+  try { document.body.classList.toggle("groupPingMode", groupPingMode); } catch {}
+  return groupPingMode;
+}
+export function sendGroupRally(x, y) {
+  const px = Number(x), py = Number(y);
+  const hasPos = Number.isFinite(px) && Number.isFinite(py);
+  const sent = sendSocialMsg(hasPos ? { t: "groupRally", x: Math.round(px), y: Math.round(py) } : { t: "groupRally" });
   // Le chef voit son ping tout de suite (sans attendre l'aller-retour
   // serveur) ; l'écho du serveur qui lui revient est ignoré.
   try {
     const now = Date.now();
-    const amLeader = netGroup && String(netGroup.leader) === String(myId);
-    if (sent && amLeader && instanceMode !== true && pendingLocal && now - lastGroupRallyMs >= 1500) {
+    if (sent && amGroupLeader() && instanceMode !== true && (hasPos || pendingLocal) && now - lastGroupRallyMs >= 1500) {
       lastGroupRallyMs = now;
       if (netGroupPingInbox.length > 8) netGroupPingInbox.shift();
-      netGroupPingInbox.push({ map: currentMapId(), x: Math.round(Number(pendingLocal.x) || 0), y: Math.round(Number(pendingLocal.y) || 0) });
+      netGroupPingInbox.push({
+        map: currentMapId(),
+        x: Math.round(hasPos ? px : Number(pendingLocal.x) || 0),
+        y: Math.round(hasPos ? py : Number(pendingLocal.y) || 0),
+      });
     }
   } catch {}
   return sent;

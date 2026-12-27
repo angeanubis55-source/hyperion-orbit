@@ -153,6 +153,7 @@ import { CRAFTING_RECIPES, CRAFTING_ENABLED } from "../DATA/CRAFTING.js";
 import { getFireworkType, FIREWORK_TYPES, FIREWORK_FUSE_MS, FIREWORK_EXPLOSION_SPEED } from "../DATA/FIREWORKS.js";
 import { createFireworksShow } from "./FIREWORKS_SHOW.js";
 import { drainNetFireworkInbox, drainNetMineInbox, stepShipTurn } from "./NETPLAY.js";
+import { isGroupPingMode, setGroupPingMode, sendGroupRally } from "./NETPLAY.js";
 import { MINE_TYPES, MINE_EFFECTS, getMineType, MINE_PLACE_COOLDOWN_MS } from "../DATA/MINES.js";
 import { EXTRA_TYPES, extraStock } from "../DATA/EXTRAS.js";
 import { BOOTY_KEY_TYPES, bootyKeyForBox, bootyKeyStock, bootyBoxActiveToday } from "../DATA/BOOTY.js";
@@ -25824,6 +25825,19 @@ const INSTA_SHIELD_PACK = {
 let instaShieldImgs = [];
 let instaShieldReady = false;
 let instaShieldT = -1; // -1 = inactif
+// Animation officielle : 25 images/s (64 images = 2,56 s) avec une rotation
+// aléatoire à chaque activation. La protection, elle, dure toujours 3 s
+// (INSTA_SHIELD_PACK.dur) : l'animation se termine un peu avant.
+const INSTA_SHIELD_FPS = 25;
+let instaShieldRot = 0;
+// Image de l'animation après `elapsed` secondes : -1 une fois terminée
+// (loop = true : rejouée en boucle, pour les bulles qui durent).
+function instaShieldFrameAt(elapsed, loop = false) {
+  const frames = INSTA_SHIELD_PACK.frames || instaShieldImgs.length || 64;
+  const f = Math.floor(Math.max(0, Number(elapsed) || 0) * INSTA_SHIELD_FPS);
+  if (loop) return f % frames;
+  return f < frames ? f : -1;
+}
 
 function ensureInstaShieldLoaded() {
   if (INSTA_SHIELD_PACK._promise) return INSTA_SHIELD_PACK._promise;
@@ -25851,6 +25865,7 @@ function ensureInstaShieldLoaded() {
 // Lance le bouclier + invincibilité de 3 s à la réapparition du joueur.
 function startRespawnInstaShield() {
   instaShieldT = 0;
+  instaShieldRot = Math.random() * Math.PI * 2;
   player.invincibleT = INSTA_SHIELD_PACK.dur;
   ensureInstaShieldLoaded();
 }
@@ -26701,8 +26716,9 @@ function tickBoosters(dt) {
 function drawInstaShield() {
   if (instaShieldT < 0 || !instaShieldReady || !instaShieldImgs?.length) return;
 
-  const frames = INSTA_SHIELD_PACK.frames || instaShieldImgs.length;
-  const idx = Math.min(frames - 1, Math.floor((instaShieldT / INSTA_SHIELD_PACK.dur) * frames));
+  // Bouclier de redémarrage : animation en boucle tant qu'il tient.
+  const idx = instaShieldFrameAt(instaShieldT, restartShieldSince > 0);
+  if (idx < 0) return; // animation finie, la protection court jusqu'à 3 s
   const img = instaShieldImgs[idx];
   if (!isImgReady(img)) return;
 
@@ -26713,6 +26729,7 @@ ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.imageSmoothingQuality = "low";
     ctx.globalAlpha = 1;
+    ctx.rotate(instaShieldRot);
     ctx.drawImage(img, -w / 2, -h / 2, w, h);
     ctx.restore();
 }
@@ -29048,6 +29065,33 @@ addEventListener("blur", resetMouseBinds);
 addEventListener("pointercancel", event => {
   if (event.pointerType === "mouse") resetMouseBinds();
 });
+
+// Ping de groupe officiel : en mode ping (bouton du groupe), le prochain
+// clic sur la carte (gauche ou droit, qui ont les mêmes interactions en jeu)
+// pose le ping à cet endroit au lieu de déplacer le vaisseau. Annuler =
+// re-cliquer le bouton. Écouteurs en capture : passent avant le
+// click-to-move et avalent le relâchement du même clic.
+let groupPingSwallowUp = false;
+canvas.addEventListener("pointerdown", (e) => {
+  if (!isGroupPingMode()) return;
+  e.stopImmediatePropagation();
+  if (e.cancelable) e.preventDefault();
+  groupPingSwallowUp = true;
+  if ((e.button === 0 || e.button === 2) && started) {
+    const w = screenToWorld(e.clientX, e.clientY);
+    const wx = Math.max(0, Math.min(WORLD.w, Number(w?.x) || 0));
+    const wy = Math.max(0, Math.min(WORLD.h, Number(w?.y) || 0));
+    sendGroupRally(wx, wy);
+  }
+  setGroupPingMode(false);
+}, { capture: true, passive: false });
+for (const type of ["pointerup", "click", "auxclick"]) {
+  canvas.addEventListener(type, (e) => {
+    if (!groupPingSwallowUp) return;
+    e.stopImmediatePropagation();
+    if (type !== "pointerup") groupPingSwallowUp = false;
+  }, { capture: true });
+}
 
 // Click-to-move / Lock manuel
 canvas.style.touchAction = "none";
@@ -36565,12 +36609,15 @@ const COLLECTOR_BEAM_FRAMES = 15, COLLECTOR_BEAM_SIZE = 107;
 const COLLECTOR_BEAM_RAISE = 36;
 const COLLECTOR_BEAM_FPS = COLLECTOR_BEAM_FRAMES / Math.max(0.05, Number(COLLECTABLE_PICKUP_HOLD_SEC) || 0.2);
 // Effet indépendant de la box : démarre quand la collecte commence (joueur,
-// PET ou joueur distant), suit la box tant qu'elle existe et termine son
-// cycle complet même après sa disparition (la collecte ne dure que 0,2 s).
+// PET ou joueur distant), suit la box tant qu'elle existe puis s'efface
+// en 0,5 s après sa disparition (la collecte ne dure que 0,2 s).
 // Dessiné après TOUTES les box et avant les vaisseaux (drawCollectBeamFx).
 const collectBeamFx = new Map();
 const COLLECTOR_BEAM_CYCLE = COLLECTOR_BEAM_FRAMES / COLLECTOR_BEAM_FPS;
 const COLLECTOR_BEAM_LOOP_FPS = 24;
+// Fin de collecte officielle (CollectorBeamEffect2D) : le faisceau s'efface
+// en 0,5 s au lieu de s'arrêter net.
+const COLLECTOR_BEAM_FADE_SEC = 0.5;
 function markCollectBeam(key, wx, wy, fps = 0) {
   try {
     const img = getCachedImage(COLLECTOR_BEAM_SRC);
@@ -36601,17 +36648,16 @@ function drawCollectBeamFx(ox, oy) {
       if (boxId && collectables.some((b) => b && String(b.id) === boxId)) { collectBeamFx.delete(key); continue; }
     }
     const fxFps = fx.fps > 0 ? fx.fps : COLLECTOR_BEAM_FPS;
-    const fxCycle = COLLECTOR_BEAM_FRAMES / fxFps;
-    // Fin : collecte terminée ET cycle en cours achevé (au moins un cycle).
-    const cycles = Math.max(1, Math.ceil((fx.seen - fx.start) / fxCycle));
-    if (!animsOn || (!active && elapsed >= cycles * fxCycle) || elapsed > 30) { collectBeamFx.delete(key); continue; }
+    // Fin : box ramassée -> l'animation continue et s'efface en 0,5 s.
+    const fade = active ? 1 : 1 - Math.max(0, now - fx.seen - 0.1) / COLLECTOR_BEAM_FADE_SEC;
+    if (!animsOn || fade <= 0 || elapsed > 30) { collectBeamFx.delete(key); continue; }
     if (!ready) continue;
     const x = fx.x + ox, y = fx.y + oy - COLLECTOR_BEAM_RAISE;
     if (x < -S || y < -S || x > viewW + S || y > viewH + S) continue;
     const fi = Math.floor(elapsed * fxFps) % COLLECTOR_BEAM_FRAMES;
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
-    ctx.globalAlpha = 1;
+    ctx.globalAlpha = Math.max(0, Math.min(1, fade));
     ctx.drawImage(img, fi * S, 0, S, S, x - S / 2, y - S / 2, S, S);
     ctx.restore();
   }
@@ -42962,33 +43008,48 @@ function decoyShotLife(dist, spd, fallback) {
   return Math.max(Number(fallback) || 0, (Number(dist) || 0) / Math.max(120, spd) + 0.35);
 }
 
-// Tous les tirs laser (NPC, joueur, P.E.T, clones, escortes, alliés) :
-// départ figé au point de tir (le tireur qui bouge n'entraîne pas le tir,
-// sinon il décrit un arc), arrivée sur la position actuelle de la cible.
-// Position = départ + (cible actuelle - départ) x avancement : le tir reste
-// sur la ligne point de tir -> cible et file droit si la cible est immobile.
-// Le sprite est orienté sur cette ligne à chaque image (il ne garde plus
-// l'angle du départ quand la cible bouge). Renvoie false une fois arrivé
-// (suivi classique en relais si l'impact n'a pas eu lieu).
+// Tous les tirs laser (NPC, JPC, joueur, P.E.T, clones, escortes, alliés) :
+// le tir vole en ligne droite vers le point où sera la cible à l'arrivée
+// (position actuelle + vitesse x temps restant). Cible à vitesse constante
+// -> trajet parfaitement droit dans le monde ET impact à l'heure ; si elle
+// change de cap, la visée se corrige en douceur au lieu de décrire un arc.
+// Le sprite suit le sens du vol. Renvoie false une fois arrivé (suivi
+// classique en relais si l'impact n'a pas eu lieu).
 function steerRelativeShot(b, t, dt) {
   if (b.straightDone || !t || !Number.isFinite(t.x) || !Number.isFinite(t.y) || !(dt > 0)) return false;
   let tw = b._rw;
   if (!tw) {
     const spd = Math.max(120, Number(b.spd) || Math.hypot(b.vx, b.vy) || 120);
+    const tvx = Number(t.vx), tvy = Number(t.vy);
     tw = b._rw = {
-      sx: b.x, sy: b.y, t: 0,
+      t: 0,
       dur: Math.max(0.05, Math.hypot(t.x - b.x, t.y - b.y) / spd),
+      lx: t.x, ly: t.y,
+      // Vitesse de la cible : la sienne si connue, sinon mesurée image par image.
+      vx: Number.isFinite(tvx) ? tvx : 0, vy: Number.isFinite(tvy) ? tvy : 0,
     };
+  } else {
+    const mvx = (t.x - tw.lx) / dt, mvy = (t.y - tw.ly) / dt;
+    if (Math.hypot(mvx, mvy) < 3000) { // téléport / changement de map : ignoré
+      tw.vx = tw.vx * 0.5 + mvx * 0.5;
+      tw.vy = tw.vy * 0.5 + mvy * 0.5;
+    }
+    tw.lx = t.x; tw.ly = t.y;
   }
+  const remaining = tw.dur - tw.t;
   tw.t = Math.min(tw.dur, tw.t + dt);
-  const k = tw.t / tw.dur;
-  const lx = t.x - tw.sx, ly = t.y - tw.sy;
-  const nx = tw.sx + lx * k;
-  const ny = tw.sy + ly * k;
-  b.vx = (nx - b.x) / dt;
-  b.vy = (ny - b.y) / dt;
-  b.drawAng = Math.atan2(ly, lx);
-  if (k >= 1) { b.straightDone = true; b.drawAng = undefined; }
+  if (remaining <= dt) {
+    b.vx = (t.x - b.x) / dt;
+    b.vy = (t.y - b.y) / dt;
+    b.straightDone = true;
+    b.drawAng = undefined;
+    return true;
+  }
+  const ax = t.x + tw.vx * remaining, ay = t.y + tw.vy * remaining;
+  const f = dt / remaining;
+  b.vx = (ax - b.x) * f / dt;
+  b.vy = (ay - b.y) * f / dt;
+  b.drawAng = undefined;
   return true;
 }
 
@@ -46994,6 +47055,19 @@ mini.addEventListener("pointerdown", (e) => {
   e.stopPropagation();
   SFX.resume();
 
+  // Mode ping de groupe : le clic sur la mini-carte pose le ping à cet
+  // endroit, sans déplacer le vaisseau.
+  if (isGroupPingMode()) {
+    if ((e.button === 0 || e.button === 2) && started) {
+      const rect = mini.getBoundingClientRect();
+      const mx = rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0;
+      const my = rect.height > 0 ? (e.clientY - rect.top) / rect.height : 0;
+      sendGroupRally(Math.max(0, Math.min(1, mx)) * WORLD.w, Math.max(0, Math.min(1, my)) * WORLD.h);
+    }
+    setGroupPingMode(false);
+    return;
+  }
+
   if (!started || player.dead) return;
 
   setMoveTargetFromMiniEvent(e.clientX, e.clientY);
@@ -47407,16 +47481,18 @@ function drawJpcBotPlate(e, showBars) {
             const nowMs = (typeof performance !== "undefined" && performance.now ? performance.now() : Date.now());
             if (!Number.isFinite(Number(e._jpcIshAnimT0))) e._jpcIshAnimT0 = nowMs;
             const el = Math.max(0, (nowMs - Number(e._jpcIshAnimT0)) / 1000);
-            idx = Math.floor(el / ISH_DURATION * instaShieldImgs.length) % instaShieldImgs.length;
+            idx = instaShieldFrameAt(el, true);
           } else {
-            // Solo : ishT compte 6 → 0 → deux boucles d'anim à vitesse normale.
+            // Solo : ishT compte 6 → 0, animation à 25 i/s rejouée en boucle.
             const el = Math.max(0, 6 - Number(e.ishT || 0));
-            idx = Math.floor(el / ISH_DURATION * instaShieldImgs.length) % instaShieldImgs.length;
+            idx = instaShieldFrameAt(el, true);
           }
+          if (!Number.isFinite(e._ishRot)) e._ishRot = Math.random() * Math.PI * 2;
           const img = instaShieldImgs[Math.min(instaShieldImgs.length - 1, idx)];
           if (isImgReady(img)) {
             ctx.save();
             ctx.imageSmoothingEnabled = false;
+            ctx.rotate(e._ishRot);
             ctx.drawImage(img, -INSTA_SHIELD_PACK.w / 2, -INSTA_SHIELD_PACK.h / 2, INSTA_SHIELD_PACK.w, INSTA_SHIELD_PACK.h);
             ctx.restore();
           }
@@ -49597,13 +49673,19 @@ function drawNetplayRemotes(ox, oy) {
     try { drawRemoteRepairBots(r, pack); } catch {}
     // ISH distant : meme animation de bouclier instantane que localement.
     try {
-      if (Number(r.ishT) > 0 && instaShieldReady && instaShieldImgs?.length) {
-        const progress = clamp(1 - Number(r.ishT) / ISH_DURATION, 0, 0.999);
-        const idx = Math.min(instaShieldImgs.length - 1, Math.floor(progress * instaShieldImgs.length));
-        const shieldImg = instaShieldImgs[idx];
-        if (isImgReady(shieldImg)) {
+      const ishLeft = Number(r.ishT) || 0;
+      // Nouvelle activation (temps restant qui remonte) : rotation au hasard.
+      if (ishLeft > (Number(r._ishLast) || 0) + 0.05 || !Number.isFinite(r._ishRot)) r._ishRot = Math.random() * Math.PI * 2;
+      r._ishLast = ishLeft;
+      if (ishLeft > 0 && instaShieldReady && instaShieldImgs?.length) {
+        const idx = instaShieldFrameAt(ISH_DURATION - ishLeft);
+        const shieldImg = idx >= 0 ? instaShieldImgs[idx] : null;
+        if (shieldImg && isImgReady(shieldImg)) {
+          ctx.save();
           ctx.imageSmoothingEnabled = false;
+          ctx.rotate(r._ishRot);
           ctx.drawImage(shieldImg, -INSTA_SHIELD_PACK.w / 2, -INSTA_SHIELD_PACK.h / 2, INSTA_SHIELD_PACK.w, INSTA_SHIELD_PACK.h);
+          ctx.restore();
         }
       }
     } catch {}
@@ -52626,7 +52708,7 @@ function drawZoneStation(ox, oy) {
         try {
           if (instaShieldReady && instaShieldImgs?.length) {
             const frames = INSTA_SHIELD_PACK.frames || instaShieldImgs.length;
-            const idx = Math.min(frames - 1, Math.floor(((performance.now() / 1000) % INSTA_SHIELD_PACK.dur) / INSTA_SHIELD_PACK.dur * frames));
+            const idx = Math.min(frames - 1, instaShieldFrameAt(performance.now() / 1000, true));
             const img = instaShieldImgs[idx];
             if (isImgReady(img)) {
               ctx.save();

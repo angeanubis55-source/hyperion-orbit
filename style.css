@@ -6650,6 +6650,18 @@ html body #profileOverlay .profileHeaderTop .profileTitle, html body #profileOve
   display:grid;
   place-items:center;
 }
+/* Ping de groupe officiel : bouton jaune tant que le mode ping est actif
+   + curseur de visée sur la carte. */
+#groupWindow .groupIconBtn#groupRallyBtn.active {
+  color:#ffe14a;
+  border-color:rgba(255,215,60,.85);
+  background:rgba(120,100,20,.45);
+  box-shadow:0 0 6px rgba(255,215,60,.5);
+}
+body.groupPingMode #game,
+body.groupPingMode #miniCanvas {
+  cursor:crosshair !important;
+}
 .groupActions .groupIconBtn svg {
   width:17px;
   height:17px;

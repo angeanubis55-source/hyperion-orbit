@@ -6,7 +6,7 @@
 export default {
   texts: {
     "Ouvrir / fermer la carte stellaire": "Abrir / cerrar el mapa estelar",
-    "Le chef peut poser un point de rassemblement : un ping vert s'affiche sur la mini-carte des membres présents sur la même carte.": "El líder puede marcar un punto de reunión: aparece un ping verde en el minimapa de los miembros que están en el mismo mapa.",
+    "Le chef clique sur Point de rassemblement puis sur un endroit de la carte ou de la mini-carte : un ping vert s'y affiche sur la mini-carte des membres présents sur la même carte.": "El líder pulsa Punto de reunión y luego un lugar del mapa o del minimapa: aparece ahí un ping verde en el minimapa de los miembros que están en el mismo mapa.",
     "Touche M (modifiable dans les options) : ouvre la Carte Stellaire. Échap annule un Jump en charge.": "Tecla M (modificable en las opciones): abre el Mapa estelar. Escape cancela un salto en carga.",
     "Le panneau de droite de la Carte Stellaire indique le niveau requis et les NPC de la carte choisie.": "El panel derecho del Mapa estelar indica el nivel necesario y los NPC del mapa elegido.",
     "Sur la mini-carte et la Carte Stellaire, une Base de Combat est verte pour ton clan ou un allié, bleue pour ta firme, jaune pour un PNA et rouge pour un ennemi.": "En el minimapa y en el Mapa estelar, una Estación de batalla es verde para tu clan o un aliado, azul para tu compañía, amarilla para un PNA y roja para un enemigo.",

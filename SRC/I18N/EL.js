@@ -5,7 +5,7 @@
 export default {
   texts: {
     "Ouvrir / fermer la carte stellaire": "Άνοιγμα / κλείσιμο αστρικού χάρτη",
-    "Le chef peut poser un point de rassemblement : un ping vert s'affiche sur la mini-carte des membres présents sur la même carte.": "Ο αρχηγός μπορεί να ορίσει σημείο συγκέντρωσης: ένα πράσινο ping εμφανίζεται στον μίνι χάρτη των μελών που βρίσκονται στον ίδιο χάρτη.",
+    "Le chef clique sur Point de rassemblement puis sur un endroit de la carte ou de la mini-carte : un ping vert s'y affiche sur la mini-carte des membres présents sur la même carte.": "Ο αρχηγός πατά Σημείο συγκέντρωσης και μετά ένα σημείο του χάρτη ή του μίνι χάρτη: εκεί εμφανίζεται ένα πράσινο ping στον μίνι χάρτη των μελών που βρίσκονται στον ίδιο χάρτη.",
     "Touche M (modifiable dans les options) : ouvre la Carte Stellaire. Échap annule un Jump en charge.": "Πλήκτρο M (αλλάζει από τις ρυθμίσεις): ανοίγει τον Αστρικό χάρτη. Το Escape ακυρώνει ένα άλμα που φορτίζει.",
     "Le panneau de droite de la Carte Stellaire indique le niveau requis et les NPC de la carte choisie.": "Το δεξί πλαίσιο του Αστρικού χάρτη δείχνει το απαιτούμενο επίπεδο και τα NPC του επιλεγμένου χάρτη.",
     "Sur la mini-carte et la Carte Stellaire, une Base de Combat est verte pour ton clan ou un allié, bleue pour ta firme, jaune pour un PNA et rouge pour un ennemi.": "Στον μίνι χάρτη και στον Αστρικό χάρτη, ένας Σταθμός μάχης είναι πράσινος για τη φατρία σου ή έναν σύμμαχο, μπλε για την εταιρεία σου, κίτρινος για ένα ΣΜΕ και κόκκινος για έναν εχθρό.",

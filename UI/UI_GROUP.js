@@ -1,6 +1,6 @@
 "use strict";
 import { shouldRefreshWindow } from "../SRC/CORE/BACKGROUND_REFRESH.js";
-import { getNetGroup, drainNetGroupInviteInbox, drainNetGroupNoticeInbox, sendGroupInvite, sendGroupAccept, sendGroupDecline, sendGroupLeave, sendGroupKick, sendGroupSync, sendGroupInviteLock, sendGroupRally, netMyId, netplayStatus } from "../SRC/CORE/NETPLAY.js";
+import { getNetGroup, drainNetGroupInviteInbox, drainNetGroupNoticeInbox, sendGroupInvite, sendGroupAccept, sendGroupDecline, sendGroupLeave, sendGroupKick, sendGroupSync, sendGroupInviteLock, isGroupPingMode, setGroupPingMode, netMyId, netplayStatus } from "../SRC/CORE/NETPLAY.js";
 import { escapeHtml } from "./UI_DOM.js";
 import { getShipDesignBaseId, getShipPackById } from "../SHIP/SHIP_PACKS.js";
 
@@ -125,7 +125,12 @@ export function initGroupUI() {
   document.getElementById("groupLeaveBtn")?.addEventListener("click", () => { sendGroupLeave(); signature = ""; });
   document.getElementById("groupInviteBtn")?.addEventListener("click", () => { if (input?.disabled) return; const value = input?.value.trim(); if (value) sendGroupInvite(value); if (input) input.value = ""; });
   document.getElementById("groupInviteLockBtn")?.addEventListener("click", () => sendGroupInviteLock(!getNetGroup()?.invitesLocked));
-  document.getElementById("groupRallyBtn")?.addEventListener("click", sendGroupRally);
+  // Ping officiel : le bouton active le mode, puis un clic sur la carte ou la
+  // mini-carte pose le ping (re-clic sur le bouton = annuler).
+  const rallyBtn = document.getElementById("groupRallyBtn");
+  const syncRallyBtn = () => { try { const on = isGroupPingMode(); rallyBtn?.classList.toggle("active", on); document.body.classList.toggle("groupPingMode", on); } catch {} };
+  rallyBtn?.addEventListener("click", () => { setGroupPingMode(!isGroupPingMode()); syncRallyBtn(); });
+  setInterval(syncRallyBtn, 150);
   document.getElementById("groupKickModeBtn")?.addEventListener("click", () => { kickMode = !kickMode; renderGroup(); });
   invites.addEventListener("click", event => { const button = event.target.closest("button"); if (!button) return; if (button.dataset.accept) sendGroupAccept(); else if (button.dataset.decline) sendGroupDecline(); button.closest("[data-inv-from]")?.remove(); signature = ""; });
   members.addEventListener("click", event => { if (!kickMode) return; const card = event.target.closest("[data-kick-member]"); if (!card) return; sendGroupKick(card.dataset.kickMember); kickMode = false; renderGroup(); });

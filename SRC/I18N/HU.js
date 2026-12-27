@@ -5,7 +5,7 @@
 export default {
   texts: {
     "Ouvrir / fermer la carte stellaire": "Csillagtérkép megnyitása / bezárása",
-    "Le chef peut poser un point de rassemblement : un ping vert s'affiche sur la mini-carte des membres présents sur la même carte.": "A vezető gyülekezési pontot jelölhet ki: zöld jelzés jelenik meg az azonos térképen lévő tagok minitérképén.",
+    "Le chef clique sur Point de rassemblement puis sur un endroit de la carte ou de la mini-carte : un ping vert s'y affiche sur la mini-carte des membres présents sur la même carte.": "A vezető a Gyülekezési pontra, majd a térkép vagy a minitérkép egy pontjára kattint: ott zöld jelzés jelenik meg az azonos térképen lévő tagok minitérképén.",
     "Touche M (modifiable dans les options) : ouvre la Carte Stellaire. Échap annule un Jump en charge.": "M billentyű (a beállításokban módosítható): megnyitja a Csillagtérképet. Az Escape megszakítja a töltődő ugrást.",
     "Le panneau de droite de la Carte Stellaire indique le niveau requis et les NPC de la carte choisie.": "A Csillagtérkép jobb oldali panelje mutatja a kiválasztott térkép szükséges szintjét és NPC-it.",
     "Sur la mini-carte et la Carte Stellaire, une Base de Combat est verte pour ton clan ou un allié, bleue pour ta firme, jaune pour un PNA et rouge pour un ennemi.": "A minitérképen és a Csillagtérképen a Harci állomás zöld a klánodnak vagy szövetségesnek, kék a cégednek, sárga egy MNA-nak és piros ellenségnek.",

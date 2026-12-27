@@ -6,7 +6,7 @@
 export default {
   texts: {
     "Ouvrir / fermer la carte stellaire": "Открыть / закрыть звёздную карту",
-    "Le chef peut poser un point de rassemblement : un ping vert s'affiche sur la mini-carte des membres présents sur la même carte.": "Лидер может поставить точку сбора: у участников на той же карте на миникарте появляется зелёный сигнал.",
+    "Le chef clique sur Point de rassemblement puis sur un endroit de la carte ou de la mini-carte : un ping vert s'y affiche sur la mini-carte des membres présents sur la même carte.": "Лидер нажимает «Точка сбора», затем место на карте или миникарте: там на миникарте участников на той же карте появляется зелёный сигнал.",
     "Touche M (modifiable dans les options) : ouvre la Carte Stellaire. Échap annule un Jump en charge.": "Клавиша M (меняется в настройках): открывает Звёздную карту. Escape отменяет заряжающийся прыжок.",
     "Le panneau de droite de la Carte Stellaire indique le niveau requis et les NPC de la carte choisie.": "Правая панель Звёздной карты показывает требуемый уровень и NPC выбранной карты.",
     "Sur la mini-carte et la Carte Stellaire, une Base de Combat est verte pour ton clan ou un allié, bleue pour ta firme, jaune pour un PNA et rouge pour un ennemi.": "На миникарте и Звёздной карте боевая станция зелёная для вашего клана или союзника, синяя для вашей компании, жёлтая для ПНА и красная для врага.",

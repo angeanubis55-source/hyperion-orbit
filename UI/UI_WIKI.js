@@ -1112,7 +1112,7 @@ function pageSocial() {
       "Invite un joueur ; l'invitation expire après 15 s.",
       "Le chef (couronne) peut verrouiller les invitations et exclure un membre.",
       "Chaque carte de membre montre vaisseau, map, distance, coque, bouclier et sa cible.",
-      "Le chef peut poser un point de rassemblement : un ping vert s'affiche sur la mini-carte des membres présents sur la même carte.",
+      "Le chef clique sur Point de rassemblement puis sur un endroit de la carte ou de la mini-carte : un ping vert s'y affiche sur la mini-carte des membres présents sur la même carte.",
       "Après un redémarrage ou une mise à jour du serveur, les groupes sont reconstruits automatiquement.",
     ])),
     card("Partage en groupe", list([

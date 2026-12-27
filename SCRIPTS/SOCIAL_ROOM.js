@@ -338,7 +338,12 @@ export function handleSocialMessage(ctx, msg) {
       const now = Date.now();
       if (now - Number(rallyLast.get(me) || 0) < RALLY_MIN_MS) return true;
       rallyLast.set(me, now);
-      const ping = { t: "groupPing", from: me, map: String(d.map || ""), x: Math.round(Number(d.x) || 0), y: Math.round(Number(d.y) || 0) };
+      // Point choisi par le chef (clic sur la carte), sinon sa position.
+      const mx = Number(msg.x), my = Number(msg.y);
+      const picked = Number.isFinite(mx) && Number.isFinite(my);
+      const px = picked ? Math.max(0, Math.min(100000, mx)) : Number(d.x) || 0;
+      const py = picked ? Math.max(0, Math.min(100000, my)) : Number(d.y) || 0;
+      const ping = { t: "groupPing", from: me, map: String(d.map || ""), x: Math.round(px), y: Math.round(py) };
       for (const m of g.members) {
         try { ctx.sendTo(m, ping); } catch {}
       }
