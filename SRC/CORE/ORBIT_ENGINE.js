@@ -30880,8 +30880,6 @@ const collectables = [];
 // 50 px + fondu en 0,5 s (Quad.easeIn) ; disparue : fondu 0,4 s (Quad.easeIn).
 const collectableFadeGhosts = [];
 const BOX_FADE_IN_TIME = 0.2;
-const BOX_FRESH_DROP_TIME = 0.3;
-const BOX_FRESH_DROP_HEIGHT = 100;
 const BOX_COLLECT_DELAY = 0.3;
 const BOX_COLLECT_TIME = 0.5;
 const BOX_COLLECT_RISE = 50;
@@ -30891,17 +30889,13 @@ function boxQualityLow() {
 }
 function boxEaseOutQuad(k) { return k * (2 - k); }
 function boxEaseInQuad(k) { return k * k; }
-function boxEaseInOutQuad(k) { return k < 0.5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k); }
-// Apparition officielle : fondu 0,2 s ; une box fraîchement lâchée tombe en
-// plus de 100 px en 0,3 s. Rien d'autre (ni rebond, ni pulsation, ni halo).
+// Apparition : fondu 0,2 s sur place, sans chute (retirée à la demande).
+// Rien d'autre (ni rebond, ni pulsation, ni halo).
 function collectableAppearFx(c) {
   const t = Math.max(0, Number(c?.t) || 0);
   const alpha = t >= BOX_FADE_IN_TIME ? 1 : boxEaseOutQuad(t / BOX_FADE_IN_TIME);
-  let dy = 0;
-  if ((c?.dropUid || c?.strikeToken) && t < BOX_FRESH_DROP_TIME && !boxQualityLow()) {
-    dy = -BOX_FRESH_DROP_HEIGHT * (1 - boxEaseInOutQuad(t / BOX_FRESH_DROP_TIME));
-  }
-  return { alpha, dy };
+  // Plus de chute à l'apparition (box et cargos) : fondu seul, sur place.
+  return { alpha, dy: 0 };
 }
 function pushCollectableGhost(c, collected) {
   try {
