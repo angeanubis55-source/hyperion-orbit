@@ -3,11 +3,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { escapeHtml } from "../UI/UI_DOM.js";
+import { GROUP_BOOSTER_BONUS } from "../SRC/DATA/BOOSTERS.js";
 
-const social = readFileSync(new URL("./SOCIAL_ROOM.js", import.meta.url), "utf8").replace(/^export /gm, "");
+const social = readFileSync(new URL("./SOCIAL_ROOM.js", import.meta.url), "utf8")
+  .replace(/^import .*;\r?\n/gm, "").replace(/^export /gm, "");
 const server = readFileSync(new URL("./MULTI_SERVER.js", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const descriptor = server.slice(server.indexOf("function describePeer(pid)"), server.indexOf("function sendToPeer(pid, obj)"));
 const lifecycle = server.slice(server.indexOf("const PEER_GRACE_MS ="), server.indexOf("const boxRooms ="));
+const mapOfKeySrc = server.slice(server.indexOf("function mapOfKey(key) {"), server.indexOf("\n}", server.indexOf("function mapOfKey(key) {")) + 2);
 
 // Les vrais handlers sociaux et de présence, avec une horloge contrôlée.
 function fixture() {
@@ -18,15 +21,18 @@ function fixture() {
     room.set(id, { ws: { readyState: 1 }, state: { id, pseudo, shipId: "solace_plus", x: 1000, y: 2000,
       hpPct: 0.6, shPct: 0.3, hpMax: 1000, shMax: 500, b2: ["dmg2"], combat: "npc", targetName: "Interceptor" } });
   }
-  const context = vm.createContext({ rooms, instancePeers, Date: { now: () => now },
+  const context = vm.createContext({ rooms, instancePeers, GROUP_BOOSTER_BONUS, Date: { now: () => now },
     setTimeout: (fn, ms) => { const id = ++nextTimer; timers.set(id, { fn, at: now + ms }); return id; },
     clearTimeout: id => timers.delete(id),
     sendToPeer: (id, msg) => sent.push({ id, ...JSON.parse(JSON.stringify(msg)) }),
     findPeerByPseudo: pseudo => [...room.values()].find(e => e.state.pseudo === pseudo)?.state,
     notifyFriendPresence: () => {},
+    // Persistance des groupes (node:fs) : rien n'est écrit pendant les tests.
+    mkdirSync: () => {}, writeFileSync: () => {}, renameSync: () => {}, dirname: () => ".",
+    readFileSync: () => { throw new Error("pas de sauvegarde"); },
     removeFromAllRooms: id => { for (const r of rooms.values()) r.delete(id); instancePeers.delete(id); },
   });
-  vm.runInContext(`${social}\n${descriptor}\n${lifecycle}\nthis.api = {
+  vm.runInContext(`${social}\n${mapOfKeySrc}\n${descriptor}\n${lifecycle}\nthis.api = {
     handleSocialMessage, socialDescribeGroup, socialPeerGone, socialPeerChanged,
     describePeer, schedulePeerGrace, cancelPeerGrace
   };`, context);
@@ -82,15 +88,23 @@ test("les Galaxy Gates conservent aussi les coordonnées et les barres réelles"
   assert.equal(member.x, 1000); assert.equal(member.y, 2000);
 });
 
-test("la grâce serveur expire une seule fois, sans laisser un Pilote fantôme dans le groupe", () => {
+test("la grâce serveur expire une seule fois : vaisseau retiré à 12 s, place gardée 3 min puis dissolution", () => {
   const f = fixture(), state = f.room.get("u_b").state;
+  // Hors des 5 min qui suivent le démarrage du serveur (grâce longue de 120 s).
+  f.advance(5 * 60_000);
   f.room.get("u_b").ws.readyState = 3;
   f.api.schedulePeerGrace("u_b", { state, authed: true, accountId: "b" });
   f.advance(11999);
   const member = f.group().members.find(m => m.id === "u_b");
   assert.equal(member.pseudo, "ZbliShit"); assert.equal(member.online, false);
   f.advance(1);
-  assert.equal(f.group(), null); assert.equal(f.room.has("u_b"), false);
+  assert.equal(f.room.has("u_b"), false, "le vaisseau quitte la map à la fin des 12 s");
+  const kept = f.group().members.find(m => m.id === "u_b");
+  assert.equal(kept.pseudo, "ZbliShit"); assert.equal(kept.online, false);
+  f.advance(3 * 60_000 - 1);
+  assert.ok(f.group(), "place encore gardée juste avant 3 min");
+  f.advance(1);
+  assert.equal(f.group(), null);
   assert.equal(f.sent.at(-1).group, null, "le joueur restant reçoit la dissolution dès l'expiration");
 });
 
@@ -139,11 +153,10 @@ test("la carte de groupe affiche Hors ligne sans perdre le nom ni afficher un po
 });
 
 test("un pilote bloqué ne peut ni murmurer ni inviter (réponse identique à « hors ligne »)", () => {
-  const social2 = readFileSync(new URL("./SOCIAL_ROOM.js", import.meta.url), "utf8").replace(/^export /gm, "");
   const sent = [];
   const peers = { Jordie: { id: "u_a", pseudo: "Jordie" }, Bloque: { id: "u_b", pseudo: "Bloque" } };
   const context = vm.createContext({ Date, setTimeout, clearTimeout });
-  vm.runInContext(`${social2}\nthis.api = { handleSocialMessage };`, context);
+  vm.runInContext(`${social}\nthis.api = { handleSocialMessage };`, context);
   // u_a a bloqué u_b.
   const ctx = (id, pseudo) => ({ id, state: { pseudo }, authed: true,
     describe: pid => ({ id: pid, pseudo: pid === "u_a" ? "Jordie" : "Bloque", online: true, map: "1-1" }),

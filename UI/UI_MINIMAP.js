@@ -62,13 +62,41 @@ export function minimapIcon(name) {
   return img.complete && img.naturalWidth ? img : null;
 }
 
-// Planche d'animation officielle (25 images côte à côte, taille native).
-function drawMinimapStrip(g, name, frame, x, y, frames = 25) {
+// Version rouge d'une icône verte (canaux rouge et vert échangés), faite
+// une seule fois puis gardée en cache. Sert au ping « danger » du groupe.
+const redIconCache = new Map();
+function redMinimapIcon(name) {
+  if (redIconCache.has(name)) return redIconCache.get(name);
   const img = minimapIcon(name);
-  if (!img) return false;
+  if (!img) return null;
+  let out = null;
+  try {
+    const c = document.createElement("canvas");
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const cg = c.getContext("2d");
+    cg.drawImage(img, 0, 0);
+    const data = cg.getImageData(0, 0, c.width, c.height);
+    const px = data.data;
+    for (let i = 0; i < px.length; i += 4) {
+      const r = px[i];
+      px[i] = px[i + 1];
+      px[i + 1] = r;
+    }
+    cg.putImageData(data, 0, 0);
+    out = c;
+  } catch { out = null; }
+  if (out) redIconCache.set(name, out);
+  return out;
+}
+
+// Planche d'animation officielle (25 images côte à côte, taille native).
+function drawMinimapStrip(g, name, frame, x, y, frames = 25, red = false) {
+  const src = red ? redMinimapIcon(name) : minimapIcon(name);
+  if (!src) return false;
+  const img = red ? { naturalWidth: src.width, naturalHeight: src.height } : src;
   const fw = img.naturalWidth / frames, fh = img.naturalHeight;
   const f = Math.max(0, Math.min(frames - 1, Math.floor(frame)));
-  g.drawImage(img, f * fw, 0, fw, fh, Math.round(x - fw / 2), Math.round(y - fh / 2), fw, fh);
+  g.drawImage(src, f * fw, 0, fw, fh, Math.round(x - fw / 2), Math.round(y - fh / 2), fw, fh);
   return true;
 }
 
@@ -609,6 +637,14 @@ export function renderMinimap(context, options) {
     if (!marker || !Number.isFinite(Number(marker.x)) || !Number.isFinite(Number(marker.y))) continue;
     const mx = marker.x * scaleX;
     const my = marker.y * scaleY;
+    if (marker.danger) {
+      // Ping « danger » du groupe : même marqueur que le rassemblement
+      // (minimapmarker, 25 images par cycle), recoloré en rouge.
+      const period = Number(marker.period) > 0 ? Number(marker.period) : 0.5;
+      const elapsed = Math.max(0, (performance.now() - Number(marker.t0 || 0)) / 1000);
+      drawMinimapStrip(context, "minimapmarker", ((elapsed % period) / period) * 25, mx, my, 25, true);
+      continue;
+    }
     if (marker.strip) {
       // Ping de groupe officiel (minimapmarker) : 25 images par cycle.
       const period = Number(marker.period) > 0 ? Number(marker.period) : 0.5;

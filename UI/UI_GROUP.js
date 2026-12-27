@@ -1,6 +1,6 @@
 "use strict";
 import { shouldRefreshWindow } from "../SRC/CORE/BACKGROUND_REFRESH.js";
-import { getNetGroup, drainNetGroupInviteInbox, drainNetGroupNoticeInbox, sendGroupInvite, sendGroupAccept, sendGroupDecline, sendGroupLeave, sendGroupKick, sendGroupSync, sendGroupInviteLock, isGroupPingMode, setGroupPingMode, netMyId, netplayStatus } from "../SRC/CORE/NETPLAY.js";
+import { getNetGroup, drainNetGroupInviteInbox, drainNetGroupNoticeInbox, sendGroupInvite, sendGroupAccept, sendGroupDecline, sendGroupLeave, sendGroupKick, sendGroupSync, sendGroupInviteLock, isGroupPingMode, setGroupPingMode, getGroupPingKind, netMyId, netplayStatus } from "../SRC/CORE/NETPLAY.js";
 import { escapeHtml } from "./UI_DOM.js";
 import { getShipDesignBaseId, getShipPackById } from "../SHIP/SHIP_PACKS.js";
 
@@ -39,7 +39,7 @@ export function initGroupUI() {
     if (!shouldRefreshWindow("groupWindow")) return;
     let group = null;
     try { group = getNetGroup(); } catch {}
-    const leave = document.getElementById("groupLeaveBtn"), lock = document.getElementById("groupInviteLockBtn"), rally = document.getElementById("groupRallyBtn"), kickBtn = document.getElementById("groupKickModeBtn"), inviteBtn = document.getElementById("groupInviteBtn"), actions = document.querySelector("#groupWindow .groupActions");
+    const leave = document.getElementById("groupLeaveBtn"), lock = document.getElementById("groupInviteLockBtn"), rally = document.getElementById("groupRallyBtn"), danger = document.getElementById("groupDangerBtn"), kickBtn = document.getElementById("groupKickModeBtn"), inviteBtn = document.getElementById("groupInviteBtn"), actions = document.querySelector("#groupWindow .groupActions");
     if (!group) {
       kickMode = false;
       if (status) status.textContent = "Groupe · solo";
@@ -50,7 +50,7 @@ export function initGroupUI() {
       if (inviteBtn) inviteBtn.disabled = false;
       if (autoAcceptRow) autoAcceptRow.style.display = "";
       actions?.classList.remove("groupLeaderMode", "groupMemberMode");
-      for (const button of [leave, lock, rally, kickBtn]) if (button) button.style.display = "none";
+      for (const button of [leave, lock, rally, danger, kickBtn]) if (button) button.style.display = "none";
       return;
     }
     const leader = String(group.leader), leaderMode = myId() === leader, chief = group.members.find(member => String(member.id) === leader);
@@ -75,6 +75,7 @@ export function initGroupUI() {
     if (leave) leave.style.display = "";
     if (lock) { const label = group.invitesLocked ? "Déverrouiller les invitations" : "Verrouiller les invitations"; lock.style.display = leaderMode ? "" : "none"; lock.innerHTML = group.invitesLocked ? LOCK_CLOSED_SVG : LOCK_OPEN_SVG; lock.title = label; lock.setAttribute("aria-label", label); }
     if (rally) rally.style.display = leaderMode ? "" : "none";
+    if (danger) danger.style.display = leaderMode ? "" : "none";
     if (kickBtn) { kickBtn.style.display = leaderMode ? "" : "none"; kickBtn.classList.toggle("active", kickMode); kickBtn.textContent = kickMode ? "Clique un membre" : "Exclure"; }
     const invitesDisabled = !leaderMode && group.invitesLocked === true;
     if (input) { input.disabled = invitesDisabled; input.placeholder = invitesDisabled ? "Invitations verrouillées" : "Pseudo à inviter…"; }
@@ -126,10 +127,21 @@ export function initGroupUI() {
   document.getElementById("groupInviteBtn")?.addEventListener("click", () => { if (input?.disabled) return; const value = input?.value.trim(); if (value) sendGroupInvite(value); if (input) input.value = ""; });
   document.getElementById("groupInviteLockBtn")?.addEventListener("click", () => sendGroupInviteLock(!getNetGroup()?.invitesLocked));
   // Ping officiel : le bouton active le mode, puis un clic sur la carte ou la
-  // mini-carte pose le ping (re-clic sur le bouton = annuler).
+  // mini-carte pose le ping (re-clic sur le bouton = annuler). Deux boutons :
+  // point de rassemblement (rond vert) et danger (triangle rouge).
   const rallyBtn = document.getElementById("groupRallyBtn");
-  const syncRallyBtn = () => { try { const on = isGroupPingMode(); rallyBtn?.classList.toggle("active", on); document.body.classList.toggle("groupPingMode", on); } catch {} };
-  rallyBtn?.addEventListener("click", () => { setGroupPingMode(!isGroupPingMode()); syncRallyBtn(); });
+  const dangerBtn = document.getElementById("groupDangerBtn");
+  const syncRallyBtn = () => {
+    try {
+      const kind = getGroupPingKind();
+      rallyBtn?.classList.toggle("active", kind === "rally");
+      dangerBtn?.classList.toggle("active", kind === "danger");
+      document.body.classList.toggle("groupPingMode", !!kind);
+    } catch {}
+  };
+  const togglePing = (kind) => { setGroupPingMode(getGroupPingKind() !== kind, kind); syncRallyBtn(); };
+  rallyBtn?.addEventListener("click", () => togglePing("rally"));
+  dangerBtn?.addEventListener("click", () => togglePing("danger"));
   setInterval(syncRallyBtn, 150);
   document.getElementById("groupKickModeBtn")?.addEventListener("click", () => { kickMode = !kickMode; renderGroup(); });
   invites.addEventListener("click", event => { const button = event.target.closest("button"); if (!button) return; if (button.dataset.accept) sendGroupAccept(); else if (button.dataset.decline) sendGroupDecline(); button.closest("[data-inv-from]")?.remove(); signature = ""; });

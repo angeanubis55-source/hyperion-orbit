@@ -344,8 +344,10 @@ function relayAbilityHealFx(state, skill, msg, room, id, now) {
 //   NPC nous touchait juste avant d'entrer, 5 s après l'entrée (les tirs
 //   NPC suivants ne relancent rien).
 const ZNA_COMBAT_LOCK_MS = 5000;
-function playerZna(s, sim, now) {
-  if (!s || s.safeClaim !== true || s.pvpDead === true || !(Number(s.hp) > 0)) { if (s) s._znaPortalAt = 0; return false; }
+// Cercle protecteur où se trouve le joueur ("base" | "portal" | null), sans
+// les délais de combat de la ZNA.
+function playerShelterKind(s, sim) {
+  if (!s || s.safeClaim !== true || s.pvpDead === true || !(Number(s.hp) > 0)) return null;
   let kind = typeof sim?.safeKindAt === "function" ? sim.safeKindAt(s.x, s.y) : null;
   // Portail sans protection : maps PvP 4-1 à 4-5, ou secteur d'une autre
   // firme (x-y ennemi). Même règle que le jeu (portalProvidesSafety).
@@ -355,6 +357,11 @@ function playerZna(s, sim, now) {
     const own = { mmo: "1", eic: "2", vru: "3" }[String(s._account?.faction || "").toLowerCase()];
     if (/^4-[1-5]$/.test(map) || (sector && own && sector !== own)) kind = null;
   }
+  return kind || null;
+}
+function playerZna(s, sim, now) {
+  if (!s || s.safeClaim !== true || s.pvpDead === true || !(Number(s.hp) > 0)) { if (s) s._znaPortalAt = 0; return false; }
+  const kind = playerShelterKind(s, sim);
   if (kind !== "portal") s._znaPortalAt = 0;
   if (!kind || now < Number(s._znaAttackAt || 0) + ZNA_COMBAT_LOCK_MS) return false;
   if (kind === "base") return true;
@@ -6327,7 +6334,7 @@ setInterval(() => {
             s.safe = playerZna(s, sim, now);
             s.serverSafe = s.safe;
             const serverDead = s.pvpDead === true || !(Number(s.hp) > 0);
-            sim.setPlayer(pid, s.x, s.y, { dead: serverDead, safe: s.serverSafe, untargetableUntil: Number(s.iemUntil) || 0, cloaked: s.cloaked === true || s.cloakCpu === true, shipId: s.shipId, lockedTarget: s.lockedTarget, shPct: s.shPct, bot: s.bot === true });
+            sim.setPlayer(pid, s.x, s.y, { dead: serverDead, safe: s.serverSafe, shelter: !!playerShelterKind(s, sim), untargetableUntil: Number(s.iemUntil) || 0, cloaked: s.cloaked === true || s.cloakCpu === true, shipId: s.shipId, lockedTarget: s.lockedTarget, shPct: s.shPct, bot: s.bot === true });
           }
         }
         if (typeof sim.prunePlayers === "function") {

@@ -353,6 +353,8 @@ export class ZoneNpcSim {
       dead: f.dead === true,
       bot,
       safe: f.safe === true,
+      // Dans un cercle protecteur (portail / base), délais ZNA non compris.
+      shelter: f.shelter === true,
       shipId: String(f.shipId || prev?.shipId || ""),
       untargetableUntil: Math.max(0, Number(f.untargetableUntil) || 0),
       cloaked,
@@ -3565,6 +3567,11 @@ drainPlayerHits() {
             if (!p || p.dead) continue;
             const d = Math.hypot(Number(p.x) - e.x, Number(p.y) - e.y);
             if (d > range) continue;
+            // À l'abri (portail / base) : jamais visé par le canon, même
+            // pendant le délai de 5 s de la ZNA, sauf s'il tape lui-même
+            // le Frostfather (impact de moins de 5 s).
+            const hittingMe = String(e.lastHitBy || "") === String(pid) && nowMs - Number(e.lastHitAt || 0) <= 5000;
+            if (p.shelter === true && !hittingMe) continue;
             const ok = this.validTarget(p) || this.retaliationOpen(e, pid, nowMs);
             if (ok) pool.push({ id: String(pid), x: Number(p.x) || 0, y: Number(p.y) || 0 });
           }

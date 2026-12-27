@@ -344,6 +344,8 @@ export function handleSocialMessage(ctx, msg) {
       const px = picked ? Math.max(0, Math.min(100000, mx)) : Number(d.x) || 0;
       const py = picked ? Math.max(0, Math.min(100000, my)) : Number(d.y) || 0;
       const ping = { t: "groupPing", from: me, map: String(d.map || ""), x: Math.round(px), y: Math.round(py) };
+      // Ping « danger » (triangle rouge) ; sinon point de rassemblement.
+      if (msg.kind === "danger") ping.kind = "danger";
       for (const m of g.members) {
         try { ctx.sendTo(m, ping); } catch {}
       }

@@ -221,8 +221,8 @@ test("la régénération du pool PET serveur couvre le G-REP le plus fort", asyn
 
 test("un P.E.T distancé réapparaît à côté du vaisseau, sauf en pleine collecte", () => {
   const update = section(engine, "function updatePet(dt) {", "\nconst petCombinedFrames");
-  assert.match(update, /ownerDistance > PET_MAX_CHASE_DIST && preFetch == null\) \{\s*petState\.ready = false;/);
-  assert.ok(update.indexOf("const preFetch =") < update.indexOf("ownerDistance > PET_MAX_CHASE_DIST"), "la collecte est connue avant");
+  assert.match(update, /ownerDistance > Math\.max\(PET_MAX_CHASE_DIST, petFetchReach \+ 1500\) && preFetch == null\) \{\s*petState\.ready = false;/);
+  assert.ok(update.indexOf("const preFetch =") < update.indexOf("ownerDistance > Math.max(PET_MAX_CHASE_DIST"), "la collecte est connue avant");
   const recovery = section(engine, "function tickPetRecovery(", "\n// Carburant du REX");
   assert.doesNotMatch(recovery, /tickPetLocator/);
 });
@@ -253,6 +253,7 @@ test("une box refusée est ignorée 30 s puis retentée", () => {
     PET_GEAR_AUTOLOOT_TYPES: ["Cargo_Box"], PET_GEAR_ORE_TYPES: [], PET_GEAR_PICK_DELAY: 0.3,
     getPetProtocolPct: () => 0, applyCollectableReward: () => ({ kept: true }), SFX: { play() {} },
     takeCollectableInstance() { throw new Error("box refusée retirée"); }, collectables: [box], st, box,
+    npcCargoBoxRefused: () => false,
   };
   vm.runInNewContext(`${helpers}\n${collect}\ncollectPetBox(box, st);`, context);
   const eligible = () => vm.runInNewContext("isPetFetchEligible(box, { al: 1, ar: 0 }, 3000, 0)", context);

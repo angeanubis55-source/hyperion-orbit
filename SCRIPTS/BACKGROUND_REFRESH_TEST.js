@@ -84,19 +84,21 @@ test("chat ferme : messages conserves, annonces immediates et rattrapage borne a
     .replace(/^import .*;\r?\n/gm, "").replace(/^export /gm, "");
   const root = node("none"), listeners = new Map(), rows = [], announcements = [];
   let poll, statusWrites = 0;
-  const entries = { children: rows, querySelector: () => null, appendChild: row => rows.push(row),
+  const entries = { children: rows, querySelector: () => null, addEventListener() {}, appendChild: row => rows.push(row),
     removeChild: row => rows.splice(rows.indexOf(row), 1), scrollHeight: 100 };
   const status = { classList: { toggle() {} }, set textContent(value) { statusWrites++; } };
   const control = { addEventListener() {}, value: "" };
   const nodes = { chatWindow: root, chatEntries: entries, chatForm: control, chatInput: control, chatStatus: status };
   let inbox = Array.from({ length: 120 }, (_, i) => ({ from: i ? "Pilote" : "[ADMIN]",
     at: Date.now(), text: `message-${i}`, adminBlast: i === 0 }));
-  const c = vm.createContext({ document: { getElementById: id => nodes[id] || null, createElement: () => ({}) },
+  const c = vm.createContext({ document: { getElementById: id => nodes[id] || null, createElement: () => ({ setAttribute() {} }),
+      documentElement: { toggleAttribute() {} } },
     window: { addEventListener: (name, callback) => listeners.set(name, callback),
       dispatchEvent: event => announcements.push(event.detail.text) },
     CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options.detail; } },
     setInterval: callback => { poll = callback; }, escapeHtml: String,
     netplayStatus: () => ({ connected: false }), netMyId: () => "me", netMyPseudo: () => "Moi",
+    netMyFirmId: () => "", getMyClanTag: () => "", getClanRelation: () => "", normalizeFactionId: (id, fallback) => id || fallback,
     drainNetChatInbox: () => { const received = inbox; inbox = []; return received; } });
   vm.runInContext(policy + '\n' + source, c);
   c.setBackgroundRefresh("disabled"); c.initChatUI(); poll();

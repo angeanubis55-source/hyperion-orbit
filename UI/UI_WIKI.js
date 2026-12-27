@@ -5,7 +5,7 @@
 // (boutique, NPC, gates, minerais...) : ils suivent tout seuls les
 // changements d'équilibrage. Seuls les guides sont rédigés à la main.
 //
-// WIKI_SYNC — dernier passage complet sur le wiki : version 0.838 (24/12/2026).
+// WIKI_SYNC — dernier passage complet sur le wiki : version 0.853 (27/12/2026).
 // Couvre les patch notes jusqu'à la Version 783 : Low restructurée et
 // instanciée par groupe, QZ de groupe (Gygerim), reprise des raids et des
 // groupes après redémarrage, condition bot « Allié du groupe sous »,
@@ -27,14 +27,18 @@
 // d'artifice (portail au centre des X-2), zone de non-agression immédiate
 // après un saut, Nemesis exclusif (assemblage, modules ×1,75) et
 // Module 2.0.
-// Hors marqueur (0.847) : Carte Stellaire refaite (aperçu, trajet, 30 s
-// entre deux sauts) et couleurs / icônes de la minimap, déjà intégrées.
-// Aussi : niveaux Blacklight (17 / 24), touche M, Échap, ping de groupe,
-// alerte d'attaque, NPC du panneau, couleurs des bases.
-// Prochaine grosse mise à jour : repartir des changements APRÈS 0.838
+// 839-853 (passage du 27/12/2026) : Carte Stellaire refaite (aperçu,
+// trajet, 30 s entre deux sauts, touche M, Échap, NPC et niveau dans le
+// panneau, membres du groupe), couleurs / icônes de la minimap et des bases,
+// niveaux Blacklight (17 / 24, X-BL 24), ping de groupe posé au clic et ping
+// « danger », recharge affichée dans les slots, repères hors de portée,
+// recharge partagée des mines (20 s), collecte des box en 0,35 s,
+// Frostfather limité à 900. Le reste (Nemesis, animations, tirs, rotation)
+// est visuel et n'a pas sa place dans le wiki.
+// Prochaine grosse mise à jour : repartir des changements APRÈS 0.853
 // (git log / diff depuis le commit qui contient ce marqueur), puis
 // remonter ce numéro. Les textes ajoutés sont aussi à traduire (SRC/I18N).
-export const WIKI_SYNC_VERSION = "0.838";
+export const WIKI_SYNC_VERSION = "0.853";
 
 import { CATALOG } from "../SRC/CORE/CATALOG.js";
 import { SHIP_PACKS, MODULE_V2_SHIPS, getHullModuleMult, getShipDesignBaseId, getShipDesignIds, isRemovedShipPack } from "../SHIP/SHIP_PACKS.js";
@@ -210,6 +214,9 @@ function pageCommandes(ctx) {
       "La 3e barre (barre d'action rapide) s'ouvre avec sa touche dédiée.",
       "IEM : casse les verrouillages ennemis, retire gel et ralentissement (3 s).",
       "ISH : invulnérabilité totale pendant 3 s.",
+      "Pendant une recharge, le slot affiche le temps restant à la place de la quantité.",
+      "Cible hors de portée : 3 flèches autour de ton vaisseau indiquent sa direction.",
+      "Mines : 20 s de recharge entre deux poses, partagée entre toutes les mines.",
     ])),
   ];
 }
@@ -682,7 +689,7 @@ function pageBox() {
     card("Toutes les box", table(["", "Box", "Où", "Contenu", "BOT"], rows), { span: true, note: "Les pourcentages des bonus-box sont les chances de chaque gain (un seul par box). La colonne BOT indique la réduction quand le BOT ramasse." }),
     ...bootyBoxCards(),
     card("Ramassage", list([
-      "Clique une box pour voler dessus : elle est ramassée au contact.",
+      "Clique une box pour voler dessus, puis reste au-dessus 0,35 s, le temps de l'animation de collecte : si tu bouges avant la fin, la box n'est pas ramassée.",
       "La collecte est validée par le serveur : une box prise disparaît pour tout le monde.",
       "Les cargo-box NPC sont réservées au tueur (ou au premier à avoir verrouillé).",
       "Le P.E.T avec Auto-Loot ou Collecteur ramasse à distance.",
@@ -965,7 +972,7 @@ function pageEvenements() {
       `Du ${gold(dayAt(XMAS_START))} au ${gold(dayAt(XMAS_END))} chaque année (heure de Paris).`,
       "Les Snowborns envahissent les maps X-3 à X-8 (16 par map). Tous les 50 Snowborns détruits, 3 Frostfathers apparaissent.",
       "Mêmes statistiques et récompenses que les Curcubitors, adaptées à chaque map.",
-      "Le Frostfather tire au canon à particules électrique chaque seconde sur un joueur au hasard autour de lui (impossible à esquiver).",
+      "Le Frostfather tire au canon à particules électrique chaque seconde sur un joueur au hasard à 900 de distance maximum (impossible à esquiver).",
       "Box de Snowborn sur chaque Snowborn : crédits, munitions x2 / x3, roquettes PLT-2021 ou énergie GG.",
       "Coffre de Frostfather personnel : gros lot de crédits, X4, SAB, x3 ou énergie GG, avec une chance de clé du passe (5 % en X-8, moins sur les maps plus basses).",
       "Le contenu des box et coffres dépend de la map : 100 % en X-8, 80 % en X-7, 60 % en X-6, 40 % en X-5, 25 % en X-4, 15 % en X-3.",
@@ -1113,6 +1120,7 @@ function pageSocial() {
       "Le chef (couronne) peut verrouiller les invitations et exclure un membre.",
       "Chaque carte de membre montre vaisseau, map, distance, coque, bouclier et sa cible.",
       "Le chef clique sur Point de rassemblement puis sur un endroit de la carte ou de la mini-carte : un ping vert s'y affiche sur la mini-carte des membres présents sur la même carte.",
+      "Le chef peut aussi cliquer sur Signaler un danger puis sur un endroit de la carte ou de la mini-carte : un ping rouge y clignote 3 fois sur la mini-carte des membres présents sur la même carte.",
       "Après un redémarrage ou une mise à jour du serveur, les groupes sont reconstruits automatiquement.",
     ])),
     card("Partage en groupe", list([

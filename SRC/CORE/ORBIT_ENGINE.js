@@ -153,7 +153,7 @@ import { CRAFTING_RECIPES, CRAFTING_ENABLED } from "../DATA/CRAFTING.js";
 import { getFireworkType, FIREWORK_TYPES, FIREWORK_FUSE_MS, FIREWORK_EXPLOSION_SPEED } from "../DATA/FIREWORKS.js";
 import { createFireworksShow } from "./FIREWORKS_SHOW.js";
 import { drainNetFireworkInbox, drainNetMineInbox } from "./NETPLAY.js";
-import { isGroupPingMode, setGroupPingMode, sendGroupRally } from "./NETPLAY.js";
+import { isGroupPingMode, setGroupPingMode, sendGroupRally, getGroupPingKind } from "./NETPLAY.js";
 import { MINE_TYPES, MINE_EFFECTS, getMineType, MINE_PLACE_COOLDOWN_MS } from "../DATA/MINES.js";
 import { EXTRA_TYPES, extraStock } from "../DATA/EXTRAS.js";
 import { BOOTY_KEY_TYPES, bootyKeyForBox, bootyKeyStock, bootyBoxActiveToday } from "../DATA/BOOTY.js";
@@ -29080,7 +29080,7 @@ canvas.addEventListener("pointerdown", (e) => {
     const w = screenToWorld(e.clientX, e.clientY);
     const wx = Math.max(0, Math.min(WORLD.w, Number(w?.x) || 0));
     const wy = Math.max(0, Math.min(WORLD.h, Number(w?.y) || 0));
-    sendGroupRally(wx, wy);
+    sendGroupRally(wx, wy, getGroupPingKind());
   }
   setGroupPingMode(false);
 }, { capture: true, passive: false });
@@ -30952,17 +30952,24 @@ function boxEaseInQuad(k) { return k * k; }
 // s'efface PENDANT l'animation de collecte (sur toute la durée pour une
 // box normale, sur les 0,5 dernières secondes pour une collecte longue).
 // La collecte qui avance appelle markBoxCollectRise à chaque image ; sans
-// appel (collecte interrompue), la box revient aussitôt à sa place.
+// appel (collecte interrompue), la box redescend depuis là où elle s'est
+// arrêtée : même animation jouée à l'envers, à la même vitesse.
 function markBoxCollectRise(c, held, hold) {
   if (!c) return;
   const h = Math.max(0.001, Number(hold) || 0.2);
   const span = Math.min(h, BOX_COLLECT_TIME);
   c._riseK = Math.max(0, Math.min(1, (Number(held) - (h - span)) / span));
+  c._riseSpan = span;
   c._riseAt = performance.now();
 }
 function boxCollectRiseK(c) {
-  if (!c || !(c._riseAt > 0) || performance.now() - c._riseAt > 120) return 0;
-  return Number(c._riseK) || 0;
+  if (!c || !(c._riseAt > 0)) return 0;
+  const k = Number(c._riseK) || 0;
+  if (!(k > 0)) return 0;
+  // Pendant la collecte, la marque date de cette image (écart ~0) ; après
+  // une interruption, le temps écoulé fait redescendre la box.
+  const back = (performance.now() - c._riseAt) / 1000 / Math.max(0.001, Number(c._riseSpan) || 0.2);
+  return Math.max(0, k - back);
 }
 // Apparition : fondu 0,2 s sur place, sans chute (retirée à la demande).
 // Rien d'autre (ni rebond, ni pulsation, ni halo).
@@ -43089,6 +43096,53 @@ function steerScreenShot(b, t, dt) {
 function steerStraightShot(b, t, dt) {
   return steerScreenShot(b, t, dt);
 }
+// Tirs des NPC et des JPC : la munition reste TOUJOURS posée sur la ligne
+// entre son tireur (position actuelle) et sa cible (position actuelle).
+// Elle avance sur cette ligne à sa propre vitesse ; si l'un ou l'autre
+// bouge, la ligne bouge et la munition glisse avec elle, sans correction
+// de cap ni arc. Le sprite fait toujours face à la cible. Les tirs en paire
+// gardent leur écart latéral de départ, qui se résorbe jusqu'à l'impact.
+function steerLineShot(b, t, dt) {
+  if (b.straightDone || !t || !Number.isFinite(t.x) || !Number.isFinite(t.y) || !(dt > 0)) return false;
+  let src = null;
+  try {
+    const owner = b.ownerId != null ? getEnemyById(b.ownerId) : null;
+    if (owner && owner !== player && owner.hp > 0 && Number.isFinite(owner.x) && Number.isFinite(owner.y)) src = owner;
+  } catch {}
+  let ln = b._ln;
+  if (!ln) {
+    const sx0 = src ? src.x : b.x, sy0 = src ? src.y : b.y;
+    const L0 = Math.hypot(t.x - sx0, t.y - sy0) || 1;
+    const ux0 = (t.x - sx0) / L0, uy0 = (t.y - sy0) / L0;
+    const rx = b.x - sx0, ry = b.y - sy0;
+    ln = b._ln = {
+      spd: Math.max(120, Number(b.spd) || Math.hypot(b.vx, b.vy) || 900),
+      trav: Math.max(0, rx * ux0 + ry * uy0), // bouche du canon
+      side: -rx * uy0 + ry * ux0, // écart latéral (tirs en paire)
+      sx: sx0, sy: sy0,
+    };
+  }
+  // Tireur détruit ou disparu : la ligne part de sa dernière position.
+  if (src) { ln.sx = src.x; ln.sy = src.y; }
+  const dx = t.x - ln.sx, dy = t.y - ln.sy;
+  const L = Math.hypot(dx, dy);
+  ln.trav += ln.spd * dt;
+  let nx, ny;
+  if (L < 1 || ln.trav >= L) {
+    nx = t.x; ny = t.y;
+    b.straightDone = true;
+    b.drawAng = undefined;
+  } else {
+    const ux = dx / L, uy = dy / L;
+    const k = Math.max(0, 1 - ln.trav / L);
+    nx = ln.sx + ux * ln.trav - uy * ln.side * k;
+    ny = ln.sy + uy * ln.trav + ux * ln.side * k;
+    b.drawAng = Math.atan2(t.y - ny, t.x - nx);
+  }
+  b.vx = (nx - b.x) / dt;
+  b.vy = (ny - b.y) / dt;
+  return true;
+}
 
 // Portée d'attaque (Polygone : portée fixée à 600 au lieu de 700).
 function formationRangeOverride() {
@@ -47094,7 +47148,7 @@ mini.addEventListener("pointerdown", (e) => {
       const rect = mini.getBoundingClientRect();
       const mx = rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0;
       const my = rect.height > 0 ? (e.clientY - rect.top) / rect.height : 0;
-      sendGroupRally(Math.max(0, Math.min(1, mx)) * WORLD.w, Math.max(0, Math.min(1, my)) * WORLD.h);
+      sendGroupRally(Math.max(0, Math.min(1, mx)) * WORLD.w, Math.max(0, Math.min(1, my)) * WORLD.h, getGroupPingKind());
     }
     setGroupPingMode(false);
     return;
@@ -47325,13 +47379,15 @@ function drawMinimap() {
     const curMap = String(window.__CURRENT_MAP_ID__ || "").toLowerCase();
     for (const ping of drainNetGroupPingInbox()) {
       if (String(ping.map).toLowerCase() !== curMap) continue;
-      groupMinimapPings.push({ x: ping.x, y: ping.y, t0: nowMs });
+      groupMinimapPings.push({ x: ping.x, y: ping.y, t0: nowMs, danger: ping.kind === "danger" });
       if (groupMinimapPings.length > 6) groupMinimapPings.shift();
     }
     for (let i = groupMinimapPings.length - 1; i >= 0; i--) {
       const ping = groupMinimapPings[i];
       if (nowMs - ping.t0 >= GROUP_PING_PERIOD_SEC * GROUP_PING_CYCLES * 1000) { groupMinimapPings.splice(i, 1); continue; }
-      petLocatorMarkers.push({ x: ping.x, y: ping.y, strip: "minimapmarker", period: GROUP_PING_PERIOD_SEC, t0: ping.t0 });
+      petLocatorMarkers.push(ping.danger
+        ? { x: ping.x, y: ping.y, danger: true, period: GROUP_PING_PERIOD_SEC, t0: ping.t0 }
+        : { x: ping.x, y: ping.y, strip: "minimapmarker", period: GROUP_PING_PERIOD_SEC, t0: ping.t0 });
     }
   } catch {}
   // GG d'hiver : convoi (point vert 4x4, comme les NPC mais plus gros).
@@ -55847,7 +55903,7 @@ for (let i = enemyBullets.length - 1; i >= 0; i--) {
       }
     } catch {}
     if (!fPos) { removeProjectile(enemyBullets, i); continue; }
-    if (!steerScreenShot(b, fPos, dt)) {
+    if (!steerLineShot(b, fPos, dt)) {
       const fdx = fPos.x - b.x, fdy = fPos.y - b.y;
       const fd = Math.hypot(fdx, fdy) || 1;
       const fspd = Math.max(120, b.spd || 900);
@@ -55869,9 +55925,8 @@ for (let i = enemyBullets.length - 1; i >= 0; i--) {
     : (b.target === "jpc" || b.target === "npc") ? getEnemyById(b.targetId)
     : player;
 
-  // Le tir NPC recalcule sa direction vers sa cible.
-  // Donc visuellement, il ne passe plus à côté.
-  if (bulletTarget?.hp > 0 && b.homing && (b.isRocket === true || !steerScreenShot(b, bulletTarget, dt))) {
+  // Le tir NPC reste sur la ligne tireur -> cible (steerLineShot).
+  if (bulletTarget?.hp > 0 && b.homing && (b.isRocket === true || !steerLineShot(b, bulletTarget, dt))) {
     const dx = bulletTarget.x - b.x;
     const dy = bulletTarget.y - b.y;
     const d = Math.hypot(dx, dy) || 1;

@@ -44,6 +44,7 @@ function harness() {
     damagePlayerLayers, playerPilotMults: () => ({ evade: 0, tough: 0 }), resetRepairCooldown: noop,
     attackerPenetration: () => 0, absorbPetLinkDamage: amount => amount, addPlayerCombatFloat: noop,
     die: () => { context.player.dead = true; },
+    DMG_FLOAT_TAKEN: 'taken', ETERNAL_INFINITE_MODE: false, gamepadMovement: () => null, worldUiScale: () => 1,
   });
   vm.runInContext(functions, context);
   return { context, messages, sounds, changes, timers };

@@ -233,7 +233,7 @@ function engineBot(walls, start, goal, npc = null) {
     WORLD: { w: 4000, h: 4000 }, attackActive: !!npc, enemies: npc ? [npc] : [],
     Target: { get: () => npc, clear: () => {} }, botNpcHasLockKey: (e, key) => e.id === key,
     botNpcInWall: () => false, botNpcBanWall: () => { context.banned = true; },
-    stopAttack: () => { context.attackActive = false; }, computeBotWallMove, playerSlowMult,
+    stopAttack: () => { context.attackActive = false; }, computeBotWallMove, playerSlowMult, botNavWalls: () => walls,
   });
   const lockFrom = source.indexOf("function isPlayerMovementLocked("), lockTo = source.indexOf("\n}", lockFrom);
   const portalFrom = source.indexOf("function isPortalJumpInProgress("), portalTo = source.indexOf("\n}", portalFrom);
@@ -329,6 +329,9 @@ function botProfileContext(saved = {}) {
   let stored = JSON.stringify(saved);
   const context = vm.createContext({
     BOT_STORE_KEY: "bot-test", BOT_TAB_LEGACY: {}, BOT_AMMO_IDS: [],
+    botGgGateIds: () => ["alpha", "beta", "gamma", "eternal", "zeta", "kappa", "hades"],
+    botCeHeld: () => "", isLowRaidMap: () => false, isLowRaidRunning: () => false, isHadesRaid: () => false,
+    extraCount: () => 99, botTickGgRepair: () => false, botMapLabel: (id) => String(id || ""), isQzRaid: () => false, isLowMapOnly: () => false,
     document: { querySelector: () => null },
     localStorage: { getItem: () => stored, setItem: (key, value) => { stored = value; } },
     // Horloge réglable (context.now) : délais du camouflage et maintien de profil.
@@ -423,13 +426,15 @@ test("le vrai tick passe entre exploration, navigation et fuite puis reprend la 
 function autoCloakContext() {
   const { context: c, source } = botProfileContext();
   Object.assign(c.Bot, { active: true, skillCloak: true, manualT: 0, lastNpcKey: 'local:7' });
-  const user = { credits: 60000 };
+  const user = { credits: 60000, extras: { cloak: 2 } };
   Object.assign(c, { started: true, player: { dead: false, credits: 60000, cpuCloak: false },
     cloakCd: 0, CPU_CLOAK_COST: 30000, CPU_CLOAK_COOLDOWN: 1, enemies: [],
     window: { __CURRENT_MAP_ID__: '1-7' }, currentMapId: () => '1-7', isPlayerCloaked: () => false,
     isPlayerCpuCloaked: () => c.player.cpuCloak === true, persistCpuCloak: () => {},
     account: { user }, getCurrentUserFull: () => user, markProgressDirty: () => {},
-    purchases: [], noteNetPurchase: amount => c.purchases.push(amount),
+    // Le camouflage consomme 1 CL04K-XL du stock (plus de crédits) : purchases = unités envoyées au serveur.
+    purchases: [], sendExtraUse: key => c.purchases.push(key), noExtraNotice: () => {},
+    extraCount: key => Math.max(0, Math.floor(Number(user.extras?.[key]) || 0)),
     notifications: [], showNotification: message => c.notifications.push(message), updateSkillUI: () => {},
     stopAttack: () => { c.attackStopped = true; }, botLog: message => { c.lastLog = message; },
   });
@@ -437,7 +442,8 @@ function autoCloakContext() {
   const auto = source.slice(source.indexOf('function botQueueCloakAfterKill('), source.indexOf('function tickBot('));
   const cpu = source.slice(source.indexOf('function toggleCpuCloak('), source.indexOf('function activatePoliceCloak('));
   const cloakMaps = source.slice(source.indexOf('const NO_CLOAK_MAPS ='), source.indexOf('function stripCloakForNoCloakMap('));
-  vm.runInContext(cloakMaps + locks + auto + cpu, c);
+  const spend = source.slice(source.indexOf('function spendExtraLocal('), source.indexOf('function extraLabel('));
+  vm.runInContext(cloakMaps + locks + auto + cpu + spend, c);
   return c;
 }
 
@@ -450,10 +456,10 @@ test('camouflage bot : mort confirmee de la cible, une seule activation et un se
   assert.equal(c.player.cpuCloak, false); assert.deepEqual(c.purchases, []);
   c.now += 1000;
   assert.equal(c.botTickAutoCloak(), true);
-  assert.equal(c.player.cpuCloak, true); assert.equal(c.player.credits, 30000);
-  assert.equal(c.account.user.credits, 30000); assert.deepEqual(c.purchases, [30000]);
+  assert.equal(c.player.cpuCloak, true); assert.equal(c.player.credits, 60000);
+  assert.equal(c.account.user.extras.cloak, 1); assert.deepEqual(c.purchases, ['cloak']);
   c.botQueueCloakAfterKill(npc); c.botTickAutoCloak();
-  assert.equal(c.player.cpuCloak, true); assert.deepEqual(c.purchases, [30000]);
+  assert.equal(c.player.cpuCloak, true); assert.deepEqual(c.purchases, ['cloak']);
 });
 
 test('camouflage bot : attend la recharge du CPU sans payer ni spammer de messages', () => {
@@ -461,9 +467,9 @@ test('camouflage bot : attend la recharge du CPU sans payer ni spammer de messag
   c.botQueueCloakAfterKill({ id: 7, hp: 0 });
   c.now += 1000;
   for (let i = 0; i < 20; i++) assert.equal(c.botTickAutoCloak(), true);
-  assert.equal(c.player.credits, 60000); assert.deepEqual(c.notifications, []);
+  assert.equal(c.account.user.extras.cloak, 2); assert.deepEqual(c.notifications, []);
   c.cloakCd = 0; c.botTickAutoCloak();
-  assert.equal(c.player.credits, 30000); assert.equal(c.Bot.cloakPendingMap, null);
+  assert.equal(c.account.user.extras.cloak, 1); assert.equal(c.Bot.cloakPendingMap, null);
 });
 
 test('camouflage bot : ignore NPC vivants, autres cibles, predictions serveur et retraits sans mort', () => {
@@ -480,14 +486,14 @@ test('camouflage bot : la reapparition du meme NPC reseau permet une nouvelle ac
   c.Bot.lastNpcKey = 'net:shared:1'; c.botQueueCloakAfterKill(npc); c.now += 1000; c.botTickAutoCloak();
   c.player.cpuCloak = false; npc._netSeq = 2; c.Bot.lastNpcKey = 'net:shared:2';
   c.botQueueCloakAfterKill(npc); c.now += 1000; c.botTickAutoCloak();
-  assert.deepEqual(c.purchases, [30000, 30000]); assert.equal(c.player.credits, 0);
+  assert.deepEqual(c.purchases, ['cloak', 'cloak']); assert.equal(c.account.user.extras.cloak, 0);
 });
 
-test('camouflage bot : pas de debit si deja camoufle, pauvre, mort, arrete ou sur une autre carte', () => {
-  for (const condition of ['cloaked', 'credits', 'dead', 'stopped', 'disabled', 'map']) {
+test('camouflage bot : pas de debit si deja camoufle, sans stock, mort, arrete ou sur une autre carte', () => {
+  for (const condition of ['cloaked', 'stock', 'dead', 'stopped', 'disabled', 'map']) {
     const c = autoCloakContext(); c.botQueueCloakAfterKill({ id: 7, hp: 0 });
     if (condition === 'cloaked') c.player.cpuCloak = true;
-    if (condition === 'credits') c.player.credits = 29999;
+    if (condition === 'stock') c.account.user.extras.cloak = 0;
     if (condition === 'dead') c.player.dead = true;
     if (condition === 'stopped') c.Bot.active = false;
     if (condition === 'disabled') c.Bot.skillCloak = false;
@@ -533,15 +539,15 @@ test('camouflage reparation : attend le CPU en continuant la fuite, puis un seul
   assert.equal(c.player.cpuCloak, false); assert.deepEqual(c.purchases, []);
   assert.deepEqual(c.notifications, []);
   c.cloakCd = 0; c.tickBot(1 / 60);
-  assert.equal(c.player.cpuCloak, true); assert.equal(c.account.user.credits, 30000);
+  assert.equal(c.player.cpuCloak, true); assert.equal(c.account.user.extras.cloak, 1);
   assert.equal(c.Bot.fleeCloakUsed, true);
   c.player.cpuCloak = false; // IEM ou Mindfire : pas d'achat en boucle.
   for (let i = 0; i < 20; i++) c.tickBot(1 / 60);
-  assert.deepEqual(c.purchases, [30000]);
+  assert.deepEqual(c.purchases, ['cloak']);
   c.player.hp = 50; c.tickBot(1 / 60);
   assert.equal(c.Bot.fleeing, false); assert.equal(c.Bot.fleeCloakUsed, false);
   c.player.hp = 20; c.tickBot(1 / 60);
-  assert.equal(c.player.cpuCloak, true); assert.deepEqual(c.purchases, [30000, 30000]);
+  assert.equal(c.player.cpuCloak, true); assert.deepEqual(c.purchases, ['cloak', 'cloak']);
 });
 
 test('camouflage reparation : deja camoufle, pas de paiement ni de desactivation', () => {
@@ -555,13 +561,13 @@ test('camouflage reparation : deja camoufle, pas de paiement ni de desactivation
   }
 });
 
-test('camouflage reparation : aucun achat hors reparation ou si desactive, pauvre, mort ou arrete', () => {
-  for (const condition of ['disabled', 'no-flee', 'healthy', 'credits', 'dead', 'stopped', 'manual']) {
+test('camouflage reparation : aucun achat hors reparation ou si desactive, sans stock, mort ou arrete', () => {
+  for (const condition of ['disabled', 'no-flee', 'healthy', 'stock', 'dead', 'stopped', 'manual']) {
     const c = repairCloakContext();
     if (condition === 'disabled') c.Bot.fleeCloak = false;
     if (condition === 'no-flee') c.Bot.flee = false;
     if (condition === 'healthy') c.player.hp = 100;
-    if (condition === 'credits') c.player.credits = 29999;
+    if (condition === 'stock') c.account.user.extras.cloak = 0;
     if (condition === 'dead') c.player.dead = true;
     if (condition === 'stopped') c.Bot.active = false;
     if (condition === 'manual') c.Bot.manualT = 9999;
@@ -604,6 +610,7 @@ function botTargetingContext() {
     botEngageRange: () => 600,
     cancelCollectableTarget: () => { c.collectableTargetId = null; },
     spatialCollectablesNear: () => c.collectables,
+    bootyBoxLocked: () => false, collectHoldFor: () => 0.35,
     dist2: (ax, ay, bx, by) => (ax - bx) ** 2 + (ay - by) ** 2,
     clamp: (v, min, max) => Math.max(min, Math.min(max, v)),
   });
