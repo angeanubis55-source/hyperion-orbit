@@ -13119,7 +13119,8 @@ body #profileOverlay #panel_shop .shopLayout {
 #ammoBar .abilityActionSlot.cdVeil, #ammoBar .abilityQuickAction.cdVeil {
   --cd-edge:rgba(180,120,255,.9);
 }
-#ammoBar .abilityActionSlot .abilityCd, #ammoBar .abilityQuickAction .abilityCd {
+#ammoBar .abilityActionSlot .abilityCd, #ammoBar .abilityQuickAction .abilityCd,
+#ammoBar .formationActionSlot .formationCd, #ammoBar .formationQuickAction .formationCd {
   position:absolute;
   left:0;
   right:0;
@@ -13132,11 +13133,23 @@ body #profileOverlay #panel_shop .shopLayout {
   color:#eaffff;
   text-shadow:0 0 4px #000,0 0 4px #000;
 }
-#ammoBar .abilityActionSlot.cdVeil .abilityCd, #ammoBar .abilityQuickAction.cdVeil .abilityCd {
+#ammoBar .abilityActionSlot.cdVeil .abilityCd, #ammoBar .abilityQuickAction.cdVeil .abilityCd,
+#ammoBar .formationActionSlot.cdVeil .formationCd, #ammoBar .formationQuickAction.cdVeil .formationCd {
   display:block;
 }
 #ammoBar [data-ammo="x6"].x6Ready {
   animation:x6ReadyFlash .45s ease-out;
+}
+#ammoBar [data-ammo="rcb"].x6Ready {
+  animation:rcbReadyFlash .45s ease-out;
+}
+@keyframes rcbReadyFlash{
+  35%{
+    border-color:color-mix(in srgb, var(--c) 85%, white);
+    background:color-mix(in srgb, var(--c) 38%, rgba(255,255,255,.08));
+    box-shadow:0 0 18px 3px rgba(200,60,255,.8),
+      0 0 0 2px color-mix(in srgb, var(--c) 45%, transparent) inset;
+  }
 }
 @keyframes x6ReadyFlash{
   35%{

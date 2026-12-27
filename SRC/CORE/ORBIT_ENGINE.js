@@ -153,7 +153,7 @@ import { CRAFTING_RECIPES, CRAFTING_ENABLED } from "../DATA/CRAFTING.js";
 import { getFireworkType, FIREWORK_TYPES, FIREWORK_FUSE_MS, FIREWORK_EXPLOSION_SPEED } from "../DATA/FIREWORKS.js";
 import { createFireworksShow } from "./FIREWORKS_SHOW.js";
 import { drainNetFireworkInbox, drainNetMineInbox, stepShipTurn } from "./NETPLAY.js";
-import { MINE_TYPES, MINE_EFFECTS, getMineType } from "../DATA/MINES.js";
+import { MINE_TYPES, MINE_EFFECTS, getMineType, MINE_PLACE_COOLDOWN_MS } from "../DATA/MINES.js";
 import { EXTRA_TYPES, extraStock } from "../DATA/EXTRAS.js";
 import { BOOTY_KEY_TYPES, bootyKeyForBox, bootyKeyStock, bootyBoxActiveToday } from "../DATA/BOOTY.js";
 import { TECH_TYPES, techStock } from "../DATA/TECHS.js";
@@ -3027,7 +3027,7 @@ function activateSap() {
   }
   const d2 = dist2(player.x, player.y, t.x, t.y);
   if (d2 > playerRange * playerRange) {
-    showNotification("Cible hors de portée.", 1.5, "error");
+    if (outOfRangeThrottle()) showOutOfRangeMarkers(t, "misc");
     return;
   }
   player.sapTarget = t;
@@ -3721,7 +3721,7 @@ function activateShl() {
     return;
   }
   if (shlOutOfRange(tgt)) {
-    showNotification("Lien : cible hors de portée", 2.5, "error");
+    if (outOfRangeThrottle()) showOutOfRangeMarkers(tgt, "misc");
     return;
   }
   player.shlT = SHL_DURATION;
@@ -4137,7 +4137,7 @@ function tartFireBurst(count) {
     return false;
   }
   if (dist2(player.x, player.y, t.x, t.y) > playerRange * playerRange) {
-    showNotification("Cible hors de portée.", 1.5, "error");
+    if (outOfRangeThrottle()) showOutOfRangeMarkers(t, "misc");
     return false;
   }
   // ZNA : pas de salve sur un joueur protégé (ni perte de sa propre ZNA).
@@ -4382,7 +4382,7 @@ function activateTempestLink() {
     return;
   }
   if (dist2(player.x, player.y, t.x, t.y) > playerRange * playerRange) {
-    showNotification("Cible hors de portée.", 1.5, "error");
+    if (outOfRangeThrottle()) showOutOfRangeMarkers(t, "misc");
     return;
   }
   try {
@@ -4537,7 +4537,7 @@ function tbrCloneFire(c) {
   const ammoCfg = AMMO[ammoKey] || AMMO.x1;
   const angle = Math.atan2(tgt.y - c.y, tgt.x - c.x);
   c.angle = angle;
-  const speed = Math.max(900, Number(BASE_RUN.baseBulletSpeed) || 4000);
+  const speed = laserShotSpeed(Math.hypot(tgt.x - c.x, tgt.y - c.y)) * ammoShotSpeedMult(ammoKey);
   const stage = getPetStage(getPetLevel(pet?.exp));
   const shots = stage >= 4 ? [-SIDE_OFFSET, SIDE_OFFSET] : [0];
   const volleyId = volleySeq++;
@@ -4739,7 +4739,7 @@ function activateMark(abilityId = "ability_spearhead_target-marker") {
     return;
   }
   if (dist2(player.x, player.y, t.x, t.y) > playerRange * playerRange) {
-    showNotification("Cible hors de portée.", 1.5, "error");
+    if (outOfRangeThrottle()) showOutOfRangeMarkers(t, "misc");
     return;
   }
   t.markT = MARK_DURATION;
@@ -4776,7 +4776,7 @@ function activateNeutr() {
     return;
   }
   if (dist2(player.x, player.y, t.x, t.y) > playerRange * playerRange) {
-    showNotification("Cible hors de portée.", 1.5, "error");
+    if (outOfRangeThrottle()) showOutOfRangeMarkers(t, "misc");
     return;
   }
   reportAbilityCast("ability_spearhead-plus_neutralizing-marker");
@@ -5170,7 +5170,7 @@ function activateGa() {
   if (t.isPetTarget || hyperionTargetBlocked(t)) return;
   const d2 = dist2(player.x, player.y, t.x, t.y);
   if (d2 > playerRange * playerRange) {
-    showNotification("Cible hors de portée.", 1.5, "error");
+    if (outOfRangeThrottle()) showOutOfRangeMarkers(t, "misc");
     return;
   }
   player.angle = Math.atan2(t.y - player.y, t.x - player.x);
@@ -5214,7 +5214,7 @@ function activateQa() {
   if (t.isPetTarget || hyperionTargetBlocked(t)) return;
   const d2 = dist2(player.x, player.y, t.x, t.y);
   if (d2 > playerRange * playerRange) {
-    showNotification("Cible hors de portée.", 1.5, "error");
+    if (outOfRangeThrottle()) showOutOfRangeMarkers(t, "misc");
     return;
   }
   // Charge du tir : laser-charging (sans ses 3 dernières secondes),
@@ -5273,7 +5273,7 @@ function spawnQaSalvoPart(e) {
   }
   player.angle = Math.atan2(t.y - player.y, t.x - player.x);
   const distToTarget = Math.hypot(t.x - player.x, t.y - player.y);
-  const speed = (player.baseBulletSpeed + distToTarget * BASE_RUN.bulletSpeedDistGain);
+  const speed = laserShotSpeed(distToTarget);
   const life = bulletLifeForRange(playerRange, speed);
   const volleyId = e.volleyId;
   const targetId = t.id;
@@ -5371,7 +5371,7 @@ function activateSpr() {
   }
   const d2 = dist2(player.x, player.y, t.x, t.y);
   if (d2 > playerRange * playerRange) {
-    showNotification("Cible hors de portée.", 1.5, "error");
+    if (outOfRangeThrottle()) showOutOfRangeMarkers(t, "misc");
     return;
   }
   if (hyperionTargetBlocked(t)) return;
@@ -5873,7 +5873,7 @@ function activateFrozenClaw() {
   }
   const d2 = dist2(player.x, player.y, t.x, t.y);
   if (d2 > playerRange * playerRange) {
-    showNotification("Cible hors de portée.", 1.5, "error");
+    if (outOfRangeThrottle()) showOutOfRangeMarkers(t, "misc");
     return;
   }
   if (hyperionTargetBlocked(t)) return;
@@ -5998,7 +5998,7 @@ function activateHecate(forcePlus) {
   if (hyperionTargetBlocked(t)) return;
   const d2 = dist2(player.x, player.y, t.x, t.y);
   if (d2 > playerRange * playerRange) {
-    showNotification("Cible hors de portée.", 1.5, "error");
+    if (outOfRangeThrottle()) showOutOfRangeMarkers(t, "misc");
     return;
   }
   reportAbilityCast(plus ? "ability_hecate-plus_particle-beam-plus" : "ability_hecate_particle-beam");
@@ -8406,7 +8406,7 @@ function initializeCustomActionBar() {
     button.className = "ammoBtn formationActionSlot dockAction" + (isClassicFormation(formation.id) ? " formationClassic" : ""); button.dataset.actionCategory = "formations";
     button.dataset.actionId = `formation:${formation.id}`; button.draggable = true;
     button.title = formationTip(formation) || formation.name;
-    button.innerHTML = `<img src="${formationDockIcon(formation) || formation.icon}" alt=""><span>${formation.name.replace("Formation ", "")}</span>`;
+    button.innerHTML = `<img src="${formationDockIcon(formation) || formation.icon}" alt=""><span>${formation.name.replace("Formation ", "")}</span><small class="formationCd"></small>`;
     button.onclick = () => {
       playDockSelectSound(getActiveDroneFormation(account.user).id !== formation.id);
       const result = setCurrentUserDroneFormation(formation.id);
@@ -12296,7 +12296,7 @@ initSecretTitles({
   isInRadiation: () => { try { return radiationActive === true && !player.dead; } catch { return false; } },
   getPlayer: () => player,
   notify: (lines) => showNotificationGroup(lines),
-  playSound: () => { try { SFX.play("achievement", { cooldown: 0.5 }); } catch {} },
+  playSound: () => { try { SFX.play("achievement", { cooldown: 0.5 }); } catch {} try { spawnAchievementFx(); } catch {} },
   onUser: (user) => { if (user) account.user = user; },
   markDirty: () => markProgressDirty(),
 });
@@ -17512,7 +17512,7 @@ function botCeUseActionId(actionId) {
       return ok ? `roquette ${r.short || r.id}` : "";
     }
     case "mine":
-      if (!getMineType(val) || mineStock(val) < 1 || mineLayBusy) return "";
+      if (!getMineType(val) || mineStock(val) < 1 || mineLayBusy || mineCooldownLeft() > 0) return "";
       layMine(val);
       return `mine ${getMineType(val)?.code || val}`;
     case "firework":
@@ -19253,7 +19253,7 @@ function paintPetModeNode(el, entry, want) {
   const clean = entry.short || entry.label;
   if (strong && strong.textContent !== clean) strong.textContent = clean;
   const cdSmall = el.querySelector(".petModeCd");
-  const cdTxt = Number(entry.cd) > 0 ? `${Math.ceil(Number(entry.cd))}s` : "";
+  const cdTxt = Number(entry.cd) > 0 ? formatSlotCd(entry.cd) : "";
   if (cdSmall && cdSmall.textContent !== cdTxt) cdSmall.textContent = cdTxt;
 }
 
@@ -19270,7 +19270,7 @@ function paintTechNode(el, entry, active, cdLeft, cdMax) {
   const cdSmall = el.querySelector(".techCd");
   // Hors recharge : quantité en stock (fabriquée à l'assemblage).
   const stock = TECH_TYPES[entry.id] ? techCount(entry.id) : null;
-  const cdTxt = Number(cdLeft) > 0 ? `${Math.ceil(Number(cdLeft))}s` : (stock == null ? "" : String(stock));
+  const cdTxt = Number(cdLeft) > 0 ? formatSlotCd(cdLeft) : (stock == null ? "" : String(stock));
   el.classList.toggle("techStockEmpty", stock === 0 && !active);
   if (cdSmall && cdSmall.textContent !== cdTxt) cdSmall.textContent = cdTxt;
   el.dataset.techCd = Number(cdLeft) > 0 ? "1" : "";
@@ -23226,7 +23226,7 @@ function advanceBattlepassProgress(kind, type, amount = 1) {
   markProgressDirty();
   // Pas de système de succès : le son officiel new_achievement accompagne
   // un objectif du passe de combat rempli.
-  if (res.completed.length) { try { SFX.play("achievement", { cooldown: 0.5 }); } catch {} }
+  if (res.completed.length) { try { SFX.play("achievement", { cooldown: 0.5 }); } catch {} try { spawnAchievementFx(); } catch {} }
   for (const id of res.completed) {
     const def = getBattlepassObjective(id);
     try { showToast(`Passe de combat : ${def?.label || id} — clé(s) à récupérer`, 3); } catch {}
@@ -25519,49 +25519,51 @@ ensureLaserLoaded().then(() => {
 });
 
 // ============================================================
-// ✅ PULSE/IEM FX (sprites one-shot)
+// ✅ IEM OFFICIELLE (EMPEffect2D, type normal)
+// - flash lensFlash (729 px) : opacité 1 → 0 en 0,25 s ;
+// - éclair « blitz » (10 images en boucle à 15 i/s) : échelle 0,1 → 3,5 en
+//   1,5 s, s'efface en 0,25 s à partir de 0,75 s ;
+// - 5 anneaux shockring0 lancés toutes les 0,1 s : échelle 0,1 → rayon 455
+//   (portée serveur de l'IEM), opacité 0,3 → 0 en 1,5 s.
+// Tweens sans ease précisée = Quad.easeOut. Taille native (scale = 1).
 // ============================================================
-const PULSE_PACK = {
-  path: "ASSETS/PULSE/",
-  frames: 29,
-  firstNumber: 1,
-  ext: ".png",
-  fps: 30,
-  w: 437,
-  h: 437,
+const EMP_FX = {
+  flashPath: "ASSETS/EMP/lensFlash.png",
+  blitzPath: "ASSETS/EMP/BLITZ/",
+  ringPath: "ASSETS/SHOCKWAVES/shockring0.png",
+  blitzFrames: 10, blitzFps: 15, blitzAnchorX: 122, blitzAnchorY: 133,
+  flashLife: 0.25,
+  blitzLife: 1.5, blitzStart: 0.1, blitzEnd: 3.5, blitzFadeAt: 0.75, blitzFade: 0.25,
+  rings: 5, ringGap: 0.1, ringLife: 1.5, ringStart: 0.1, ringRange: 455, ringAlpha: 0.3,
+  flash: null, blitz: [], ring: null,
 };
+const EMP_FX_DURATION = (EMP_FX.rings - 1) * EMP_FX.ringGap + EMP_FX.ringLife;
 
-let pulseImgs = [];
 let pulseReady = false;
 
 function ensurePulseFxLoaded() {
-  if (PULSE_PACK._promise) return PULSE_PACK._promise;
-
-  PULSE_PACK._imgs = new Array(PULSE_PACK.frames);
-
-  PULSE_PACK._promise = (async () => {
-    const jobs = [];
-    for (let i = 0; i < PULSE_PACK.frames; i++) {
-      const src = `${PULSE_PACK.path}${PULSE_PACK.firstNumber + i}${PULSE_PACK.ext}`;
-      jobs.push(
-        loadImage(src, { priority: false })
-          .then((img) => (PULSE_PACK._imgs[i] = img))
-          .catch(() => (PULSE_PACK._imgs[i] = null))
-      );
+  if (EMP_FX._promise) return EMP_FX._promise;
+  EMP_FX._promise = (async () => {
+    const jobs = [
+      loadImage(EMP_FX.flashPath, { priority: false }).then((img) => (EMP_FX.flash = img)).catch(() => {}),
+      loadImage(EMP_FX.ringPath, { priority: false }).then((img) => (EMP_FX.ring = img)).catch(() => {}),
+    ];
+    EMP_FX.blitz = new Array(EMP_FX.blitzFrames).fill(null);
+    for (let i = 0; i < EMP_FX.blitzFrames; i++) {
+      jobs.push(loadImage(`${EMP_FX.blitzPath}${i + 1}.png`, { priority: false })
+        .then((img) => (EMP_FX.blitz[i] = img)).catch(() => {}));
     }
     await Promise.all(jobs);
-    pulseImgs = PULSE_PACK._imgs;
     pulseReady = true;
     return true;
   })();
-
-  return PULSE_PACK._promise;
+  return EMP_FX._promise;
 }
 
 const pulseFxs = [];
 
 function spawnPulseFx(x, y, scale = 1, followPlayer = false, followNpcId = null) {
-  if (!pulseReady || !pulseImgs?.length) return;
+  if (!pulseReady) return;
   pushBounded(pulseFxs, {
     x,
     y,
@@ -25576,21 +25578,60 @@ function spawnPulseFx(x, y, scale = 1, followPlayer = false, followNpcId = null)
 
 function tickPulseFx(dt) {
   if (!pulseFxs.length) return;
-  const fps = PULSE_PACK.fps || 30;
-  const frames = PULSE_PACK.frames || pulseImgs.length || 1;
-  const dur = frames / fps;
-
   for (let i = pulseFxs.length - 1; i >= 0; i--) {
     pulseFxs[i].t += dt;
-    if (pulseFxs[i].t >= dur) pulseFxs.splice(i, 1);
+    if (pulseFxs[i].t >= EMP_FX_DURATION) pulseFxs.splice(i, 1);
   }
 }
 
-function drawPulseFx(ox, oy) {
-  if (!pulseReady || !pulseImgs?.length) return;
+function empEaseOut(k) { k = Math.min(1, Math.max(0, k)); return k * (2 - k); }
 
-  const fps = PULSE_PACK.fps || 30;
-  const frames = PULSE_PACK.frames || pulseImgs.length || 1;
+function drawEmpAt(fx, x, y) {
+  const t = fx.t, s = fx.scale;
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  // Flash.
+  const flash = EMP_FX.flash;
+  if (t < EMP_FX.flashLife && isImgReady(flash)) {
+    const w = (Number(flash.naturalWidth || flash.width) || 729) * s;
+    const h = (Number(flash.naturalHeight || flash.height) || 729) * s;
+    ctx.globalAlpha = 1 - empEaseOut(t / EMP_FX.flashLife);
+    ctx.drawImage(flash, x - w / 2, y - h / 2, w, h);
+  }
+  // Éclair.
+  if (t < EMP_FX.blitzLife) {
+    const img = EMP_FX.blitz[Math.floor(t * EMP_FX.blitzFps) % EMP_FX.blitzFrames];
+    const a = t < EMP_FX.blitzFadeAt ? 1 : 1 - empEaseOut((t - EMP_FX.blitzFadeAt) / EMP_FX.blitzFade);
+    if (a > 0 && isImgReady(img)) {
+      const sc = (EMP_FX.blitzStart + (EMP_FX.blitzEnd - EMP_FX.blitzStart) * empEaseOut(t / EMP_FX.blitzLife)) * s;
+      const w = (Number(img.naturalWidth || img.width) || 256) * sc;
+      const h = (Number(img.naturalHeight || img.height) || 256) * sc;
+      ctx.globalAlpha = a;
+      ctx.drawImage(img, x - EMP_FX.blitzAnchorX * sc, y - EMP_FX.blitzAnchorY * sc, w, h);
+    }
+  }
+  // Anneaux.
+  const ring = EMP_FX.ring;
+  if (isImgReady(ring)) {
+    const rw = Number(ring.naturalWidth || ring.width) || 256;
+    const endScale = EMP_FX.ringRange / (rw / 2);
+    for (let i = 0; i < EMP_FX.rings; i++) {
+      const rt = t - i * EMP_FX.ringGap;
+      if (rt < 0 || rt >= EMP_FX.ringLife) continue;
+      const e = empEaseOut(rt / EMP_FX.ringLife);
+      const a = EMP_FX.ringAlpha * (1 - e);
+      if (!(a > 0.002)) continue;
+      const d = rw * (EMP_FX.ringStart + (endScale - EMP_FX.ringStart) * e) * s;
+      ctx.globalAlpha = a;
+      ctx.drawImage(ring, x - d / 2, y - d / 2, d, d);
+    }
+  }
+  ctx.restore();
+}
+
+function drawPulseFx(ox, oy) {
+  if (!pulseReady || !pulseFxs.length) return;
 
   for (const fx of pulseFxs) {
     let fxTarget = null;
@@ -25601,22 +25642,12 @@ function drawPulseFx(ox, oy) {
     const fxY = fxNpc && fxNpc.hp > 0 ? Number(fxNpc.y) : (fxTarget ? Number(fxTarget.ry ?? fxTarget.y) : fx.y);
     if (!fx.followPlayer && !fxTarget && !fxNpc && isBeyondSensorRadius(fx.x, fx.y)) continue;
     if ((fxTarget || fxNpc) && isBeyondSensorRadius(fxX, fxY)) continue;
-    const idx = Math.min(frames - 1, Math.floor(fx.t * fps));
-    const img = pulseImgs[idx];
-    if (!isImgReady(img)) continue;
 
-    const x = (fx.followPlayer ? player.x : (fxNpc && fxNpc.hp > 0 ? Number(fxNpc.x) : (fxTarget ? Number(fxTarget.rx ?? fxTarget.x) : fx.x))) + ox;
-    const y = (fx.followPlayer ? player.y : (fxNpc && fxNpc.hp > 0 ? Number(fxNpc.y) : (fxTarget ? Number(fxTarget.ry ?? fxTarget.y) : fx.y))) + oy;
-
-    const w = (PULSE_PACK.w || (img.naturalWidth || img.width || 256)) * fx.scale;
-    const h = (PULSE_PACK.h || (img.naturalHeight || img.height || 256)) * fx.scale;
-
-    ctx.save();
-    ctx.imageSmoothingEnabled = false;
-    ctx.imageSmoothingQuality = "low";
-    ctx.globalAlpha = 1;
-    ctx.drawImage(img, x - w / 2, y - h / 2, w, h);
-    ctx.restore();
+    const x = (fx.followPlayer ? player.x : fxX) + ox;
+    const y = (fx.followPlayer ? player.y : fxY) + oy;
+    const reach = EMP_FX.ringRange * 1.1 * fx.scale;
+    if (x < -reach || y < -reach || x > viewW + reach || y > viewH + reach) continue;
+    drawEmpAt(fx, x, y);
   }
 }
 
@@ -26791,97 +26822,55 @@ function drawShieldShimmer() {
 }
 
 // ============================================================
-// ✅ REPAIR ORBIT FX - sprite qui tourne autour du vaisseau
+// ✅ ROBOT RÉPARATEUR OFFICIEL (RepairRobotEffect2D) — REP-4, niveau max
+// - 4 robots repair_robot4 (atlas 56×42, 10 images à 30 i/s), clip décalé
+//   de (-20, -20) ; étincelles repair_sparksblue (96×72, décalage (-44, -22),
+//   image de départ aléatoire) sous chaque robot.
+// - Toutes les 2 à 3 s, chaque robot choisit un nouveau point : rayon
+//   1 à 1,2 × rayon de clic du vaisseau, angle cumulé += 0,2π à π (partagé
+//   entre les robots), relatif à la rotation du vaisseau. Étincelles à 30–60 %
+//   de ce rayon, angle ±0,1 rad.
+// - Approche : x += (cible − x) × min(dt, 0,2 s) / 0,2 s, à chaque image.
+// - Robot retourné (miroir) quand il est à droite du vaisseau : il lui fait
+//   toujours face. Apparaît au centre et s'écarte ; disparaît d'un coup.
 // ============================================================
-const DEFAULT_REPAIR_ORBIT_SPR = {
-path: "ASSETS/REPAIR_ROBOT/",
-frames: 10,
-firstNumber: 1,
-ext: ".png",
-fps: 30,
-
-w: 56,
-h: 42,
-scale: 1,
-
-// ✅ position fixe par rapport au vaisseau
-// négatif en X = gauche
-// négatif en Y = haut
-xOff: -65,
-yOff: -65,
-
-// ✅ plus de rotation autour du vaisseau
-radius: 0,
-orbitSpeed: 0,
-spinSpeed: 0,
-
-alpha: 1,
+const REPAIR_BOT = {
+  robots: 4,
+  robotPath: "ASSETS/REPAIR_BOT/ROBOT/", robotFrames: 10, robotOffX: -20, robotOffY: -20,
+  sparksPath: "ASSETS/REPAIR_BOT/SPARKS/", sparksFrames: 10, sparksOffX: -44, sparksOffY: -22,
+  fps: 30,
+  moveMinMs: 2000, moveMaxMs: 3000,
+  radiusMin: 1, radiusMax: 1.2,
+  sparksRadiusMin: 0.3, sparksRadiusMax: 0.6, sparksAngleJitter: 0.1,
+  tweenSec: 0.2,
+  robotImgs: null, sparksImgs: null,
 };
 
-const REPAIR_ORBIT_PACK = {
-  ...DEFAULT_REPAIR_ORBIT_SPR,
-  ...(REPAIR_ORBIT_SPR || {}),
-};
-
-let repairOrbitImgs = [];
 let repairOrbitReady = false;
+function newRepairBotState() { return { active: false, t: 0, nextAngle: 0, bots: [] }; }
+const repairBotFx = newRepairBotState();
 
-const repairOrbitFx = {
-  t: 0,
-  alpha: 0,
-  fx: 1,
-  fy: 1,
-  x: -65,
-  y: -65,
-  tx: -65,
-  ty: -65,
-  rot: 0,
-  tRot: 0,
-  cornerT: 0,
-  prevActive: false,
-};
-
-function getRepairOrbitFrameSrc(pack, index) {
-  if (!pack) return null;
-
-  if (pack.src) return pack.src;
-
-  const first = Number(pack.firstNumber ?? 1);
-  const ext = pack.ext || ".png";
-  const n = first + index;
-
-  return `${pack.path}${n}${ext}`;
-}
+function repairBotRand(a, b) { return a + Math.random() * (b - a); }
 
 function ensureRepairOrbitLoaded() {
-  if (REPAIR_ORBIT_PACK._promise) return REPAIR_ORBIT_PACK._promise;
-
-  const frames = Math.max(1, Number(REPAIR_ORBIT_PACK.frames || 1));
-  REPAIR_ORBIT_PACK._imgs = new Array(frames);
-
-  REPAIR_ORBIT_PACK._promise = (async () => {
+  if (REPAIR_BOT._promise) return REPAIR_BOT._promise;
+  REPAIR_BOT.robotImgs = new Array(REPAIR_BOT.robotFrames).fill(null);
+  REPAIR_BOT.sparksImgs = new Array(REPAIR_BOT.sparksFrames).fill(null);
+  REPAIR_BOT._promise = (async () => {
     const jobs = [];
-
-    for (let i = 0; i < frames; i++) {
-      const src = getRepairOrbitFrameSrc(REPAIR_ORBIT_PACK, i);
-      if (!src) continue;
-
-      jobs.push(
-        loadImage(src, { priority: false })
-          .then((img) => (REPAIR_ORBIT_PACK._imgs[i] = img))
-          .catch(() => (REPAIR_ORBIT_PACK._imgs[i] = null))
-      );
+    for (let i = 0; i < REPAIR_BOT.robotFrames; i++) {
+      jobs.push(loadImage(`${REPAIR_BOT.robotPath}${i + 1}.png`, { priority: false })
+        .then((img) => (REPAIR_BOT.robotImgs[i] = img)).catch(() => {}));
     }
-
+    for (let i = 0; i < REPAIR_BOT.sparksFrames; i++) {
+      jobs.push(loadImage(`${REPAIR_BOT.sparksPath}${i + 1}.png`, { priority: false })
+        .then((img) => (REPAIR_BOT.sparksImgs[i] = img)).catch(() => {}));
+    }
     await Promise.all(jobs);
-
-    repairOrbitImgs = REPAIR_ORBIT_PACK._imgs;
     repairOrbitReady = true;
-
     return true;
   })();
-
-  return REPAIR_ORBIT_PACK._promise;
+  return REPAIR_BOT._promise;
 }
 
 function isRepairingNow() {
@@ -26893,139 +26882,113 @@ function isRepairingNow() {
   return needHp;
 }
 
-// Rotation du robot selon son coin (référence) :
-// haut gauche = 0°, haut droite = 90° (droite), bas gauche = -90° (gauche), bas droite = 180°.
-function repairOrbitCornerRot(fx = repairOrbitFx.fx, fy = repairOrbitFx.fy) {
-  if (fx === -1 && fy === 1) return Math.PI / 2;
-  if (fx === 1 && fy === -1) return -Math.PI / 2;
-  if (fx === -1 && fy === -1) return Math.PI;
-  return 0;
+// Rayon de clic du vaisseau (MouseHitAreaTrait) : ~35 % du plus grand côté
+// du sprite, 40 minimum.
+function repairBotClickRadius() {
+  const pack = ACTIVE_SHIP || SHIP_PACKS[0] || {};
+  return Math.max(40, Math.max(Number(pack.w) || 170, Number(pack.h) || 170) * 0.35);
+}
+
+function repairBotShipRotation() {
+  try { return Number(playerVisualAngle()) || 0; } catch { return Number(player.angle) || 0; }
+}
+
+function startRepairBots(state = repairBotFx) {
+  state.bots = [];
+  for (let i = 0; i < REPAIR_BOT.robots; i++) {
+    state.bots.push({
+      x: 0, y: 0, sx: 0, sy: 0,
+      timer: 1, radius: 0, rel: 0, sRadius: 0, sRel: 0,
+      sparkFrame0: Math.floor(Math.random() * REPAIR_BOT.sparksFrames),
+    });
+  }
+  state.t = 0;
+}
+
+// Fait vivre un groupe de robots (le nôtre ou celui d'un autre joueur).
+function stepRepairBots(state, dt, active, rot, clickR) {
+  if (!active) {
+    state.active = false;
+    state.bots.length = 0;
+    return;
+  }
+  if (!state.active) { state.active = true; startRepairBots(state); }
+  state.t += dt;
+  const ms = Math.max(0, dt * 1000);
+  const k = Math.min(dt, REPAIR_BOT.tweenSec) / REPAIR_BOT.tweenSec;
+  for (const b of state.bots) {
+    b.timer += ms;
+    if (b.timer > 0) {
+      b.timer = -repairBotRand(REPAIR_BOT.moveMinMs, REPAIR_BOT.moveMaxMs);
+      state.nextAngle += repairBotRand(0.2, 1) * Math.PI;
+      b.radius = repairBotRand(REPAIR_BOT.radiusMin, REPAIR_BOT.radiusMax) * clickR;
+      b.rel = state.nextAngle;
+      b.sRadius = repairBotRand(REPAIR_BOT.sparksRadiusMin, REPAIR_BOT.sparksRadiusMax) * b.radius;
+      b.sRel = b.rel + repairBotRand(-REPAIR_BOT.sparksAngleJitter, REPAIR_BOT.sparksAngleJitter);
+    }
+    const tx = Math.cos(rot + b.rel) * b.radius, ty = Math.sin(rot + b.rel) * b.radius;
+    const sx = Math.cos(rot + b.sRel) * b.sRadius, sy = Math.sin(rot + b.sRel) * b.sRadius;
+    b.x += (tx - b.x) * k; b.y += (ty - b.y) * k;
+    b.sx += (sx - b.sx) * k; b.sy += (sy - b.sy) * k;
+  }
 }
 
 function tickRepairOrbitFx(dt) {
-  const active = isRepairingNow();
-
-  if (active) {
-    repairOrbitFx.t += dt;
-    repairOrbitFx.alpha = Math.min(1, repairOrbitFx.alpha + dt * 5);
-
-    // Repioche un coin toutes les 1 s (peut être le même ou un autre).
-    if (!repairOrbitFx.prevActive || repairOrbitFx.cornerT >= 1) {
-      repairOrbitFx.cornerT = 0;
-      repairOrbitFx.fx = Math.random() < 0.5 ? -1 : 1;
-      repairOrbitFx.fy = Math.random() < 0.5 ? -1 : 1;
-      const px = Number(REPAIR_ORBIT_PACK.xOff ?? -45);
-      const py = Number(REPAIR_ORBIT_PACK.yOff ?? -45);
-      repairOrbitFx.tx = px * repairOrbitFx.fx;
-      repairOrbitFx.ty = py * repairOrbitFx.fy;
-      repairOrbitFx.tRot = repairOrbitCornerRot(repairOrbitFx.fx, repairOrbitFx.fy);
-    }
-    repairOrbitFx.cornerT += dt;
-
-    // Lissage vers la cible : mouvement visible, sans cassure.
-    const k = 1 - Math.pow(0.0001, dt);
-    repairOrbitFx.x += (repairOrbitFx.tx - repairOrbitFx.x) * k;
-    repairOrbitFx.y += (repairOrbitFx.ty - repairOrbitFx.y) * k;
-    let dRot = repairOrbitFx.tRot - repairOrbitFx.rot;
-    dRot = Math.atan2(Math.sin(dRot), Math.cos(dRot));
-    repairOrbitFx.rot += dRot * k;
-  } else {
-    repairOrbitFx.alpha = Math.max(0, repairOrbitFx.alpha - dt * 8);
-    repairOrbitFx.cornerT = 0;
-
-    if (repairOrbitFx.alpha <= 0) {
-      repairOrbitFx.t = 0;
-    }
-  }
-
-  repairOrbitFx.prevActive = active;
+  stepRepairBots(repairBotFx, dt, isRepairingNow(), repairBotShipRotation(), repairBotClickRadius());
 }
 
+// Robots des autres joueurs : drapeau « rep » relayé par le serveur.
+const remoteRepairBots = new Map();
+function drawRemoteRepairBots(r, pack) {
+  if (!r || r.id == null) return;
+  const id = String(r.id);
+  const on = r.rep === true && r.dead !== true;
+  let st = remoteRepairBots.get(id);
+  if (!st) {
+    if (!on) return;
+    if (remoteRepairBots.size > 64) remoteRepairBots.clear();
+    st = newRepairBotState();
+    remoteRepairBots.set(id, st);
+  }
+  const now = performance.now();
+  const dt = st._lastMs ? Math.min(0.1, Math.max(0, (now - st._lastMs) / 1000)) : 0;
+  st._lastMs = now;
+  if (on) ensureRepairOrbitLoaded();
+  const clickR = Math.max(40, Math.max(Number(pack?.w) || 170, Number(pack?.h) || 170) * 0.35);
+  stepRepairBots(st, dt, on, Number(r.rangle ?? r.angle) || 0, clickR);
+  if (!on) { remoteRepairBots.delete(id); return; }
+  drawRepairBots(st);
+}
+
+// Dessin en coordonnées locales (origine = centre du vaisseau).
 function drawRepairOrbitFxLocal() {
-  if (!repairOrbitReady || !repairOrbitImgs?.length) return;
-  if (repairOrbitFx.alpha <= 0.01) return;
-
-  const pack = REPAIR_ORBIT_PACK;
-
-  const frames = Math.max(1, Number(pack.frames || repairOrbitImgs.length || 1));
-  const fps = Math.max(1, Number(pack.fps || 30));
-
-  const idx = Math.floor(repairOrbitFx.t * fps) % frames;
-  const img = repairOrbitImgs[idx];
-
-  if (!isImgReady(img)) return;
-
-const x = repairOrbitFx.x;
-const y = repairOrbitFx.y;
-
-const spinSpeed = Number(pack.spinSpeed ?? 0);
-
-const w = (pack.w || img.naturalWidth || img.width || 96) * (pack.scale || 1);
-const h = (pack.h || img.naturalHeight || img.height || 96) * (pack.scale || 1);
-
-ctx.save();
-ctx.translate(x, y);
-
-// ✅ rotation selon le coin (lissée) + rotation optionnelle du sprite sur lui-même
-ctx.rotate(repairOrbitFx.rot);
-
-// ✅ rotation optionnelle du sprite sur lui-même
-if (spinSpeed !== 0) {
-  ctx.rotate(repairOrbitFx.t * TAU * spinSpeed);
+  drawRepairBots(repairBotFx);
 }
-
-  ctx.imageSmoothingEnabled = false;
-  ctx.imageSmoothingQuality = "low";
-
-  ctx.globalAlpha *= repairOrbitFx.alpha * Number(pack.alpha ?? 1);
-
-  drawCenteredImage(ctx, img, w, h);
-
-  ctx.restore();
-}
-
-// ✅ Éclair vert venant uniquement du coin où se trouve le robot, en direction du vaisseau.
-function drawRepairBolts() {
-  if (repairOrbitFx.alpha <= 0.01) return;
-
-  const pack = REPAIR_ORBIT_PACK;
-  const cx = repairOrbitFx.x;
-  const cy = repairOrbitFx.y;
-
-  const t = performance.now() / 1000;
-  const alpha = repairOrbitFx.alpha * Number(pack.alpha ?? 1);
-
+function drawRepairBots(state) {
+  if (!repairOrbitReady || !state.active || !state.bots.length) return;
+  const frame = Math.floor(state.t * REPAIR_BOT.fps);
+  const robot = REPAIR_BOT.robotImgs[frame % REPAIR_BOT.robotFrames];
+  let sparksOn = true;
+  try { sparksOn = String(GAME_SETTINGS.gfxQuality || "high").toLowerCase() !== "low"; } catch {}
   ctx.save();
-  ctx.globalAlpha = alpha;
-  ctx.strokeStyle = "rgba(80,255,140,0.9)";
-  ctx.lineWidth = 2;
-  ctx.lineCap = "round";
-  ctx.shadowColor = "rgba(80,255,140,0.95)";
-  ctx.shadowBlur = 10;
-
-  const tx = 0;
-  const ty = 0;
-  const segs = 5;
-
-  ctx.beginPath();
-  ctx.moveTo(cx, cy);
-  for (let i = 1; i < segs; i++) {
-    const f = i / segs;
-    const ix = cx + (tx - cx) * f;
-    const iy = cy + (ty - cy) * f;
-    const jx = (
-      Math.sin(t * 46 + i * 9.3 + cx * 0.35) * 0.5 +
-      Math.sin(t * 71 + i * 5.1 + cy * 0.29) * 0.5
-    ) * 12 * f;
-    const jy = (
-      Math.cos(t * 42 + i * 7.7 + cy * 0.31) * 0.5 +
-      Math.cos(t * 64 + i * 11.3 + cx * 0.27) * 0.5
-    ) * 12 * f;
-    ctx.lineTo(ix + jx, iy + jy);
+  ctx.imageSmoothingEnabled = true;
+  for (const b of state.bots) {
+    if (sparksOn) {
+      const sp = REPAIR_BOT.sparksImgs[(b.sparkFrame0 + frame) % REPAIR_BOT.sparksFrames];
+      if (isImgReady(sp)) {
+        const w = Number(sp.naturalWidth || sp.width) || 96, h = Number(sp.naturalHeight || sp.height) || 72;
+        ctx.drawImage(sp, b.sx + REPAIR_BOT.sparksOffX, b.sy + REPAIR_BOT.sparksOffY, w, h);
+      }
+    }
+    if (isImgReady(robot)) {
+      const w = Number(robot.naturalWidth || robot.width) || 56, h = Number(robot.naturalHeight || robot.height) || 42;
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      if (b.x > 0) ctx.scale(-1, 1);
+      ctx.drawImage(robot, REPAIR_BOT.robotOffX, REPAIR_BOT.robotOffY, w, h);
+      ctx.restore();
+    }
   }
-  ctx.lineTo(tx, ty);
-  ctx.stroke();
-
   ctx.restore();
 }
 
@@ -27075,7 +27038,45 @@ function ensureExplosionLoaded() {
 
 const explosions = [];
 
-function spawnExplosion(x, y, scale = 1, kind = "npc") {
+// Explosions de mort officielles (PyroEffect2D + pyroEffects de game.xml) :
+// chaque vaisseau a son type. Joueurs et presque tous les NPC = explosion0
+// (rotation au hasard) ; Lordakia/Lordakium/Sibelonit/Curcubitor/
+// Gygerthrall = explosion6 (sans rotation) ; Kristallin/Kristallon =
+// explosion7 (rotation au hasard) ; Seeker Rocket = explosion0 ×1,5.
+// Lecture à 30 i/s (TweenClip), fondu d'entrée linéaire 0,5 s.
+// Les mini-explosions "rocket" gardent l'ancien rendu (40 i/s, sans fondu).
+const DEATH_EXPLOSION_FPS = 30;
+const DEATH_EXPLOSION_FADE_IN = 0.5;
+const DEATH_EXPLOSION_PACKS = {
+  e6: { path: "COMBAT/EXPLOSIONS/EXPLOSION6/", frames: 30, rotatable: false, imgs: null },
+  e7: { path: "COMBAT/EXPLOSIONS/EXPLOSION7/", frames: 40, rotatable: true, imgs: null },
+};
+function deathExplosionImages(key) {
+  const pack = DEATH_EXPLOSION_PACKS[key];
+  if (!pack) return null;
+  if (!pack.imgs) {
+    pack.imgs = new Array(pack.frames).fill(null);
+    for (let i = 0; i < pack.frames; i++) {
+      loadImage(`${pack.path}${i + 1}.png`, { priority: false })
+        .then((img) => (pack.imgs[i] = img)).catch(() => {});
+    }
+  }
+  return pack.imgs;
+}
+function deathExplosionStyle(type) {
+  const t = String(type || "");
+  if (/Kristallin|Kristallon/i.test(t)) return { pack: "e7", scale: 1 };
+  if (/Lordakia|Lordakium|Sibelonit|Curcubitor|Gygerthrall|Turkey/i.test(t)) return { pack: "e6", scale: 1 };
+  if (/Seeker_Rocket/i.test(t)) return { pack: "e0", scale: 1.5 };
+  return { pack: "e0", scale: 1 };
+}
+// Préchargement des explosions alien quand le NPC apparaît à l'écran.
+function preloadDeathExplosionFor(type) {
+  const st = deathExplosionStyle(type);
+  if (st.pack !== "e0") deathExplosionImages(st.pack);
+}
+
+function spawnExplosion(x, y, scale = 1, kind = "npc", npcType = null) {
   if (!explosionReady || !explosionImgs || !explosionImgs.length) {
     return;
   }
@@ -27087,13 +27088,33 @@ function spawnExplosion(x, y, scale = 1, kind = "npc") {
     if (kind === "npc" && GAME_SETTINGS.npcExplosions === false) return;
   } catch {}
 
+  const k = kind === "rocket" ? "rocket" : kind === "player" ? "player" : "npc";
+  let pack = "e0", mult = 1;
+  if (k !== "rocket" && npcType) {
+    const st = deathExplosionStyle(npcType);
+    pack = st.pack; mult = st.scale;
+    if (pack !== "e0") deathExplosionImages(pack);
+  }
+  const rotatable = k !== "rocket" && (pack === "e0" || DEATH_EXPLOSION_PACKS[pack]?.rotatable === true);
   pushBounded(explosions, {
     x,
     y,
     t: 0,
-    scale: Math.max(0.2, Number(scale) || 1),
-    kind: kind === "rocket" ? "rocket" : kind === "player" ? "player" : "npc",
+    scale: Math.max(0.2, Number(scale) || 1) * mult,
+    kind: k,
+    pack,
+    rot: rotatable ? Math.random() * Math.PI * 2 : 0,
   }, fxDensityCap(ENTITY_LIMITS.explosions));
+}
+function explosionTiming(ex) {
+  if (ex.kind === "rocket") {
+    return { fps: EXPLOSION_PACK.fps || 30, frames: EXPLOSION_PACK.frames || explosionImgs.length || 1, imgs: explosionImgs };
+  }
+  if (ex.pack && ex.pack !== "e0") {
+    const pack = DEATH_EXPLOSION_PACKS[ex.pack];
+    return { fps: DEATH_EXPLOSION_FPS, frames: pack.frames, imgs: deathExplosionImages(ex.pack) };
+  }
+  return { fps: DEATH_EXPLOSION_FPS, frames: EXPLOSION_PACK.frames || explosionImgs.length || 1, imgs: explosionImgs };
 }
 
 // Capteurs 1800 (même règle que les NPC) : tout effet visuel au-delà du rayon
@@ -27114,31 +27135,26 @@ function isBeyondSensorRadius(wx, wy, margin = 0) {
 function tickExplosions(dt) {
   if (!explosions.length) return;
 
-  const fps = EXPLOSION_PACK.fps || 30;
-  const frames = EXPLOSION_PACK.frames || explosionImgs.length || 1;
-  const dur = frames / fps;
-
   for (let i = explosions.length - 1; i >= 0; i--) {
     const ex = explosions[i];
     ex.t += dt;
-    if (ex.t >= dur) explosions.splice(i, 1);
+    const tm = explosionTiming(ex);
+    if (ex.t >= tm.frames / tm.fps) explosions.splice(i, 1);
   }
 }
 
 function drawExplosions(ox, oy) {
   if (!explosionReady || !explosionImgs || !explosionImgs.length) return;
 
-  const fps = EXPLOSION_PACK.fps || 30;
-  const frames = EXPLOSION_PACK.frames || explosionImgs.length || 1;
-
   for (const ex of explosions) {
+    const { fps, frames, imgs } = explosionTiming(ex);
     try {
       if (ex.kind === "rocket" && GAME_SETTINGS.rocketSmoke === false) continue;
       if (ex.kind === "npc" && GAME_SETTINGS.npcExplosions === false) continue;
     } catch {}
     if (isBeyondSensorRadius(ex.x, ex.y)) continue;
     const idx = Math.min(frames - 1, Math.floor(ex.t * fps));
-    const img = explosionImgs[idx];
+    const img = imgs?.[idx];
     if (!isImgReady(img)) continue;
 
     const x = ex.x + ox;
@@ -27152,8 +27168,14 @@ function drawExplosions(ox, oy) {
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.imageSmoothingQuality = "low";
-    ctx.globalAlpha = 1;
-    ctx.drawImage(img, x - w / 2, y - h / 2, w, h);
+    ctx.globalAlpha = ex.kind === "rocket" ? 1 : clamp(ex.t / DEATH_EXPLOSION_FADE_IN, 0, 1);
+    if (ex.rot) {
+      ctx.translate(x, y);
+      ctx.rotate(ex.rot);
+      ctx.drawImage(img, -w / 2, -h / 2, w, h);
+    } else {
+      ctx.drawImage(img, x - w / 2, y - h / 2, w, h);
+    }
     ctx.restore();
   }
 }
@@ -27283,16 +27305,33 @@ function drawShipDamages(ox, oy) {
 }
 
 // ============================================================
-// ✅ LASER_DAMAGE FX — impact laser (laserDamage0/1/2.swf, VP6A 160x160, 14 frames)
-// Un des 3 tirés au hasard à chaque laser qui touche (vrais tirs, faux
-// lasers des salves et tirs distants rejoués : tous visibles par chacun).
+// ✅ IMPACTS OFFICIELS — DamageEffect2D + PyroEffect (main.swf)
+// - Dégât reçu (laser : laserDamage0/1/2 au hasard ; roquette :
+//   rocketDamage0) : point aléatoire dans la moitié du rayon de clic du
+//   vaisseau (50 par défaut), rotation aléatoire, toutes les images lues en
+//   0,5 s (Quad.easeOut), posé dans le monde (ne suit pas la cible), au plus
+//   5 en même temps par vaisseau.
+// - Fin de vol d'une roquette (Rocket2D) : touchée → rocketDamage1 sur
+//   place ; ratée → laserDamage1. Lus à 30 images/s.
+// Vidéos VP6A décodées : 160×160 (zone utile 150, ancre 75) et 200×200
+// pour rocketDamage1 (ancre 100).
 // ============================================================
-const LASER_DAMAGE_PACKS = [
-  { path: "COMBAT/EXPLOSIONS/LASER_DAMAGE0/", frames: 14 },
-  { path: "COMBAT/EXPLOSIONS/LASER_DAMAGE1/", frames: 14 },
-  { path: "COMBAT/EXPLOSIONS/LASER_DAMAGE2/", frames: 14 },
+const IMPACT_PACKS = [
+  { path: "COMBAT/EXPLOSIONS/LASER_DAMAGE0/", frames: 14, anchor: 75 },
+  { path: "COMBAT/EXPLOSIONS/LASER_DAMAGE1/", frames: 14, anchor: 75 },
+  { path: "COMBAT/EXPLOSIONS/LASER_DAMAGE2/", frames: 14, anchor: 75 },
+  { path: "COMBAT/EXPLOSIONS/ROCKET_DAMAGE0/", frames: 11, anchor: 75 },
+  { path: "COMBAT/EXPLOSIONS/ROCKET_DAMAGE1/", frames: 31, anchor: 100 },
 ];
-const LASER_DAMAGE_FX = { fps: 30, w: 160, h: 160, scale: 0.8 };
+const IMPACT_LASER_COUNT = 3;
+const IMPACT_ROCKET_DAMAGE = 3;
+const IMPACT_ROCKET_HIT = 4;
+const IMPACT_ROCKET_MISS = 1;
+const IMPACT_DAMAGE_TIME = 0.5;
+const IMPACT_PYRO_FPS = 30;
+const IMPACT_STD_RADIUS = 50;
+const IMPACT_MAX_PER_SHIP = 5;
+const LASER_DAMAGE_FX = {};
 
 let laserDamageReady = false;
 
@@ -27301,7 +27340,7 @@ function ensureLaserDamageLoaded() {
 
   LASER_DAMAGE_FX._promise = (async () => {
     const jobs = [];
-    for (const pack of LASER_DAMAGE_PACKS) {
+    for (const pack of IMPACT_PACKS) {
       pack._imgs = new Array(pack.frames);
       for (let i = 0; i < pack.frames; i++) {
         jobs.push(
@@ -27322,75 +27361,100 @@ function ensureLaserDamageLoaded() {
 
 const laserDamages = [];
 
-// Posé sur le bord de la hitbox côté tireur, ancré à la cible : il suit le
-// vaisseau/NPC touché pendant l'animation.
-function spawnLaserDamage(b, t) {
-  if (!laserDamageReady || !b || !t) return;
-  // SAB : drain de bouclier, aucun impact.
-  if (b.isSab || b.sabReverse || b.key === "sab") return;
-  if (fxDensityMult() === 0) return;
-  try { if (GAME_SETTINGS.npcExplosions === false) return; } catch {}
+function impactFxAllowed(gate) {
+  if (!laserDamageReady || fxDensityMult() === 0) return false;
+  try {
+    if (gate === "rocket" && GAME_SETTINGS.rocketSmoke === false) return false;
+    if (gate !== "rocket" && GAME_SETTINGS.npcExplosions === false) return false;
+  } catch {}
+  return true;
+}
 
-  const fromX = Number.isFinite(b._oldX) ? b._oldX : b.x;
-  const fromY = Number.isFinite(b._oldY) ? b._oldY : b.y;
-  let dx = fromX - t.x, dy = fromY - t.y;
-  const d = Math.hypot(dx, dy);
-  if (!(d > 0.001)) { dx = -b.vx || 1; dy = -b.vy || 0; }
-  const ang = Math.atan2(dy, dx);
-  const rad = Math.min(d || 0, (t.r || 18) * 0.85);
-
+function spawnDamageImpact(t, pack, gate = "laser") {
+  if (!t || !Number.isFinite(t.x) || !Number.isFinite(t.y) || !impactFxAllowed(gate)) return;
+  if (isBeyondSensorRadius(t.x, t.y)) return;
+  let onShip = 0;
+  for (const ld of laserDamages) if (ld.damage && ld.target === t) onShip++;
+  if (onShip >= IMPACT_MAX_PER_SHIP) return;
+  const clickR = Math.max(IMPACT_STD_RADIUS, Number(t.r) || 0);
+  const r = Math.random();
+  const rad = clickR * r * 0.5;
   pushBounded(laserDamages, {
     target: t,
-    ox: Math.cos(ang) * rad,
-    oy: Math.sin(ang) * rad,
-    x: t.x + Math.cos(ang) * rad,
-    y: t.y + Math.sin(ang) * rad,
-    pack: Math.floor(Math.random() * LASER_DAMAGE_PACKS.length),
+    damage: true,
+    x: t.x + Math.cos(r * 10) * rad,
+    y: t.y + Math.sin(r * 10) * rad,
+    rot: Math.random() * TAU,
+    pack,
     t: 0,
   }, fxDensityCap(ENTITY_LIMITS.laserDamages));
 }
 
+function spawnPyroImpact(x, y, pack, gate = "rocket") {
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !impactFxAllowed(gate)) return;
+  if (isBeyondSensorRadius(x, y)) return;
+  pushBounded(laserDamages, { target: null, damage: false, x, y, rot: 0, pack, t: 0 }, fxDensityCap(ENTITY_LIMITS.laserDamages));
+}
+
+// Laser qui touche : un des 3 impacts officiels sur le vaisseau touché.
+function spawnLaserDamage(b, t) {
+  if (!b || !t) return;
+  // SAB : drain de bouclier, aucun impact.
+  if (b.isSab || b.sabReverse || b.key === "sab") return;
+  spawnDamageImpact(t, Math.floor(Math.random() * IMPACT_LASER_COUNT), "laser");
+}
+
+// Fin de vol d'une roquette (x, y = point d'arrivée).
+function spawnRocketImpact(x, y, t, hit) {
+  spawnPyroImpact(x, y, hit ? IMPACT_ROCKET_HIT : IMPACT_ROCKET_MISS, "rocket");
+  if (hit && t) spawnDamageImpact(t, IMPACT_ROCKET_DAMAGE, "rocket");
+}
+
+function impactFxDuration(ld) {
+  return ld.damage ? IMPACT_DAMAGE_TIME : IMPACT_PACKS[ld.pack].frames / IMPACT_PYRO_FPS;
+}
+
 function tickLaserDamages(dt) {
   if (!laserDamages.length) return;
-
-  const fps = LASER_DAMAGE_FX.fps;
   for (let i = laserDamages.length - 1; i >= 0; i--) {
     const ld = laserDamages[i];
     ld.t += dt;
-    // Suit la cible tant qu'elle est en vie, sinon reste figé sur place.
-    const tg = ld.target;
-    if (tg && tg.hp > 0 && !tg.dead && Number.isFinite(tg.x) && Number.isFinite(tg.y)) {
-      ld.x = tg.x + ld.ox;
-      ld.y = tg.y + ld.oy;
-    } else {
-      ld.target = null;
-    }
-    if (ld.t >= LASER_DAMAGE_PACKS[ld.pack].frames / fps) laserDamages.splice(i, 1);
+    if (ld.t >= impactFxDuration(ld)) laserDamages.splice(i, 1);
   }
 }
 
 function drawLaserDamages(ox, oy) {
   if (!laserDamageReady || !laserDamages.length) return;
-  try { if (GAME_SETTINGS.npcExplosions === false) return; } catch {}
-
-  const fps = LASER_DAMAGE_FX.fps;
-  const w = LASER_DAMAGE_FX.w * LASER_DAMAGE_FX.scale;
-  const h = LASER_DAMAGE_FX.h * LASER_DAMAGE_FX.scale;
 
   ctx.save();
   ctx.imageSmoothingEnabled = true;
   ctx.globalAlpha = 1;
   for (const ld of laserDamages) {
     if (isBeyondSensorRadius(ld.x, ld.y)) continue;
-    const pack = LASER_DAMAGE_PACKS[ld.pack];
-    const img = pack._imgs?.[Math.min(pack.frames - 1, Math.floor(ld.t * fps))];
+    const pack = IMPACT_PACKS[ld.pack];
+    let f;
+    if (ld.damage) {
+      const k = Math.min(1, ld.t / IMPACT_DAMAGE_TIME);
+      f = Math.round(k * (2 - k) * (pack.frames - 1));
+    } else {
+      f = Math.floor(ld.t * IMPACT_PYRO_FPS);
+    }
+    const img = pack._imgs?.[Math.min(pack.frames - 1, Math.max(0, f))];
     if (!isImgReady(img)) continue;
-
+    const w = Number(img.naturalWidth || img.width) || 160;
+    const h = Number(img.naturalHeight || img.height) || 160;
     const x = ld.x + ox;
     const y = ld.y + oy;
-    if (x + w / 2 < 0 || y + h / 2 < 0 || x - w / 2 > viewW || y - h / 2 > viewH) continue;
-
-    ctx.drawImage(img, x - w / 2, y - h / 2, w, h);
+    if (x + w < 0 || y + h < 0 || x - w > viewW || y - h > viewH) continue;
+    if (ld.rot) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(ld.rot);
+      ctx.drawImage(img, -pack.anchor, -pack.anchor, w, h);
+      ctx.restore();
+    } else {
+      ctx.drawImage(img, x - pack.anchor, y - pack.anchor, w, h);
+    }
   }
   ctx.restore();
 }
@@ -27767,6 +27831,44 @@ function formatRocketCount(value) {
   return String(Math.min(n, 999999));
 }
 
+// Timer unique de tous les slots (munitions, roquettes, lance-roquettes,
+// mines, extras, techs, P.E.T, aptitudes) : pendant une recharge il prend
+// la place de la quantité. Moins de 10 s : au dixième ; sinon secondes
+// entières, puis m:ss dès 1 minute.
+function formatSlotCd(left) {
+  const v = Math.max(0, Number(left) || 0);
+  return v < 10 ? `${v.toFixed(1)}s` : formatAbilityCd(v);
+}
+function ammoSlotText(ammo) {
+  const key = String(ammo || "").toLowerCase();
+  if (key === "x1") return "∞";
+  // try : appelé aussi pendant l'init (recharges pas encore déclarées).
+  try {
+    if (isRsbLike(key)) {
+      const cd = rsbLikeCooldown(key);
+      if (cd > 0) return formatSlotCd(cd);
+    }
+  } catch {}
+  return formatAmmoCount(player.ammo[key]);
+}
+// Pause de 2 s du lance-roquettes après chaque salve.
+function launcherCooldownLeft() {
+  if (launcherPhase !== "cooldown") return 0;
+  return Math.max(0, 2 * formationRocketCooldownMult() - launcherPhaseT);
+}
+function rocketSlotText(rocketId) {
+  const id = String(rocketId || "").toLowerCase();
+  let left = 0;
+  try {
+    const isLauncher = getRocketType(id)?.manual === false;
+    left = isLauncher ? launcherCooldownLeft() : rocketCooldownLeft(id);
+  } catch {}
+  return left > 0 ? formatSlotCd(left) : formatRocketCount(rocketCount(id));
+}
+function setSlotText(el, txt) {
+  if (el && el.textContent !== txt) el.textContent = txt;
+}
+
 // Dernier état des carrés AUTO affiché : le refresh ne les retouche que si
 // le stock change (laisse jouer la charge après un changement de munition).
 let launcherSquaresShown = -1;
@@ -27825,6 +27927,13 @@ function refreshDockUnavailable(bar) {
     if (el.classList.contains("dockUnavailable") !== off) el.classList.toggle("dockUnavailable", off);
   }
 }
+// Slot de mine : temps de recharge restant à la place de la quantité
+// (comme les extras / high tech), quantité de retour une fois prête.
+function mineSlotCountText(stock) {
+  let left = 0;
+  try { left = mineCooldownLeft(); } catch {}
+  return left > 0 ? formatSlotCd(left) : String(stock);
+}
 function refreshStockActionCounts(bar) {
   try { refreshDockUnavailable(bar); } catch {}
   for (const el of bar.querySelectorAll('[data-action-id^="mine:"], [data-action-id^="firework:"]')) {
@@ -27834,7 +27943,8 @@ function refreshStockActionCounts(bar) {
     let stock = 0;
     try { stock = isMine ? mineStock(id) : fireworkStock(id); } catch {}
     const count = el.querySelector("small.fireworkCount");
-    if (count && count.textContent !== String(stock)) count.textContent = String(stock);
+    const txt = isMine ? mineSlotCountText(stock) : String(stock);
+    if (count && count.textContent !== txt) count.textContent = txt;
     el.classList.toggle("stockEmpty", stock <= 0);
   }
 }
@@ -27849,8 +27959,7 @@ function refreshRocketPaletteCounts() {
   const activeLauncher = `rocket:${String(player.launcherActive || "eco10").toLowerCase()}`;
   for (const el of bar.querySelectorAll('[data-action-id^="rocket:"]')) {
     const id = String(el.dataset.actionId || "").slice("rocket:".length);
-    const count = el.querySelector(".rocketCount");
-    if (count) count.textContent = formatRocketCount(rocketCount(id));
+    setSlotText(el.querySelector(".rocketCount"), rocketSlotText(id));
     const isLauncher = getRocketType(id)?.manual === false;
     el.classList.toggle("active", el.dataset.actionId === (isLauncher ? activeLauncher : activeStd));
     // Survol : nom + quantité live (standards comme lance-roquettes).
@@ -27868,7 +27977,7 @@ function refreshRocketPaletteCounts() {
     }
   }
   for (const el of bar.querySelectorAll(".launcherAutoBtn .launcherCount")) {
-    el.textContent = formatRocketCount(rocketCount(player.launcherActive));
+    setSlotText(el, rocketSlotText(player.launcherActive));
   }
   // Fond du bouton USE (palette + slots) : suit la sélection.
   const launcherBgIcon = rocketDockIcon(String(player.launcherActive || "eco10").toLowerCase()) || rocketDockIcon("eco10") || "";
@@ -27901,7 +28010,7 @@ function updateAmmoUI() {
   ui.cntX2.textContent = formatAmmoCount(player.ammo.x2);
   ui.cntX3.textContent = formatAmmoCount(player.ammo.x3);
   ui.cntX4.textContent = formatAmmoCount(player.ammo.x4);
-  ui.cntX6.textContent = formatAmmoCount(player.ammo.x6);
+  ui.cntX6.textContent = ammoSlotText("x6");
 
   if (ui.cntSAB) {
     ui.cntSAB.textContent = formatAmmoCount(player.ammo.sab);
@@ -27961,7 +28070,7 @@ function isTextOnlyMutation(records) {
 function ensureActionDockCache() {
   const bar = document.getElementById("ammoBar");
   if (!bar) return null;
-  const fresh = { bar, ammo: [], formations: [], skills: [], rockets: [], launchers: [], abilities: [], petmodes: [], techmodes: [] };
+  const fresh = { bar, ammo: [], formations: [], skills: [], rockets: [], launchers: [], mines: [], abilities: [], petmodes: [], techmodes: [] };
   for (const button of bar.querySelectorAll("[data-ammo]")) {
     fresh.ammo.push({ button, ammo: button.dataset.ammo, small: button.querySelector("small") });
   }
@@ -27973,6 +28082,9 @@ function ensureActionDockCache() {
     const rid = String(button.dataset.actionId || "").slice("rocket:".length).toLowerCase();
     if (getRocketType(rid)?.manual === false) { fresh.launchers.push({ button, rocketId: rid }); continue; }
     fresh.rockets.push({ button, rocketId: rid });
+  }
+  for (const button of bar.querySelectorAll("[data-action-id^='mine:']")) {
+    fresh.mines.push({ button });
   }
   for (const button of bar.querySelectorAll("[data-skill]")) {
     fresh.skills.push({ button, skill: button.dataset.skill, small: button.querySelectorAll("small") });
@@ -28039,7 +28151,7 @@ function syncActionDockState() {
   const activeAmmo = player.ammo.active || "x1";
 
   for (const { button, ammo, small } of actionDockCache.ammo) {
-    const value = ammo === "x1" ? "∞" : formatAmmoCount(player.ammo[ammo]);
+    const value = ammoSlotText(ammo);
     applyDockField(button, "active", ammo === activeAmmo,
       (v) => button.classList.toggle("active", v));
     // Dock rapide : munition épuisée (sauf X1 infini) = masquée.
@@ -28048,8 +28160,8 @@ function syncActionDockState() {
       applyDockField(button, "stock", hasStock,
         (v) => { button.style.display = v ? "" : "none"; });
     } catch {}
-    applyDockField(button, "text", value,
-      (v) => { if (small) small.textContent = v; });
+    // Écrit à chaque passe (d'autres rafraîchissements touchent ce texte).
+    setSlotText(small, value);
     // Survol : nom + quantité live.
     try {
       const tip = ammoTip(ammo);
@@ -28069,15 +28181,14 @@ function syncActionDockState() {
       const cooling = cd > 0;
       const progress = cooling ? clamp(cd / cdMax, 0, 1) : 0;
       const wasCooling = button.dataset.x6Cooling === "1";
-      if (wasCooling && !cooling && ammo === activeAmmo) {
-        // Flash "prêt" uniquement si X6/RCB est la munition active : sinon
-        // il ressemble à une sélection permanente.
+      if (wasCooling && !cooling) {
+        // Flash "prêt" sur les DEUX slots (recharge partagée RSB/RCB),
+        // quelle que soit celle des deux qui a tiré : orange pour le RSB,
+        // violet pour le RCB.
         button.classList.remove("x6Ready");
         void button.offsetWidth;
         button.classList.add("x6Ready");
         setTimeout(() => button.classList.remove("x6Ready"), 500);
-      } else if (wasCooling && !cooling) {
-        button.classList.remove("x6Ready");
       }
       button.dataset.x6Cooling = cooling ? "1" : "0";
       applyDockField(button, "cdVeil", cooling,
@@ -28131,6 +28242,16 @@ function syncActionDockState() {
       (v) => button.classList.toggle("cdVeil", v));
     applyDockField(button, "cdProgress", progress.toFixed(3),
       (v) => button.style.setProperty("--cd", v));
+    // Timer du verrou (même format que tous les slots), visible pendant le voile.
+    try {
+      let small = button.querySelector("small.formationCd");
+      if (!small) {
+        small = document.createElement("small");
+        small.className = "formationCd";
+        button.appendChild(small);
+      }
+      setSlotText(small, cooling ? formatSlotCd(formationLockLeft / 1000) : "");
+    } catch {}
     // Liseré auto-adaptatif : suit la bordure du slot (4 Hz max, voir dockCdEdge).
     if (cooling) {
       const edge = dockCdEdge(button);
@@ -28168,6 +28289,8 @@ function syncActionDockState() {
       if (edge) applyDockField(button, "cdEdge", edge,
         (v) => button.style.setProperty("--cd-edge", v));
     }
+    // Quantité -> timer pendant la recharge.
+    try { setSlotText(button.querySelector(".rocketCount"), rocketSlotText(rocketId)); } catch {}
   }
 
   // Lance-roquettes : masqué si stock épuisé (comme roquettes et palette).
@@ -28177,6 +28300,35 @@ function syncActionDockState() {
       applyDockField(button, "stock", hasStock,
         (v) => { button.style.display = v ? "" : "none"; });
     } catch {}
+    // Pause de 2 s après la salve : timer à la place de la quantité.
+    try { setSlotText(button.querySelector(".rocketCount"), rocketSlotText(rocketId)); } catch {}
+  }
+  try {
+    for (const el of document.querySelectorAll("#ammoBar .launcherAutoBtn .launcherCount")) {
+      setSlotText(el, rocketSlotText(player.launcherActive));
+    }
+  } catch {}
+
+  // Mines : recharge partagée (20 s), voile sur chaque slot de mine.
+  if (actionDockCache.mines?.length) {
+    const mineLeft = mineCooldownLeft();
+    const mineCooling = mineLeft > 0;
+    const mineProgress = mineCooling ? clamp(mineLeft / mineCooldownMax(), 0, 1) : 0;
+    for (const { button } of actionDockCache.mines) {
+      try {
+        const mineId = String(button.dataset.actionId || "").slice("mine:".length);
+        setSlotText(button.querySelector("small.fireworkCount"), mineSlotCountText(mineStock(mineId)));
+      } catch {}
+      applyDockField(button, "cdVeil", mineCooling,
+        (v) => button.classList.toggle("cdVeil", v));
+      applyDockField(button, "cdProgress", mineProgress.toFixed(3),
+        (v) => button.style.setProperty("--cd", v));
+      if (mineCooling) {
+        const edge = dockCdEdge(button);
+        if (edge) applyDockField(button, "cdEdge", edge,
+          (v) => button.style.setProperty("--cd-edge", v));
+      }
+    }
   }
 
   // Aptitudes : voile de recharge sur chaque slot d'aptitude (slots + palette),
@@ -28267,13 +28419,13 @@ function syncActionDockState() {
       } else if (lowId === "ability_mimesis_scramble" && Number(player.scrambleT || 0) > 0) {
         cdText = ">>";
       } else if (lowId === "ability_mimesis_hologram" && player.holoGramPhase != null) {
-        cdText = formatAbilityCd(Number(player.holoGramT || 0));
+        cdText = formatSlotCd(Number(player.holoGramT || 0));
       } else if (lowId === "ability_retiarus_chs" && (player.chsPhase != null && !player.chsPlus)) {
         cdText = ">>";
       } else if (lowId === "ability_retiarus-plus_chsp" && (player.chsPhase != null && player.chsPlus)) {
         cdText = ">>";
       } else {
-        cdText = formatAbilityCd(fxLeft > 0 ? fxLeft : cd.left);
+        cdText = formatSlotCd(fxLeft > 0 ? fxLeft : cd.left);
       }
     }
     applyDockField(button, "cdText", cdText,
@@ -28304,7 +28456,7 @@ function syncActionDockState() {
         (v) => button.classList.toggle("ready", v));
       // Plus de compteur 0->100% : le voile circulaire montre la progression.
       // On affiche le temps restant pendant la recharge, "PRET" une fois dispo.
-      applyDockField(button, "main", cooling ? `${pulseCd.toFixed(1)}s` : String(extraCount("iem")),
+      applyDockField(button, "main", cooling ? formatSlotCd(pulseCd) : String(extraCount("iem")),
         (v) => { if (small[0]) small[0].textContent = v; });
       applyDockField(button, "cd", "",
         (v) => { if (small[1]) small[1].textContent = v; });
@@ -28330,7 +28482,7 @@ function syncActionDockState() {
       applyDockField(button, "ready", ishCanUse && !ishCooling,
         (v) => button.classList.toggle("ready", v));
       // Temps restant pendant la recharge, "PRET" une fois dispo.
-      applyDockField(button, "main", ishCooling ? `${ishCd.toFixed(1)}s` : String(extraCount("ish")),
+      applyDockField(button, "main", ishCooling ? formatSlotCd(ishCd) : String(extraCount("ish")),
         (v) => { if (small[0]) small[0].textContent = v; });
       applyDockField(button, "cd", "",
         (v) => { if (small[1]) small[1].textContent = v; });
@@ -28356,7 +28508,7 @@ function syncActionDockState() {
         (v) => button.classList.toggle("disabled", v));
       applyDockField(button, "ready", smbCanUse && !smbCooling,
         (v) => button.classList.toggle("ready", v));
-      applyDockField(button, "main", smbCooling ? `${smbCd.toFixed(1)}s` : String(extraCount("smb")),
+      applyDockField(button, "main", smbCooling ? formatSlotCd(smbCd) : String(extraCount("smb")),
         (v) => { if (small[0]) small[0].textContent = v; });
       applyDockField(button, "cd", "",
         (v) => { if (small[1]) small[1].textContent = v; });
@@ -28389,7 +28541,7 @@ function syncActionDockState() {
         (v) => button.classList.toggle("ready", v));
       applyDockField(button, "active", cloakActive,
         (v) => button.classList.toggle("active", v));
-      applyDockField(button, "main", cloakCooling ? `${cloakCd.toFixed(1)}s` : (cloakActive ? "ACTIF" : (cloakDenied ? "OFF" : String(extraCount("cloak")))),
+      applyDockField(button, "main", cloakCooling ? formatSlotCd(cloakCd) : (cloakActive ? "ACTIF" : (cloakDenied ? "OFF" : String(extraCount("cloak")))),
         (v) => { if (small[0]) small[0].textContent = v; });
       applyDockField(button, "cd", "",
         (v) => { if (small[1]) small[1].textContent = v; });
@@ -30723,6 +30875,47 @@ function snapshotActiveEnemiesToUniverse(mapId) {
 const escortShips = [];
 const pickups = [];
 const collectables = [];
+// Box retirées encore à l'écran : animation officielle de sortie
+// (CollectableDecorator2D) — ramassée : 0,3 s d'attente puis montée de
+// 50 px + fondu en 0,5 s (Quad.easeIn) ; disparue : fondu 0,4 s (Quad.easeIn).
+const collectableFadeGhosts = [];
+const BOX_FADE_IN_TIME = 0.2;
+const BOX_FRESH_DROP_TIME = 0.3;
+const BOX_FRESH_DROP_HEIGHT = 100;
+const BOX_COLLECT_DELAY = 0.3;
+const BOX_COLLECT_TIME = 0.5;
+const BOX_COLLECT_RISE = 50;
+const BOX_DESPAWN_TIME = 0.4;
+function boxQualityLow() {
+  try { const q = String(GAME_SETTINGS.gfxQuality || "high").toLowerCase(); return q === "low" || q === "off"; } catch { return false; }
+}
+function boxEaseOutQuad(k) { return k * (2 - k); }
+function boxEaseInQuad(k) { return k * k; }
+function boxEaseInOutQuad(k) { return k < 0.5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k); }
+// Apparition officielle : fondu 0,2 s ; une box fraîchement lâchée tombe en
+// plus de 100 px en 0,3 s. Rien d'autre (ni rebond, ni pulsation, ni halo).
+function collectableAppearFx(c) {
+  const t = Math.max(0, Number(c?.t) || 0);
+  const alpha = t >= BOX_FADE_IN_TIME ? 1 : boxEaseOutQuad(t / BOX_FADE_IN_TIME);
+  let dy = 0;
+  if ((c?.dropUid || c?.strikeToken) && t < BOX_FRESH_DROP_TIME && !boxQualityLow()) {
+    dy = -BOX_FRESH_DROP_HEIGHT * (1 - boxEaseInOutQuad(t / BOX_FRESH_DROP_TIME));
+  }
+  return { alpha, dy };
+}
+function pushCollectableGhost(c, collected) {
+  try {
+    if (!c || gfxQualityOff()) return;
+    if (String(c.map || currentMapId()) !== String(currentMapId())) return;
+    const visR = Number(NPC_SENSOR_RANGES?.visibility) || 1800;
+    const dx = Number(c.x) - Number(player.x), dy = Number(c.y) - Number(player.y);
+    if (!(dx * dx + dy * dy <= visR * visR)) return;
+    try { if (isCollectableHiddenByDisplay(c.type)) return; } catch {}
+    const fx = collectableAppearFx(c);
+    if (collectableFadeGhosts.length > 60) collectableFadeGhosts.shift();
+    collectableFadeGhosts.push({ c, collected: !!collected, t0: performance.now(), a0: fx.alpha, dy0: fx.dy });
+  } catch {}
+}
 const npcSpatialIndex = new SpatialIndex(700);
 const collectableSpatialIndex = new SpatialIndex(700);
 let npcSpatialFrame = -1;
@@ -30830,6 +31023,39 @@ const healerPulses = [];
 // Pulsations de halo génériques (pod Aegis, bouées pet) : même visuel que
 // le soigneur via drawHaloPulse, avec leurs propres couleurs.
 const haloPulses = [];
+const DECLOAK_RING = {
+  every: 2, life: 1.5, startScale: 0.1, endScale: 5, startAlpha: 0.3, radius: 1200,
+  paths: { blue: "ASSETS/SHOCKWAVES/shockring0.png", purple: "ASSETS/SHOCKWAVES/shockring0Purple.png", orange: "ASSETS/SHOCKWAVES/shockring0Orange.png" },
+  imgs: {},
+};
+function decloakRingImage(color) {
+  const key = DECLOAK_RING.paths[color] ? color : "blue";
+  if (!(key in DECLOAK_RING.imgs)) {
+    DECLOAK_RING.imgs[key] = null;
+    loadImage(DECLOAK_RING.paths[key], { priority: false }).then((img) => (DECLOAK_RING.imgs[key] = img)).catch(() => {});
+  }
+  return DECLOAK_RING.imgs[key];
+}
+function spawnDecloakRing(src, color) {
+  decloakRingImage(color);
+  haloPulses.push({ x: src.x, y: src.y, radius: DECLOAK_RING.radius, t: 0, life: DECLOAK_RING.life, ring: color, follow: src });
+}
+function drawDecloakRing(pulse, x, y) {
+  const img = decloakRingImage(pulse.ring);
+  if (!isImgReady(img)) return;
+  // TweenLite sans ease précisée = Quad.easeOut.
+  const k = clamp(pulse.t / pulse.life, 0, 1);
+  const e = k * (2 - k);
+  const scale = DECLOAK_RING.startScale + (DECLOAK_RING.endScale - DECLOAK_RING.startScale) * e;
+  const r = pulse.radius * scale / DECLOAK_RING.endScale;
+  const alpha = DECLOAK_RING.startAlpha * (1 - e);
+  if (!(alpha > 0.002) || !(r > 0)) return;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(img, x - r, y - r, r * 2, r * 2);
+  ctx.restore();
+}
 function spawnHaloPulse(x, y, radius, life, fillRgb, edgeRgb, follow = null, alpha = 1, maxWidth = 6, glow = true) {
   haloPulses.push({ x, y, radius, t: 0, life, fill: fillRgb, edge: edgeRgb, follow, alpha, maxWidth, glow });
 }
@@ -30918,7 +31144,7 @@ function drawHoloClones(ox, oy) {
     try {
       if (GAME_SETTINGS.drones && drones.length && droneOffsets.length) {
         const ca = Math.cos(Number(c.angle || 0) + Math.PI), sa = Math.sin(Number(c.angle || 0) + Math.PI);
-        const dframe = droneFrameForShip(idx, { frames, angleOffset: pack?.angleOffset });
+        const dframe = droneFrameForHeading(Number(c.angle || 0));
         drones.forEach((drone, di) => {
           const off = droneOffsets[di % droneOffsets.length];
           const dx = off.x * ca - off.y * sa, dy = off.x * sa + off.y * ca;
@@ -31168,7 +31394,7 @@ function firePetVolley(target) {
   const ammoCfg = AMMO[ammoKey] || AMMO.x1;
 const isSab = ammoKey === "sab";
   const angle = Math.atan2(target.y - petState.y, target.x - petState.x);
-  const speed = Math.max(900, Number(BASE_RUN.baseBulletSpeed) || 4000);
+  const speed = laserShotSpeed(Math.hypot(target.x - petState.x, target.y - petState.y), isSab || ammoKey === "cbo") * ammoShotSpeedMult(ammoKey);
   const muzzle = 50;
   const muzzleX = petState.x + Math.cos(angle) * muzzle;
   const muzzleY = petState.y + Math.sin(angle) * muzzle;
@@ -32155,6 +32381,7 @@ function collectPetBox(box, st = petState) {
   playWorldSound("collect", box?.x, { cut: true });
   takeCollectableInstance(box);
   const idx = collectables.indexOf(box);
+  if (idx >= 0) pushCollectableGhost(box, true);
   if (idx >= 0) { collectables.splice(idx, 1); try { indexCollectableRemoved(box); } catch {} }
   else invalidateCollectableSpatialIndex();
   st.pickCd = PET_GEAR_PICK_DELAY;
@@ -34218,6 +34445,35 @@ function rocketSmokeSprite(kind, hue) {
   return spr;
 }
 let rocketGlowSprite = null;
+// Tête chercheuse (Rocket2D.addHeatSeaker) : clip minePulse teinté rouge
+// pur, 30 px devant la roquette, en boucle à 15 images/s. Taille native.
+const HEAT_PULSE = { path: "COMBAT/EXPLOSIONS/HEAT_PULSE/", frames: 11, fps: 15, ahead: 30, imgs: null };
+function heatPulseImages() {
+  if (!HEAT_PULSE.imgs) {
+    HEAT_PULSE.imgs = new Array(HEAT_PULSE.frames).fill(null);
+    for (let i = 0; i < HEAT_PULSE.frames; i++) {
+      loadImage(`${HEAT_PULSE.path}${i + 1}.png`, { priority: false })
+        .then((img) => (HEAT_PULSE.imgs[i] = img))
+        .catch(() => {});
+    }
+  }
+  return HEAT_PULSE.imgs;
+}
+function drawHeatSeekPulse(b, x, y, ang) {
+  if (fxDensityMult() === 0) return;
+  const imgs = heatPulseImages();
+  const now = performance.now();
+  if (!Number.isFinite(b._pulse0)) b._pulse0 = now;
+  const f = Math.floor(((now - b._pulse0) / 1000) * HEAT_PULSE.fps) % HEAT_PULSE.frames;
+  const img = imgs[f];
+  if (!isImgReady(img)) return;
+  const w = Number(img.naturalWidth || img.width) || 30;
+  const h = Number(img.naturalHeight || img.height) || 30;
+  const px = x + Math.cos(ang) * HEAT_PULSE.ahead;
+  const py = y + Math.sin(ang) * HEAT_PULSE.ahead;
+  ctx.drawImage(img, px - w / 2, py - h / 2, w, h);
+}
+
 function rocketHotGlowSprite() {
   if (rocketGlowSprite) return rocketGlowSprite;
   const S = 48;
@@ -35837,6 +36093,7 @@ function removeLocalNetBox(uid, fromNet = false) {
     try { takeCollectableInstance(c, { fromNet: true }); } catch {}
   }
   const index = collectables.indexOf(c);
+  if (index >= 0) pushCollectableGhost(c, true);
   if (index >= 0) { collectables.splice(index, 1); try { indexCollectableRemoved(c); } catch {} }
   else invalidateCollectableSpatialIndex();
   if (collectableTickPlayerTarget === c) { collectableTickPlayerTarget = null; collectableTickPlayerTargetId = null; }
@@ -36199,6 +36456,7 @@ function tickCollectables(dt) {
       persistCollectables();
     } catch {}
   }
+  pushCollectableGhost(c, false);
   removeTickCollectable(c);
   continue;
 }
@@ -36219,6 +36477,7 @@ const isSelected = collectableTargetId === c.id && c.armed === true;
         const autoRes = applyCollectableReward(c);
         if (!autoRes?.kept) {
           takeCollectableInstance(c);
+          pushCollectableGhost(c, true);
           removeTickCollectable(c);
         }
       }
@@ -36278,6 +36537,7 @@ player.y = collectY;
       collectableTargetId = null;
       if (!collectRes?.kept) {
         takeCollectableInstance(c);
+        pushCollectableGhost(c, true);
         removeTickCollectable(c);
       }
     }
@@ -36584,6 +36844,63 @@ function tintedBox(img, color) {
   return tinted;
 }
 
+// Teinte officielle par box (CollectableDecorator2D) : ColorTransform
+// aléatoire, multiplicateurs 1,1 - rand*0,2 par canal et décalages ±5.
+// Pour rester léger, 12 variantes fixes ; chaque box en tire une et la
+// garde. Les images teintées sont construites à la demande (au plus
+// quelques-unes par frame) et mises en cache par variante et par image.
+const BOX_CT_VARIANTS = Array.from({ length: 12 }, () => ({
+  rm: 1.1 - Math.random() * 0.2, gm: 1.1 - Math.random() * 0.2, bm: 1.1 - Math.random() * 0.2,
+  ro: Math.random() * 10 - 5, go: Math.random() * 10 - 5, bo: Math.random() * 10 - 5,
+}));
+const boxCtCache = BOX_CT_VARIANTS.map(() => new Map());
+let boxCtCacheCount = 0;
+let boxCtBuildFrame = -1;
+let boxCtBuildsThisFrame = 0;
+let boxCtBroken = false;
+function boxColorVariant(c) {
+  if (!c) return 0;
+  if (!Number.isInteger(c._ctVar)) c._ctVar = Math.floor(Math.random() * BOX_CT_VARIANTS.length);
+  return c._ctVar;
+}
+function colorTransformedBox(img, variant) {
+  if (boxCtBroken || !img) return null;
+  const w = Number(img.naturalWidth || img.width) || 0;
+  const h = Number(img.naturalHeight || img.height) || 0;
+  if (!(w > 0 && h > 0)) return null;
+  const cache = boxCtCache[variant] || boxCtCache[0];
+  let out = cache.get(img);
+  if (out) return out;
+  const frameId = Math.floor(performance.now() / 16);
+  if (frameId !== boxCtBuildFrame) { boxCtBuildFrame = frameId; boxCtBuildsThisFrame = 0; }
+  if (boxCtBuildsThisFrame >= 6) return null;
+  boxCtBuildsThisFrame++;
+  try {
+    out = document.createElement("canvas");
+    out.width = w; out.height = h;
+    const g = out.getContext("2d", { willReadFrequently: true });
+    g.drawImage(img, 0, 0);
+    const data = g.getImageData(0, 0, w, h);
+    const px = data.data;
+    const v = BOX_CT_VARIANTS[variant] || BOX_CT_VARIANTS[0];
+    for (let i = 0; i < px.length; i += 4) {
+      if (px[i + 3] === 0) continue;
+      px[i] = px[i] * v.rm + v.ro;
+      px[i + 1] = px[i + 1] * v.gm + v.go;
+      px[i + 2] = px[i + 2] * v.bm + v.bo;
+    }
+    g.putImageData(data, 0, 0);
+  } catch {
+    // Image d'une autre origine (lecture interdite) : on garde le sprite brut.
+    boxCtBroken = true;
+    return null;
+  }
+  if (boxCtCacheCount > 3000) { for (const m of boxCtCache) m.clear(); boxCtCacheCount = 0; }
+  cache.set(img, out);
+  boxCtCacheCount++;
+  return out;
+}
+
 const activeFireworks = [];
 const fireworkDoneIds = new Set();
 const FIREWORK_BOX_FRAME_COUNT = 35;
@@ -36622,9 +36939,22 @@ function mineStock(id) {
 }
 
 let mineLayBusy = false;
+// Recharge officielle partagée par toutes les mines (20 s, serveur aussi).
+let mineCdUntil = 0;
+function mineCooldownLeft() {
+  return Math.max(0, (mineCdUntil - performance.now()) / 1000);
+}
+function mineCooldownMax() {
+  return Math.max(0.05, MINE_PLACE_COOLDOWN_MS / 1000);
+}
 async function layMine(id) {
   const type = getMineType(id);
   if (!type || mineLayBusy || mineStock(id) <= 0 || !player || player.dead) return;
+  const cdLeft = mineCooldownLeft();
+  if (cdLeft > 0) {
+    showNotification(`Mines en recharge (${Math.ceil(cdLeft)}s)`, 1.2, "info");
+    return;
+  }
   mineLayBusy = true;
   try {
     const result = await layMineOnline(id);
@@ -36632,6 +36962,7 @@ async function layMine(id) {
       if (!result?.ignored && result?.error) showNotification(result.error, 2.5, "info");
       return;
     }
+    mineCdUntil = performance.now() + MINE_PLACE_COOLDOWN_MS;
     if (result.user) account.user = result.user;
     try { syncPlayerFromAccount(); } catch {}
     try { updateAmmoUI(); } catch {}
@@ -36744,7 +37075,44 @@ function drawActiveMines(ox, oy) {
       ctx.fillStyle = "#ffcf3a"; ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
+    drawMinePulse(type.id, x, y, elapsed);
   }
+}
+
+// Halo des mines posées (MineDecorator2D) : clip minePulse en boucle,
+// recoloré (rouge / vert / blanc), ×2, opacité 70 %, au centre de la mine.
+// Couleur par mine : choix local (côté officiel, le serveur l'envoie).
+const MINE_PULSE = { frames: 11, fps: 24, scale: 2, alpha: 0.7, imgs: {} };
+const MINE_PULSE_COLOR = {
+  mine_acm: "RED", mine_ddm: "RED", mine_sabm: "RED",
+  mine_im: "GREEN", mine_emp: "WHITE", mine_slm: "WHITE",
+};
+function minePulseImages(color) {
+  let list = MINE_PULSE.imgs[color];
+  if (!list) {
+    list = MINE_PULSE.imgs[color] = new Array(MINE_PULSE.frames).fill(null);
+    for (let i = 0; i < MINE_PULSE.frames; i++) {
+      loadImage(`ASSETS/MINES/PULSE/${color}/${i + 1}.png`, { priority: false })
+        .then((img) => (list[i] = img)).catch(() => {});
+    }
+  }
+  return list;
+}
+function drawMinePulse(mineId, x, y, elapsed) {
+  const color = MINE_PULSE_COLOR[mineId];
+  if (!color) return;
+  const imgs = minePulseImages(color);
+  let anim = true;
+  try { anim = GAME_SETTINGS.boxAnims !== false; } catch {}
+  const img = imgs[anim ? Math.floor(Math.max(0, elapsed) * MINE_PULSE.fps) % MINE_PULSE.frames : MINE_PULSE.frames - 1];
+  if (!isImgReady(img)) return;
+  const w = (Number(img.naturalWidth || img.width) || 30) * MINE_PULSE.scale;
+  const h = (Number(img.naturalHeight || img.height) || 30) * MINE_PULSE.scale;
+  ctx.save();
+  ctx.globalAlpha = MINE_PULSE.alpha;
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(img, x - w / 2, y - h / 2, w, h);
+  ctx.restore();
 }
 
 function fireworkStock(id) {
@@ -37022,6 +37390,7 @@ function setFireworksShowAudio(on) {
 function clearFireworksShowCollectables() {
   if (collectables.length) {
     collectables.length = 0;
+    collectableFadeGhosts.length = 0;
     invalidateCollectableSpatialIndex();
   }
   try { clearNetBoxes(); } catch {}
@@ -37182,15 +37551,17 @@ function drawCollectables(ox, oy) {
       const tint = seasonalBoxTint(c.type);
       if (tint) drawImg = tintedBox(img, tint) || img;
     } catch {}
+    try { if (drawImg && isImgReady(img)) drawImg = colorTransformedBox(drawImg, boxColorVariant(c)) || drawImg; } catch {}
 
-    // Même option : sans pulsation/flottement/halo.
-    const pulse = boxAnimsOn ? 1 + Math.sin(c.t * 4) * 0.04 : 1;
-    const bob = boxAnimsOn ? Math.sin(c.t * 3) * Number(cfg.bob ?? 4) : 0;
+    // Client officiel : seul le sprite (et sa propre animation). Pas de
+    // rebond, de pulsation ni de halo ; juste le fondu/la chute d'apparition.
+    const appear = collectableAppearFx(c);
+    const bob = appear.dy;
     const visualH = Number(sp.h || img?.naturalHeight || img?.height || 64) * Number(sp.scale || 1);
 
     ctx.save();
     ctx.translate(x, y + bob);
-    ctx.scale(pulse, pulse);
+    if (appear.alpha < 1) ctx.globalAlpha = appear.alpha;
 
     if (img && isImgReady(img)) {
       const scale = Number(sp.scale || 1);
@@ -37202,24 +37573,14 @@ function drawCollectables(ox, oy) {
       ctx.imageSmoothingEnabled = smoothHigh;
       if (smoothHigh) ctx.imageSmoothingQuality = "high";
   drawCenteredImage(ctx, drawImg || img, w, h, smoothHigh);
-
-      if (boxAnimsOn && sp.glow !== false) {
-        ctx.globalAlpha = 0.22;
-        ctx.drawImage(drawImg || img, -w * 0.7, -h * 0.7, w * 1.4, h * 1.4);
-        ctx.globalAlpha = 1;
-      }
     } else {
       // fallback si le sprite n’est pas chargé
-      ctx.globalAlpha = 0.9;
+      ctx.globalAlpha = 0.9 * appear.alpha;
       ctx.fillStyle = cfg.color || "rgba(124,240,255,0.95)";
       ctx.beginPath();
       ctx.arc(0, 0, c.r || 24, 0, TAU);
       ctx.fill();
 
-      ctx.globalAlpha = 0.18;
-      ctx.beginPath();
-      ctx.arc(0, 0, (c.r || 24) * 1.8, 0, TAU);
-      ctx.fill();
       ctx.globalAlpha = 1;
     }
 
@@ -37231,6 +37592,52 @@ function drawCollectables(ox, oy) {
       const remaining = Math.max(0, Math.ceil(Number(c.despawnAfter) - Number(c.t || 0)));
       drawBoxTimer(remaining, x, y + bob + visualH * 0.5 + 4);
     }
+  }
+  drawCollectableGhosts(ox, oy);
+}
+
+function drawCollectableGhosts(ox, oy) {
+  if (!collectableFadeGhosts.length) return;
+  const now = performance.now();
+  for (let i = collectableFadeGhosts.length - 1; i >= 0; i--) {
+    const g = collectableFadeGhosts[i];
+    g.t = Math.max(0, (now - g.t0) / 1000);
+    let alpha, dy = g.dy0;
+    if (g.collected) {
+      const k = Math.min(1, Math.max(0, (g.t - BOX_COLLECT_DELAY) / BOX_COLLECT_TIME));
+      const e = boxEaseInQuad(k);
+      alpha = g.a0 * (1 - e);
+      dy = g.dy0 - BOX_COLLECT_RISE * e;
+      if (k >= 1) { collectableFadeGhosts.splice(i, 1); continue; }
+    } else {
+      const k = Math.min(1, g.t / BOX_DESPAWN_TIME);
+      alpha = g.a0 * (1 - boxEaseInQuad(k));
+      if (k >= 1) { collectableFadeGhosts.splice(i, 1); continue; }
+    }
+    if (gfxQualityOff()) continue;
+    const c = g.c;
+    const x = Number(c.x) + ox, y = Number(c.y) + oy + dy;
+    if (x < -200 || y < -200 || x > viewW + 200 || y > viewH + 200) continue;
+    const sp = collectableSpriteFor(c.type);
+    const frames = Math.max(1, Number(sp.frames || sp._imgs?.length || 1));
+    let boxAnimsOn = true;
+    try { boxAnimsOn = GAME_SETTINGS.boxAnims !== false; } catch {}
+    const img = sp._imgs?.[boxAnimsOn ? Math.floor(Number(c.frameAcc) || 0) % frames : 0];
+    if (!img || !isImgReady(img)) continue;
+    let drawImg = img;
+    try { const tint = seasonalBoxTint(c.type); if (tint) drawImg = tintedBox(img, tint) || img; } catch {}
+    try { drawImg = colorTransformedBox(drawImg, boxColorVariant(c)) || drawImg; } catch {}
+    const scale = Number(sp.scale || 1);
+    const w = Number(sp.w || img.naturalWidth || img.width || 64) * scale;
+    const h = Number(sp.h || img.naturalHeight || img.height || 64) * scale;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    const smoothHigh = sp.smooth === "high";
+    ctx.imageSmoothingEnabled = smoothHigh;
+    if (smoothHigh) ctx.imageSmoothingQuality = "high";
+    drawCenteredImage(ctx, drawImg, w, h, smoothHigh);
+    ctx.restore();
   }
 }
 
@@ -37396,8 +37803,7 @@ function scheduleSwitchDecoys(target) {
     const d2 = dist2(player.x, player.y, target.x, target.y);
     if (d2 > playerRange * playerRange) return;
     const dist = Math.sqrt(d2);
-    const speed = (player.baseBulletSpeed + dist * BASE_RUN.bulletSpeedDistGain)
-      * (ammoKey === "sab" ? SAB50.bulletSpeedMult : 1);
+    const speed = laserShotSpeed(dist, ammoKey === "sab" || ammoKey === "cbo") * ammoShotSpeedMult(ammoKey);
     const life = bulletLifeForRange(playerRange, speed);
     const isSabLike = ammoKey === "sab" || ammoKey === "cbo";
     const volleySize = player.altShot ? 2 : 1;
@@ -39975,6 +40381,8 @@ function tickWorldSounds() {
       const lvl = getLevelInfo(exp).level;
       if (worldSoundState.level != null && lvl > worldSoundState.level && started) {
         try { SFX.play("playerLevelUp", { cooldown: 1 }); } catch {}
+        try { spawnPlayerLevelUpFx(); } catch {}
+        player._levelUpSeq = (Number(player._levelUpSeq) || 0) + 1;
       }
       worldSoundState.level = lvl;
     }
@@ -40288,7 +40696,7 @@ function playNpcDeathFxOnce(enemy) {
   // Relais de la Low : chargé, pas détruit (il reste affiché activé).
   if (NPC_TYPES[enemy.type]?.noDeathExplosion === true) { enemy._deathFxPlayed = true; return; }
   enemy._deathFxPlayed = true;
-  spawnExplosion(enemy.x, enemy.y, 1.0); // même taille pour tous les NPC
+  spawnExplosion(enemy.x, enemy.y, 1.0, "npc", enemy.type); // explosion officielle du type
   const audibleDeath = !enemy._netUid || netAudioVolume(enemy.x, enemy.y) > 0;
   if (!audibleDeath) return;
   for (const sound of ["pShotX1", "pShotX2", "pShotX3", "pShotX4", "pShotX6", "pShotSab"]) {
@@ -40333,7 +40741,7 @@ function processDeathsMeasured() {
     }
 
     if (!e.suppressDeathExplosion && e._deathFxPlayed !== true && NPC_TYPES[e.type]?.noDeathExplosion !== true) {
-      spawnExplosion(e.x, e.y, 1.0); // même taille pour tous les NPC
+      spawnExplosion(e.x, e.y, 1.0, "npc", e.type); // explosion officielle du type
       const audibleDeath = !e._netUid || netAudioVolume(e.x, e.y) > 0;
       if (audibleDeath) {
       // Atténue les lasers avant le son de mort pour une destruction réelle.
@@ -42083,6 +42491,14 @@ let escapeWatch = null;
 
 // Anti-spam des notifs manuelles répétées (clic / CTRL).
 let laserRangeNotifyLast = -10;
+// Même anti-spam (1,5 s) pour les repères hors de portée.
+let outOfRangeLast = -10;
+function outOfRangeThrottle() {
+  const now = (typeof performance !== "undefined" ? performance.now() : Date.now()) / 1000;
+  if (now - outOfRangeLast < 1.5) return false;
+  outOfRangeLast = now;
+  return true;
+}
 function notifyLaserRange(text, type) {
   const now = (typeof performance !== "undefined" ? performance.now() : Date.now()) / 1000;
   if (now - laserRangeNotifyLast < 1.5) return false;
@@ -42091,22 +42507,249 @@ function notifyLaserRange(text, type) {
   return true;
 }
 
-// "Hors de portée" : Out_Of_Range joué 3x en enchaîné (le suivant démarre
-// quand le précédent atteint 50 % de sa durée).
-// La suite est annulée si on rentre en combat ou si l'attaque s'arrête entre-temps.
-let outOfRangeSeq = 0;
-function playOutOfRangeTriple() {
-  const seq = ++outOfRangeSeq;
-  const buffered = SFX?.buffers?.outOfRange?.duration;
-  const gapMs = Number.isFinite(buffered) && buffered > 0 ? Math.round((buffered * 1000) / 2) : 250;
-  SFX?.play?.("outOfRange");
-  for (let i = 1; i < 3; i++) {
-    window.setTimeout(() => {
-      if (seq !== outOfRangeSeq) return; // relance plus récente
-      if (!attackActive) return; // attaque arrêtée entre-temps
-      if (laserCombatInRange === true) return; // rentré en combat entre-temps
-      SFX?.play?.("outOfRange");
-    }, i * gapMs);
+// ============================================================
+// Hors de portée officiel (OutOfRangeEffect2D) : aucun texte. 3 repères
+// (à 0, 0,33 et 0,66 s) posés à la limite de portée, dans la direction de la
+// cible, chacun avec le son Out_Of_Range ; ils suivent le vaisseau et
+// s'effacent en 2 s. Au plus 5 repères actifs par type.
+// ============================================================
+const OUT_OF_RANGE_FX = {
+  delays: [0, 0.33, 0.66], life: 2, maxPerType: 5,
+  paths: { laser: "ASSETS/OUT_OF_RANGE/laser.png", rocket: "ASSETS/OUT_OF_RANGE/rocket.png", hellstorm: "ASSETS/OUT_OF_RANGE/hellstorm.png", misc: "ASSETS/OUT_OF_RANGE/misc.png" },
+  imgs: {},
+};
+const outOfRangeMarkers = [];
+function outOfRangeImage(type) {
+  const key = OUT_OF_RANGE_FX.paths[type] ? type : "laser";
+  if (!(key in OUT_OF_RANGE_FX.imgs)) {
+    OUT_OF_RANGE_FX.imgs[key] = null;
+    loadImage(OUT_OF_RANGE_FX.paths[key], { priority: false }).then((img) => (OUT_OF_RANGE_FX.imgs[key] = img)).catch(() => {});
+  }
+  return OUT_OF_RANGE_FX.imgs[key];
+}
+function addOutOfRangeMarker(target, type, maxRange) {
+  if (!target || player.dead || !Number.isFinite(target.x) || !Number.isFinite(target.y)) return;
+  let active = 0;
+  for (const m of outOfRangeMarkers) if (m.type === type) active++;
+  if (active >= OUT_OF_RANGE_FX.maxPerType) return;
+  outOfRangeImage(type);
+  const ang = Math.atan2(target.y - player.y, target.x - player.x);
+  outOfRangeMarkers.push({ type, ang, range: Math.max(0, Number(maxRange) || 0), t: 0 });
+  try { SFX?.play?.("outOfRange"); } catch {}
+}
+function showOutOfRangeMarkers(target, type = "laser", maxRange = playerRange) {
+  if (!target) return;
+  for (const delay of OUT_OF_RANGE_FX.delays) {
+    if (delay <= 0) addOutOfRangeMarker(target, type, maxRange);
+    else window.setTimeout(() => addOutOfRangeMarker(target, type, maxRange), delay * 1000);
+  }
+}
+function tickOutOfRangeMarkers(dt) {
+  for (let i = outOfRangeMarkers.length - 1; i >= 0; i--) {
+    outOfRangeMarkers[i].t += dt;
+    if (outOfRangeMarkers[i].t >= OUT_OF_RANGE_FX.life || player.dead) outOfRangeMarkers.splice(i, 1);
+  }
+}
+function drawOutOfRangeMarkers(ox, oy) {
+  if (!outOfRangeMarkers.length) return;
+  for (const m of outOfRangeMarkers) {
+    const img = outOfRangeImage(m.type);
+    if (!isImgReady(img)) continue;
+    const k = Math.min(1, m.t / OUT_OF_RANGE_FX.life);
+    const a = 1 - k * (2 - k);
+    if (!(a > 0.002)) continue;
+    const w = Number(img.naturalWidth || img.width) || 64;
+    const h = Number(img.naturalHeight || img.height) || 16;
+    // Autour de notre vaisseau, à distance fixe bien visible (30 % du plus
+    // petit côté de la vue, 180–320), plutôt qu'à la limite de portée où le
+    // repère se collait à la cible.
+    const dist = Math.max(180, Math.min(320, Math.min(viewW, viewH) * 0.3));
+    const x = player.x + Math.cos(m.ang) * dist + ox;
+    const y = player.y + Math.sin(m.ang) * dist + oy;
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.translate(x, y);
+    ctx.rotate(m.ang + Math.PI / 2);
+    ctx.drawImage(img, -w / 2, -h / 2, w, h);
+    ctx.restore();
+  }
+}
+
+// ============================================================
+// Montée de niveau officielle (LevelUpEffect2D) : animation levelUp
+// (49 images, 0,04 s chacune, linéaire) 50 px au-dessus du vaisseau,
+// qui le suit. Taille native 250×250.
+// ============================================================
+const LEVEL_UP_FX = { path: "ASSETS/LEVEL_UP/", frames: 49, frameTime: 0.04, lift: 50, anchor: 125, imgs: null };
+const levelUpFxs = [];
+function levelUpImages() {
+  if (!LEVEL_UP_FX.imgs) {
+    LEVEL_UP_FX.imgs = new Array(LEVEL_UP_FX.frames).fill(null);
+    for (let i = 0; i < LEVEL_UP_FX.frames; i++) {
+      loadImage(`${LEVEL_UP_FX.path}${i + 1}.png`, { priority: false })
+        .then((img) => (LEVEL_UP_FX.imgs[i] = img)).catch(() => {});
+    }
+  }
+  return LEVEL_UP_FX.imgs;
+}
+function spawnPlayerLevelUpFx() {
+  levelUpImages();
+  for (let i = levelUpFxs.length - 1; i >= 0; i--) if (levelUpFxs[i].remoteId == null) levelUpFxs.splice(i, 1);
+  levelUpFxs.push({ t: 0, remoteId: null });
+}
+// Montée de niveau d'un autre joueur (compteur lvseq relayé par le serveur).
+// Premier passage : on mémorise seulement ; une baisse (rechargement de
+// page chez lui) ne déclenche rien.
+const remoteLevelSeqSeen = new Map();
+function checkRemoteLevelUp(r) {
+  if (!r || r.id == null) return;
+  const id = String(r.id);
+  const seq = Math.max(0, Math.floor(Number(r.lvseq) || 0));
+  const seen = remoteLevelSeqSeen.get(id);
+  remoteLevelSeqSeen.set(id, seq);
+  if (seen == null || !(seq > seen) || r.dead || r.cloaked === true || r.cloakCpu === true) return;
+  const x = Number(r.rx ?? r.x), y = Number(r.ry ?? r.y);
+  if (!Number.isFinite(x) || !Number.isFinite(y) || isBeyondSensorRadius(x, y)) return;
+  levelUpImages();
+  for (let i = levelUpFxs.length - 1; i >= 0; i--) if (levelUpFxs[i].remoteId === id) levelUpFxs.splice(i, 1);
+  levelUpFxs.push({ t: 0, remoteId: id });
+  try { playNetSpatialSound("playerLevelUp", x, y); } catch {}
+}
+function tickLevelUpFx(dt) {
+  for (let i = levelUpFxs.length - 1; i >= 0; i--) {
+    levelUpFxs[i].t += dt;
+    if (levelUpFxs[i].t >= LEVEL_UP_FX.frames * LEVEL_UP_FX.frameTime) levelUpFxs.splice(i, 1);
+  }
+}
+function drawLevelUpFx(ox, oy) {
+  if (!levelUpFxs.length) return;
+  const imgs = levelUpImages();
+  let remotes = null;
+  for (const fx of levelUpFxs) {
+    let wx, wy;
+    if (fx.remoteId == null) {
+      if (player.dead) continue;
+      wx = player.x; wy = player.y;
+    } else {
+      try { remotes = remotes || getNetplayRemotes(); } catch { remotes = null; }
+      const r = remotes?.get?.(fx.remoteId);
+      if (!r || r.dead || r.cloaked === true || r.cloakCpu === true) continue;
+      wx = Number(r.rx ?? r.x); wy = Number(r.ry ?? r.y);
+      if (!Number.isFinite(wx) || !Number.isFinite(wy) || isBeyondSensorRadius(wx, wy)) continue;
+    }
+    const img = imgs[Math.min(LEVEL_UP_FX.frames - 1, Math.floor(fx.t / LEVEL_UP_FX.frameTime))];
+    if (!isImgReady(img)) continue;
+    const w = Number(img.naturalWidth || img.width) || 250;
+    const h = Number(img.naturalHeight || img.height) || 250;
+    const x = wx + ox, y = wy - LEVEL_UP_FX.lift + oy;
+    ctx.drawImage(img, x - LEVEL_UP_FX.anchor, y - LEVEL_UP_FX.anchor, w, h);
+  }
+}
+
+// ============================================================
+// Succès obtenu (AchievementGainEffect2D) : animation achievementGain
+// (50 images, 0,04 s chacune, linéaire) 50 px au-dessus de notre vaisseau,
+// qui le suit. Taille native 250×250. Seulement pour nous (comme l'officiel).
+// ============================================================
+const ACHIEVEMENT_FX = { path: "ASSETS/ACHIEVEMENT_GAIN/", frames: 50, frameTime: 0.04, lift: 50, anchor: 125, imgs: null };
+let achievementFxT = -1;
+function achievementImages() {
+  if (!ACHIEVEMENT_FX.imgs) {
+    ACHIEVEMENT_FX.imgs = new Array(ACHIEVEMENT_FX.frames).fill(null);
+    for (let i = 0; i < ACHIEVEMENT_FX.frames; i++) {
+      loadImage(`${ACHIEVEMENT_FX.path}${i + 1}.png`, { priority: false })
+        .then((img) => (ACHIEVEMENT_FX.imgs[i] = img)).catch(() => {});
+    }
+  }
+  return ACHIEVEMENT_FX.imgs;
+}
+function spawnAchievementFx() {
+  achievementImages();
+  achievementFxT = 0;
+}
+function tickAchievementFx(dt) {
+  if (achievementFxT < 0) return;
+  achievementFxT += dt;
+  if (achievementFxT >= ACHIEVEMENT_FX.frames * ACHIEVEMENT_FX.frameTime) achievementFxT = -1;
+}
+function drawAchievementFx(ox, oy) {
+  if (achievementFxT < 0 || player.dead || !started) return;
+  const img = achievementImages()[Math.min(ACHIEVEMENT_FX.frames - 1, Math.floor(achievementFxT / ACHIEVEMENT_FX.frameTime))];
+  if (!isImgReady(img)) return;
+  const w = Number(img.naturalWidth || img.width) || 250;
+  const h = Number(img.naturalHeight || img.height) || 250;
+  const x = player.x + ox, y = player.y - ACHIEVEMENT_FX.lift + oy;
+  ctx.drawImage(img, x - ACHIEVEMENT_FX.anchor, y - ACHIEVEMENT_FX.anchor, w, h);
+}
+
+// ============================================================
+// Apparition d'un NPC (SpawnEffect2D) : animation spawn0 (36 images
+// jouées en 1,8 s, soit 20 i/s, linéaire), fixe à l'endroit du spawn,
+// taille native 200×200, sans fondu ni rotation. Détection : tout NPC
+// vivant jamais vu (id + incarnation réseau) après 3 s sur la map ; une
+// arrivée massive (> 20 d'un coup = synchro) ne joue rien.
+// ============================================================
+const NPC_SPAWN_FX = { path: "ASSETS/NPC_SPAWN/", frames: 36, fps: 20, anchor: 100, imgs: null, max: 24 };
+const npcSpawnFxs = [];
+const npcSpawnSeen = { map: null, keys: new Set(), armAt: 0 };
+function npcSpawnImages() {
+  if (!NPC_SPAWN_FX.imgs) {
+    NPC_SPAWN_FX.imgs = new Array(NPC_SPAWN_FX.frames).fill(null);
+    for (let i = 0; i < NPC_SPAWN_FX.frames; i++) {
+      loadImage(`${NPC_SPAWN_FX.path}${i + 1}.png`, { priority: false })
+        .then((img) => (NPC_SPAWN_FX.imgs[i] = img)).catch(() => {});
+    }
+  }
+  return NPC_SPAWN_FX.imgs;
+}
+function spawnNpcSpawnFx(x, y) {
+  if (!Number.isFinite(x) || !Number.isFinite(y) || fxDensityMult() === 0) return;
+  npcSpawnImages();
+  pushBounded(npcSpawnFxs, { x, y, t: 0 }, NPC_SPAWN_FX.max);
+}
+function detectNpcSpawns() {
+  const map = currentMapId();
+  const now = performance.now();
+  const seen = npcSpawnSeen;
+  if (seen.map !== map) { seen.map = map; seen.keys.clear(); seen.armAt = now + 3000; }
+  const armed = started && !player.dead && now >= seen.armAt;
+  const alive = new Set();
+  let fresh = null;
+  for (const e of enemies) {
+    if (!e || !(e.hp > 0) || e.isJpcBot === true || e.id == null) continue;
+    const key = `${e.id}:${Number(e._netSeq) || 0}`;
+    alive.add(key);
+    if (seen.keys.has(key)) continue;
+    seen.keys.add(key);
+    if (armed) (fresh || (fresh = [])).push(e);
+    try { preloadDeathExplosionFor(e.type); } catch {}
+  }
+  if (fresh && fresh.length <= 20) {
+    for (const e of fresh) if (!isBeyondSensorRadius(e.x, e.y)) spawnNpcSpawnFx(Number(e.x), Number(e.y));
+  }
+  if (seen.keys.size > alive.size + 128) {
+    for (const k of Array.from(seen.keys)) if (!alive.has(k)) seen.keys.delete(k);
+  }
+}
+function tickNpcSpawnFx(dt) {
+  try { detectNpcSpawns(); } catch {}
+  const dur = NPC_SPAWN_FX.frames / NPC_SPAWN_FX.fps;
+  for (let i = npcSpawnFxs.length - 1; i >= 0; i--) {
+    npcSpawnFxs[i].t += dt;
+    if (npcSpawnFxs[i].t >= dur) npcSpawnFxs.splice(i, 1);
+  }
+}
+function drawNpcSpawnFx(ox, oy) {
+  if (!npcSpawnFxs.length) return;
+  const imgs = npcSpawnImages();
+  for (const fx of npcSpawnFxs) {
+    const img = imgs[Math.min(NPC_SPAWN_FX.frames - 1, Math.floor(fx.t * NPC_SPAWN_FX.fps))];
+    if (!isImgReady(img)) continue;
+    const w = Number(img.naturalWidth || img.width) || 200;
+    const h = Number(img.naturalHeight || img.height) || 200;
+    const x = fx.x + ox, y = fx.y + oy;
+    if (x + w < 0 || y + h < 0 || x - w > viewW || y - h > viewH) continue;
+    ctx.drawImage(img, x - NPC_SPAWN_FX.anchor, y - NPC_SPAWN_FX.anchor, w, h);
   }
 }
 
@@ -42130,7 +42773,7 @@ function announceLaserCombatRange(t) {
   laserCombatInRange = !out;
   escapeWatch = null;
   if (out) {
-    if (notifyLaserRange("Cible hors de portée.", "error")) playOutOfRangeTriple();
+    if (outOfRangeThrottle()) showOutOfRangeMarkers(t, "laser", playerRange);
   } else notifyLaserRange("Le combat a commencé.", "info");
 }
 
@@ -42248,6 +42891,76 @@ function formationBulletSpeedMult() {
   return Math.max(0.05, 1 + Number(activeFormationEffects().bulletSpeedPct || 0) / 100);
 }
 
+// Vitesse d'un laser joueur, d'après le client officiel (main.swf,
+// LaserSalvo2D.shoot : tween LINÉAIRE de laserPattern.speed secondes vers la
+// cible). Le laser met toujours le même TEMPS, quelle que soit la distance :
+// 0,15 s (lasers x1..x4, défaut de LaserPattern, aucun speed dans game.xml),
+// 0,5 s pour les absorbeurs (SAB/CBO, « blue absorber » speed="0.5").
+// Plancher : un tir collé à la cible garde de quoi suivre une cible mobile.
+const LASER_FLIGHT_TIME = 0.15;
+const ABSORBER_FLIGHT_TIME = 0.5;
+function laserShotSpeed(dist, absorber = false) {
+  const time = (absorber ? ABSORBER_FLIGHT_TIME : LASER_FLIGHT_TIME) / formationBulletSpeedMult();
+  return Math.max(600, (Number(dist) || 0) / time);
+}
+// RSB-75 / RCB-140 : tirs 2× plus rapides que les lasers classiques.
+const RSB_SHOT_SPEED_MULT = 2;
+function ammoShotSpeedMult(ammoKey) {
+  return ammoKey === "x6" || ammoKey === "rcb" ? RSB_SHOT_SPEED_MULT : 1;
+}
+
+// Durée de vol officielle du tir d'un NPC (game.xml, laserDefinitions) selon
+// sa classe de laser : cristaux 0,5 s (Kristallin/Kristallon…), Lordakium
+// « like squid » 0,3 s, Devolarium / Sibelon « like clouds » 0,75 s, Protegit
+// 0,5 s, Emperor Lordakium (jellyBlob) et tous les lasers classiques 0,15 s.
+// La classe n'est pas dans le main.swf (envoyée par le serveur) : déduite du
+// type et du sprite de tir du NPC.
+function npcLaserFlightTime(src) {
+  const type = String((typeof src === "string" ? src : src?.type) || "").toLowerCase();
+  const cfg = typeof src === "object" && src ? src : NPC_TYPES[typeof src === "string" ? src : ""];
+  const sprite = String((cfg?.bulletSprite || NPC_TYPES[src?.type]?.bulletSprite)?.src || "").toUpperCase();
+  if (type.includes("emperor_lordakium")) return 0.15;
+  if (sprite.includes("KRISTALL") || type.includes("kristal")) return 0.5;
+  if (sprite.includes("LORDAKIUM") || type.includes("lordakium")) return 0.3;
+  if (type.includes("devolarium") || (type.includes("sibelon") && !type.includes("sibelonit"))) return 0.75;
+  if (type.includes("protegit")) return 0.5;
+  return LASER_FLIGHT_TIME;
+}
+function npcShotSpeed(src, dist) {
+  return Math.max(400, (Number(dist) || 0) / npcLaserFlightTime(src));
+}
+
+// Trajectoire des lasers, comme le client officiel (LaserSalvo2D : tween
+// LINÉAIRE de durée fixe vers la position de la cible AU MOMENT DU TIR).
+// Le déplacement de la cible depuis le tir n'est rattrapé que
+// progressivement (poids k², k = temps / durée) : départ bien droit, aucune
+// cassure, arrivée pile sur la cible à la fin de la durée prévue, même en
+// zigzag ou en tournant en rond. (L'ancien suivi image par image faisait
+// des arcs ; une visée anticipée sur la vitesse s'affolait aux changements
+// de direction rapides.) Renvoie false une fois arrivé : le suivi classique
+// prend le relais si l'impact n'a pas encore eu lieu.
+function steerStraightShot(b, t, dt) {
+  if (b.straightDone || !t || !Number.isFinite(t.x) || !Number.isFinite(t.y) || !(dt > 0)) return false;
+  let tw = b._tw;
+  if (!tw) {
+    const spd = Math.max(120, Number(b.spd) || Math.hypot(b.vx, b.vy) || 120);
+    tw = b._tw = {
+      sx: b.x, sy: b.y, t: 0,
+      tx0: t.x, ty0: t.y,
+      dur: Math.max(0.05, Math.hypot(t.x - b.x, t.y - b.y) / spd),
+    };
+  }
+  tw.t = Math.min(tw.dur, tw.t + dt);
+  const k = tw.t / tw.dur;
+  const k2 = k * k;
+  const nx = tw.sx + (tw.tx0 - tw.sx) * k + (t.x - tw.tx0) * k2;
+  const ny = tw.sy + (tw.ty0 - tw.sy) * k + (t.y - tw.ty0) * k2;
+  b.vx = (nx - b.x) / dt;
+  b.vy = (ny - b.y) / dt;
+  if (k >= 1) b.straightDone = true;
+  return true;
+}
+
 // Portée d'attaque (Polygone : portée fixée à 600 au lieu de 700).
 function formationRangeOverride() {
   const v = Number(activeFormationEffects().rangeOverride || 0);
@@ -42337,7 +43050,7 @@ function tryFireRocket(opts = {}) {
 
   const d2 = dist2(player.x, player.y, t.x, t.y);
   if (d2 > playerRange * playerRange) {
-    notify("Cible hors de portée.", 1.5, "error");
+    if (!silent && outOfRangeThrottle()) showOutOfRangeMarkers(t, "rocket", playerRange);
     return false;
   }
 
@@ -42378,8 +43091,75 @@ function ultraRocketMultForTarget(rocket, t) {
   return isUltraNpcType(t.type) ? mult : 1;
 }
 
+// Vol des roquettes à tête chercheuse, d'après le client officiel (main.swf,
+// Rocket2D en mode isHeatSeeking), appliqué par défaut à toutes les roquettes :
+// - durée de référence : max(0,5 s, distance / 500) ;
+// - point visé = cible + écart (±800 px), écart qui se résorbe en 70 % du vol
+//   (Quad.easeOut) ;
+// - POURSUITE comme TweenLite dynamicProps : à chaque image, la roquette
+//   parcourt une fraction de la distance RESTANTE vers ce point mobile
+//   (Quad.easeOut) : c'est ce qui dessine les grands arcs en boucle.
+// Ajustements maison : écart toujours assez latéral (un arc visible à chaque
+// tir) et vitesse plancher (pas de fin de vol au ralenti). L'écart part dans
+// le tir réseau : même courbe chez les alliés.
+const ROCKET_FLIGHT_PX_PER_S = 500;
+const ROCKET_HEAT_GAP = 800;
+const ROCKET_HEAT_MIN_SIDE = 320;
+const ROCKET_MIN_SPEED = 450;
+const rocketEaseOutQuad = (k) => k * (2 - k);
+function rocketHeatGap(dirX = 1, dirY = 0) {
+  const len = Math.hypot(dirX, dirY) || 1;
+  const px = -dirY / len, py = dirX / len;
+  let gx = 0, gy = 0;
+  for (let tries = 0; tries < 6; tries++) {
+    gx = (Math.random() * 2 - 1) * ROCKET_HEAT_GAP;
+    gy = (Math.random() * 2 - 1) * ROCKET_HEAT_GAP;
+    if (Math.abs(gx * px + gy * py) >= ROCKET_HEAT_MIN_SIDE) break;
+  }
+  const side = gx * px + gy * py;
+  if (Math.abs(side) < ROCKET_HEAT_MIN_SIDE) {
+    const push = (side < 0 ? -1 : 1) * ROCKET_HEAT_MIN_SIDE - side;
+    gx += px * push; gy += py * push;
+  }
+  return { gx: Math.round(gx), gy: Math.round(gy) };
+}
+function stepHeatSeekingRocket(b, t, dt) {
+  if (!(dt > 0) || !t || !Number.isFinite(t.x) || !Number.isFinite(t.y)) return false;
+  let hs = b.hs;
+  if (!hs) {
+    const d = Math.hypot(t.x - b.x, t.y - b.y);
+    const fallback = rocketHeatGap(t.x - b.x, t.y - b.y);
+    hs = b.hs = {
+      t: 0, last: 0,
+      dur: Math.max(0.5, d / ROCKET_FLIGHT_PX_PER_S),
+      gx: Number.isFinite(b.hsGx) ? b.hsGx : fallback.gx,
+      gy: Number.isFinite(b.hsGy) ? b.hsGy : fallback.gy,
+    };
+    // Jamais d'expiration avant l'arrivée.
+    b.life = Math.max(Number(b.life) || 0, hs.dur + 1.5);
+  }
+  hs.t = Math.min(hs.dur, hs.t + dt);
+  const gap = 1 - rocketEaseOutQuad(Math.min(1, hs.t / (hs.dur * 0.7)));
+  const ax = t.x + hs.gx * gap, ay = t.y + hs.gy * gap;
+  const n = rocketEaseOutQuad(hs.t / hs.dur);
+  // DynamicPropsPlugin : fraction (n − dernier) / (1 − dernier) du reste.
+  const ratio = (n >= 1 || hs.last >= 1) ? 0 : 1 - (n - hs.last) / (1 - hs.last);
+  hs.last = n;
+  let nx = ax - (ax - b.x) * ratio;
+  let ny = ay - (ay - b.y) * ratio;
+  const rem = Math.hypot(ax - b.x, ay - b.y);
+  const minStep = Math.min(rem, ROCKET_MIN_SPEED * dt);
+  if (rem > 0 && Math.hypot(nx - b.x, ny - b.y) < minStep) {
+    nx = b.x + (ax - b.x) / rem * minStep;
+    ny = b.y + (ay - b.y) / rem * minStep;
+  }
+  b.vx = (nx - b.x) / dt;
+  b.vy = (ny - b.y) / dt;
+  return true;
+}
+
 // Fabrique un projectile roquette (tir unique ou salve) : centre du vaisseau,
-// tête chercheuse en arc (C), fumée arc-en-ciel, MISS possible au contact.
+// vol officiel à tête chercheuse, fumée arc-en-ciel, MISS possible au contact.
 function spawnRocketProjectile(rocket, t, { spread = 0, volleyId = 0, volleySize = 1, arcDir = null, arcScale = 1, arcBoost = 0, miss = null, ability = "" } = {}) {
   const distToTarget = Math.hypot(t.x - player.x, t.y - player.y);
   // Même vitesse de base que les standards.
@@ -42422,6 +43202,7 @@ function spawnRocketProjectile(rocket, t, { spread = 0, volleyId = 0, volleySize
   const precise = techPrecisionActive() === true;
   // Multi : direction d'arc fige pour l'evenement allie (memes courbes).
   const arcDirEff = arcDir ?? (Math.random() < 0.5 ? -1 : 1);
+  const heatGap = rocketHeatGap(t.x - player.x, t.y - player.y);
 
   addCappedProjectile(bullets, {
     x: startX,
@@ -42455,6 +43236,8 @@ function spawnRocketProjectile(rocket, t, { spread = 0, volleyId = 0, volleySize
     arcKick0: arcDirEff * arcScale * speed * Math.tan((70 + arcBoost - Math.min(1, distToTarget / playerRange) * 25) * Math.PI / 180),
     smokeT: 0,
     smokeHue: Math.floor(Math.random() * 360),
+    hsGx: heatGap.gx,
+    hsGy: heatGap.gy,
     miss: shotMiss,
     prec: precise === true,
   }, ENTITY_LIMITS.playerBullets);
@@ -42468,6 +43251,7 @@ function spawnRocketProjectile(rocket, t, { spread = 0, volleyId = 0, volleySize
       x: Math.round(startX), y: Math.round(startY), ang,
       tx: Math.round(t.x), ty: Math.round(t.y), spd: Math.round(speed),
       arcDir: arcDirEff, arcScale: Number(arcScale) || 1, arcBoost: Number(arcBoost) || 0,
+      hgx: heatGap.gx, hgy: heatGap.gy,
       prange: Math.round(playerRange),
       miss: shotMiss === true, v: volleyId,
       prec: precise === true,
@@ -42504,7 +43288,7 @@ function tryFireSalvo(opts = {}) {
   if (netPvpBlocked(t)) return false;
 
   if (dist2(player.x, player.y, t.x, t.y) > playerRange * playerRange) {
-    notify("Cible hors de portée.", 1.5, "error");
+    if (!silent && outOfRangeThrottle()) showOutOfRangeMarkers(t, "hellstorm", playerRange);
     return false;
   }
 
@@ -42599,8 +43383,8 @@ function tickAutoAttack(dt) {
     laserCombatInRange = inRange;
     if (inRange) notifyLaserRange("Le combat a commencé.", "info");
     else {
-      // Tir toujours enclenché et sortie de portée : hors de portée + triple bip.
-      if (notifyLaserRange("Cible hors de portée.", "error")) playOutOfRangeTriple();
+      // Tir toujours enclenché et sortie de portée : repères officiels.
+      if (outOfRangeThrottle()) showOutOfRangeMarkers(t, "laser", playerRange);
     }
   }
   if (!inRange) return;
@@ -43337,11 +44121,9 @@ const isSab = ammoKey === "sab";
 const isCbo = ammoKey === "cbo";
 const isSabLike = isSab || isCbo;
 
-// ✅ Vitesse du tir : base 4000, et plus on est loin de la cible plus elle
-// augmente (dist * bulletSpeedDistGain).
+// ✅ Vitesse du tir : durée de vol officielle fixe (voir laserShotSpeed).
 const distToTarget = Math.hypot(t.x - player.x, t.y - player.y);
-const speed = (player.baseBulletSpeed + distToTarget * BASE_RUN.bulletSpeedDistGain)
-  * (isSab ? SAB50.bulletSpeedMult : 1);
+const speed = laserShotSpeed(distToTarget, isSabLike) * ammoShotSpeedMult(ammoKey);
 
 const life = bulletLifeForRange(playerRange, speed);
 
@@ -44825,6 +45607,7 @@ function syncNetNpcs(dt) {
       if (i < 0) continue;
       const gone = collectables[i];
       try { takeCollectableInstance(gone, { fromNet: true }); } catch {}
+      pushCollectableGhost(gone, true);
       collectables.splice(i, 1);
       try { indexCollectableRemoved(gone); } catch {}
     }
@@ -44889,7 +45672,7 @@ function purgeHalloweenInstances(role = "normal") {
       const e = enemies[i];
       if (!e || !isHalloweenVariantType(e.type)) continue;
       if (role && halloweenRoleOf(e.type) !== role) continue;
-      try { spawnExplosion(Number(e.x) || 0, Number(e.y) || 0, 1); } catch {}
+      try { spawnExplosion(Number(e.x) || 0, Number(e.y) || 0, 1, "npc", e.type); } catch {}
       try {
         const deadUid = e.universeUid || (e.homeCampId != null ? slotUid(curMap, e.homeCampId) : null);
         if (deadUid && isZoneMap) markDead(universe, curMap, deadUid, worldClock.now());
@@ -45016,6 +45799,7 @@ try { ensureJpcTypes(); } catch {}
 escortShips.length = 0;
 pickups.length = 0;
 collectables.length = 0;
+collectableFadeGhosts.length = 0;
 // Box Strike vidées avec la map : redemandées au serveur (voir processDeaths).
 strikeSyncPending = true;
 collectablesWorldMap = null;
@@ -47101,7 +47885,7 @@ function spawnNetShotVisual(ev) {
     if (![sx0, sy0, target.x, target.y].every(Number.isFinite)) return;
     const angle = Math.atan2(target.y - sy0, target.x - sx0);
     const fx = Math.cos(angle), fy = Math.sin(angle);
-    const spd = Math.max(120, Number(from?.bulletSpeed ?? cfg.bulletSpeed) || 900);
+    const spd = npcShotSpeed(from || ev.npcType, Math.hypot(target.x - sx0, target.y - sy0));
     const muzzle = (Number(from?.r ?? cfg.r) || 18) + 12;
     const sprite = from?.bulletSprite || cfg.bulletSprite || null;
     if (sprite?.src) loadImage(sprite.src, { priority: true });
@@ -47312,6 +48096,8 @@ function spawnNetRocketVisual(ev) {
       arcDist0: dist, arcT: 0,
       arcKick0: arcDir * arcScale * spd * Math.tan((70 + arcBoost - Math.min(1, dist / prange) * 25) * Math.PI / 180),
       smokeT: 0, smokeHue: Math.floor(Math.random() * 360),
+      hsGx: Number.isFinite(Number(ev.hgx)) ? Number(ev.hgx) : undefined,
+      hsGy: Number.isFinite(Number(ev.hgy)) ? Number(ev.hgy) : undefined,
       stationSmoke: stationShot || undefined,
       _netVisual: true,
       // Tir d'un bot JPC (uid map#jpcN) : exempté du cull capteur comme
@@ -47951,7 +48737,7 @@ function drawRemoteAbilityFx(r, shipFx) {
       if (GAME_SETTINGS.remoteDrones && offsets.length) {
         const angle = Number(clone.rangle ?? clone.angle) || 0;
         const ca = Math.cos(angle + Math.PI), sa = Math.sin(angle + Math.PI);
-        const frame = droneFrameForShip(view.frame, view.pack);
+        const frame = droneFrameForHeading(angle);
         for (let i = 0; i < slots.length; i++) {
           const [type, level, design] = slots[i].split(":");
           const off = offsets[i % offsets.length];
@@ -48580,6 +49366,7 @@ function drawNetplayRemotes(ox, oy) {
     // et le proxy reste cliquable : un clic réussi affiche le LOCK.
     // Camouflage d'aptitude distant : invisible aussi (sprite + minimap),
     // lock coupé dans syncNetPlayers ; le proxy reste pour les cibles d'aura.
+    try { checkRemoteLevelUp(r); } catch {}
     if (r.cloakCpu === true || r.cloaked === true) continue;
     // Même règle que les NPC (capteurs 1800) : au-delà, pas de sprite.
     // Exceptions : lock, combat (mêmes cas que le filtre réseau serveur),
@@ -48689,6 +49476,8 @@ function drawNetplayRemotes(ox, oy) {
       }
     } catch {}
     try { drawRocketDebuffEffect(r); } catch {}
+    // Robots réparateurs officiels (REP-4) d'un autre joueur qui répare.
+    try { drawRemoteRepairBots(r, pack); } catch {}
     // ISH distant : meme animation de bouclier instantane que localement.
     try {
       if (Number(r.ishT) > 0 && instaShieldReady && instaShieldImgs?.length) {
@@ -48837,30 +49626,18 @@ function drawNetplayRemotes(ox, oy) {
         let offsets = null;
         try { offsets = getDroneFormationOffsets(dc, String(r.dform || "standard")); } catch { offsets = null; }
         const now = performance.now();
-        const shipHeading = Number(r.rangle ?? r.angle) || 0;
         let motion = remoteDroneFormationMotions.get(r.id);
-        if (!motion) {
-          motion = { heading: shipHeading, side: 0, lastAt: now, drones: [] };
+        if (!motion || !Array.isArray(motion.slots)) {
+          motion = { slots: [], lastAt: now };
           remoteDroneFormationMotions.set(r.id, motion);
         }
-        const dt = Math.min(0.05, Math.max(0, (now - Number(motion.lastAt || now)) / 1000));
-        const headingDelta = shortestAngleDelta(motion.heading, shipHeading);
-        motion.heading += headingDelta * (1 - Math.exp(-dt * 11));
-        const wantedSide = Math.max(-9, Math.min(9, headingDelta * 22));
-        motion.side += (wantedSide - motion.side) * (1 - Math.exp(-dt * 9));
+        const dt = Math.min(0.1, Math.max(0, (now - Number(motion.lastAt || now)) / 1000));
         motion.lastAt = now;
-        const fa = motion.heading + Math.PI, ca = Math.cos(fa), sa = Math.sin(fa);
-        const frames = Math.max(1, Number(pack?.frames) || 1);
-        const dframe = droneFrameForShip(remoteFrame, { frames, angleOffset: pack?.angleOffset });
+        // Officiel : places vers le cap reçu, sprite selon le cap affiché.
+        const placed = stepDroneFormation(motion, Number(r.angle ?? r.rangle) || 0, offsets, dc, dt);
+        const dframe = droneFrameForHeading(Number(r.rangle ?? r.angle) || 0);
         for (let i = 0; i < dc; i++) {
-          const o = offsets?.[i] || { x: Math.cos(i / dc * TAU) * 70, y: Math.sin(i / dc * TAU) * 70 };
-          const visual = motion.drones[i] || { x: o.x, y: o.y };
-          const follow = 1 - Math.exp(-dt * 7.5);
-          visual.x += (o.x - visual.x) * follow;
-          visual.y += (o.y - visual.y) * follow;
-          motion.drones[i] = visual;
-          const shiftedY = visual.y + motion.side;
-          const ddx = visual.x * ca - shiftedY * sa, ddy = visual.x * sa + shiftedY * ca;
+          const ddx = placed[i]?.x || 0, ddy = placed[i]?.y || 0;
           const spec = slots[i] || "";
           const [dtype = 'iris', rawLevel, design] = spec.split(':');
           const dlevel = Math.max(1, Number(rawLevel) || 1);
@@ -48883,7 +49660,6 @@ function drawNetplayRemotes(ox, oy) {
           }
           ctx.restore();
         }
-        if (motion.drones.length > dc) motion.drones.length = dc;
       }
     } catch {}
     // PET de l'allie : sprite de son niveau a sa position interpolee,
@@ -50229,11 +51005,47 @@ function galaxyGateRingMaskOfUser(user) {
   } catch { return 0; }
 }
 const droneVisualStates = new Map();
-const playerDroneFormationMotion = {
-  heading: null,
-  side: 0,
-  lastAt: 0,
-};
+const playerDroneFormationMotion = { slots: [], lastAt: 0 };
+
+// Formation de drones, copiée du client officiel (main.swf,
+// DronesFormation2D.updateObj) : les places sont tournées tout de suite vers
+// le cap réel du vaisseau (targetAngle), puis chaque drone rejoint sa
+// nouvelle place EN LIGNE DROITE en 0,5 s, avec ralenti à l'arrivée
+// (t·(2−t)). Une place qui change en route relance le trajet depuis la
+// position actuelle. Renvoie les positions (repère écran, centrées vaisseau).
+const DRONE_SLOT_TIME = 0.5;
+function stepDroneFormation(motion, targetAngle, offsets, count, dt) {
+  const fa = (Number(targetAngle) || 0) + Math.PI;
+  const ca = Math.cos(fa), sa = Math.sin(fa);
+  const slots = motion.slots || (motion.slots = []);
+  for (let i = 0; i < count; i++) {
+    const o = offsets?.[i] || { x: Math.cos(i / count * TAU) * 70, y: Math.sin(i / count * TAU) * 70 };
+    const tx = o.x * ca - o.y * sa;
+    const ty = o.x * sa + o.y * ca;
+    let slot = slots[i];
+    if (!slot) slot = slots[i] = { x: tx, y: ty, sx: tx, sy: ty, tx, ty, time: DRONE_SLOT_TIME };
+    if (tx !== slot.tx || ty !== slot.ty) {
+      slot.sx = slot.x; slot.sy = slot.y;
+      slot.tx = tx; slot.ty = ty;
+      slot.time = 0;
+    }
+    slot.time = dt > 0 ? Math.min(DRONE_SLOT_TIME, slot.time + dt) : DRONE_SLOT_TIME;
+    const k = slot.time / DRONE_SLOT_TIME;
+    const e = k * (2 - k);
+    let x = slot.sx + (slot.tx - slot.sx) * e;
+    let y = slot.sy + (slot.ty - slot.sy) * e;
+    if (Math.abs(slot.tx - x) + Math.abs(slot.ty - y) < 0.05) { x = slot.tx; y = slot.ty; }
+    slot.x = x; slot.y = y;
+  }
+  if (slots.length > count) slots.length = count;
+  return slots;
+}
+
+// Frame (1-32) d'un drone : cap affiché du vaisseau (virage officiel 0,1 s),
+// arrondi à la direction la plus proche comme ShipClip.
+function droneFrameForHeading(heading) {
+  return angleToFrameIndex((Number(heading) || 0) + Math.PI, 32) + 1;
+}
 
 function shortestAngleDelta(from, to) {
   return Math.atan2(Math.sin(to - from), Math.cos(to - from));
@@ -50263,18 +51075,6 @@ function localDroneLook(drone) {
   }
 }
 
-// Frame (1-32) des drones pour une frame de coque. L'atlas des drones suit
-// les sprites officiels (image 1 vers la gauche, angleOffset π) : une coque
-// orientée autrement (créations originales, image 1 vers la droite) décale
-// l'index d'autant, sinon les drones regardent à l'envers.
-function droneFrameForShip(shipFrame, pack) {
-  const count = Math.max(1, Number(pack?.frames) || 32);
-  const base = count === 33 ? shipFrame % 32 : Math.round(shipFrame * 32 / count) % 32;
-  const offset = Number(pack?.angleOffset ?? Math.PI) || 0;
-  const shift = Math.round((Math.PI - offset) / TAU * 32);
-  return ((base + shift) % 32 + 32) % 32 + 1;
-}
-
 function drawPlayerDrones() {
   const droneState = account.user?.drones;
   const drones = droneState?.items || [];
@@ -50283,43 +51083,18 @@ function drawPlayerDrones() {
   const formationId = drones.length >= Number(formation?.minDrones || 0) ? formation?.id : "standard";
   const offsets = getDroneFormationOffsets(drones.length, formationId);
   const now = performance.now();
-  // La position de la formation suit l'angle continu du vaisseau. Le sprite
-  // reste directionnel, mais les drones ne sautent plus par paliers de frame.
-  const shipFrame = getPlayerSpriteFrame();
-  const shipHeading = playerVisualAngle();
-  if (!Number.isFinite(playerDroneFormationMotion.heading)) {
-    playerDroneFormationMotion.heading = shipHeading;
-    playerDroneFormationMotion.lastAt = now;
-  }
-  const formationDt = Math.min(0.05, Math.max(0, (now - Number(playerDroneFormationMotion.lastAt || now)) / 1000));
-  const headingDelta = shortestAngleDelta(playerDroneFormationMotion.heading, shipHeading);
-  const headingFollow = 1 - Math.exp(-formationDt * 11);
-  playerDroneFormationMotion.heading += headingDelta * headingFollow;
-  const wantedSide = Math.max(-9, Math.min(9, headingDelta * 22));
-  const sideFollow = 1 - Math.exp(-formationDt * 9);
-  playerDroneFormationMotion.side += (wantedSide - playerDroneFormationMotion.side) * sideFollow;
+  // Formation officielle : places tournées vers le cap réel (player.angle),
+  // trajet de 0,5 s ; sprite orienté par le cap affiché (virage 0,1 s).
+  const formationDt = Math.min(0.1, Math.max(0, (now - Number(playerDroneFormationMotion.lastAt || now)) / 1000));
   playerDroneFormationMotion.lastAt = now;
-  const droneHeading = playerDroneFormationMotion.heading;
-  const formationAngle = droneHeading + Math.PI;
-  const ca = Math.cos(formationAngle), sa = Math.sin(formationAngle);
-  // L'atlas progresse dans le sens opposé : cet index correspond à la
-  // rotation visuelle demandée de 90° vers la droite.
-  const frame = droneFrameForShip(shipFrame, { frames: Number(ACTIVE_SHIP?.frames) || playerImgs.length || 1, angleOffset: ACTIVE_SHIP?.angleOffset });
+  const placed = stepDroneFormation(playerDroneFormationMotion, Number(player.angle) || 0, offsets, drones.length, formationDt);
+  const frame = droneFrameForHeading(playerVisualAngle());
   drones.forEach((drone, index) => {
-    const target = offsets[index];
     const id = String(drone.id || index);
     const state = droneVisualStates.get(id) || {
-      x: target.x,
-      y: target.y,
-      lastAt: now,
       initialized: true,
       displayLevel: Math.max(1, Number(drone.level) || 1),
     };
-    const elapsed = Math.min(0.05, Math.max(0, (now - Number(state.lastAt || now)) / 1000));
-    const follow = 1 - Math.exp(-elapsed * 7.5);
-    state.x += (target.x - state.x) * follow;
-    state.y += (target.y - state.y) * follow;
-    state.lastAt = now;
     let collapse = 1;
     const transition = state.levelTransition;
     if (transition) {
@@ -50341,12 +51116,9 @@ function drawPlayerDrones() {
       state.displayLevel = Math.max(1, Number(drone.level) || 1);
     }
     droneVisualStates.set(id, state);
-    // Petit balancement uniquement pendant le virage. À l'arrêt, la
-    // formation reste parfaitement fixe autour du vaisseau.
-    const sideFloat = playerDroneFormationMotion.side * collapse;
-    const point = { x: state.x * collapse, y: state.y * collapse + sideFloat };
-    const x = point.x * ca - point.y * sa;
-    const y = point.x * sa + point.y * ca;
+    const slot = placed[index];
+    const x = (slot?.x || 0) * collapse;
+    const y = (slot?.y || 0) * collapse;
     if (!GAME_SETTINGS.drones || collapse <= 0.03) return;
     const look = localDroneLook(drone);
     const src = getDroneSpritePath({ ...drone, level: state.displayLevel }, frame, look);
@@ -50413,30 +51185,19 @@ function drawNpcDrones(e) {
     const offsets = getDroneFormationOffsets(count, cfg.formation || "standard");
     if (!offsets?.length) return;
     const now = performance.now();
-    if (!Array.isArray(e._dronePos) || e._dronePos.length !== count) {
-      e._dronePos = offsets.map(o => ({ x: o.x, y: o.y, lastImage: null }));
-      e._droneT = now;
-    }
-    const elapsed = Math.min(0.05, Math.max(0, (now - Number(e._droneT || now)) / 1000));
-    const follow = 1 - Math.exp(-elapsed * 7.5);
-    e._droneT = now;
-    // Comme le joueur : le cap de la formation suit la direction du vaisseau
-    // en douceur (pas de saut quand le NPC tourne).
-    const rawHeading = Number(e.angle) || 0;
-    if (!Number.isFinite(e._droneHeading)) e._droneHeading = rawHeading;
-    e._droneHeading += shortestAngleDelta(e._droneHeading, rawHeading) * (1 - Math.exp(-elapsed * 11));
-    const heading = e._droneHeading;
-    const fa = heading + Math.PI;
-    const ca = Math.cos(fa), sa = Math.sin(fa);
-    // ✅ +π comme les corps (art orienté ouest à la frame 0 : angleOffset π par défaut).
-    const frame = angleToFrameIndex(heading + Math.PI, 32) + 1;
+    if (!e._droneMotion) e._droneMotion = { slots: [], lastAt: now, images: [] };
+    const motion = e._droneMotion;
+    const elapsed = Math.min(0.1, Math.max(0, (now - Number(motion.lastAt || now)) / 1000));
+    motion.lastAt = now;
+    // Comme le joueur (formation officielle) ; la coque du NPC n'a pas de
+    // virage lissé, le sprite des drones suit donc son cap directement.
+    const heading = Number(e.angle) || 0;
+    const placed = stepDroneFormation(motion, heading, offsets, count, elapsed);
+    const frame = droneFrameForHeading(heading);
     for (let i = 0; i < count; i++) {
-      const target = offsets[i] || offsets[0];
-      const st = e._dronePos[i];
-      st.x += (target.x - st.x) * follow;
-      st.y += (target.y - st.y) * follow;
-      const rx = st.x * ca - st.y * sa;
-      const ry = st.x * sa + st.y * ca;
+      const st = motion.images[i] || (motion.images[i] = { lastImage: null });
+      const rx = placed[i]?.x || 0;
+      const ry = placed[i]?.y || 0;
       const useDesign = mixedDesigns?.length ? (mixedDesigns[i % mixedDesigns.length] || singleDesign) : singleDesign;
       const src = getDroneSpritePath({ type: "iris", level }, frame, useDesign);
       const image = getCachedImage(src);
@@ -51029,7 +51790,10 @@ function drawSafeModuleSprite(m, x, y) {
       atlases.push(atlas);
     }
   }
-  ctx.drawImage(img, x, y, m.w, m.h);
+  // Image fixe intacte dans le fichier (compression propre jusqu'aux bords
+  // des lumières) : les zones animées sont vidées ici, au pixel près.
+  const baseImg = data ? homebaseClearedBase(m, img, data) : img;
+  ctx.drawImage(baseImg, x, y, m.w, m.h);
   if (data) {
     const fps = Math.max(1, Number(data.fps) || 12);
     // Aller-retour (1 → n → 1 → n…) : pas de saut brutal de la dernière
@@ -51037,17 +51801,76 @@ function drawSafeModuleSprite(m, x, y) {
     const n = data.frames.length;
     const period = Math.max(1, 2 * n - 2);
     const tick = Math.floor(performance.now() / 1000 * fps) % period;
-    const frame = data.frames[tick < n ? tick : period - tick];
-    const zones = data.zones;
-    for (let z = 0; z < zones.length; z++) {
-      const cell = data.cells[frame[z]];
-      const atlas = cell && atlases[cell[0]];
-      if (!atlas) continue;
-      const zone = zones[z];
-      ctx.drawImage(atlas, cell[1], cell[2], zone[2], zone[3], x + zone[0], y + zone[1], zone[2], zone[3]);
-    }
+    const frameIndex = tick < n ? tick : period - tick;
+    const comp = homebaseAnimComposite(m, baseImg, data, atlases, frameIndex);
+    if (comp) ctx.drawImage(comp.canvas, x + comp.bx, y + comp.by, comp.bw, comp.bh);
   }
   return true;
+}
+
+// Copie de l'image fixe avec les zones animées vidées (une fois par module).
+function homebaseClearedBase(m, img, data) {
+  const known = m._baseClear;
+  if (known && known.img === img && known.data === data) return known.canvas;
+  const nw = Number(img.naturalWidth || img.width) || Number(m.w) || 1;
+  const nh = Number(img.naturalHeight || img.height) || Number(m.h) || 1;
+  const canvas = document.createElement("canvas");
+  canvas.width = nw;
+  canvas.height = nh;
+  const c2 = canvas.getContext("2d");
+  if (!c2) return img;
+  c2.drawImage(img, 0, 0);
+  const sx = nw / (Number(m.w) || nw), sy = nh / (Number(m.h) || nh);
+  for (const z of data.zones || []) c2.clearRect(z[0] * sx, z[1] * sy, z[2] * sx, z[3] * sy);
+  m._baseClear = { canvas, img, data };
+  return canvas;
+}
+
+// Lumières d'un module assemblées hors écran, au pixel près : les tuiles
+// voisines se touchent exactement. Dessinées une par une à l'écran, leurs
+// bords tombaient entre deux pixels (caméra en sous-pixel, zoom du jeu) et
+// laissaient voir la zone vidée de l'image fixe : des traits entre les
+// lignes de lumière. Le bloc reprend l'image fixe sous les tuiles, donc son
+// propre bord ne se voit pas. Recalculé seulement au changement d'image.
+function homebaseAnimComposite(m, img, data, atlases, frameIndex) {
+  const zones = data.zones;
+  if (!data._bbox) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const zone of zones) {
+      x0 = Math.min(x0, zone[0]); y0 = Math.min(y0, zone[1]);
+      x1 = Math.max(x1, zone[0] + zone[2]); y1 = Math.max(y1, zone[1] + zone[3]);
+    }
+    data._bbox = Number.isFinite(x0) ? { bx: Math.floor(x0), by: Math.floor(y0), bw: Math.ceil(x1 - Math.floor(x0)), bh: Math.ceil(y1 - Math.floor(y0)) } : null;
+  }
+  const box = data._bbox;
+  if (!box || !(box.bw > 0) || !(box.bh > 0)) return null;
+  let comp = m._animComp;
+  if (!comp || comp.data !== data || comp.canvas.width !== box.bw || comp.canvas.height !== box.bh) {
+    const canvas = document.createElement("canvas");
+    canvas.width = box.bw;
+    canvas.height = box.bh;
+    const c2 = canvas.getContext("2d");
+    if (!c2) return null;
+    c2.imageSmoothingEnabled = false;
+    comp = m._animComp = { canvas, c2, data, ...box, frame: -1, img: null };
+  }
+  if (comp.frame === frameIndex && comp.img === img) return comp;
+  const c2 = comp.c2;
+  const sx = (img.naturalWidth || img.width || m.w) / (Number(m.w) || 1);
+  const sy = (img.naturalHeight || img.height || m.h) / (Number(m.h) || 1);
+  c2.clearRect(0, 0, comp.bw, comp.bh);
+  c2.drawImage(img, comp.bx * sx, comp.by * sy, comp.bw * sx, comp.bh * sy, 0, 0, comp.bw, comp.bh);
+  const frame = data.frames[frameIndex];
+  for (let z = 0; z < zones.length; z++) {
+    const cell = data.cells[frame[z]];
+    const atlas = cell && atlases[cell[0]];
+    if (!atlas) continue;
+    const zone = zones[z];
+    c2.drawImage(atlas, cell[1], cell[2], zone[2], zone[3], zone[0] - comp.bx, zone[1] - comp.by, zone[2], zone[3]);
+  }
+  comp.frame = frameIndex;
+  comp.img = img;
+  return comp;
 }
 
 function drawSafeModules(ox, oy) {
@@ -52039,8 +52862,8 @@ function spawnJpcFightShots(from, to, ammoKey = "x1", count = 3) {
     for (let i = 0; all.length < Math.max(1, count); i++) {
       all.push((i % 2 ? 14 : -14) + i * 2);
     }
-    const spd = Math.max(120, from.bulletSpeed || 900);
     const dist = Math.hypot(Number(to.x) - from.x, Number(to.y) - from.y) || 1;
+    const spd = from.isJpcBot ? laserShotSpeed(dist) : npcShotSpeed(from, dist);
     for (const off of all.slice(0, Math.max(1, count))) {
       const sx = from.x + fx * muzzle + px * off;
       const sy = from.y + fy * muzzle + py * off;
@@ -52097,7 +52920,8 @@ function enemyShootAtJpc(e, dt, jpc) {
   // Salve réelle (paire/centre en alternance, munitions du NPC) + faux tirs
   // étalés façon joueur (0,2 s), tous téléguidés vers le bot.
   const ammo = e.ammoKey || "x1";
-  const spd = Math.max(120, e.bulletSpeed || 900);
+  const jpcDist = Math.hypot(jpc.x - e.x, jpc.y - e.y);
+  const spd = npcShotSpeed(e, jpcDist);
   const life = bulletLifeForRange(e.shootRange, spd);
   spawnJpcFightShots(e, jpc, ammo, 2);
   const fauxTotal = Math.max(3, Math.floor(Number(e.fauxLasers) || 0));
@@ -52219,7 +53043,7 @@ function enemyShoot(e, dt, combatTarget = player) {
   if (e.altShot === true) {
     const isPair = e._altShot === true;
     const ammo = e.ammoKey || "x1";
-    const spd = e.isJpcBot ? 4000 + Math.sqrt(d2p) : Math.max(120, e.bulletSpeed || 900);
+    const spd = e.isJpcBot ? laserShotSpeed(Math.sqrt(d2p)) : npcShotSpeed(e, Math.sqrt(d2p));
     const muzzleBase = (e.r || 18) + (e.isJpcBot ? 10 : 12);
     const fx = Math.cos(ang0), fy = Math.sin(ang0);
     const px = -fy, py = fx;
@@ -52294,7 +53118,7 @@ function enemyShoot(e, dt, combatTarget = player) {
     // Plus de spread ici : le tir part directement vers le joueur.
     const ang = ang0;
 
-    const spd = Math.max(120, e.bulletSpeed || 900);
+    const spd = npcShotSpeed(e, Math.sqrt(d2p));
     const vx = Math.cos(ang) * spd;
     const vy = Math.sin(ang) * spd;
 
@@ -52333,7 +53157,7 @@ function enemyShoot(e, dt, combatTarget = player) {
   // (dégâts 0, jamais de MISS), en éventail autour du tir réel.
   const fauxCount = Math.max(0, Math.floor(Number(e.fauxLasers) || 0));
   if (fauxCount > 0) {
-    const fauxSpd = Math.max(120, e.bulletSpeed || 900);
+    const fauxSpd = npcShotSpeed(e, Math.sqrt(d2p));
     const fauxMuzzle = (e.r || 18) + 12;
     const fauxLife = bulletLifeForRange(e.shootRange, fauxSpd);
     const fauxKey = e.ammoKey || "x1";
@@ -53688,6 +54512,10 @@ function update(dt) {
   tickShipDamages(dt);
   tickLaserDamages(dt);
   tickPulseFx(dt);
+  tickOutOfRangeMarkers(dt);
+  tickLevelUpFx(dt);
+  tickAchievementFx(dt);
+  tickNpcSpawnFx(dt);
   tickSmbFx(dt);
   tickInstaShield(dt);
   tickShieldShimmer(dt);
@@ -54395,22 +55223,30 @@ for (let i = bullets.length - 1; i >= 0; i--) {
           cleanupPlayerMissVolley(b);
           continue;
         }
-        const hdx = home.x - b.x, hdy = home.y - b.y;
-        const hd = Math.hypot(hdx, hdy) || 1;
-        const hspd = Math.max(120, Number(b.spd) || Math.hypot(b.vx, b.vy) || 120);
-        b.vx = (hdx / hd) * hspd;
-        b.vy = (hdy / hd) * hspd;
+        // Ligne droite comme le client officiel (absorbeur : tween vers la
+        // position du tireur au moment du tir), suivi seulement en fin.
+        if (!steerStraightShot(b, home, dt)) {
+          const hdx = home.x - b.x, hdy = home.y - b.y;
+          const hd = Math.hypot(hdx, hdy) || 1;
+          const hspd = Math.max(120, Number(b.spd) || Math.hypot(b.vx, b.vy) || 120);
+          b.vx = (hdx / hd) * hspd;
+          b.vy = (hdy / hd) * hspd;
+        }
       } else {
         if (player.dead || (player.hp || 0) <= 0) {
           removeProjectile(bullets, i);
           cleanupPlayerMissVolley(b);
           continue;
         }
-        const pdx = player.x - b.x, pdy = player.y - b.y;
-        const pd = Math.hypot(pdx, pdy) || 1;
-        const pspd = Math.max(120, Number(b.spd) || Math.hypot(b.vx, b.vy) || 120);
-        b.vx = (pdx / pd) * pspd;
-        b.vy = (pdy / pd) * pspd;
+        // Ligne droite vers l'endroit où sera le vaisseau à l'arrivée
+        // (SAB lent : 0,5 s), suivi seulement sur la fin du trajet.
+        if (!steerStraightShot(b, player, dt)) {
+          const pdx = player.x - b.x, pdy = player.y - b.y;
+          const pd = Math.hypot(pdx, pdy) || 1;
+          const pspd = Math.max(120, Number(b.spd) || Math.hypot(b.vx, b.vy) || 120);
+          b.vx = (pdx / pd) * pspd;
+          b.vy = (pdy / pd) * pspd;
+        }
       }
     } else {
     const dx = t.x - b.x;
@@ -54418,12 +55254,14 @@ for (let i = bullets.length - 1; i >= 0; i--) {
     const distance = Math.hypot(dx, dy) || 1;
     const baseSpeed = Math.max(120, Number(b.spd) || Math.hypot(b.vx, b.vy) || 120);
     const chaseSpeed = guidedChaseSpeed(baseSpeed, t.vx, t.vy);
-    b.vx = dx / distance * chaseSpeed;
-    b.vy = dy / distance * chaseSpeed;
+    if (b.isRocket || !steerStraightShot(b, t, dt)) {
+      b.vx = dx / distance * chaseSpeed;
+      b.vy = dy / distance * chaseSpeed;
+    }
     if (b.isRocket) {
-      // Arc en C : échelle ABSOLUE (impulsion initiale × extinction temps
-      // × fade de la distance restante) : poursuite pure en finale,
-      // pas de dépassement, pas d'orbite autour de la cible.
+      // Vol officiel à tête chercheuse (stepHeatSeekingRocket) ; l'ancien arc
+      // en C ne sert plus que de repli si la cible n'a pas de position valide.
+      if (!stepHeatSeekingRocket(b, t, dt)) {
       b.arcT = (b.arcT || 0) + dt;
       // Fade quadratique : l'arc meurt vite en finale (jamais de tour complet).
       const fade = Math.min(1, distance / Math.max(1, b.arcDist0 || 1));
@@ -54458,6 +55296,7 @@ for (let i = bullets.length - 1; i >= 0; i--) {
         const sp = Math.hypot(b.vx, b.vy) || 1;
         b.vx = b.vx / sp * chaseSpeed;
         b.vy = b.vy / sp * chaseSpeed;
+      }
       }
       // Fumée arc-en-ciel + filet : densité au mètre (tous les 12 px),
       // constante à toute vitesse — couvre tout le vol même à 3 s.
@@ -54605,7 +55444,7 @@ for (let i = bullets.length - 1; i >= 0; i--) {
       if (!launcherImpact.final) {
         // ✅ MISS = silencieux (ni laser ni roquette).
         if (!b.miss && !b.ownerEscortId) playRocketImpactStaggered(b.volleyId, b.x);
-        spawnExplosion(b.x, b.y, 0.2, "rocket");
+        spawnRocketImpact(b.x, b.y, t, !b.miss);
         removeProjectile(bullets, i);
         cleanupPlayerMissVolley(b);
         continue;
@@ -54618,7 +55457,7 @@ for (let i = bullets.length - 1; i >= 0; i--) {
       showPlayerMissOnce(b, t);
       if (b.isRocket && b._jpcVisual) playEnemyRocketImpact(b.x, b.y);
 
-      if (b.isRocket) spawnExplosion(b.x, b.y, 0.2, "rocket");
+      if (b.isRocket) spawnRocketImpact(b.x, b.y, t, false);
       removeProjectile(bullets, i);
       cleanupPlayerMissVolley(b);
       continue;
@@ -54651,7 +55490,7 @@ for (let i = bullets.length - 1; i >= 0; i--) {
       }
       // Impact roquette sur le REX : explosion + son, comme un NPC.
       if (b.isRocket) {
-        spawnExplosion(b.x, b.y, 0.25, "rocket");
+        spawnRocketImpact(b.x, b.y, t, true);
         if (Number(account.user?.pet?.hp) > 0) playRocketImpactStaggered(b.volleyId, b.x);
       } else {
         spawnLaserDamage(b, t);
@@ -54715,7 +55554,7 @@ for (let i = bullets.length - 1; i >= 0; i--) {
       showSabZeroOnce(b, t);
     }
 
-    if (b.isRocket) spawnExplosion(b.x, b.y, out.total >= 600 || out.isCrit ? 0.35 : 0.25, "rocket");
+    if (b.isRocket) spawnRocketImpact(b.x, b.y, t, true);
     else spawnLaserDamage(b, t);
     removeProjectile(bullets, i);
     cleanupPlayerMissVolley(b);
@@ -54749,11 +55588,13 @@ for (let i = enemyBullets.length - 1; i >= 0; i--) {
       }
     } catch {}
     if (!fPos) { removeProjectile(enemyBullets, i); continue; }
-    const fdx = fPos.x - b.x, fdy = fPos.y - b.y;
-    const fd = Math.hypot(fdx, fdy) || 1;
-    const fspd = Math.max(120, b.spd || 900);
-    b.vx = (fdx / fd) * fspd;
-    b.vy = (fdy / fd) * fspd;
+    if (!steerStraightShot(b, fPos, dt)) {
+      const fdx = fPos.x - b.x, fdy = fPos.y - b.y;
+      const fd = Math.hypot(fdx, fdy) || 1;
+      const fspd = Math.max(120, b.spd || 900);
+      b.vx = (fdx / fd) * fspd;
+      b.vy = (fdy / fd) * fspd;
+    }
     if (b._oldX != null && segCircleHit(b._oldX, b._oldY, b.x, b.y, fPos.x, fPos.y, fRad)) {
       // Meme repere que chez la victime : dernier point AVANT l'entree dans
       // le cercle. Utiliser b.x/b.y apres depassement pouvait inverser l'angle
@@ -54771,7 +55612,7 @@ for (let i = enemyBullets.length - 1; i >= 0; i--) {
 
   // Le tir NPC recalcule sa direction vers sa cible.
   // Donc visuellement, il ne passe plus à côté.
-  if (bulletTarget?.hp > 0 && b.homing) {
+  if (bulletTarget?.hp > 0 && b.homing && (b.isRocket === true || !steerStraightShot(b, bulletTarget, dt))) {
     const dx = bulletTarget.x - b.x;
     const dy = bulletTarget.y - b.y;
     const d = Math.hypot(dx, dy) || 1;
@@ -54858,7 +55699,7 @@ for (let i = enemyBullets.length - 1; i >= 0; i--) {
       const effectiveMiss = b.miss || (formationEvasion + scrambleEvasion > 0 && Math.random() < Math.min(1, formationEvasion + scrambleEvasion));
       if (effectiveMiss) {
         if (bulletTarget === player) addMissText(player.x, player.y - 85, player);
-        if (b.isRocket) spawnExplosion(bulletTarget.x, bulletTarget.y, 0.2, "rocket");
+        if (b.isRocket) spawnRocketImpact(bulletTarget.x, bulletTarget.y, null, false);
       } else {
         if (bulletTarget === player) {
           // (sprite déjà joué à l'entrée du rond) ; secours si le tir est
@@ -54883,7 +55724,8 @@ for (let i = enemyBullets.length - 1; i >= 0; i--) {
           // Clone Mimesis tué : explosion standard + rire.
           if (bulletTarget.hp <= 0 && bulletTarget.holo) killHoloClone(bulletTarget);
         }
-        if (b.isRocket) spawnExplosion(bulletTarget.x, bulletTarget.y, 0.25, "rocket");
+        if (b.isRocket) spawnRocketImpact(bulletTarget.x, bulletTarget.y, bulletTarget, true);
+        else spawnLaserDamage(b, bulletTarget);
       }
 
       continue;
@@ -54936,6 +55778,10 @@ for (let i = enemyBullets.length - 1; i >= 0; i--) {
   for (const pulse of haloPulses) {
     if (pulse.follow === "pet" && petState.ready) { pulse.x = petState.x; pulse.y = petState.y; }
     else if (pulse.follow === "player" && !player.dead) { pulse.x = player.x; pulse.y = player.y; }
+    else if (pulse.follow && typeof pulse.follow === "object") {
+      if (pulse.follow.hp > 0 && Number.isFinite(pulse.follow.x)) { pulse.x = pulse.follow.x; pulse.y = pulse.follow.y; }
+      else pulse.follow = null;
+    }
   }
   tickLifetimeItems(healerPulses, dt, pulse => pulse.life);
   tickLifetimeItems(haloPulses, dt, pulse => pulse.life);
@@ -54950,13 +55796,18 @@ for (let i = enemyBullets.length - 1; i >= 0; i--) {
     // s'applique ici, en multi c'est le serveur qui tranche (inbox).
     if (isMindfireType(e.type)) {
       e._haloT = Math.max(0, (Number(e._haloT) || 0) - dt);
+      // Visuel officiel DecloakEffect2D : un anneau shockring toutes les 2 s,
+      // échelle 0,1 → 5 et opacité 0,3 → 0 en 1,5 s (ici agrandi jusqu'au
+      // rayon de la zone, 1200). Anneau bleu officiel (shockring0).
+      e._decloakRingT = Math.max(0, (Number(e._decloakRingT) || 0) - dt);
+      if (e._decloakRingT <= 0) {
+        e._decloakRingT = DECLOAK_RING.every;
+        if (displayHalosOn()) {
+          try { spawnDecloakRing(e, "blue"); } catch {}
+        }
+      }
       if (e._haloT <= 0) {
         e._haloT = 1;
-        if (displayHalosOn()) {
-          // Ultra Mindfire : halo jaune néon (liserés du sprite black_light4_yellow).
-          const ultra = e.type === MINDFIRE_X_TYPE;
-          try { spawnHaloPulse(e.x, e.y, 1200, 1, ultra ? "255,205,20" : "150,110,255", ultra ? "255,235,90" : "190,150,255", null, 1, 6, false); } catch {}
-        }
         if (!e._netUid && !player.dead) {
           const dx = player.x - e.x, dy = player.y - e.y;
           if (dx * dx + dy * dy <= 1200 * 1200) {
@@ -55627,7 +56478,7 @@ if ((e.type === "npc_Cubikon" || e.cubikonMinions) && e._animPhase) {
           const rrK = (cfgE.explodeRadius || 180);
           const d2K = dist2(e.x, e.y, player.x, player.y);
           if (d2K <= rrK * rrK) {
-            spawnExplosion(e.x, e.y, 1.0); // même taille pour tous les NPC
+            spawnExplosion(e.x, e.y, 1.0, "npc", e.type); // explosion officielle du type
             playWorldSound("pirateKamikaze", e.x, { cooldown: 0.1 });
             const dmgK = Number(cfgE.explodeDmg || 12000);
             hurtPlayer(dmgK, e);
@@ -55725,7 +56576,7 @@ if ((e.type === "npc_Cubikon" || e.cubikonMinions) && e._animPhase) {
       const hit = d2 <= rr * rr;
 
           if (hit) {
-            spawnExplosion(e.x, e.y, 1.0); // même taille pour tous les NPC
+            spawnExplosion(e.x, e.y, 1.0, "npc", e.type); // explosion officielle du type
             playWorldSound("pirateKamikaze", e.x, { cooldown: 0.1 });
 
             const dmg = Number(cfgTouch.explodeDmg || 12000);
@@ -57079,6 +57930,7 @@ function draw() {
     const y = pulse.y + oy;
     const k = clamp(pulse.t / pulse.life, 0, 1);
     if (x < -pulse.radius || y < -pulse.radius || x > viewW + pulse.radius || y > viewH + pulse.radius) continue;
+    if (pulse.ring) { drawDecloakRing(pulse, x, y); continue; }
     drawHaloPulse(x, y, pulse.radius, k, pulse.fill, pulse.edge, pulse.alpha ?? 1, pulse.maxWidth ?? 6, pulse.glow);
   }
   // Ordre d'affichage autour du Hitac Givré : autres NPC (-2) sous tout le
@@ -57512,6 +58364,8 @@ function draw() {
     const ang = Math.atan2(b.vy, b.vx);
     if (PLAYER_BULLET_SPRITES[b.key]?.trail === "gold") drawGoldShotTrail(b, x, y, ang);
     drawBulletSprite(x, y, ang, b.key || "x1", "player", 1.6);
+    // Rond rouge de tête chercheuse : roquettes seules, jamais le lance-roquettes.
+    if (b.isRocket && b.hs && !b.isLauncherRocket) drawHeatSeekPulse(b, x, y, ang);
   }
 
   for (const b of enemyBullets) {
@@ -57805,11 +58659,8 @@ function draw() {
       }
     }
 
-    // ✅ FX réparation par-dessus le vaisseau
+    // ✅ Robots réparateurs officiels (REP-4) par-dessus le vaisseau
     drawRepairOrbitFxLocal();
-
-    // ✅ Éclairs verts des 4 coins vers le vaisseau (pendant la réparation)
-    drawRepairBolts();
 
     // ✅ Insta shield : au-dessus du vaisseau et de tout autre effet (3 s)
     drawInstaShield();
@@ -58152,6 +59003,10 @@ function draw() {
 
   // L'IEM reste centrée sur le joueur et se dessine au-dessus du vaisseau.
   if (displayHalosOn()) drawPulseFx(ox, oy);
+  try { drawNpcSpawnFx(ox, oy); } catch {}
+  try { drawLevelUpFx(ox, oy); } catch {}
+  try { drawAchievementFx(ox, oy); } catch {}
+  try { drawOutOfRangeMarkers(ox, oy); } catch {}
   // Canon à particules : par-dessus tout (vaisseaux, NPC, explosions).
   try { drawRaygunFx(ox, oy); } catch {}
   try { drawAurumFx(ox, oy); } catch {}
@@ -58982,6 +59837,8 @@ function frame(t) {
         disarraySeq: Number(getNetSelf()?.disarraySeq) || 0,
         shieldBuffSeq: Number(player._netShieldBuffSeq) || 0,
         abilityHealSeq: Number(player._netAbilityHealSeq) || 0,
+        lvseq: Number(player._levelUpSeq) || 0,
+        rep: (() => { try { return isRepairingNow() ? 1 : 0; } catch { return 0; } })(),
         // Derniers coups pris en compte (PvP / NPC) : tant que le serveur en a
         // de plus récents, il ignore nos remontées de vie (dégâts jamais effacés).
         pvpSeen: Number(lastPvpAdoptAt) || 0,

@@ -142,6 +142,7 @@ export default {
     "Pas de mine en zone de non-agression.": "Brak min w strefie zakazu ataku.",
     "Vaisseau détruit.": "Statek zniszczony.",
     "Mine en recharge, patiente un instant.": "Mina w czasie odnowienia, poczekaj chwilę.",
+    "Mines en recharge ({0}s)": "Miny się ładują ({0}s)",
     "Trop de mines sur cette carte.": "Za dużo min na tej mapie.",
     "Impossible de poser la mine ici.": "Nie możesz tu postawić tej miny.",
     "Inflige 60 000 dégâts sur la coque puis 10 000 par seconde pendant 6 secondes.": "Zadaje 60 000 obrażeń kadłuba, potem 10 000 na sekundę przez 6 sekund.",

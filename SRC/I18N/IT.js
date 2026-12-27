@@ -140,6 +140,7 @@ export default {
     "Pas de mine en zone de non-agression.": "Niente mine in una zona di non aggressione.",
     "Vaisseau détruit.": "Nave distrutta.",
     "Mine en recharge, patiente un instant.": "Mina in ricarica, attendi un attimo.",
+    "Mines en recharge ({0}s)": "Mine in ricarica ({0}s)",
     "Trop de mines sur cette carte.": "Troppe mine su questa mappa.",
     "Impossible de poser la mine ici.": "Non puoi posare la mina qui.",
     "Inflige 60 000 dégâts sur la coque puis 10 000 par seconde pendant 6 secondes.": "Infligge 60.000 danni allo scafo, poi 10.000 al secondo per 6 secondi.",

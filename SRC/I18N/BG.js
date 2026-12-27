@@ -142,6 +142,7 @@ export default {
     "Pas de mine en zone de non-agression.": "Без мини в зона без атаки.",
     "Vaisseau détruit.": "Корабът е унищожен.",
     "Mine en recharge, patiente un instant.": "Мината се презарежда, изчакай малко.",
+    "Mines en recharge ({0}s)": "Мините се презареждат ({0}s)",
     "Trop de mines sur cette carte.": "Твърде много мини на тази карта.",
     "Impossible de poser la mine ici.": "Не можеш да поставиш мината тук.",
     "Inflige 60 000 dégâts sur la coque puis 10 000 par seconde pendant 6 secondes.": "Нанася 60 000 щета на корпуса, след това 10 000 в секунда за 6 секунди.",

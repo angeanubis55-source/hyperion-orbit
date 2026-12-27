@@ -142,6 +142,7 @@ export default {
     "Pas de mine en zone de non-agression.": "Όχι νάρκες σε ζώνη χωρίς επιθέσεις.",
     "Vaisseau détruit.": "Το σκάφος καταστράφηκε.",
     "Mine en recharge, patiente un instant.": "Η νάρκη επαναφορτίζεται, περίμενε λίγο.",
+    "Mines en recharge ({0}s)": "Οι νάρκες επαναφορτίζονται ({0}s)",
     "Trop de mines sur cette carte.": "Πάρα πολλές νάρκες σε αυτόν τον χάρτη.",
     "Impossible de poser la mine ici.": "Δεν μπορείς να τοποθετήσεις τη νάρκη εδώ.",
     "Inflige 60 000 dégâts sur la coque puis 10 000 par seconde pendant 6 secondes.": "Προκαλεί 60.000 ζημιά στο κύτος, έπειτα 10.000 ανά δευτερόλεπτο για 6 δευτερόλεπτα.",

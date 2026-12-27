@@ -55,5 +55,6 @@ export const MINE_BLAST_RADIUS = 275;     // tous les joueurs dans ce rayon sont
 // Durée de vie d'une mine posée : 24 h, tenue par le serveur (sauvegardée
 // sur disque, survit aux déconnexions et redémarrages). Jamais affichée.
 export const MINE_LIFETIME_MS = 24 * 3600_000;
-export const MINE_PLACE_COOLDOWN_MS = 2000;
+// Recharge officielle (DarkOrbit) : 20 s partagées par toutes les mines.
+export const MINE_PLACE_COOLDOWN_MS = 20000;
 export const MINE_MAX_PER_PLAYER = 10;    // mines actives par joueur et par carte

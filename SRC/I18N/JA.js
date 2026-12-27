@@ -144,6 +144,7 @@ export default {
     "Pas de mine en zone de non-agression.": "非攻撃ゾーンには機雷を設置できません。",
     "Vaisseau détruit.": "艦が破壊されています。",
     "Mine en recharge, patiente un instant.": "機雷のクールダウン中です。少し待ってください。",
+    "Mines en recharge ({0}s)": "マインのクールダウン中 ({0}s)",
     "Trop de mines sur cette carte.": "このマップの機雷が多すぎます。",
     "Impossible de poser la mine ici.": "ここには機雷を設置できません。",
     "Inflige 60 000 dégâts sur la coque puis 10 000 par seconde pendant 6 secondes.": "船体に60,000のダメージを与え、その後6秒間毎秒10,000のダメージを与える。",

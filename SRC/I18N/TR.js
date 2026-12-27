@@ -142,6 +142,7 @@ export default {
     "Pas de mine en zone de non-agression.": "Saldırı yasak bölgede mayın yok.",
     "Vaisseau détruit.": "Gemi yok edildi.",
     "Mine en recharge, patiente un instant.": "Mayın bekleme süresinde, biraz bekle.",
+    "Mines en recharge ({0}s)": "Mayınlar yeniden doluyor ({0}s)",
     "Trop de mines sur cette carte.": "Bu haritada çok fazla mayın var.",
     "Impossible de poser la mine ici.": "Mayını buraya döşeyemezsin.",
     "Inflige 60 000 dégâts sur la coque puis 10 000 par seconde pendant 6 secondes.": "60.000 gövde hasarı verir, ardından 6 saniye boyunca saniyede 10.000.",

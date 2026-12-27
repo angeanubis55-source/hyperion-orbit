@@ -142,6 +142,7 @@ export default {
     "Pas de mine en zone de non-agression.": "Ei miinoja hyökkäyskieltoalueella.",
     "Vaisseau détruit.": "Alus tuhottu.",
     "Mine en recharge, patiente un instant.": "Miinan latausaika käynnissä, odota hetki.",
+    "Mines en recharge ({0}s)": "Miinat latautuvat ({0}s)",
     "Trop de mines sur cette carte.": "Liikaa miinoja tällä kartalla.",
     "Impossible de poser la mine ici.": "Et voi laskea miinaa tähän.",
     "Inflige 60 000 dégâts sur la coque puis 10 000 par seconde pendant 6 secondes.": "Tekee 60 000 rungon vahinkoa, sitten 10 000 sekunnissa 6 sekunnin ajan.",

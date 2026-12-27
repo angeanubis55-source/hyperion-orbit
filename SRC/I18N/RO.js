@@ -142,6 +142,7 @@ export default {
     "Pas de mine en zone de non-agression.": "Fără mine într-o zonă fără atac.",
     "Vaisseau détruit.": "Navă distrusă.",
     "Mine en recharge, patiente un instant.": "Mina e în reîncărcare, așteaptă puțin.",
+    "Mines en recharge ({0}s)": "Minele se reîncarcă ({0}s)",
     "Trop de mines sur cette carte.": "Prea multe mine pe această hartă.",
     "Impossible de poser la mine ici.": "Nu poți pune mina aici.",
     "Inflige 60 000 dégâts sur la coque puis 10 000 par seconde pendant 6 secondes.": "Provoacă 60.000 daune corpului, apoi 10.000 pe secundă timp de 6 secunde.",

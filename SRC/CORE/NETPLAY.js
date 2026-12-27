@@ -2345,6 +2345,8 @@ export function ensureNetplayConnection() {
             ? prev.moduleIndicators
             : String(p.mind || "").split("|").map((s) => s.trim()).filter(Boolean),
           rseq: Math.max(0, Math.floor(Number(p.rseq) || 0)),
+          lvseq: Math.max(0, Math.floor(Number(p.lvseq) || 0)),
+          rep: p.rep === true || p.rep === 1,
           rkind: String(p.rkind || "r310").slice(0, 16),
           rspd: Number(p.rspd) > 0 ? Number(p.rspd) : 1500,
           safe: p.safe === true,
@@ -2668,6 +2670,8 @@ function sendNow(local, force = false) {
       lockedTarget: String(local.lockedTarget || "").slice(0, 64),
       shieldBuffSeq: Number(local.shieldBuffSeq) || 0,
       abilityHealSeq: Number(local.abilityHealSeq) || 0,
+      lvseq: Math.max(0, Math.floor(Number(local.lvseq) || 0)),
+      rep: Number(local.rep) === 1 ? 1 : 0,
       rsh: netRestartShield ? 1 : undefined,
       pvpSeen: Math.max(0, Number(local.pvpSeen) || 0),
       npcSeen: Math.max(0, Math.floor(Number(local.npcSeen) || 0)),

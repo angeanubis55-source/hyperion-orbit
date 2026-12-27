@@ -142,6 +142,7 @@ export default {
     "Pas de mine en zone de non-agression.": "Ingen miner i en angrebsfri zone.",
     "Vaisseau détruit.": "Skib ødelagt.",
     "Mine en recharge, patiente un instant.": "Mine i nedkøling, vent et øjeblik.",
+    "Mines en recharge ({0}s)": "Miner genoplades ({0}s)",
     "Trop de mines sur cette carte.": "For mange miner på dette kort.",
     "Impossible de poser la mine ici.": "Du kan ikke lægge minen her.",
     "Inflige 60 000 dégâts sur la coque puis 10 000 par seconde pendant 6 secondes.": "Giver 60.000 skrogskade, derefter 10.000 pr. sekund i 6 sekunder.",

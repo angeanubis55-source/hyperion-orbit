@@ -144,6 +144,7 @@ export default {
     "Pas de mine en zone de non-agression.": "Inga minor i en icke-attackzon.",
     "Vaisseau détruit.": "Skeppet förstört.",
     "Mine en recharge, patiente un instant.": "Minan laddas, vänta ett ögonblick.",
+    "Mines en recharge ({0}s)": "Minor laddas om ({0}s)",
     "Trop de mines sur cette carte.": "För många minor på den här kartan.",
     "Impossible de poser la mine ici.": "Du kan inte lägga minan här.",
     "Inflige 60 000 dégâts sur la coque puis 10 000 par seconde pendant 6 secondes.": "Ger 60 000 skrovskada, sedan 10 000 per sekund i 6 sekunder.",

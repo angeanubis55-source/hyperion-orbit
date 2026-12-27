@@ -144,6 +144,7 @@ export default {
     "Pas de mine en zone de non-agression.": "Keine Minen in der Nichtangriffszone.",
     "Vaisseau détruit.": "Schiff zerstört.",
     "Mine en recharge, patiente un instant.": "Mine lädt nach, warte einen Moment.",
+    "Mines en recharge ({0}s)": "Minen laden nach ({0}s)",
     "Trop de mines sur cette carte.": "Zu viele Minen auf dieser Karte.",
     "Impossible de poser la mine ici.": "Die Mine kann hier nicht gelegt werden.",
     "Inflige 60 000 dégâts sur la coque puis 10 000 par seconde pendant 6 secondes.": "Verursacht 60.000 Hüllenschaden, danach 6 Sekunden lang 10.000 pro Sekunde.",

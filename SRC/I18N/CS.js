@@ -142,6 +142,7 @@ export default {
     "Pas de mine en zone de non-agression.": "V zóně bez útoků nejsou miny povoleny.",
     "Vaisseau détruit.": "Loď zničena.",
     "Mine en recharge, patiente un instant.": "Mina se obnovuje, chvíli počkej.",
+    "Mines en recharge ({0}s)": "Miny se dobíjejí ({0}s)",
     "Trop de mines sur cette carte.": "Na této mapě je příliš mnoho min.",
     "Impossible de poser la mine ici.": "Sem tuto minu položit nemůžeš.",
     "Inflige 60 000 dégâts sur la coque puis 10 000 par seconde pendant 6 secondes.": "Způsobí 60 000 poškození trupu, pak 10 000 za sekundu po dobu 6 sekund.",

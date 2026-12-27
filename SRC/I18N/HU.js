@@ -142,6 +142,7 @@ export default {
     "Pas de mine en zone de non-agression.": "Támadásmentes zónában nincs akna.",
     "Vaisseau détruit.": "A hajó megsemmisült.",
     "Mine en recharge, patiente un instant.": "Az akna újratöltődik, várj egy kicsit.",
+    "Mines en recharge ({0}s)": "Aknák töltődnek ({0}s)",
     "Trop de mines sur cette carte.": "Túl sok akna van ezen a térképen.",
     "Impossible de poser la mine ici.": "Ide nem rakhatod le az aknát.",
     "Inflige 60 000 dégâts sur la coque puis 10 000 par seconde pendant 6 secondes.": "60 000 hajótest-sebzést okoz, majd másodpercenként 10 000-et 6 másodpercig.",

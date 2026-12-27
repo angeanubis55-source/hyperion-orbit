@@ -143,6 +143,7 @@ export default {
     "Pas de mine en zone de non-agression.": "No mines in a no-attack zone.",
     "Vaisseau détruit.": "Ship destroyed.",
     "Mine en recharge, patiente un instant.": "Mine on cooldown, wait a moment.",
+    "Mines en recharge ({0}s)": "Mines on cooldown ({0}s)",
     "Trop de mines sur cette carte.": "Too many mines on this map.",
     "Impossible de poser la mine ici.": "You can't lay the mine here.",
     "Inflige 60 000 dégâts sur la coque puis 10 000 par seconde pendant 6 secondes.": "Deals 60,000 hull damage, then 10,000 per second for 6 seconds.",
