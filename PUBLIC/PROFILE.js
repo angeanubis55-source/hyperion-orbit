@@ -1306,8 +1306,11 @@ function shipPreviewSrc(shipId, frameIndex = 20) {
   // la gauche, angleOffset π). Une coque orientée autrement (créations
   // originales, image 1 vers la droite) est décalée pour garder la même pose.
   if (pack && frames > 1) {
+    const dir = frames === 33 ? 32 : frames;
+    // Index pensé pour 32 directions : ramené au nombre réel (ex. 72 images).
+    if (dir !== 32) frameIndex = Math.round(frameIndex * dir / 32);
     const offset = Number(pack.angleOffset ?? Math.PI) || 0;
-    frameIndex += Math.round((offset - Math.PI) / (Math.PI * 2) * (frames === 33 ? 32 : frames));
+    frameIndex += Math.round((offset - Math.PI) / (Math.PI * 2) * dir);
   }
   if (forcedFile == null && pack && frames > 1) {
     const idx = ((frameIndex % frames) + frames) % frames;

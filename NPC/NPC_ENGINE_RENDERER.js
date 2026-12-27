@@ -3,6 +3,12 @@ import { markEngineLayers, engineLayerMatch } from "../SHIP/SHIP_ENGINE_RENDERER
 
 const TAU = Math.PI * 2;
 
+// Flammes recolorées (clé "flame" de l'assignation) : mêmes 16 images et même
+// pivot que la flamme par défaut, chargées à la première utilisation.
+const NPC_FLAME_PATHS = Object.freeze({
+  red: "ASSETS/SHIP_ENGINE_RED/",
+});
+
 export class NpcEngine {
   constructor(loadImage, options = {}) {
     this.path = options.path || "ASSETS/SHIP_ENGINE/";
@@ -16,6 +22,8 @@ export class NpcEngine {
     this.images = new Array(this.frames);
     this.ready = false;
     this.states = new WeakMap();
+    this.loadImage = loadImage;
+    this.flameSets = new Map();
     Promise.all(Array.from({ length: this.frames }, (_, index) =>
       loadImage(`${this.path}${index + 1}.png`).then(image => (this.images[index] = image))
     )).then(() => { this.ready = true; });
@@ -23,6 +31,21 @@ export class NpcEngine {
 
   assignment(type) {
     return NPC_ENGINE_ASSIGNMENTS[type] || null;
+  }
+
+  // Images de flamme pour une assignation (défaut ou variante colorée).
+  flameImages(assignment) {
+    const path = NPC_FLAME_PATHS[assignment?.flame];
+    if (!path) return this.images;
+    let set = this.flameSets.get(path);
+    if (!set) {
+      set = new Array(this.frames);
+      this.flameSets.set(path, set);
+      for (let index = 0; index < this.frames; index++) {
+        this.loadImage(`${path}${index + 1}.png`).then(image => (set[index] = image));
+      }
+    }
+    return set;
   }
 
   spriteFrame(entity, config) {
@@ -37,7 +60,8 @@ export class NpcEngine {
     const directionalCount = count === 33 ? 32 : count;
     const angle = (entity.angle || 0) + (sprite.angleOffset || 0);
     const normalized = ((angle % TAU) + TAU) % TAU;
-    return Math.floor(normalized / TAU * directionalCount) % directionalCount;
+    // Frame la plus proche, comme angleToFrameIndex (coque) et le client officiel.
+    return Math.floor(normalized / TAU * directionalCount + 0.5) % directionalCount;
   }
 
   heading(entity, config, frame = this.spriteFrame(entity, config)) {
@@ -87,7 +111,7 @@ export class NpcEngine {
   draw(ctx, entity, config, imageReady, exactFrame = null, layer = null) {
     const state = this.states.get(entity);
     if (!this.ready || !state || state.position >= this.frames - 0.01) return;
-    const image = this.images[Math.min(this.frames - 1, Math.floor(state.position))];
+    const image = this.flameImages(this.assignment(entity?.type))[Math.min(this.frames - 1, Math.floor(state.position))];
     if (!imageReady(image)) return;
     const emitters = this.emitters(entity, config, exactFrame).filter(e => engineLayerMatch(e, layer));
     if (!emitters.length) return;

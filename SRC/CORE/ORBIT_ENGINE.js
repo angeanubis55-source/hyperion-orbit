@@ -33381,7 +33381,9 @@ function emitEngineTrail(entity, config, dt, ownerNpcId = null, engineKind = "sh
     smokeType = Number(shipEngine.assignment(config)?.smokeType) || 0;
     color = ENGINE_TRAIL_COLORS[config?.id] || null;
   } else if (engineKind === "npc") {
-    smokeType = Number(npcEngine.assignment(entity?.type)?.smokeType) || 0;
+    const npcAssign = npcEngine.assignment(entity?.type);
+    smokeType = Number(npcAssign?.smokeType) || 0;
+    color = npcAssign?.smokeColor || null;
   } else {
     smokeType = Number(config?.smokeType) || 0;
     color = config?.smokeColor || null;
@@ -50267,7 +50269,7 @@ function localDroneLook(drone) {
 // l'index d'autant, sinon les drones regardent à l'envers.
 function droneFrameForShip(shipFrame, pack) {
   const count = Math.max(1, Number(pack?.frames) || 32);
-  const base = count === 33 ? shipFrame % 32 : Math.floor(shipFrame * 32 / count) % 32;
+  const base = count === 33 ? shipFrame % 32 : Math.round(shipFrame * 32 / count) % 32;
   const offset = Number(pack?.angleOffset ?? Math.PI) || 0;
   const shift = Math.round((Math.PI - offset) / TAU * 32);
   return ((base + shift) % 32 + 32) % 32 + 1;
