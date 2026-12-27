@@ -197,6 +197,7 @@ import { applyNpcSeparation as separateNpcEntities } from "../../NPC/NPC_MOVEMEN
 import { CUBIKON_RESET } from "../../NPC/NPC_SPECIAL_BEHAVIORS.js";
 import { selectNpcCombatTarget } from "../../NPC/NPC_COMBAT.js";
 import { resetJpcState, resetJpcFill, tickJpcSystem, ensureJpcTypes, findJpcPreyForNpc, isJpcBotSheltered } from "../../NPC/JPC_BOTS.js";
+import { JPC_LASER } from "../../NPC/JPC_BEHAVIOR.js";
 import { getNpcSpriteFrame, getNpcSpriteBrightness } from "../../NPC/NPC_RENDERER.js";
 import { pushBounded } from "./BOUNDED_COLLECTION.js";
 import { createRadiationSystem } from "./RADIATION_SYSTEM.js";
@@ -1647,6 +1648,18 @@ const TRAVEL_COOLDOWN = 60;
 const SPEED_BURST_ID = "ability_tech_speed_burst";
 const SPEED_BURST_DURATION = 2;
 const SPEED_BURST_SPEED = 900;
+// Vitesse maximum du vaisseau (plafond officiel DarkOrbit : 750) :
+// vaisseau + générateurs + améliorations + formation + passifs de design.
+// Les aptitudes et techs temporaires (Voyage, Postcombustion, Speed
+// Burst...) peuvent dépasser ce plafond. Vaisseau police : aucun plafond.
+const PLAYER_SPEED_CAP = 750;
+function isPoliceShipPack(pack) {
+  try { return String(getShipDesignBaseId(pack?.id) || pack?.id || "").toLowerCase() === "police"; } catch { return false; }
+}
+function capPlayerBaseSpeed(speed, pack) {
+  const v = Number(speed) || 0;
+  return isPoliceShipPack(pack) ? v : Math.min(PLAYER_SPEED_CAP, v);
+}
 const TECH_COOLDOWN = 300; // recharge de chaque tech (individuelle)
 const ENERGY_LEECH_CD_S = 900; // Energy Leech : 900 s au lieu de 300
 // Tech Chain Impulse : armée via l'onglet/le slot, déclenchée par le
@@ -23664,7 +23677,10 @@ function getSpeedBreakdown() {
   // affiche la vitesse de base (ex. 280 au lieu de 252 ralenti).
   // Tech Speed Burst : 900 forcés comme le moteur (updatePlayerVelocity).
   const burst = (Number(player?.speedBurstT) || 0) > 0;
-  const total = burst ? SPEED_BURST_SPEED : Math.floor(((base + genSpeed) * (1 + (speedPct + designSpeedPct) / 100) + designSpeedFlat) * playerUpgradeMults().speed * (leonovHome ? 1.2 : 1) * playerSlowMult(player));
+  // Plafond 750 sur la vitesse de base ; aptitudes (playerSlowMult) et
+  // Speed Burst passent par-dessus.
+  const capped = capPlayerBaseSpeed(Math.floor(((base + genSpeed) * (1 + (speedPct + designSpeedPct) / 100) + designSpeedFlat) * playerUpgradeMults().speed * (leonovHome ? 1.2 : 1)), pack);
+  const total = burst ? SPEED_BURST_SPEED : Math.floor(capped * playerSlowMult(player));
 
   return {
     shipId,
@@ -23782,7 +23798,7 @@ function applyCurrentConfigStats(keepRatios = true, restoreShieldConfigNo = null
   const shipBaseSpeed = Number(pack?.speed || 0);
   player.baseSpeed = Math.max(
     10,
-    Math.floor((shipBaseSpeed + (stats.bonusSpeed || 0)) * playerUpgradeMults().speed * (stats.speedMult || 1))
+    capPlayerBaseSpeed(Math.floor((shipBaseSpeed + (stats.bonusSpeed || 0)) * playerUpgradeMults().speed * (stats.speedMult || 1)), pack)
   );
 
   player.accel = BASE_RUN.accel;
@@ -27666,7 +27682,7 @@ function resetPlayerToBase() {
   player.laserDmgMult = BASE_RUN.laserDmgMult;
 
   const shipBaseSpeed = Number(pack?.speed || 0);
-  player.baseSpeed = Math.max(10, Math.floor((shipBaseSpeed + (stats.bonusSpeed || 0)) * playerUpgradeMults().speed * (stats.speedMult || 1)));
+  player.baseSpeed = Math.max(10, capPlayerBaseSpeed(Math.floor((shipBaseSpeed + (stats.bonusSpeed || 0)) * playerUpgradeMults().speed * (stats.speedMult || 1)), pack));
 
 player.accel = BASE_RUN.accel;
 player.friction = BASE_RUN.friction;
@@ -42974,8 +42990,8 @@ function formationBulletSpeedMult() {
 // Vitesse d'un laser joueur, d'après le client officiel (main.swf,
 // LaserSalvo2D.shoot : tween LINÉAIRE de laserPattern.speed secondes vers la
 // cible). Le laser met toujours le même TEMPS, quelle que soit la distance :
-// 0,15 s (lasers x1..x4, défaut de LaserPattern, aucun speed dans game.xml),
-// 0,5 s pour les absorbeurs (SAB/CBO, « blue absorber » speed="0.5").
+// 0,15 s (lasers x1..x4, RSB, RCB, A-BL : défaut de LaserPattern, aucun speed
+// dans game.xml), 0,5 s pour les absorbeurs (SAB/CBO, « blue absorber »).
 // Plancher : un tir collé à la cible garde de quoi suivre une cible mobile.
 const LASER_FLIGHT_TIME = 0.15;
 const ABSORBER_FLIGHT_TIME = 0.5;
@@ -42989,25 +43005,32 @@ function ammoShotSpeedMult(ammoKey) {
   return ammoKey === "x6" || ammoKey === "rcb" ? RSB_SHOT_SPEED_MULT : 1;
 }
 
-// Durée de vol officielle du tir d'un NPC (game.xml, laserDefinitions) selon
-// sa classe de laser : cristaux 0,5 s (Kristallin/Kristallon…), Lordakium
-// « like squid » 0,3 s, Devolarium / Sibelon « like clouds » 0,75 s, Protegit
-// 0,5 s, Emperor Lordakium (jellyBlob) et tous les lasers classiques 0,15 s.
-// La classe n'est pas dans le main.swf (envoyée par le serveur) : déduite du
-// type et du sprite de tir du NPC.
+// Durée de vol officielle du tir d'un NPC (game.xml : laserClassID du
+// vaisseau -> <lasers> -> laserDefinitions speed, défaut 0,15 s) :
+// - 0,85 s : Devolarium (classe 7, « like clouds, but slower ») ;
+// - 0,75 s : Boss / Uber Devolarium (classe 4), Sibelon et Emperor Sibelon (classe 8) ;
+// - 0,5 s  : Kristallin / Kristallon (toutes versions), Protegit, Kucurbium,
+//            Skoll, Plague Boss (classes 2, 3, 6, 9) ;
+// - 0,3 s  : Lordakium (toutes versions, Emperor compris), Boss Curcubitor (classe 5) ;
+// - 0,15 s : tous les autres (lasers classiques, Hitac, Saimon, nettel…).
 function npcLaserFlightTime(src) {
   const type = String((typeof src === "string" ? src : src?.type) || "").toLowerCase();
-  const cfg = typeof src === "object" && src ? src : NPC_TYPES[typeof src === "string" ? src : ""];
-  const sprite = String((cfg?.bulletSprite || NPC_TYPES[src?.type]?.bulletSprite)?.src || "").toUpperCase();
-  if (type.includes("emperor_lordakium")) return 0.15;
-  if (sprite.includes("KRISTALL") || type.includes("kristal")) return 0.5;
-  if (sprite.includes("LORDAKIUM") || type.includes("lordakium")) return 0.3;
-  if (type.includes("devolarium") || (type.includes("sibelon") && !type.includes("sibelonit"))) return 0.75;
-  if (type.includes("protegit")) return 0.5;
+  if (typeof src === "object" && src?.isJpcBot === true) return LASER_FLIGHT_TIME;
+  if (type.includes("devolarium")) {
+    return (type.includes("boss") || type.includes("uber")) ? 0.75 : 0.85;
+  }
+  if (type.includes("sibelon") && !type.includes("sibelonit")) return 0.75;
+  if (type.includes("kristall") || type.includes("protegit") || type.includes("kucurbium")
+    || type.includes("skoll") || type.includes("plague_boss")) return 0.5;
+  if (type.includes("lordakium") || type.includes("boss_curcubitor")) return 0.3;
   return LASER_FLIGHT_TIME;
 }
-function npcShotSpeed(src, dist) {
-  return Math.max(400, (Number(dist) || 0) / npcLaserFlightTime(src));
+// Vitesse d'un tir NPC / JPC : distance / durée officielle (400 minimum).
+// SAB / CBO : 0,5 s. RSB-75 / RCB-140 : ×2 (gardé à la demande).
+function npcShotSpeed(src, dist, ammoKey = (typeof src === "object" ? src?.ammoKey : null)) {
+  const key = String(ammoKey || "").toLowerCase();
+  const time = key === "sab" || key === "cbo" ? ABSORBER_FLIGHT_TIME : npcLaserFlightTime(src);
+  return Math.max(400, (Number(dist) || 0) / time) * ammoShotSpeedMult(key);
 }
 
 // Trajectoire des lasers, comme le client officiel (LaserSalvo2D : tween
@@ -43031,116 +43054,58 @@ function decoyShotLife(dist, spd, fallback) {
 }
 
 // Tous les tirs laser (NPC, JPC, joueur, P.E.T, clones, escortes, alliés,
-// SAB / CBO) : calculés dans le repère de l'ÉCRAN, comme si personne ne
-// bougeait. À l'écran, le tir file en ligne droite vers l'endroit où sera
-// sa cible (à l'écran) à son arrivée, et son sprite fait toujours face à
-// sa cible.
-// Cible immobile à l'écran (le joueur visé, au centre) -> trait parfaitement
-// droit ; cible qui glisse à l'écran à vitesse régulière -> trait droit
-// aussi ; changement de cap -> visée corrigée en douceur. Renvoie false une
-// fois arrivé (suivi classique en relais si l'impact n'a pas eu lieu).
-function steerScreenShot(b, t, dt) {
-  if (b.straightDone || !t || !Number.isFinite(t.x) || !Number.isFinite(t.y) || !(dt > 0)) return false;
-  // Caméra telle qu'elle sera affichée (update() la recale sur le joueur
-  // juste après les tirs, avec le même lissage).
-  const camK = 1 - Math.pow(0.0009, dt * 60);
-  const cx = (Number(camera.x) || 0) + ((Number(player.x) || 0) - (Number(camera.x) || 0)) * camK;
-  const cy = (Number(camera.y) || 0) + ((Number(player.y) || 0) - (Number(camera.y) || 0)) * camK;
-  const tsx = t.x - cx, tsy = t.y - cy;
-  let tw = b._sw;
-  if (!tw) {
-    const spd = Math.max(120, Number(b.spd) || Math.hypot(b.vx, b.vy) || 120);
-    // Vitesse de la cible à l'écran = la sienne moins celle de la caméra
-    // (qui suit le joueur) ; ensuite mesurée image par image.
-    const self = t === player;
-    const pvx = Number(player.vx) || 0, pvy = Number(player.vy) || 0;
-    const tvx = Number(t.vx), tvy = Number(t.vy);
-    tw = b._sw = {
-      t: 0,
-      dur: Math.max(0.05, Math.hypot(t.x - b.x, t.y - b.y) / spd),
-      px: b.x - cx, py: b.y - cy,
-      lx: tsx, ly: tsy,
-      vx: self ? 0 : (Number.isFinite(tvx) ? tvx : 0) - pvx,
-      vy: self ? 0 : (Number.isFinite(tvy) ? tvy : 0) - pvy,
-      ang: null,
-    };
-  } else {
-    const mvx = (tsx - tw.lx) / dt, mvy = (tsy - tw.ly) / dt;
-    if (Math.hypot(mvx, mvy) < 3000) { // téléport / changement de map : ignoré
-      tw.vx = tw.vx * 0.5 + mvx * 0.5;
-      tw.vy = tw.vy * 0.5 + mvy * 0.5;
-    }
-    tw.lx = tsx; tw.ly = tsy;
-  }
-  const remaining = tw.dur - tw.t;
-  tw.t = Math.min(tw.dur, tw.t + dt);
-  let nx, ny;
-  if (remaining <= dt) {
-    nx = tsx; ny = tsy;
-    b.straightDone = true;
-  } else {
-    const ax = tsx + tw.vx * remaining, ay = tsy + tw.vy * remaining;
-    const dx = ax - tw.px, dy = ay - tw.py;
-    nx = tw.px + dx * (dt / remaining);
-    ny = tw.py + dy * (dt / remaining);
-  }
-  // Le sprite fait toujours face à sa cible (direction tir -> cible).
-  if (Math.hypot(tsx - nx, tsy - ny) > 2) tw.ang = Math.atan2(tsy - ny, tsx - nx);
-  tw.px = nx; tw.py = ny;
-  b.vx = (nx + cx - b.x) / dt;
-  b.vy = (ny + cy - b.y) / dt;
-  b.drawAng = b.straightDone ? undefined : (tw.ang ?? undefined);
-  return true;
-}
-// Anciens points d'entrée : même rendu pour tous les tirs.
-function steerStraightShot(b, t, dt) {
-  return steerScreenShot(b, t, dt);
-}
-// Tirs des NPC et des JPC : la munition reste TOUJOURS posée sur la ligne
-// entre son tireur (position actuelle) et sa cible (position actuelle).
-// Elle avance sur cette ligne à sa propre vitesse ; si l'un ou l'autre
-// bouge, la ligne bouge et la munition glisse avec elle, sans correction
-// de cap ni arc. Le sprite fait toujours face à la cible. Les tirs en paire
-// gardent leur écart latéral de départ, qui se résorbe jusqu'à l'impact.
+// SAB / CBO) volent comme l'officiel (LaserSalvo2D du SWF) : au moment du
+// tir, on fige le point de départ (canon) et la position de la cible ; la
+// munition file en LIGNE DROITE vers ce point, à vitesse constante, sprite
+// à angle fixe. Elle ne suit pas la cible : si la cible bouge, le tir finit
+// là où elle était (au bord de sa coque). Aucun arc, aucun effet missile.
+// Les dégâts restent appliqués à l'arrivée (comme le serveur officiel) :
+// la munition est alors posée sur la cible, ce qui déclenche l'impact.
 function steerLineShot(b, t, dt) {
-  if (b.straightDone || !t || !Number.isFinite(t.x) || !Number.isFinite(t.y) || !(dt > 0)) return false;
-  let src = null;
-  try {
-    const owner = b.ownerId != null ? getEnemyById(b.ownerId) : null;
-    if (owner && owner !== player && owner.hp > 0 && Number.isFinite(owner.x) && Number.isFinite(owner.y)) src = owner;
-  } catch {}
+  if (!t || !Number.isFinite(t.x) || !Number.isFinite(t.y) || !(dt > 0)) return false;
+  // Arrivée déjà traitée à l'image précédente et munition encore là :
+  // elle s'éteint sur place (jamais de poursuite).
+  if (b.straightDone) {
+    b.vx = 0; b.vy = 0; b.life = 0;
+    return true;
+  }
   let ln = b._ln;
   if (!ln) {
-    const sx0 = src ? src.x : b.x, sy0 = src ? src.y : b.y;
-    const L0 = Math.hypot(t.x - sx0, t.y - sy0) || 1;
-    const ux0 = (t.x - sx0) / L0, uy0 = (t.y - sy0) / L0;
-    const rx = b.x - sx0, ry = b.y - sy0;
+    const sx = Number(b.x) || 0, sy = Number(b.y) || 0;
+    // Chaque canon vise le CENTRE de la cible au départ du tir : les tirs
+    // en paire (et les faux tirs, lancés parallèles) se rejoignent dessus.
+    let ux = t.x - sx, uy = t.y - sy;
+    let d = Math.hypot(ux, uy);
+    if (!(d > 0)) { ux = Number(b.vx) || 1; uy = Number(b.vy) || 0; }
+    const ul = Math.hypot(ux, uy) || 1;
+    ux /= ul; uy /= ul;
+    // Officiel : arrêt avant la cible (bord de sa coque).
+    const stop = Math.min(Math.max(0, Number(t.r) || 20), d * 0.5);
     ln = b._ln = {
+      sx, sy, ux, uy,
+      L: Math.max(0, d - stop),
+      trav: 0,
       spd: Math.max(120, Number(b.spd) || Math.hypot(b.vx, b.vy) || 900),
-      trav: Math.max(0, rx * ux0 + ry * uy0), // bouche du canon
-      side: -rx * uy0 + ry * ux0, // écart latéral (tirs en paire)
-      sx: sx0, sy: sy0,
+      ang: Math.atan2(uy, ux),
     };
   }
-  // Tireur détruit ou disparu : la ligne part de sa dernière position.
-  if (src) { ln.sx = src.x; ln.sy = src.y; }
-  const dx = t.x - ln.sx, dy = t.y - ln.sy;
-  const L = Math.hypot(dx, dy);
+  b.drawAng = ln.ang;
   ln.trav += ln.spd * dt;
-  let nx, ny;
-  if (L < 1 || ln.trav >= L) {
-    nx = t.x; ny = t.y;
-    b.straightDone = true;
-    b.drawAng = undefined;
-  } else {
-    const ux = dx / L, uy = dy / L;
-    const k = Math.max(0, 1 - ln.trav / L);
-    nx = ln.sx + ux * ln.trav - uy * ln.side * k;
-    ny = ln.sy + uy * ln.trav + ux * ln.side * k;
-    b.drawAng = Math.atan2(t.y - ny, t.x - nx);
+  if (ln.trav < ln.L) {
+    const nx = ln.sx + ln.ux * ln.trav, ny = ln.sy + ln.uy * ln.trav;
+    b.vx = (nx - b.x) / dt;
+    b.vy = (ny - b.y) / dt;
+    return true;
   }
-  b.vx = (nx - b.x) / dt;
-  b.vy = (ny - b.y) / dt;
+  // Arrivée : posée juste au bord de la cible (dans l'axe du tir), puis
+  // entrée dans la cible pendant cette image -> l'impact se joue ici.
+  ln.trav = ln.L;
+  b.straightDone = true;
+  const edge = Math.max(4, (Number(t.r) || 20) + 4);
+  b.x = t.x - ln.ux * edge;
+  b.y = t.y - ln.uy * edge;
+  b.vx = (t.x - b.x) / dt;
+  b.vy = (t.y - b.y) / dt;
   return true;
 }
 
@@ -43153,9 +43118,28 @@ function formationRangeOverride() {
 // Nombre d'éclairs affichés par salve (le 1er = vrai tir, les suivants =
 // faux tirs esthétiques dmg 0) : divisé par la cadence pour garder un nombre
 // de faux tirs standard par seconde (Polygone x2 => moitié moins par salve).
+// Nos lasers (vaisseau, P.E.T, clones) : 6 éclairs par attaque, 1 toutes
+// les 200 ms, en alternance continue paire / central (choix du jeu, gardé
+// à la place des 4 groupes officiels).
+const PLAYER_SALVO_FLASHES = 6;
 function salvoShotCount(ammoKey) {
-  const base = isRsbLike(ammoKey) ? 12 : 6;
+  const base = isRsbLike(ammoKey) ? 12 : PLAYER_SALVO_FLASHES;
   return Math.max(1, Math.round(base / formationFireRateMult()));
+}
+// SAB (absorbeur officiel) : rayons à 0, 60, 440 et 500 ms par attaque
+// (délais suivant le premier, resserrés si la cadence est accélérée).
+const SAB_RAY_DELAYS = [0.06, 0.44, 0.5];
+function sabRayDelays() {
+  const m = Math.max(1, Number(formationFireRateMult()) || 1);
+  return SAB_RAY_DELAYS.map((d) => d / m);
+}
+// Rayon SAB : rétrécit pendant le vol (taille 1 -> 0,1), comme l'officiel.
+function sabShrinkScale(b) {
+  const ln = b?._ln;
+  let k = 0;
+  if (b?.straightDone) k = 1;
+  else if (ln) k = ln.L > 1 ? Math.min(1, Math.max(0, ln.trav / ln.L)) : 1;
+  return 1 - 0.9 * k;
 }
 
 function formationNpcDamageMult(target) {
@@ -44025,7 +44009,7 @@ function spawnPendingNpcFaux(entry) {
     const len = Math.hypot(dx, dy) || 1;
     // Vitesse recalculée sur la distance du moment (durée de vol fixe).
     const dNow = Math.hypot(target.x - npc.x, target.y - npc.y);
-    let spd = npc.isJpcBot ? laserShotSpeed(dNow) : npcShotSpeed(npc, dNow);
+    let spd = npcShotSpeed(npc, dNow, entry.key);
     if (!(Number.isFinite(spd) && spd > 0)) spd = entry.spd;
     // Visuels JPC purs (dégâts déjà appliqués au tir réel) : dmg 0,
     // téléguidés, sans collision. Sinon comportement police classique.
@@ -44481,12 +44465,17 @@ addCappedProjectile(bullets, {
   const pairItems = [[-SIDE_OFFSET, 0], [SIDE_OFFSET, 0]];
   const singleItems = [[0, 0]];
   const salvoShotParams = { key: ammoKey, targetId, speed, life, volleyId, volleySize: isSabLike ? 1 : volleySize, sabReverse: isSabLike };
-  for (let i = 1; i < salvoShots; i++) {
-    const fakeIsPair = !isSabLike && (isRealPair ? i % 2 === 0 : i % 2 === 1);
-    scheduleSalvoPart(i * salvoInterval, {
-      ...salvoShotParams,
-      items: fakeIsPair ? pairItems : singleItems,
-    });
+  if (isSabLike) {
+    // SAB / CBO : rayons officiels à 60, 440 et 500 ms après le premier.
+    for (const d of sabRayDelays()) scheduleSalvoPart(d, { ...salvoShotParams, items: singleItems });
+  } else {
+    for (let i = 1; i < salvoShots; i++) {
+      const fakeIsPair = isRealPair ? i % 2 === 0 : i % 2 === 1;
+      scheduleSalvoPart(i * salvoInterval, {
+        ...salvoShotParams,
+        items: fakeIsPair ? pairItems : singleItems,
+      });
+    }
   }
 
   // SAB inversé : toujours central unique → l'alternance altShot est préservée
@@ -48068,8 +48057,6 @@ function shouldPlayNetVolleySound(ev) {
 // Tir du Gygerim Overlord (QZ) diffusé par le serveur : un projectile
 // SPECIAL1 téléguidé vers le joueur visé (moi : bulle d'impact, dégâts
 // adoptés du serveur ; un autre joueur : visuel _netFriend). Jamais de MISS.
-const QZ_BOSS_SHOT_BASE_SPEED = 3200; // laser joueur : 4000
-const QZ_BOSS_SHOT_DIST_GAIN = 0.8;   // laser joueur : 1.0
 // GG Hades : Emperor dont les tirs viennent du serveur (voir NPC_ROOM).
 const HADES_EMPEROR_SHOOTERS = new Set(["npc_Emperor_Sibelon", "npc_Emperor_Lordakium", "npc_Hades_Emperor_Kristallon"]);
 function isHadesEmperorShooter(e) {
@@ -48099,10 +48086,9 @@ function spawnQzBossShotVisual(ev, from) {
   const muzzle = (Number(from?.r ?? cfg.r) || 18) + 12;
   const sx = sx0 + Math.cos(angle) * muzzle, sy = sy0 + Math.sin(angle) * muzzle;
   const distance = Math.hypot(tx - sx, ty - sy) || 1;
-  // Vitesse façon laser joueur (base + gain à la distance), un peu plus
-  // lente pour rester visible : ~0,2 s à portée normale, < 1 s à travers
-  // toute la map (jamais « au ralenti », jamais invisible).
-  const spd = QZ_BOSS_SHOT_BASE_SPEED + distance * QZ_BOSS_SHOT_DIST_GAIN;
+  // Durée officielle selon le tireur (Emperors Hades : Sibelon 0,75 s,
+  // Lordakium 0,3 s, Kristallon 0,5 s ; Gygerim : défaut 0,15 s).
+  const spd = npcShotSpeed(from || { type: ev.npcType }, distance);
   if (from) from.angle = angle;
   const shot = {
     x: sx, y: sy, vx: (tx - sx) / distance * spd, vy: (ty - sy) / distance * spd, spd,
@@ -48240,7 +48226,7 @@ function spawnNetShotVisual(ev) {
     const jpcSprite = (typeof PLAYER_BULLET_SPRITES !== "undefined" && PLAYER_BULLET_SPRITES[jpcAmmo]) || PLAYER_BULLET_SPRITES.x1;
     const angle = Math.atan2(target.y - jpcShooter.y, target.x - jpcShooter.x);
     const fx = Math.cos(angle), fy = Math.sin(angle);
-    const spd = 4000 + Math.hypot(target.x - jpcShooter.x, target.y - jpcShooter.y);
+    const spd = npcShotSpeed(jpcShooter, Math.hypot(target.x - jpcShooter.x, target.y - jpcShooter.y), jpcAmmo);
     // Son du tir laser du JPC (comme un joueur : distance + stéréo).
     const jpcSound = PLAYER_SHOT_SFX[jpcAmmo] || PLAYER_SHOT_SFX.x1;
     // Uniquement le vrai tir (1er éclair, jpcHead) : les autres éclairs de
@@ -48267,7 +48253,7 @@ function spawnNetShotVisual(ev) {
       // ici; les serveurs recents signalent chaque eclair par jpcPart.
       const volley = (Number(jpcShooter._netJpcVolley) || 0) + 1;
       jpcShooter._netJpcVolley = volley;
-      for (let i = 1; i < 6; i++) {
+      for (let i = 1; i < JPC_LASER.parts; i++) {
         const pair = (i % 2 === 0) === isPair;
         for (const off of pair ? [-SIDE_OFFSET, SIDE_OFFSET] : [0]) {
           scheduleNpcFaux(i * 0.2, {
@@ -48332,6 +48318,8 @@ function spawnNetShotVisual(ev) {
         // loin derriere des qu'il bouge.
         homing: true, visual: true, spd, sabReverse: sab,
         sabHomeBy: sab ? String(ev.by || "") : "",
+        _netBy: String(ev.by || ""), _netPetSource: ev.petSource === true,
+        _netPetClone: ev.petClone === 0 || ev.petClone === 1 ? ev.petClone : undefined,
         volleyId: netVolley, volleySize: starts.length,
         miss: netMiss, _netVisual: true,
         // Tir d'un bot JPC (uid map#jpcN) : exempté du cull capteur comme
@@ -53176,7 +53164,7 @@ function spawnJpcFightShots(from, to, ammoKey = "x1", count = 3) {
       all.push((i % 2 ? 14 : -14) + i * 2);
     }
     const dist = Math.hypot(Number(to.x) - from.x, Number(to.y) - from.y) || 1;
-    const spd = from.isJpcBot ? laserShotSpeed(dist) : npcShotSpeed(from, dist);
+    const spd = npcShotSpeed(from, dist, ammoKey);
     for (const off of all.slice(0, Math.max(1, count))) {
       const sx = from.x + fx * muzzle + px * off;
       const sy = from.y + fy * muzzle + py * off;
@@ -53354,9 +53342,11 @@ function enemyShoot(e, dt, combatTarget = player) {
   // la phase inverse (central puis paire, en alternance), étalés comme le
   // joueur (file d'attente 0,2 s, départ recalculé au moment du tir).
   if (e.altShot === true) {
-    const isPair = e._altShot === true;
+    // Bot JPC (faux joueur) : cadence officielle, chaque attaque commence
+    // par la paire. Police Awakened : alternance d'origine (faux = dégâts).
+    const isPair = e.isJpcBot === true ? true : e._altShot === true;
     const ammo = e.ammoKey || "x1";
-    const spd = e.isJpcBot ? laserShotSpeed(Math.sqrt(d2p)) : npcShotSpeed(e, Math.sqrt(d2p));
+    const spd = npcShotSpeed(e, Math.sqrt(d2p), ammo);
     const muzzleBase = (e.r || 18) + (e.isJpcBot ? 10 : 12);
     const fx = Math.cos(ang0), fy = Math.sin(ang0);
     const px = -fy, py = fx;
@@ -53400,7 +53390,7 @@ function enemyShoot(e, dt, combatTarget = player) {
     // au moment de chaque tir, le MISS sera tiré au sort à ce moment-là.
     const fauxTarget = combatTarget === player ? "player" : "escort";
     const fauxTargetId = combatTarget === player ? null : combatTarget.id;
-    const fauxTotal = Math.max(0, Math.floor(Number(e.fauxLasers ?? 5)));
+    const fauxTotal = e.isJpcBot === true ? JPC_LASER.parts - 1 : Math.max(0, Math.floor(Number(e.fauxLasers ?? 5)));
     for (let i = 1; i <= fauxTotal; i++) {
       const fakeIsPair = ((i % 2) === 0) === isPair;
       const offs = fakeIsPair ? [-SIDE_OFFSET, SIDE_OFFSET] : [0];
@@ -55538,9 +55528,8 @@ for (let i = bullets.length - 1; i >= 0; i--) {
           cleanupPlayerMissVolley(b);
           continue;
         }
-        // Ligne droite comme le client officiel (absorbeur : tween vers la
-        // position du tireur au moment du tir), suivi seulement en fin.
-        if (!steerStraightShot(b, home, dt)) {
+        // Vol officiel figé : cible absorbée -> position du copain au tir.
+        if (!steerLineShot(b, home, dt)) {
           const hdx = home.x - b.x, hdy = home.y - b.y;
           const hd = Math.hypot(hdx, hdy) || 1;
           const hspd = Math.max(120, Number(b.spd) || Math.hypot(b.vx, b.vy) || 120);
@@ -55553,9 +55542,9 @@ for (let i = bullets.length - 1; i >= 0; i--) {
           cleanupPlayerMissVolley(b);
           continue;
         }
-        // Ligne droite vers l'endroit où sera le vaisseau à l'arrivée
-        // (SAB lent : 0,5 s), suivi seulement sur la fin du trajet.
-        if (!steerStraightShot(b, player, dt)) {
+        // Vol officiel figé : cible absorbée -> notre position au tir
+        // (ligne droite, jamais de vrille ni de poursuite).
+        if (!steerLineShot(b, player, dt)) {
           const pdx = player.x - b.x, pdy = player.y - b.y;
           const pd = Math.hypot(pdx, pdy) || 1;
           const pspd = Math.max(120, Number(b.spd) || Math.hypot(b.vx, b.vy) || 120);
@@ -55569,7 +55558,7 @@ for (let i = bullets.length - 1; i >= 0; i--) {
     const distance = Math.hypot(dx, dy) || 1;
     const baseSpeed = Math.max(120, Number(b.spd) || Math.hypot(b.vx, b.vy) || 120);
     const chaseSpeed = guidedChaseSpeed(baseSpeed, t.vx, t.vy);
-    if (b.isRocket || !steerStraightShot(b, t, dt)) {
+    if (b.isRocket || !steerLineShot(b, t, dt)) {
       b.vx = dx / distance * chaseSpeed;
       b.vy = dy / distance * chaseSpeed;
     }
@@ -55925,7 +55914,7 @@ for (let i = enemyBullets.length - 1; i >= 0; i--) {
     : (b.target === "jpc" || b.target === "npc") ? getEnemyById(b.targetId)
     : player;
 
-  // Le tir NPC reste sur la ligne tireur -> cible (steerLineShot).
+  // Tir NPC : vol officiel en ligne droite vers la position figée (steerLineShot).
   if (bulletTarget?.hp > 0 && b.homing && (b.isRocket === true || !steerLineShot(b, bulletTarget, dt))) {
     const dx = bulletTarget.x - b.x;
     const dy = bulletTarget.y - b.y;
@@ -58678,7 +58667,7 @@ function draw() {
     if (rocketTrailOn && b.isRocket && b.trail?.length > 1) drawRocketExhaust(b, ox, oy);
     const ang = Number.isFinite(b.drawAng) ? b.drawAng : Math.atan2(b.vy, b.vx);
     if (PLAYER_BULLET_SPRITES[b.key]?.trail === "gold") drawGoldShotTrail(b, x, y, ang);
-    drawBulletSprite(x, y, ang, b.key || "x1", "player", 1.6);
+    drawBulletSprite(x, y, ang, b.key || "x1", "player", b.sabReverse ? 1.6 * sabShrinkScale(b) : 1.6);
     // Rond rouge de tête chercheuse : roquettes seules, jamais le lance-roquettes.
     if (b.isRocket && b.hs && !b.isLauncherRocket) drawHeatSeekPulse(b, x, y, ang);
   }
@@ -58696,8 +58685,8 @@ function draw() {
     try { jpcTrailOn = GAME_SETTINGS.remoteRocketSmoke !== false; } catch {}
     if (jpcTrailOn && b.isRocket === true && b.trail?.length > 1) drawRocketExhaust(b, ox, oy);
     const ang = Number.isFinite(b.drawAng) ? b.drawAng : Math.atan2(b.vy, b.vx);
-    const scale = b.scale ?? 1.5;
-    drawBulletSprite(x, y, ang, b.key || "x1", b._jpcShot === true ? "player" : "npc", b._jpcShot === true ? 1.6 : scale, b.sprite || null);
+    const scale = (b.scale ?? 1.5) * (b.sabReverse ? sabShrinkScale(b) : 1);
+    drawBulletSprite(x, y, ang, b.key || "x1", b._jpcShot === true ? "player" : "npc", b._jpcShot === true ? 1.6 * (b.sabReverse ? sabShrinkScale(b) : 1) : scale, b.sprite || null);
   }
 
   // ✅ impacts roquette/laser = sprites TOUCH_NPC / TOUCH_NPC2 :

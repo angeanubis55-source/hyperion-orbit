@@ -1904,8 +1904,8 @@ export class ZoneNpcSim {
   }
 
   jpcStartVolley(e, targetId, playerTarget, nowMs, key = "x1", miss = false) {
-    const pair = e.jpcAltShot === true;
-    e.jpcAltShot = !pair;
+    // Officiel : chaque attaque commence par la paire de canons.
+    const pair = true;
     const ammo = String(key || "x1").toLowerCase();
     e.jpcVisualParts = [...(e.jpcVisualParts || []), ...jpcVolleyParts(pair).map((part, idx) => ({
       at: nowMs + part.delay * 1000, n: part.offsets.length, head: idx === 0,
