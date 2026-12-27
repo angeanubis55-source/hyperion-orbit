@@ -753,38 +753,41 @@
 
     <div id="starMapWindow" class="panel starMapPanel">
       <div class="starMapBody">
-        <div class="starMapMain">
-          <div class="starMapViewTools" data-no-drag>
-            <span class="starMapHint">Molette ou deux doigts pour zoomer · Glisser pour explorer · Cliquer un portail pour afficher le trajet</span>
-          </div>
-          <div class="starMapScrollFrame" data-no-drag>
-            <div id="starMapViewport" class="starMapViewport">
-              <div id="starMapStage" class="starMapStage">
-                <div id="starMapTree" class="starMapTree">
-                  <svg id="starMapEdges"></svg>
-                  <div id="starMapNodes"></div>
-                </div>
-              </div>
+        <div class="starMapMain" data-no-drag>
+          <div id="starMapViewport" class="starMapViewport">
+            <div id="starMapTree" class="starMapTree">
+              <svg id="starMapEdges"></svg>
+              <div id="starMapNodes"></div>
             </div>
-            <input id="starMapScrollX" class="starMapScroll horizontal" type="range" min="0" max="0" value="0" step="1" aria-label="Défilement horizontal de la carte" disabled>
-            <input id="starMapScrollY" class="starMapScroll vertical" type="range" min="0" max="0" value="0" step="1" aria-label="Défilement vertical de la carte" disabled>
+          </div>
+          <div class="starMapLegend">
+            <span><i class="lg current"></i>Carte actuelle</span>
+            <span><img src="ASSETS/UI/STARMAP/lock_small.png" alt="">Portails uniquement / niveau</span>
+            <span><img src="ASSETS/UI/STARMAP/skull_small.png" alt="">PvP</span>
+            <span><img src="ASSETS/UI/STARMAP/station_empty.png" alt="">Base de combat</span>
           </div>
         </div>
-      </div>
-    </div>
-
-    <div id="starMapInfoWindow" class="panel starMapInfoPanel gameWinMinimized" style="display:none">
-      <div class="gameWinBar">
-        <span class="gameWinIcon" aria-hidden="true"><img class="menuIconImg" src="ASSETS/UI/MENU/starmap_hover.png" alt="" draggable="false"></span>
-        <span id="starMapSelName" class="gameWinTitle">Aucune carte</span>
-        <button id="starMapInfoMinimize" class="gameWinMinBtn" type="button" aria-label="Réduire les détails de la carte" title="Réduire" data-no-drag>−</button>
-      </div>
-      <div class="starMapSide">
+        <aside class="starMapSide" data-no-drag>
+          <div class="starMapSideHead">
+            <span id="starMapSelName" class="starMapSelName">Aucune carte</span>
+            <span id="starMapSelGroup" class="starMapSelGroup"></span>
+          </div>
+          <div class="starMapPreview">
+            <canvas id="starMapPreviewArt" width="320" height="183"></canvas>
+            <div id="starMapPreviewPortals" class="starMapPreviewPortals"></div>
+          </div>
           <div id="starMapSelInfo" class="starMapSelInfo"></div>
-          <div class="starMapItinerary"><h4>Trajet depuis votre position</h4><div id="starMapItinerary"></div></div>
-          <div class="starMapConnections"><h4>Portails de cette carte</h4><div id="starMapConnections"></div></div>
+          <div class="starMapSideScroll">
+            <div class="starMapItinerary"><h4>Trajet depuis votre position</h4><div id="starMapItinerary"></div></div>
+            <div class="starMapConnections"><h4>Portails de cette carte</h4><div id="starMapConnections"></div></div>
+          </div>
+          <div id="starMapCooldown" class="starMapCooldown" hidden>
+            <div class="starMapCooldownBar"><div class="starMapCooldownFill"></div></div>
+            <span class="starMapCooldownText"></span>
+          </div>
           <button id="starMapJumpBtn" type="button" disabled>Jump</button>
           <div id="starMapStatus" class="starMapStatus"></div>
+        </aside>
       </div>
     </div>
 

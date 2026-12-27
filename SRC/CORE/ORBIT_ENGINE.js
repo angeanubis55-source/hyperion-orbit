@@ -233,7 +233,7 @@ import {
   drawTargetLock,
   drawToastMessage,
 } from "../../UI/UI_CANVAS_HUD.js";
-import { renderMinimap, getMinimapPortalColors } from "../../UI/UI_MINIMAP.js";
+import { renderMinimap, getMinimapPortalColors, minimapIcon, drawBaseModuleIcon, baseModuleIconName, portalTint, setPortalTintSector } from "../../UI/UI_MINIMAP.js";
 import { drawWallLayer } from "./WORLD_LAYER_RENDERER.js";
 import { advancePlayerToTarget, attractPickups, playerSlowMult, tickFloatingTexts, tickLifetimeItems, updatePlayerVelocity } from "./FRAME_SYSTEMS.js";
 import { calculateRankPoints, getLevelInfo, getNpcExperienceReward, getNpcHonorReward, getQuestExperienceReward, getQuestHonorReward, getRankInfo, grantExperience, grantHonor, ADMIN_RANK } from "./PROGRESSION.js";
@@ -290,8 +290,8 @@ import {
 } from "../DATA/COLLECTABLES.js";
 import { getResourceName, getResourceIcon, isOreResource, cargoAdd, cargoUsed, CARGO_CAPACITY, REFINERY_RECIPES, refineOreOutput, ORE_SELL_PRICES, UPGRADE_SLOTS, UPGRADE_SLOT_ORES, UPGRADE_ORE_BONUS, UPGRADE_STOCK_MAX, upgradeOreCapacity } from "../DATA/RESOURCES.js";
 import { PALLADIUM_PER_GALAXY_ENERGY, palladiumExchangeForEnergy } from "./GALAXY_GATES.js";
-import { STARMAP_NODES, STARMAP_UNIT, STARMAP_NODE, STARMAP_ART, STARMAP_JUMP_CHANNEL_SEC, STARMAP_JUMP_REUSE_SEC, STARMAP_JUMP_FX_SEC } from "../DATA/STARMAP.js";
-import { createStarMapLayout, findStarMapItinerary } from "./STARMAP_LAYOUT.js";
+import { STARMAP_NODES, STARMAP_BOARD, STARMAP_TILE, STARMAP_JUMP_CHANNEL_SEC, STARMAP_JUMP_REUSE_SEC, STARMAP_JUMP_FX_SEC } from "../DATA/STARMAP.js";
+import { pairStarMapPortals, findStarMapItinerary } from "./STARMAP_LAYOUT.js";
 import { getNpcCargoOres } from "../../NPC/NPC_CARGO.js";
 import { rollNpcAssemblyBox, rollNpcAssemblyDirect } from "../../NPC/NPC_ASSEMBLY.js";
 import { appendHalloweenCamps, applyHalloweenKill, halloweenCampBlocked, halloweenCountdown, halloweenPreloadTypes, halloweenRoleOf, isHalloweenBossVariant, isHalloweenEventActive, isHalloweenMap, isHalloweenMapActive, isHalloweenSeasonActive, isHalloweenVariantType, normalizeHalloweenState, seasonalCraftOpen, seasonalEventBoxFor, seasonalEventInfo, seasonOfEventType, activeSeasonalEvent, stripInactiveEventSlots, HALLOWEEN_DROP_NORMAL_RATE } from "../../NPC/NPC_HALLOWEEN.js";
@@ -12240,8 +12240,6 @@ function registerHudWindows() {
   window.GameWindowManager?.close?.("questOfferWindow");
   reg("galaxyGateWindow", "Galaxy Gates", menuIcon("portal_hover"), false);
   reg("starMapWindow", "Carte Stellaire", menuIcon("starmap_hover"), false);
-  reg("starMapInfoWindow", "Détails de la carte", menuIcon("starmap_hover"), false, { dock: false });
-  window.GameWindowManager.close("starMapInfoWindow");
   reg("gameLogWindow", "LOG", menuIcon("text_hover"), false);
   reg("chatWindow", "Chat", menuIcon("chat_hover"), !shortScreen, { defaultPlace: "bottom-left" });
   reg("groupWindow", "Groupe", menuIcon("crew_hover"), false);
@@ -42935,6 +42933,46 @@ function npcShotSpeed(src, dist) {
 // des arcs ; une visée anticipée sur la vitesse s'affolait aux changements
 // de direction rapides.) Renvoie false une fois arrivé : le suivi classique
 // prend le relais si l'impact n'a pas encore eu lieu.
+// Faux tirs : vitesse recalculée au départ de CHAQUE éclair (distance du
+// moment), sinon ils gardaient la vitesse du dernier vrai tir quand on
+// s'éloigne ou se rapproche brusquement.
+function decoyShotSpeed(key, dist, fallback) {
+  const spd = laserShotSpeed(dist, key === "sab" || key === "cbo") * ammoShotSpeedMult(key);
+  return Number.isFinite(spd) && spd > 0 ? spd : (Number(fallback) || 600);
+}
+function decoyShotLife(dist, spd, fallback) {
+  return Math.max(Number(fallback) || 0, (Number(dist) || 0) / Math.max(120, spd) + 0.35);
+}
+
+// Tirs NPC : ligne droite dans le repère de la cible. Position = trajet
+// rectiligne départ -> cible au moment du tir + déplacement de la cible
+// depuis le tir. Vu depuis la cible (la caméra suit le joueur), le tir file
+// tout droit sur le vaisseau, sans arc, même en tournant autour du NPC ; et
+// pour une cible à vitesse constante le trajet reste droit dans le monde.
+// L'angle du sprite reste celui du départ (b.drawAng). Renvoie false une
+// fois arrivé (suivi classique en relais si l'impact n'a pas eu lieu).
+function steerRelativeShot(b, t, dt) {
+  if (b.straightDone || !t || !Number.isFinite(t.x) || !Number.isFinite(t.y) || !(dt > 0)) return false;
+  let tw = b._rw;
+  if (!tw) {
+    const spd = Math.max(120, Number(b.spd) || Math.hypot(b.vx, b.vy) || 120);
+    tw = b._rw = {
+      sx: b.x, sy: b.y, t: 0,
+      tx0: t.x, ty0: t.y,
+      dur: Math.max(0.05, Math.hypot(t.x - b.x, t.y - b.y) / spd),
+    };
+    b.drawAng = Math.atan2(t.y - b.y, t.x - b.x);
+  }
+  tw.t = Math.min(tw.dur, tw.t + dt);
+  const k = tw.t / tw.dur;
+  const nx = tw.sx + (tw.tx0 - tw.sx) * k + (t.x - tw.tx0);
+  const ny = tw.sy + (tw.ty0 - tw.sy) * k + (t.y - tw.ty0);
+  b.vx = (nx - b.x) / dt;
+  b.vy = (ny - b.y) / dt;
+  if (k >= 1) { b.straightDone = true; b.drawAng = undefined; }
+  return true;
+}
+
 function steerStraightShot(b, t, dt) {
   if (b.straightDone || !t || !Number.isFinite(t.x) || !Number.isFinite(t.y) || !(dt > 0)) return false;
   let tw = b._tw;
@@ -43700,6 +43738,8 @@ function spawnSalvoDecoy(e) {
     const startX = t2.x + rnx * ((t2.r || 18) + 6);
     const startY = t2.y + rny * ((t2.r || 18) + 6);
     const baseAng = Math.atan2(rny, rnx);
+    const sabSpd = decoyShotSpeed(key, rdl, e.speed);
+    e = { ...e, speed: sabSpd, life: decoyShotLife(rdl, sabSpd, e.life) };
     // Multi : faux tirs exacts pour les allies (jamais MISS, meme volley).
     try {
       sendShotEvent({
@@ -43743,6 +43783,11 @@ function spawnSalvoDecoy(e) {
   const px2 = -fy2, py2 = fx2;
   const muzzle2X = player.x + fx2 * (player.r + 10);
   const muzzle2Y = player.y + fy2 * (player.r + 10);
+  {
+    const dDecoy = Math.hypot(t2.x - player.x, t2.y - player.y);
+    const sDecoy = decoyShotSpeed(key, dDecoy, e.speed);
+    e = { ...e, speed: sDecoy, life: decoyShotLife(dDecoy, sDecoy, e.life) };
+  }
   // Multi : faux tirs exacts pour les allies (jamais MISS, meme volley).
   try {
     sendShotEvent({
@@ -43829,7 +43874,10 @@ function spawnPendingNpcFaux(entry) {
     const sy = npc.y + fy * muzzle + py * entry.off;
     const dx = target.x - sx, dy = target.y - sy;
     const len = Math.hypot(dx, dy) || 1;
-    const spd = entry.spd;
+    // Vitesse recalculée sur la distance du moment (durée de vol fixe).
+    const dNow = Math.hypot(target.x - npc.x, target.y - npc.y);
+    let spd = npc.isJpcBot ? laserShotSpeed(dNow) : npcShotSpeed(npc, dNow);
+    if (!(Number.isFinite(spd) && spd > 0)) spd = entry.spd;
     // Visuels JPC purs (dégâts déjà appliqués au tir réel) : dmg 0,
     // téléguidés, sans collision. Sinon comportement police classique.
     const visualOnly = entry.visualOnly === true;
@@ -43898,6 +43946,11 @@ function spawnEscortSalvoDecoy(e) {
   if (!escort || (isPet ? account.user?.pet?.hp <= 0 : escort.hp <= 0) || !t2 || t2.hp <= 0) return;
   if ((isPet || isTbr) && netPvpBlocked(t2)) return;
   if (isTbr && dist2(escort.x, escort.y, t2.x, t2.y) > 305 * 305) return;
+  {
+    const dDecoy = Math.hypot(t2.x - escort.x, t2.y - escort.y);
+    const sDecoy = decoyShotSpeed(e.key || "x1", dDecoy, e.speed);
+    e = { ...e, speed: sDecoy, life: decoyShotLife(dDecoy, sDecoy, e.life) };
+  }
   // Multi : faux tirs du PET et de ses clones depuis leur propre position.
   // Jamais MISS, meme volley (deduplique l'affichage MISS distant).
   if (isPet || isTbr) {
@@ -47079,6 +47132,55 @@ try { minimapGridOn = localStorage.getItem(MINIMAP_GRID_KEY) === "1"; } catch {}
 })();
 let minimapLastWorld = null;
 let minimapLastSize = "";
+// Icônes de PNJ de la mini-carte d'origine (game.xml, minimapIcon) :
+// colorées, taille native, visibles à portée radar comme les autres NPC.
+const MINIMAP_NPC_ICON_RULES = Object.freeze([
+  [/^npc_Agatus/i, "npc_agatus"],
+  [/^npc_Boss_Curcubitor/i, "npc_boss_curcubitor"],
+  [/^npc_Frightful_Curcubitor/i, "npc_frightful_curcubitor"],
+  [/^npc_Charopos/i, "npc_charopos"],
+  [/^npc_EM_Freighter/i, "npc_em_freighter"],
+  [/^npc_Mimesis_Turret/i, "npc_mimesis_turret"],
+  [/^npc_(Uber_)?Battleray|^npc_The_Stinger/i, "npc_battleray"],
+  [/^npc_Emperor_Kristallon/i, "npc_emperor_kristallon"],
+  [/^npc_Emperor_Lordakium(?!_Clone)/i, "npc_emperor_lordakium"],
+  [/^npc_Emperor_Sibelon/i, "npc_emperor_sibelon"],
+  [/^npc_Demaner_Freighter/i, "npc_demaner_freighter"],
+  [/^npc_Hitac_Underboss/i, "npc_hitac_underboss"],
+  [/^npc_(I_Hitac|Hitac_2_0|Hitac_2_5)$/i, "npc_hitac"],
+  [/^npc_Strokelight/i, "npc_strokelight"],
+  [/^npc_Styxus/i, "npc_styxus"],
+  [/^npc_Synk/i, "npc_synk"],
+  [/^npc_Gygerim/i, "npc_gygerim"],
+]);
+const minimapNpcIconByType = new Map();
+function officialMinimapNpcMark(type) {
+  const key = String(type || "");
+  if (!key) return null;
+  let name = minimapNpcIconByType.get(key);
+  if (name === undefined) {
+    name = MINIMAP_NPC_ICON_RULES.find(([re]) => re.test(key))?.[1] || null;
+    minimapNpcIconByType.set(key, name);
+  }
+  if (!name) return null;
+  const img = minimapIcon(name);
+  return img ? { imgs: [img], raw: true, radar: true } : null;
+}
+
+// Icône de la Base de Combat sur la mini-carte : vert = à nous/alliés,
+// bleu = même firme, blanc = PNA, rouge = ennemie, astéroïde = vide.
+const MINIMAP_STATION_ICONS = Object.freeze({
+  own: "battlestation_green",
+  friendly: "battlestation_blue",
+  nap: "battlestation_white",
+  enemy: "battlestation_red",
+  empty: "battlestation_asteroid",
+});
+function minimapStationIcon() {
+  try { return minimapIcon(MINIMAP_STATION_ICONS[zoneStationRingStatus() || "empty"] || MINIMAP_STATION_ICONS.empty); }
+  catch { return null; }
+}
+
 function drawMinimap() {
   if (!shouldRefreshWindow("minimap")) return;
   // This independent canvas retains its bitmap. Update at 20 Hz rather
@@ -47087,6 +47189,8 @@ function drawMinimap() {
   const size = `${mini.width}:${mini.height}:${mini.clientWidth}:${mini.clientHeight}:${window.devicePixelRatio}`;
   if (WORLD === minimapLastWorld && size === minimapLastSize && now - minimapLastDraw < 1000 / 20) return;
   minimapLastDraw = now; minimapLastWorld = WORLD; minimapLastSize = size;
+  // Firme du joueur : teinte des portails vers une firme ennemie.
+  try { setPortalTintSector(getFaction((account.user || getCurrentUserFull())?.faction)?.sector); } catch {}
   // Rendu en pixels CSS (bitmap = CSS × DPR, voir applyMinimapProportions) :
   // net à toutes les tailles, même après +.
   const cssW = mini.clientWidth || 0;
@@ -47131,6 +47235,8 @@ function drawMinimap() {
           x: zoneStation.x,
           y: zoneStation.y,
           color: zoneStationRingColor(),
+          // Icône de station de combat (minimap d'origine) selon la propriété.
+          icon: minimapStationIcon(),
           // Rayons en unités monde = taille des sprites en jeu.
           r: (zoneStation.built && zoneStation.hub ? STATION_HUB.w : STATION_EMPTY_BASE.w) / 2,
           modules: zoneStation.built
@@ -47175,7 +47281,7 @@ function drawMinimap() {
       try {
         // Hitac Givré : même icône blanche toujours visible (pas ses minions).
         const isHitac = enemy?.type === HITAC_SNOW_TYPE;
-        if (!isHitac && (!isHalloweenVariantType(enemy?.type) || halloweenRoleOf(enemy?.type) !== "boss")) return null;
+        if (!isHitac && (!isHalloweenVariantType(enemy?.type) || halloweenRoleOf(enemy?.type) !== "boss")) return officialMinimapNpcMark(enemy?.type);
         const sp = NPC_TYPES[enemy.type]?.sprite;
         const imgs = Array.isArray(sp?._imgs) && sp._imgs.length ? sp._imgs : null;
         if (isHitac) {
@@ -55584,7 +55690,7 @@ for (let i = enemyBullets.length - 1; i >= 0; i--) {
       }
     } catch {}
     if (!fPos) { removeProjectile(enemyBullets, i); continue; }
-    if (!steerStraightShot(b, fPos, dt)) {
+    if (!steerRelativeShot(b, fPos, dt)) {
       const fdx = fPos.x - b.x, fdy = fPos.y - b.y;
       const fd = Math.hypot(fdx, fdy) || 1;
       const fspd = Math.max(120, b.spd || 900);
@@ -55608,7 +55714,7 @@ for (let i = enemyBullets.length - 1; i >= 0; i--) {
 
   // Le tir NPC recalcule sa direction vers sa cible.
   // Donc visuellement, il ne passe plus à côté.
-  if (bulletTarget?.hp > 0 && b.homing && (b.isRocket === true || !steerStraightShot(b, bulletTarget, dt))) {
+  if (bulletTarget?.hp > 0 && b.homing && (b.isRocket === true || !steerRelativeShot(b, bulletTarget, dt))) {
     const dx = bulletTarget.x - b.x;
     const dy = bulletTarget.y - b.y;
     const d = Math.hypot(dx, dy) || 1;
@@ -58376,7 +58482,7 @@ function draw() {
     let jpcTrailOn = true;
     try { jpcTrailOn = GAME_SETTINGS.remoteRocketSmoke !== false; } catch {}
     if (jpcTrailOn && b.isRocket === true && b.trail?.length > 1) drawRocketExhaust(b, ox, oy);
-    const ang = Math.atan2(b.vy, b.vx);
+    const ang = Number.isFinite(b.drawAng) ? b.drawAng : Math.atan2(b.vy, b.vx);
     const scale = b.scale ?? 1.5;
     drawBulletSprite(x, y, ang, b.key || "x1", b._jpcShot === true ? "player" : "npc", b._jpcShot === true ? 1.6 : scale, b.sprite || null);
   }
@@ -60198,10 +60304,12 @@ function applyHangarDesignLive() {
 
 // ============================================================
 // Carte Stellaire : star jump (saut direct vers une map).
-// Arbre des maps + traits de portails, sélection au clic, bouton Jump :
-// 10 s de charge avec l'anim de jump (swipe), puis saut à une position
-// aléatoire de la carte. En multi l'arrivée est validée par le serveur
-// (requestStarJumpArrival), sinon tirage local.
+// Planche hexagonale unique (Lower + Upper), traits entre les cartes reliées
+// par de vrais portails, panneau de détails intégré à droite (aperçu de la
+// carte avec ses portails, trajet, liaisons, bouton Jump). Jump : 10 s de
+// charge avec l'anim de jump, puis saut à une position aléatoire ; en multi
+// l'arrivée est validée par le serveur (requestStarJumpArrival). 30 s entre
+// deux sauts (STARMAP_JUMP_REUSE_SEC, partagé avec le serveur).
 // ============================================================
 const starMapById = new Map(STARMAP_NODES.map((n) => [String(n.id).toLowerCase(), n]));
 const starMapEls = new Map();
@@ -60209,12 +60317,25 @@ const STARMAP_GROUP_LABELS = Object.freeze({
   mmo: "MMO", eic: "EIC", vru: "VRU", bl: "Blacklight",
   pvp: "PvP", pirate: "Pirates", event: "Spéciale", gate: "Gate",
 });
-const StarJump = { selected: null, channel: null, lastJumpAt: 0, built: false, refreshAt: 0,
-  layout: null, viewScale: 1, zoomScale: 1, fitView: true,
-  restoreInfoOnOpen: false,
+const STARMAP_UI_DIR = "ASSETS/UI/STARMAP/";
+const STARMAP_JUMP_AT_KEY = "orbit.starJumpAt";
+function loadStarJumpAt() {
+  try {
+    const at = Number(localStorage.getItem(STARMAP_JUMP_AT_KEY)) || 0;
+    return at > 0 && at <= Date.now() ? at : 0;
+  } catch { return 0; }
+}
+const StarJump = { selected: null, channel: null, lastJumpAt: loadStarJumpAt(), built: false, refreshAt: 0,
+  layout: { routes: [] },
   routeVisible: false,
   hoverMap: null, hoverPortal: null, pinnedRoute: null, connectionsFor: null, artLoading: null,
-  itinerary: null, itineraryFor: null, routeVia: null };
+  itinerary: null, itineraryFor: null, routeVia: null, previewFor: null };
+
+// Délai entre deux sauts mémorisé : un rechargement de page ne le remet pas à zéro.
+function markStarJumpUsed() {
+  StarJump.lastJumpAt = Date.now();
+  try { localStorage.setItem(STARMAP_JUMP_AT_KEY, String(StarJump.lastJumpAt)); } catch {}
+}
 
 window.addEventListener('orbit:window-restoring', event => {
   if (event.detail?.id === 'starMapWindow') {
@@ -60225,130 +60346,61 @@ window.addEventListener('orbit:window-restoring', event => {
   }
 });
 
-function calculateStarMapRoutes(maps) {
-  return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL('./STARMAP_LAYOUT_WORKER.js', import.meta.url), { type: 'module' });
-    worker.onmessage = ({ data }) => {
-      worker.terminate();
-      if (data.error) reject(new Error(data.error)); else resolve(data.layout);
-    };
-    worker.onerror = event => { worker.terminate(); reject(new Error(event.message || 'Routage indisponible')); };
-    worker.postMessage({ nodes: STARMAP_NODES, unit: STARMAP_UNIT, size: STARMAP_NODE, art: STARMAP_ART, maps });
-  }).catch(() => createStarMapLayout(STARMAP_NODES, STARMAP_UNIT, STARMAP_NODE, STARMAP_ART, maps));
-}
-
 function starJumpCurrentMap() {
-  try { return String(getCurrentZoneMapId() || window.__CURRENT_MAP_ID__ || "1-1").toLowerCase(); }
-  catch { return "1-1"; }
+  try {
+    const id = String(getCurrentZoneMapId() || window.__CURRENT_MAP_ID__ || "1-1").toLowerCase();
+    return id === "???" ? "maudite" : id;
+  } catch { return "1-1"; }
 }
 
-function syncStarMapScrollbars() {
-  const viewport = document.getElementById('starMapViewport');
-  if (!viewport) return;
-  for (const [id, range, value] of [
-    ['starMapScrollX', viewport.scrollWidth - viewport.clientWidth, viewport.scrollLeft],
-    ['starMapScrollY', viewport.scrollHeight - viewport.clientHeight, viewport.scrollTop],
-  ]) {
-    const bar = document.getElementById(id);
-    if (!bar) continue;
-    bar.max = String(Math.max(0, range)); bar.value = String(Math.round(value)); bar.disabled = range <= 0;
-  }
+// Nom affiché d'une carte (la Maudite reste « ??? »).
+function starMapName(id) {
+  const n = starMapById.get(String(id || "").toLowerCase());
+  return n?.label || String(n?.id || id || "").toUpperCase();
 }
 
-function updateStarMapView() {
-  const viewport = document.getElementById("starMapViewport"), stage = document.getElementById("starMapStage");
-  const tree = ui.starMapTree, layout = StarJump.layout;
-  if (!viewport || !stage || !tree || !layout || !viewport.clientWidth || !viewport.clientHeight) return;
-  const w = viewport.clientWidth, h = viewport.clientHeight;
-  const oldScale = StarJump.viewScale;
-  const centerX = (viewport.scrollLeft + w / 2 - (parseFloat(tree.style.left) || 0)) / oldScale;
-  const centerY = (viewport.scrollTop + h / 2 - (parseFloat(tree.style.top) || 0)) / oldScale;
-  const fitScale = Math.min(1, w / layout.width, h / layout.height);
-  const scale = StarJump.fitView ? fitScale : Math.max(fitScale, Math.min(1.5, StarJump.zoomScale));
-  StarJump.fitView = scale <= fitScale;
-  // En vue complete, le contenu tient exactement dans le viewport : aucun
-  // arrondi de scale ne doit faire apparaitre puis disparaitre les scrollbars.
-  const width = StarJump.fitView ? w : Math.max(w, Math.ceil(layout.width * scale));
-  const height = StarJump.fitView ? h : Math.max(h, Math.ceil(layout.height * scale));
-  const left = Math.max(0, (width - layout.width * scale) / 2), top = Math.max(0, (height - layout.height * scale) / 2);
-  stage.style.width = `${width}px`; stage.style.height = `${height}px`;
-  tree.style.left = `${left}px`; tree.style.top = `${top}px`;
-  tree.style.transform = `scale(${scale})`;
-  tree.style.setProperty("--starMapScale", String(scale));
-  StarJump.viewScale = scale;
-  StarJump.zoomScale = scale;
-  if (StarJump.fitView) { viewport.scrollLeft = 0; viewport.scrollTop = 0; }
-  else {
-    viewport.scrollLeft = centerX * scale + left - w / 2;
-    viewport.scrollTop = centerY * scale + top - h / 2;
-  }
-  syncStarMapScrollbars();
+function starMapTileSize(n) {
+  return n?.big ? STARMAP_TILE.big : STARMAP_TILE.small;
 }
 
-function zoomStarMap(factor, pointer = null, mapAnchor = null) {
-  const viewport = document.getElementById('starMapViewport'), tree = ui.starMapTree;
-  let anchor = null;
-  if (pointer && viewport && tree) {
-    const bounds = viewport.getBoundingClientRect();
-    const x = pointer.clientX - bounds.left - viewport.clientLeft;
-    const y = pointer.clientY - bounds.top - viewport.clientTop;
-    anchor = { x, y,
-      mapX: mapAnchor?.x ?? (viewport.scrollLeft + x - (parseFloat(tree.style.left) || 0)) / StarJump.viewScale,
-      mapY: mapAnchor?.y ?? (viewport.scrollTop + y - (parseFloat(tree.style.top) || 0)) / StarJump.viewScale };
-  }
-  StarJump.fitView = false;
-  StarJump.zoomScale = StarJump.viewScale * factor;
-  updateStarMapView();
-  if (anchor && !StarJump.fitView) {
-    viewport.scrollLeft = anchor.mapX * StarJump.viewScale + (parseFloat(tree.style.left) || 0) - anchor.x;
-    viewport.scrollTop = anchor.mapY * StarJump.viewScale + (parseFloat(tree.style.top) || 0) - anchor.y;
-    syncStarMapScrollbars();
-  }
+function starMapCenter(n) {
+  const size = starMapTileSize(n);
+  return { x: n.x + size.w / 2, y: n.y + size.h / 2 };
 }
 
-function centerStarMapNode(id, onlyWhenHidden = false) {
-  if (StarJump.fitView) return;
-  const viewport = document.getElementById("starMapViewport"), node = starMapEls.get(String(id).toLowerCase());
-  const position = StarJump.layout?.positions.get(node?.dataset.mapId);
-  if (!viewport || !node || !position) return;
-  if (onlyWhenHidden) {
-    const a = node.getBoundingClientRect(), b = viewport.getBoundingClientRect();
-    if (a.left >= b.left && a.right <= b.right && a.top >= b.top && a.bottom <= b.bottom) return;
-  }
-  viewport.scrollLeft = position.x * StarJump.viewScale + (parseFloat(ui.starMapTree.style.left) || 0) - viewport.clientWidth / 2;
-  viewport.scrollTop = position.y * StarJump.viewScale + (parseFloat(ui.starMapTree.style.top) || 0) - viewport.clientHeight / 2;
+// La planche (taille fixe) est mise à l'échelle pour tenir dans la zone.
+function fitStarMapBoard() {
+  const viewport = document.getElementById("starMapViewport"), board = ui.starMapTree;
+  if (!viewport || !board || !viewport.clientWidth || !viewport.clientHeight) return;
+  const vw = viewport.clientWidth, vh = viewport.clientHeight;
+  const scale = Math.max(0.3, Math.min(vw / STARMAP_BOARD.w, vh / STARMAP_BOARD.h));
+  const left = Math.round((vw - STARMAP_BOARD.w * scale) / 2), top = Math.round((vh - STARMAP_BOARD.h * scale) / 2);
+  board.style.transform = `translate(${left}px, ${top}px) scale(${scale})`;
+  board.style.setProperty("--starMapScale", String(scale));
 }
 
+// Repère lumineux qui parcourt le trajet (centre de carte en centre de carte).
 function updateStarMapRouteAnimation() {
   const svg = ui.starMapEdges;
   if (!svg) return;
   const previous = svg.querySelector(".starMapRouteFlow");
-  const steps = StarJump.routeVisible ? StarJump.itinerary?.steps || [] : [];
-  if (!steps.length) {
+  const maps = StarJump.routeVisible && StarJump.itinerary?.steps?.length ? StarJump.itinerary.maps : [];
+  if (maps.length < 2) {
     previous?.getAnimations().forEach(animation => animation.cancel());
     previous?.remove();
     return;
   }
-  const signature = JSON.stringify(steps.map(step => [step.key, step.from]));
+  const signature = maps.join(">");
   if (previous?.dataset.routeSignature === signature) return;
   previous?.getAnimations().forEach(animation => animation.cancel());
   previous?.remove();
-  // Un changement de carte peut recalculer le trajet fenetre reduite.
-  // Ne lancer l'animation qu'une fois le schema affiche.
   if (!svg.getClientRects().length || ui.starMapWindow?.classList.contains('gameWinClosing')
       || ui.starMapWindow?.classList.contains('gameWinMinimized')) return;
-  const routes = new Map((StarJump.layout?.routes || []).map(route => [route.key, route]));
   const journey = [];
-  for (const step of steps) {
-    const route = routes.get(step.key);
-    if (!route?.points.length) return;
-    const points = route.a === step.from ? route.points : [...route.points].reverse();
-    // Un chemin unique, y compris entre le portail d'arrivee et celui de
-    // depart de chaque carte : le repere ne saute pas d'un trait a l'autre.
-    for (const point of points) {
-      const last = journey.at(-1);
-      if (!last || last.x !== point.x || last.y !== point.y) journey.push(point);
-    }
+  for (const id of maps) {
+    const n = starMapById.get(String(id).toLowerCase());
+    if (!n) return;
+    journey.push(starMapCenter(n));
   }
   const distances = [0];
   for (let i = 1; i < journey.length; i++) distances.push(distances[i - 1]
@@ -60359,20 +60411,22 @@ function updateStarMapRouteAnimation() {
   const flow = document.createElementNS(NS, "g");
   flow.setAttribute("class", "starMapRouteFlow");
   flow.dataset.routeSignature = signature;
-  flow.dataset.routePath = journey.map((p, i) => `${i ? "L" : "M"}${p.x},${p.y}`).join(" ");
   flow.setAttribute("transform", `translate(${journey[0].x},${journey[0].y})`);
-  for (const [radius, className] of [[14, "starMapRouteGlow"], [6, "starMapRouteLight"]]) {
+  for (const [radius, className] of [[8, "starMapRouteGlow"], [3.2, "starMapRouteLight"]]) {
     const dot = document.createElementNS(NS, "circle");
     dot.setAttribute("r", String(radius)); dot.setAttribute("class", className);
     flow.appendChild(dot);
   }
   svg.appendChild(flow);
-  // Une seule boucle pour le trajet entier. Les offsets suivent les distances
-  // pour garder une vitesse constante, meme entre deux portails d'une carte.
   flow.animate(journey.map((point, i) => ({
     transform: `translate(${point.x}px, ${point.y}px)`, offset: distances[i] / length,
-  })), { duration: Math.max(2, Math.min(7, length / 1300)) * 1000,
+  })), { duration: Math.max(1.6, Math.min(6, length / 200)) * 1000,
     iterations: Infinity, easing: "linear" });
+}
+
+function starMapRouteMatches(route, portal) {
+  return (route.a === portal.map && route.source.id === portal.id)
+    || (route.b === portal.map && route.destination.id === portal.id);
 }
 
 function highlightStarMapLinks() {
@@ -60380,20 +60434,19 @@ function highlightStarMapLinks() {
   const itinerary = new Set((StarJump.itinerary?.steps || []).map(s => s.key));
   const hover = StarJump.hoverPortal, map = StarJump.hoverMap || (StarJump.routeVisible ? StarJump.selected : null);
   for (const route of routes) {
-    const match = hover ? ((route.a === hover.map && route.source.id === hover.id)
-      || (route.b === hover.map && route.destination.id === hover.id))
+    const match = hover ? starMapRouteMatches(route, hover)
       : StarJump.pinnedRoute ? route.key === StarJump.pinnedRoute : route.a === map || route.b === map;
     if (match) active.add(route.key);
   }
   ui.starMapTree?.classList.toggle("has-portal-focus", !!hover || !!StarJump.pinnedRoute);
   for (const line of ui.starMapEdges?.querySelectorAll(".starMapWire") || []) {
-    line.classList.toggle("highlighted", active.has(line.dataset.key));
-    line.classList.toggle("itinerary", itinerary.has(line.dataset.key));
+    const keys = String(line.dataset.keys || "").split(" ");
+    line.classList.toggle("highlighted", keys.some(k => active.has(k)));
+    line.classList.toggle("itinerary", keys.some(k => itinerary.has(k)));
   }
-  for (const portal of ui.starMapNodes?.querySelectorAll(".starMapPortal,.starMapArrival") || []) {
-    portal.classList.toggle("highlighted", routes.some(r => (active.has(r.key) || itinerary.has(r.key))
-      && ((r.a === portal.dataset.mapId && r.source.id === portal.dataset.portalId)
-        || (r.b === portal.dataset.mapId && r.destination.id === portal.dataset.portalId))));
+  for (const portal of document.querySelectorAll("#starMapPreviewPortals .starMapPortal")) {
+    const ref = { map: portal.dataset.mapId, id: portal.dataset.portalId };
+    portal.classList.toggle("highlighted", routes.some(r => (active.has(r.key) || itinerary.has(r.key)) && starMapRouteMatches(r, ref)));
   }
   updateStarMapRouteAnimation();
 }
@@ -60411,7 +60464,7 @@ function refreshStarMapItinerary(cur, sel) {
     container.replaceChildren();
     if (!sel || !StarJump.routeVisible) container.textContent = 'Choisissez une carte ou un portail.';
     else if (!routes.length) container.textContent = 'Chargement des portails…';
-    else if (!itinerary) container.textContent = `Aucun trajet par les portails depuis ${cur.toUpperCase()}.`;
+    else if (!itinerary) container.textContent = `Aucun trajet par les portails depuis ${starMapName(cur)}.`;
     else if (!itinerary.steps.length) container.textContent = 'Vous êtes déjà sur cette carte.';
     else {
       const summary = document.createElement('div');
@@ -60421,7 +60474,7 @@ function refreshStarMapItinerary(cur, sel) {
       for (const step of itinerary.steps) {
         const item = document.createElement('li');
         item.dataset.from = step.from; item.dataset.to = step.to; item.dataset.portalId = step.portalId;
-        item.textContent = `${step.from.toUpperCase()} → ${step.to.toUpperCase()}`;
+        item.textContent = `${starMapName(step.from)} → ${starMapName(step.to)}`;
         if (step.cost || (step.conditional && step.from.toLowerCase() === 'low')) {
           const note = document.createElement('small');
           note.textContent = step.cost ? `${formatInteger(step.cost)} crédits` : 'Retour selon votre firme';
@@ -60437,156 +60490,115 @@ function refreshStarMapItinerary(cur, sel) {
     const steps = (itinerary?.maps || []).flatMap((map, i) => map.toLowerCase() === id ? [i + 1] : []);
     node.classList.toggle('on-route', !!itinerary?.steps.length && !!steps.length);
     const badge = node.querySelector('.starMapRouteStep');
-    if (badge) { badge.hidden = !itinerary?.steps.length || !steps.length || id === destination; badge.textContent = steps.join(' / '); }
+    if (badge) { badge.hidden = !itinerary?.steps.length || !steps.length || id === destination; badge.textContent = steps.join('/'); }
   }
 }
 
-// Fond façon minimap par nœud : WORLD + portails (+ murs si la map en a).
-// Chargé en tâche de fond au démarrage, mis en cache session.
+// Données de chaque carte (taille du monde + portails), chargées une fois
+// en tâche de fond : liaisons de la planche et aperçu du panneau.
 const starMapArt = new Map();
-function paintStarMapNode(n) {
-  try {
-    const key = String(n.id).toLowerCase();
-    const el = starMapEls.get(key);
-    const cv = el?.querySelector("canvas.starMapArt");
-    if (!cv) return;
-    const ctx = cv.getContext("2d");
-    if (!ctx) return;
-    const W = cv.width, H = cv.height;
-    ctx.clearRect(0, 0, W, H);
-    const art = starMapArt.get(key);
-    if (!art || art.failed) return;
-    const sx = W / Math.max(1, Number(art.w) || 1), sy = H / Math.max(1, Number(art.h) || 1);
-    ctx.lineWidth = 1.5;
-    for (const p of art.portals || []) {
-      if (p.hidden || p.arrival || starMapById.has(String(p.toMap).toLowerCase())) continue;
-      if (/^[123]-1$/.test(key) && GALAXY_GATE_DEFINITIONS[String(p.toMap).toLowerCase()]) continue;
-      if (String(p.toMap).toLowerCase() === "winter" && !isWinterGateActive()) continue;
-      if (String(p.toMap).toLowerCase() === "fireworks") continue;
-      // ✅ Gate Eternal : point masqué tant qu'elle n'est pas posée via CPU.
-      if (ETERNAL_INFINITE_MODE && /^[123]-1$/.test(key) && String(p.toMap).toLowerCase() === "eternal"
-        && !isEternalGateDeployed(getCurrentUserFull())) continue;
-      let stroke = "rgba(124,240,255,0.9)";
-      try { stroke = getMinimapPortalColors(p).stroke || stroke; } catch {}
-      ctx.strokeStyle = stroke;
-      ctx.beginPath();
-      ctx.arc(Number(p.x) * sx, Number(p.y) * sy, 3, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-  } catch {}
+const starMapPreviewImgs = new Map();
+function starMapPreviewImage(key) {
+  let img = starMapPreviewImgs.get(key);
+  if (!img) {
+    img = new Image();
+    img.decoding = "async";
+    img.onload = () => { StarJump.previewFor = null; try { refreshStarMap(); } catch {} };
+    img.src = `${STARMAP_UI_DIR}PREVIEW/${key}.webp`;
+    starMapPreviewImgs.set(key, img);
+  }
+  return img;
 }
 
 function ensureStarMapArt() {
   if (StarJump.artLoading) return StarJump.artLoading;
   StarJump.artLoading = Promise.all(STARMAP_NODES.map(async n => {
     const key = String(n.id).toLowerCase();
-    if (starMapArt.has(key)) {
-      // Déjà chargé : repeint (au cas où le canvas a été reconstruit).
-      try { paintStarMapNode(n); } catch {}
-      return;
-    }
+    if (starMapArt.has(key)) return;
     starMapArt.set(key, null);
+    try {
+      const [wmod, smod] = await Promise.all([
+        import(`../../MAPS/${n.folder}/WORLD.js`),
+        import(`../../MAPS/${n.folder}/SPAWNS.js`),
+      ]);
+      const W = wmod?.WORLD || { w: 11000, h: 7000 };
+      const portals = (smod?.getZonePortals?.(W) || [])
+        .filter((p) => p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y)))
+        .map((p) => ({ id: p.id, x: Number(p.x), y: Number(p.y), toMap: p.toMap, toPortal: p.toPortal, arrival: p.arrival,
+          hidden: p.hidden, factionReturn: p.factionReturn, factionLevel: p.factionLevel, shortcutCreditCost: p.shortcutCreditCost }));
+      // Murs (BL, LOW, 5-2, QZ…) : rectangles centrés, dessinés dans l'aperçu.
+      let walls = [];
       try {
-        const [wmod, smod] = await Promise.all([
-          import(`../../MAPS/${n.folder}/WORLD.js`),
-          import(`../../MAPS/${n.folder}/SPAWNS.js`),
-        ]);
-        const W = wmod?.WORLD || { w: 11000, h: 7000 };
-        const portals = (smod?.getZonePortals?.(W) || [])
-          .filter((p) => p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y)))
-          .map((p) => ({ id: p.id, x: Number(p.x), y: Number(p.y), toMap: p.toMap, toPortal: p.toPortal,
-            hidden: p.hidden, factionReturn: p.factionReturn, factionLevel: p.factionLevel, shortcutCreditCost: p.shortcutCreditCost }));
-        let walls = [];
-        try { walls = smod?.getZoneWalls?.(W) || []; } catch {}
-        starMapArt.set(key, { w: Number(W.w) || 11000, h: Number(W.h) || 7000, portals, walls });
-      } catch {
-        starMapArt.set(key, { failed: true });
-      }
-      try { paintStarMapNode(n); } catch {}
-  })).then(async () => {
+        walls = (smod?.getZoneWalls?.(W) || [])
+          .filter((wl) => wl && wl.lowGate !== true && [wl.x, wl.y, wl.w, wl.h].every((v) => Number.isFinite(Number(v))))
+          .map((wl) => ({ x: Number(wl.x), y: Number(wl.y), w: Number(wl.w), h: Number(wl.h) }));
+      } catch {}
+      // Base de la carte (QG, hangar, réparation, raffinerie, quêtes, station pirate).
+      let modules = [], beacons = [];
+      try {
+        const safe = smod?.getZoneSafeModules?.(W);
+        beacons = (safe?.beacons || [])
+          .filter((b) => b && Number.isFinite(Number(b.x)) && Number.isFinite(Number(b.y)))
+          .map((b) => ({ x: Number(b.x), y: Number(b.y) }));
+        modules = (Array.isArray(safe) ? safe : (safe?.modules || []))
+          .filter((m) => m && baseModuleIconName(m.id) && Number.isFinite(Number(m.x)) && Number.isFinite(Number(m.y)))
+          .map((m) => ({ id: m.id, x: Number(m.x), y: Number(m.y), w: Number(m.w) || 0, h: Number(m.h) || 0 }));
+      } catch {}
+      starMapArt.set(key, { w: Number(W.w) || 11000, h: Number(W.h) || 7000, portals, walls, modules, beacons });
+    } catch {
+      starMapArt.set(key, { failed: true });
+    }
+  })).then(() => {
     const maps = new Map([...starMapArt].filter(([, data]) => data && !data.failed)
       .map(([id, data]) => [starMapById.get(id).id, data]));
-    StarJump.layout = await calculateStarMapRoutes(maps);
+    StarJump.layout = { routes: pairStarMapPortals(STARMAP_NODES, maps) };
     drawStarMapRoutes();
     StarJump.connectionsFor = null;
+    StarJump.itineraryFor = null;
+    StarJump.previewFor = null;
     refreshStarMap();
   }).catch(error => console.warn("Carte stellaire :", error));
   return StarJump.artLoading;
 }
 
+// Un trait par paire de cartes reliées (plusieurs portails = un seul trait),
+// flèche pour les sens uniques. Les traits partent du bord des tuiles.
 function drawStarMapRoutes() {
   const svg = ui.starMapEdges, NS = "http://www.w3.org/2000/svg";
   if (!svg) return;
-  const routes = StarJump.layout?.routes || [];
-  svg.innerHTML = `<defs><marker id="smArrow" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#8ff1ff"></path></marker></defs>`;
-  for (const route of routes) {
-    if (!route.points.length) continue;
-    const line = document.createElementNS(NS, "polyline");
-    line.dataset.from = route.a; line.dataset.to = route.b; line.dataset.key = route.key;
-    line.dataset.sourcePortal = route.source.id; line.dataset.targetPortal = route.destination.id;
-    line.dataset.oneWay = String(route.oneWay);
-    line.setAttribute("class", `starMapWire${route.cost ? " shortcut" : ""}${route.conditional ? " conditional" : ""}`);
-    line.setAttribute("points", route.points.map(p => `${p.x},${p.y}`).join(" "));
-    line.setAttribute("fill", "none"); line.setAttribute("stroke-width", "1.5");
-    line.setAttribute("vector-effect", "non-scaling-stroke"); line.setAttribute("stroke-linejoin", "round");
-    if (route.oneWay) line.setAttribute("marker-end", "url(#smArrow)");
+  svg.innerHTML = `<defs><marker id="smArrow" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#00ccff"></path></marker></defs>`;
+  const links = new Map();
+  for (const route of StarJump.layout?.routes || []) {
+    const pair = [route.a, route.b].sort().join("|");
+    let link = links.get(pair);
+    if (!link) links.set(pair, link = { keys: [], dirs: new Set(), cost: false, conditional: false });
+    link.keys.push(route.key);
+    link.dirs.add(`${route.a}>${route.b}`);
+    if (!route.oneWay) link.dirs.add(`${route.b}>${route.a}`);
+    if (route.cost) link.cost = true;
+    if (route.conditional) link.conditional = true;
+  }
+  for (const link of links.values()) {
+    const [from, to] = [...link.dirs][0].split(">");
+    const a = starMapById.get(from.toLowerCase()), b = starMapById.get(to.toLowerCase());
+    if (!a || !b) continue;
+    const ca = starMapCenter(a), cb = starMapCenter(b);
+    const d = Math.hypot(cb.x - ca.x, cb.y - ca.y) || 1;
+    const ux = (cb.x - ca.x) / d, uy = (cb.y - ca.y) / d;
+    const ra = Math.min(starMapTileSize(a).w, starMapTileSize(a).h) / 2 - 3;
+    const rb = Math.min(starMapTileSize(b).w, starMapTileSize(b).h) / 2 - 3;
+    if (d <= ra + rb + 2) continue;
+    const oneWay = link.dirs.size === 1;
+    const line = document.createElementNS(NS, "line");
+    line.setAttribute("x1", (ca.x + ux * ra).toFixed(1)); line.setAttribute("y1", (ca.y + uy * ra).toFixed(1));
+    line.setAttribute("x2", (cb.x - ux * rb).toFixed(1)); line.setAttribute("y2", (cb.y - uy * rb).toFixed(1));
+    line.dataset.keys = link.keys.join(" ");
+    line.dataset.from = a.id; line.dataset.to = b.id;
+    line.setAttribute("class", `starMapWire${link.cost ? " shortcut" : ""}${link.conditional ? " conditional" : ""}${oneWay ? " oneWay" : ""}`);
+    if (oneWay) line.setAttribute("marker-end", "url(#smArrow)");
     svg.appendChild(line);
   }
-  for (const n of STARMAP_NODES) {
-    const node = starMapEls.get(n.id.toLowerCase()), art = starMapArt.get(n.id.toLowerCase());
-    if (!node || !art || art.failed) continue;
-    node.querySelectorAll(".starMapPortal,.starMapArrival").forEach(p => p.remove());
-    for (const p of art.portals) {
-      const related = routes.filter(r => (r.a === n.id && r.source.id === p.id) || (r.b === n.id && r.destination.id === p.id));
-      if (!related.length) continue;
-      if (p.hidden || p.arrival) continue;
-      const el = document.createElement("button");
-      el.className = `starMapPortal${p.shortcutCreditCost ? " shortcut" : ""}${n.id === "low" || String(p.toMap) === "low" || String(p.toMap) === "qz" ? " special" : ""}`;
-      el.dataset.mapId = n.id; el.dataset.portalId = p.id;
-      el.style.left = `${STARMAP_ART.x - 1 + p.x / art.w * STARMAP_ART.w}px`;
-      el.style.top = `${STARMAP_ART.y - 1 + p.y / art.h * STARMAP_ART.h}px`;
-      {
-        el.type = "button";
-        let targetId = p.toMap;
-        if (p.factionReturn) {
-          const sector = getFaction((account.user || getCurrentUserFull())?.faction)?.sector || "1";
-          targetId = `${sector}-${Math.max(1, Math.floor(Number(p.factionLevel) || 3))}`;
-        }
-        const target = starMapById.get(String(targetId).toLowerCase());
-        const pair = related.find(r => r.a === target?.id || r.b === target?.id) || related[0];
-        const label = `${n.id.toUpperCase()} ${pair.oneWay ? "→" : "↔"} ${String(targetId).toUpperCase()}`;
-        el.title = label + (p.factionReturn ? " — retour selon votre firme" : p.shortcutCreditCost ? ` — ${formatInteger(p.shortcutCreditCost)} crédits` : "");
-        el.setAttribute("aria-label", el.title);
-        const tip = document.createElement("span"); tip.className = "starMapPortalTip"; tip.textContent = el.title; el.appendChild(tip);
-        el.addEventListener("click", e => {
-          e.stopPropagation(); StarJump.hoverPortal = null;
-          starMapSelect(targetId, pair.key, { from: n.id, portalId: p.id });
-          StarJump.fitView = true; updateStarMapView();
-        });
-        el.addEventListener("mouseenter", () => { StarJump.hoverPortal = { map: n.id, id: p.id }; highlightStarMapLinks(); });
-        el.addEventListener("mouseleave", () => { StarJump.hoverPortal = null; highlightStarMapLinks(); });
-        el.addEventListener("focus", () => { StarJump.hoverPortal = { map: n.id, id: p.id }; highlightStarMapLinks(); });
-        el.addEventListener("blur", () => { StarJump.hoverPortal = null; highlightStarMapLinks(); });
-      }
-      node.appendChild(el);
-    }
-  }
   highlightStarMapLinks();
-}
-
-function showStarMapInfo() {
-  const info = document.getElementById('starMapInfoWindow'), manager = window.GameWindowManager;
-  if (!info || !manager) return;
-  if (manager.isOpen('starMapInfoWindow')) { manager.focus('starMapInfoWindow'); return; }
-  const place = !info.classList.contains('floating');
-  manager.restore('starMapInfoWindow');
-  if (place) {
-    // Mesurer la taille finale, independamment du scale de l'animation.
-    const bounds = { right: ui.starMapWindow.offsetLeft + ui.starMapWindow.offsetWidth, top: ui.starMapWindow.offsetTop };
-    const card = { width: info.offsetWidth, height: info.offsetHeight };
-    info.style.left = `${Math.max(16, Math.min(window.innerWidth - card.width - 16, bounds.right - card.width - 18))}px`;
-    info.style.top = `${Math.max(16, Math.min(window.innerHeight - card.height - 16, bounds.top + 48))}px`;
-  }
 }
 
 function clearStarMapRoute() {
@@ -60608,175 +60620,79 @@ function starMapSelect(id, routeKey = null, via = null) {
     else if (ui.starMapStatus && !StarJump.channel) ui.starMapStatus.textContent = "";
   } catch {}
   refreshStarMap();
-  centerStarMapNode(node.id, true);
-  showStarMapInfo();
 }
 
 function starMapEdgeCount(id) {
   const key = String(id || "").toLowerCase();
-  let n = 0;
+  const others = new Set();
   for (const { a, b } of StarJump.layout?.routes || []) {
-    if (String(a).toLowerCase() === key || String(b).toLowerCase() === key) n++;
+    if (String(a).toLowerCase() === key) others.add(String(b).toLowerCase());
+    else if (String(b).toLowerCase() === key) others.add(String(a).toLowerCase());
   }
-  return n;
+  return others.size;
 }
 
 function renderStarMap() {
   if (!shouldRefreshWindow("starMapWindow")) return;
-  const tree = ui.starMapTree, nodesEl = ui.starMapNodes, svg = ui.starMapEdges;
-  if (!tree || !nodesEl || !svg) return;
-  const NS = "http://www.w3.org/2000/svg";
+  const board = ui.starMapTree, nodesEl = ui.starMapNodes, svg = ui.starMapEdges;
+  if (!board || !nodesEl || !svg) return;
   if (!StarJump.built) {
     StarJump.built = true;
-    window.addEventListener('orbit:window-minimized', event => {
-      if (event.detail?.id === 'starMapInfoWindow' && window.GameWindowManager?.isOpen('starMapWindow')) clearStarMapRoute();
-    });
-    const layout = createStarMapLayout(STARMAP_NODES, STARMAP_UNIT, STARMAP_NODE, STARMAP_ART);
-    StarJump.layout = layout;
-    const pos = layout.positions, W = layout.width, H = layout.height;
-    tree.style.width = `${W}px`;
-    tree.style.height = `${H}px`;
+    const W = STARMAP_BOARD.w, H = STARMAP_BOARD.h;
+    board.style.width = `${W}px`;
+    board.style.height = `${H}px`;
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
     svg.setAttribute("width", String(W));
     svg.setAttribute("height", String(H));
     svg.innerHTML = "";
-    nodesEl.innerHTML = "";
+    nodesEl.replaceChildren();
     starMapEls.clear();
     for (const n of STARMAP_NODES) {
-      const p = pos.get(n.id);
-      const d = document.createElement("div");
-      d.className = `starMapNode group-${n.group}`;
+      const key = String(n.id).toLowerCase(), size = starMapTileSize(n);
+      const d = document.createElement("button");
+      d.type = "button";
+      d.className = `starMapHex group-${n.group}${n.big ? " big" : ""}`;
       d.dataset.mapId = n.id;
-      d.style.left = `${p.x}px`;
-      d.style.top = `${p.y}px`;
-      const cv = document.createElement("canvas");
-      cv.className = "starMapArt";
-      cv.width = STARMAP_ART.w;
-      cv.height = STARMAP_ART.h;
-      d.appendChild(cv);
-      const lb = document.createElement("div");
-      lb.className = "starMapLabel";
-      lb.textContent = String(n.id).toUpperCase();
-      d.appendChild(lb);
-      const step = document.createElement('span'); step.className = 'starMapRouteStep'; step.hidden = true; d.appendChild(step);
-      d.title = `${String(n.id).toUpperCase()} · ${STARMAP_GROUP_LABELS[n.group] || n.group}`;
-      d.addEventListener("click", () => starMapSelect(n.id));
+      d.style.left = `${n.x}px`;
+      d.style.top = `${n.y}px`;
+      d.style.width = `${size.w}px`;
+      d.style.height = `${size.h}px`;
+      d.innerHTML = `<img class="starMapHexImg" src="${STARMAP_UI_DIR}TILES/${key}.png" alt="" draggable="false">`
+        + `<img class="starMapHexOver" src="${STARMAP_UI_DIR}TILES/${key}_over.png" alt="" draggable="false">`
+        + `<img class="starMapHexLoc" src="${STARMAP_UI_DIR}${n.big ? "loc_big" : "loc_small"}.png" alt="" draggable="false">`
+        + `<span class="starMapHexLabel">${escapeHtml(starMapName(n.id))}</span>`
+        + `<span class="starMapRouteStep" hidden></span>`
+        + `<span class="starMapHexIcons"></span>`;
+      d.title = `${starMapName(n.id)} · ${STARMAP_GROUP_LABELS[n.group] || n.group}`;
+      d.addEventListener("click", e => { e.stopPropagation(); starMapSelect(n.id); });
       d.addEventListener("mouseenter", () => { StarJump.hoverMap = n.id; highlightStarMapLinks(); });
       d.addEventListener("mouseleave", () => { StarJump.hoverMap = null; highlightStarMapLinks(); });
       nodesEl.appendChild(d);
-      starMapEls.set(String(n.id).toLowerCase(), d);
+      starMapEls.set(key, d);
     }
+    const locator = document.createElement("img");
+    locator.className = "starMapLocator";
+    locator.src = `${STARMAP_UI_DIR}jump_locator.png`;
+    locator.alt = "";
+    locator.draggable = false;
+    locator.hidden = true;
+    nodesEl.appendChild(locator);
     try { ui.starMapJumpBtn?.addEventListener("click", () => startStarJump()); } catch {}
     const viewport = document.getElementById("starMapViewport");
     if (viewport) {
-      new ResizeObserver(updateStarMapView).observe(viewport);
-      viewport.addEventListener('scroll', syncStarMapScrollbars, { passive: true });
-      viewport.addEventListener('wheel', e => {
-        e.preventDefault(); e.stopPropagation();
-        if (!Number.isFinite(e.deltaY) || !e.deltaY) return;
-        const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? viewport.clientHeight : 1;
-        const delta = Math.max(-160, Math.min(160, e.deltaY * unit));
-        zoomStarMap(Math.exp(-delta * 0.002), e);
-      }, { passive: false });
-      for (const [id, axis] of [['starMapScrollX', 'scrollLeft'], ['starMapScrollY', 'scrollTop']]) {
-        document.getElementById(id)?.addEventListener('input', e => { viewport[axis] = Number(e.target.value); });
-      }
-      let pan = null, pinch = null, panDragged = false;
-      const touches = new Map();
-      const touchPair = () => {
-        const [a, b] = touches.values();
-        return a && b ? { clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2,
-          distance: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)) } : null;
-      };
-      const beginPinch = () => {
-        const pair = touchPair(), bounds = viewport.getBoundingClientRect();
-        pinch = { distance: pair.distance, scale: StarJump.viewScale, anchor: {
-          x: (viewport.scrollLeft + pair.clientX - bounds.left - viewport.clientLeft - (parseFloat(tree.style.left) || 0)) / StarJump.viewScale,
-          y: (viewport.scrollTop + pair.clientY - bounds.top - viewport.clientTop - (parseFloat(tree.style.top) || 0)) / StarJump.viewScale,
-        } };
-        pan = null; panDragged = true;
-        viewport.classList.add('panning');
-        for (const id of touches.keys()) viewport.setPointerCapture(id);
-      };
-      // Un glisser ou pincement sur une carte ne doit pas devenir un clic
-      // de selection au relachement des doigts.
-      viewport.addEventListener('click', e => {
-        if (!panDragged) return;
-        if (!touches.size) panDragged = false;
-        e.preventDefault(); e.stopImmediatePropagation();
-      }, true);
-      ui.starMapWindow.addEventListener('click', e => {
-        if (e.target.closest('.starMapNode, .gameWinBar, button, input')) return;
+      new ResizeObserver(fitStarMapBoard).observe(viewport);
+      // Clic dans le vide de la planche : efface le trajet affiché.
+      viewport.addEventListener("click", e => {
+        if (e.target.closest(".starMapHex")) return;
         clearStarMapRoute();
       });
-      viewport.addEventListener("pointerdown", e => {
-        if (!touches.size && !pan) panDragged = false;
-        if (e.pointerType === 'touch') {
-          touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-          if (touches.size >= 2) { beginPinch(); e.preventDefault(); }
-          else pan = { id: e.pointerId, x: e.clientX, y: e.clientY, left: viewport.scrollLeft, top: viewport.scrollTop };
-          return;
-        }
-        if (e.button !== 0 || e.target.closest(".starMapNode,button")) return;
-        // Un clic sur le rail ou le curseur natif appartient au navigateur,
-        // pas au glisser du schema (capture + preventDefault le bloquaient).
-        const bounds = viewport.getBoundingClientRect();
-        if (e.target === viewport || e.clientX < bounds.left + viewport.clientLeft
-          || e.clientX >= bounds.left + viewport.clientLeft + viewport.clientWidth
-          || e.clientY < bounds.top + viewport.clientTop
-          || e.clientY >= bounds.top + viewport.clientTop + viewport.clientHeight) return;
-        pan = { id: e.pointerId, x: e.clientX, y: e.clientY, left: viewport.scrollLeft, top: viewport.scrollTop };
-        panDragged = false;
-        viewport.setPointerCapture(e.pointerId); viewport.classList.add("panning"); e.preventDefault();
-      });
-      viewport.addEventListener("pointermove", e => {
-        if (touches.has(e.pointerId)) {
-          touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-          if (pinch) {
-            const pair = touchPair();
-            zoomStarMap(pinch.scale * pair.distance / pinch.distance / StarJump.viewScale, pair, pinch.anchor);
-            e.preventDefault();
-            return;
-          }
-        }
-        if (!pan || pan.id !== e.pointerId) return;
-        if (Math.hypot(e.clientX - pan.x, e.clientY - pan.y) > 5) {
-          panDragged = true;
-          viewport.setPointerCapture(e.pointerId); viewport.classList.add('panning');
-        }
-        if (e.pointerType === 'touch' && !panDragged) return;
-        e.preventDefault();
-        viewport.scrollLeft = pan.left - e.clientX + pan.x; viewport.scrollTop = pan.top - e.clientY + pan.y;
-      });
-      const endPointer = e => {
-        // Le transfert de capture d'une carte au viewport produit aussi
-        // lostpointercapture sur cette carte : le geste reste actif.
-        if (e.type === 'lostpointercapture' && e.target !== viewport) return;
-        if (touches.delete(e.pointerId)) {
-          pinch = null;
-          if (touches.size >= 2) { beginPinch(); return; }
-          const [remaining] = touches.entries();
-          pan = remaining ? { id: remaining[0], x: remaining[1].x, y: remaining[1].y,
-            left: viewport.scrollLeft, top: viewport.scrollTop } : null;
-        } else if (pan?.id === e.pointerId) pan = null;
-        if (!pan && !pinch) viewport.classList.remove('panning');
-      };
-      for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) viewport.addEventListener(name, endPointer);
-      const resetPointers = () => {
-        const ids = [...touches.keys()];
-        touches.clear(); pan = null; pinch = null;
-        viewport.classList.remove('panning');
-        for (const id of ids) if (viewport.hasPointerCapture(id)) viewport.releasePointerCapture(id);
-      };
-      window.addEventListener('blur', resetPointers);
-      window.addEventListener('orbit:window-minimized', e => { if (e.detail?.id === 'starMapWindow') resetPointers(); });
     }
     ensureStarMapArt();
   }
-  updateStarMapView();
+  fitStarMapBoard();
   if (!StarJump.selected) {
     const cur = starMapById.get(starJumpCurrentMap());
     if (cur) StarJump.selected = cur.id;
-    centerStarMapNode(StarJump.selected);
   }
   refreshStarMap();
 }
@@ -60797,11 +60713,169 @@ function formatStationSince(builtAt) {
   } catch { return ""; }
 }
 
+// Propriétaire de la Base de Combat d'une carte (snapshot toutes maps ; en
+// solo : station locale courante). null = carte sans base ; { empty } = vide.
+function starMapStationInfo(key) {
+  let center = null;
+  try { center = STATION_CENTERS.find((s) => String(s?.map || "") === key) || null; } catch {}
+  if (!center) return null;
+  let owner = null;
+  try {
+    const list = getNetStationOwners();
+    if (Array.isArray(list)) owner = list.find((b) => String(b?.map || "") === key) || null;
+  } catch {}
+  if (!owner) {
+    try {
+      if (zoneStation?.built && String(window.__CURRENT_MAP_ID__ || rules?.mapLabel || "").toLowerCase() === key && (zoneStation.owner?.clan || zoneStation.owner?.firm)) {
+        owner = { clan: zoneStation.owner.clan, firm: zoneStation.owner.firm, builtAt: Number(zoneStation.builtAt) || 0 };
+      }
+    } catch {}
+  }
+  if (!owner || (!owner.clan && !owner.firm)) return { center, empty: true, icon: "station_empty", mini: "battlestation_asteroid", color: "#9aa3ad", tag: "" };
+  const tag = cleanClanTag(owner.clan);
+  let rel = "enemy";
+  try { rel = relationKey(tag, owner.firm || ""); } catch {}
+  const icon = rel === "own" ? "station_own" : (rel === "ally" || rel === "nap" || rel === "blue") ? "station_allied" : "station_hostile";
+  // Même code couleur que la mini-carte.
+  const mini = (rel === "own" || rel === "ally") ? "battlestation_green" : rel === "blue" ? "battlestation_blue"
+    : rel === "nap" ? "battlestation_white" : "battlestation_red";
+  let color = "#9aa3ad";
+  try { color = stationClanColor(tag, owner.firm || ""); } catch {}
+  return { center, empty: false, icon, mini, color, tag, builtAt: owner.builtAt };
+}
+
+// Aperçu de la carte sélectionnée : fond, portails (cliquables = trajet par
+// ce portail), base de combat et position du joueur sur sa carte actuelle.
+function paintStarMapPreview(sel, cur) {
+  const cv = document.getElementById("starMapPreviewArt"), layer = document.getElementById("starMapPreviewPortals");
+  if (!cv || !layer) return;
+  const c2 = cv.getContext("2d");
+  if (!c2) return;
+  // Canvas à la résolution réelle de l'écran, dessin en pixels CSS : traits
+  // nets et anneaux à la même taille que les portails cliquables (12 px).
+  const W = cv.clientWidth || 320, H = cv.clientHeight || 183;
+  const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+  const bw = Math.round(W * dpr), bh = Math.round(H * dpr);
+  if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
+  c2.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c2.clearRect(0, 0, W, H);
+  if (!sel) { layer.replaceChildren(); StarJump.previewFor = null; return; }
+  const key = String(sel.id).toLowerCase();
+  const img = starMapPreviewImage(key);
+  if (img.complete && img.naturalWidth) c2.drawImage(img, 0, 0, W, H);
+  else { c2.fillStyle = "#04101a"; c2.fillRect(0, 0, W, H); }
+  const art = starMapArt.get(key);
+  if (!art || art.failed) { layer.replaceChildren(); return; }
+  const sx = W / Math.max(1, art.w), sy = H / Math.max(1, art.h);
+  if (art.walls?.length) {
+    c2.fillStyle = "rgba(150,175,195,0.55)";
+    c2.strokeStyle = "rgba(215,235,250,0.85)";
+    c2.lineWidth = 1;
+    for (const wl of art.walls) {
+      const ww = Math.max(1.5, wl.w * sx), wh = Math.max(1.5, wl.h * sy);
+      const wx = wl.x * sx - ww / 2, wy = wl.y * sy - wh / 2;
+      c2.fillRect(wx, wy, ww, wh);
+      c2.strokeRect(wx + 0.5, wy + 0.5, Math.max(0.5, ww - 1), Math.max(0.5, wh - 1));
+    }
+  }
+  const ggUser = account.user || getCurrentUserFull();
+  try { setPortalTintSector(getFaction(ggUser?.faction)?.sector); } catch {}
+  const ggHome = String(getFactionHomeMap(ggUser?.faction) || "").toLowerCase();
+  // Portails hors planche (Galaxy Gates, événements) : simples anneaux blancs.
+  c2.lineWidth = 1;
+  for (const p of art.portals || []) {
+    if (p.hidden || p.arrival || starMapById.has(String(p.toMap).toLowerCase())) continue;
+    const to = String(p.toMap).toLowerCase();
+    if (to === "winter" && !isWinterGateActive()) continue;
+    if (to === "fireworks") continue;
+    // Galaxy Gates : seulement sur NOTRE carte mère et seulement celles
+    // ouvertes pour nous (même règle que le portail en jeu).
+    const isEternal = ETERNAL_INFINITE_MODE && to === "eternal";
+    if (isEternal || GALAXY_GATE_DEFINITIONS[to]) {
+      if (key !== ggHome) continue;
+      if (isEternal ? !isEternalGateDeployed(ggUser) : !(ggUser?.galaxyGates?.active === to || ggUser?.galaxyGates?.deployed?.[to] === true)) continue;
+    }
+    // Même taille que les portails cliquables (12 px, contour 1 px),
+    // même couleur que la mini-carte (GG cyan léger…).
+    c2.strokeStyle = portalTint(p);
+    c2.beginPath(); c2.arc(p.x * sx, p.y * sy, 5.5, 0, Math.PI * 2); c2.stroke();
+  }
+  const station = starMapStationInfo(key);
+  // Base de la carte : mêmes icônes que la mini-carte (station pirate en
+  // premier, à l'échelle de la carte, puis les modules).
+  const mods = [...(art.modules || [])].sort((a, b) =>
+    (baseModuleIconName(b.id) === "piratestation") - (baseModuleIconName(a.id) === "piratestation"));
+  // Tourelles autour des bases X-1 / X-8 : petits points gris (comme la mini-carte).
+  if (art.beacons?.length) {
+    c2.fillStyle = "rgba(170,180,190,0.75)";
+    for (const b of art.beacons) {
+      c2.beginPath(); c2.arc(b.x * sx, b.y * sy, 1.1, 0, Math.PI * 2); c2.fill();
+    }
+  }
+  for (const m of mods) { try { drawBaseModuleIcon(c2, m, sx, sy, 1.2); } catch {} }
+  if (station) {
+    // Base de Combat : icône de station de la mini-carte (propriétaire).
+    const icon = minimapIcon(station.mini);
+    const bx = Number(station.center.x || 0) * sx, by = Number(station.center.y || 0) * sy;
+    if (icon) {
+      c2.save();
+      c2.imageSmoothingEnabled = false;
+      const iw = icon.naturalWidth * 1.2, ih = icon.naturalHeight * 1.2;
+      c2.drawImage(icon, Math.round(bx - iw / 2), Math.round(by - ih / 2), iw, ih);
+      c2.restore();
+    }
+  }
+  if (key === cur && Number.isFinite(player.x) && Number.isFinite(player.y)) {
+    c2.fillStyle = "#ffd34d"; c2.strokeStyle = "#000";
+    c2.beginPath(); c2.arc(player.x * sx, player.y * sy, 3.5, 0, Math.PI * 2); c2.fill(); c2.stroke();
+  }
+  const routes = StarJump.layout?.routes || [];
+  const signature = `${key}|${routes.length}`;
+  if (StarJump.previewFor === signature) return;
+  StarJump.previewFor = signature;
+  layer.replaceChildren();
+  const sector = getFaction((account.user || getCurrentUserFull())?.faction)?.sector || "1";
+  for (const p of art.portals || []) {
+    if (p.hidden || p.arrival) continue;
+    const related = routes.filter(r => starMapRouteMatches(r, { map: sel.id, id: p.id }));
+    if (!related.length) continue;
+    let targetId = p.toMap;
+    if (p.factionReturn) targetId = `${sector}-${Math.max(1, Math.floor(Number(p.factionLevel) || 3))}`;
+    const target = starMapById.get(String(targetId).toLowerCase());
+    const pair = related.find(r => r.a === target?.id || r.b === target?.id) || related[0];
+    const el = document.createElement("button");
+    el.type = "button";
+    el.className = `starMapPortal${p.shortcutCreditCost ? " shortcut" : ""}${key === "low" || String(p.toMap) === "low" || String(p.toMap) === "qz" ? " special" : ""}`;
+    el.dataset.mapId = sel.id; el.dataset.portalId = p.id;
+    el.style.borderColor = portalTint({ toMap: targetId, shortcutCreditCost: p.shortcutCreditCost, factionReturn: p.factionReturn });
+    el.style.left = `${p.x / art.w * 100}%`;
+    el.style.top = `${p.y / art.h * 100}%`;
+    el.title = `${starMapName(sel.id)} ${pair.oneWay ? "→" : "↔"} ${starMapName(targetId)}`
+      + (p.factionReturn ? " — retour selon votre firme" : p.shortcutCreditCost ? ` — ${formatInteger(p.shortcutCreditCost)} crédits` : "");
+    el.setAttribute("aria-label", el.title);
+    const tip = document.createElement("span"); tip.className = "starMapPortalTip"; tip.textContent = starMapName(targetId); el.appendChild(tip);
+    el.addEventListener("click", e => {
+      e.stopPropagation(); StarJump.hoverPortal = null;
+      starMapSelect(targetId, pair.key, { from: sel.id, portalId: p.id });
+    });
+    const focus = () => { StarJump.hoverPortal = { map: sel.id, id: p.id }; highlightStarMapLinks(); };
+    const blur = () => { StarJump.hoverPortal = null; highlightStarMapLinks(); };
+    el.addEventListener("mouseenter", focus); el.addEventListener("mouseleave", blur);
+    el.addEventListener("focus", focus); el.addEventListener("blur", blur);
+    layer.appendChild(el);
+  }
+  highlightStarMapLinks();
+}
+
 function refreshStarMap() {
   if (!shouldRefreshWindow("starMapWindow")) return;
   const cur = starJumpCurrentMap();
   const sel = StarJump.selected ? starMapById.get(String(StarJump.selected).toLowerCase()) : null;
   const ch = StarJump.channel;
+  const user = account.user || getCurrentUserFull();
+  let level = 1, sector = "1";
+  try { level = getLevelInfo(Number(user?.stats?.exp || 0)).level; } catch {}
+  try { sector = getFaction(user?.faction).sector; } catch {}
   refreshStarMapItinerary(cur, sel);
   highlightStarMapLinks();
   const connectionList = document.getElementById("starMapConnections");
@@ -60813,124 +60887,90 @@ function refreshStarMap() {
       const other = route.a === sel.id ? route.b : route.a;
       const button = document.createElement("button"); button.type = "button"; button.className = "starMapConnection";
       const label = document.createElement("span"), note = document.createElement("small");
-      label.textContent = `${route.oneWay ? route.a === sel.id ? "→" : "←" : "↔"} ${other.toUpperCase()}`;
+      label.textContent = `${route.oneWay ? route.a === sel.id ? "→" : "←" : "↔"} ${starMapName(other)}`;
       note.textContent = route.conditional ? "Retour selon firme" : route.cost ? `${formatInteger(route.cost)} cr.` : route.oneWay ? "Sens unique" : "Portail";
       button.append(label, note); button.addEventListener("click", () => starMapSelect(other, route.key)); connectionList.appendChild(button);
     }
+    if (!connectionList.childElementCount) connectionList.textContent = StarJump.layout?.routes?.length ? "Aucun portail." : "Chargement des portails…";
   }
+  // Tuiles : carte actuelle (contour orange), sélection, cadenas (accès par
+  // portails ou niveau insuffisant), crâne (PvP/pirates), base de combat.
   for (const [key, el] of starMapEls) {
     try {
-      el.classList.toggle("current", key === cur);
-      el.classList.toggle("selected", StarJump.routeVisible && !!sel && key === String(sel.id).toLowerCase());
       const nd = starMapById.get(key);
-      el.classList.toggle("disabled", !!nd && nd.jumpable !== true);
-      let marker = el.querySelector(":scope > .starMapCurrentMarker");
-      if (key === cur && !marker) {
-        marker = document.createElement("span");
-        marker.className = "starMapCurrentMarker";
-        const dot = document.createElement("span");
-        dot.className = "dot";
-        dot.setAttribute("aria-hidden", "true");
-        const label = document.createElement("span");
-        label.className = "starMapCurrentLabel";
-        label.textContent = "Carte actuelle";
-        marker.append(dot, label);
-        el.appendChild(marker);
-      } else if (key !== cur && marker) {
-        marker.remove();
+      const isSel = !!sel && key === String(sel.id).toLowerCase();
+      el.classList.toggle("current", key === cur);
+      el.classList.toggle("selected", isSel);
+      let locked = !!nd && nd.jumpable !== true;
+      if (!locked && nd) { try { locked = !checkMapAccess(nd.id, level, sector).ok; } catch {} }
+      el.classList.toggle("disabled", locked);
+      const station = starMapStationInfo(key);
+      const icons = [];
+      if (locked) icons.push(nd.big ? "lock_big" : "lock_small");
+      if (nd && (nd.group === "pvp" || nd.group === "pirate")) icons.push(nd.big ? "skull_big" : "skull_small");
+      if (station) icons.push(station.icon);
+      const iconSig = icons.join(",");
+      const holder = el.querySelector(".starMapHexIcons");
+      if (holder && holder.dataset.sig !== iconSig) {
+        holder.dataset.sig = iconSig;
+        holder.innerHTML = icons.map(name => `<img src="${STARMAP_UI_DIR}${name}.png" alt="" draggable="false">`).join("");
       }
-      // Base de Combat : CERCLE taille portail à la position réelle de la
-      // base, sur TOUTES les maps à station : gris si vide, couleur relation
-      // sinon (vert nous/allié, bleu même firme, jaune NAP, rouge ennemi).
-      // Source : snapshot toutes maps ; en solo : station locale courante.
-      try {
-        let center = null;
-        try {
-          const c = STATION_CENTERS.find((s) => String(s?.map || "") === key);
-          if (c) center = c;
-        } catch {}
-        let owner = null;
-        try {
-          const list = getNetStationOwners();
-          if (Array.isArray(list)) owner = list.find((b) => String(b?.map || "") === key) || null;
-        } catch {}
-        if (!owner) {
-          try {
-            if (zoneStation?.built && String(window.__CURRENT_MAP_ID__ || rules?.mapLabel || "").toLowerCase() === key && (zoneStation.owner?.clan || zoneStation.owner?.firm)) {
-              owner = { clan: zoneStation.owner.clan, firm: zoneStation.owner.firm };
-            }
-          } catch {}
-        }
-        let dot = el.querySelector(":scope > .starMapStation");
-        const art = (() => { try { return starMapArt.get(key); } catch { return null; } })();
-        if (!center || !art || art.failed) {
-          if (dot) dot.remove();
-        } else {
-          const tag = owner ? cleanClanTag(owner.clan) : "";
-          const color = owner
-            ? (() => { try { return stationClanColor(tag, owner.firm || ""); } catch { return "#9aa3ad"; } })()
-            : "#9aa3ad";
-          if (!dot) {
-            dot = document.createElement("span");
-            dot.className = "starMapStation";
-            el.appendChild(dot);
-          }
-          dot.style.left = `${STARMAP_ART.x + Number(center.x || 0) / Math.max(1, Number(art.w) || 1) * STARMAP_ART.w}px`;
-          dot.style.top = `${STARMAP_ART.y + Number(center.y || 0) / Math.max(1, Number(art.h) || 1) * STARMAP_ART.h}px`;
-          dot.style.background = color;
-          dot.style.borderColor = color;
-          dot.style.boxShadow = `0 0 8px ${color}`;
-          dot.title = tag ? `Base de [${tag}]` : "Base vide — à construire";
-        }
-      } catch {}
+      const tip = `${starMapName(key)} · ${STARMAP_GROUP_LABELS[nd?.group] || nd?.group || ""}`
+        + (key === cur ? " · Carte actuelle" : "")
+        + (station ? (station.empty ? " · Base vide" : ` · Base de [${station.tag}]`) : "");
+      if (el.title !== tip) el.title = tip;
     } catch {}
   }
+  const locator = ui.starMapNodes?.querySelector(".starMapLocator");
+  if (locator) {
+    locator.hidden = !sel || !StarJump.routeVisible;
+    if (sel) {
+      const c = starMapCenter(sel);
+      locator.style.left = `${c.x - 25}px`;
+      locator.style.top = `${c.y - 25}px`;
+    }
+  }
+  try { paintStarMapPreview(sel, cur); } catch {}
   try {
-    if (ui.starMapSelName) ui.starMapSelName.textContent = sel ? String(sel.id).toUpperCase() : "Aucune carte";
+    if (ui.starMapSelName) ui.starMapSelName.textContent = sel ? starMapName(sel.id) : "Aucune carte";
+    const groupEl = document.getElementById("starMapSelGroup");
+    if (groupEl) {
+      groupEl.textContent = sel ? (STARMAP_GROUP_LABELS[sel.group] || sel.group) : "";
+      groupEl.className = `starMapSelGroup${sel ? ` group-${sel.group}` : ""}`;
+    }
     if (ui.starMapSelInfo && sel) {
-      const user = account.user || getCurrentUserFull();
       let req = 1;
-      try { req = getMapRequiredLevel(sel.id, getFaction(user?.faction).sector); } catch {}
-      // Base de Combat : occupée (clan + durée) ou vide, sur les maps à station.
+      try { req = getMapRequiredLevel(sel.id, sector); } catch {}
       let baseHtml = "";
-      try {
-        const skey = String(sel.id || "").toLowerCase();
-        if (STATION_CENTERS.some((s) => String(s?.map || "") === skey)) {
-          let bOwner = null;
-          try {
-            const list = getNetStationOwners();
-            if (Array.isArray(list)) bOwner = list.find((b) => String(b?.map || "") === skey) || null;
-          } catch {}
-          if (!bOwner) {
-            try {
-              if (zoneStation?.built && String(window.__CURRENT_MAP_ID__ || rules?.mapLabel || "").toLowerCase() === skey && (zoneStation.owner?.clan || zoneStation.owner?.firm)) {
-                bOwner = { clan: zoneStation.owner.clan, firm: zoneStation.owner.firm, builtAt: Number(zoneStation.builtAt) || 0 };
-              }
-            } catch {}
-          }
-          if (bOwner) {
-            const bTag = cleanClanTag(bOwner.clan);
-            const since = formatStationSince(bOwner.builtAt);
-            baseHtml = `<div>Base : <b>Occupée</b></div>`
-              + `<div>par : Clan de [${escapeHtml(bTag)}]${since ? ` depuis ${escapeHtml(since)}` : ""}</div>`;
-          } else {
-            baseHtml = `<div>Base : <b>Vide</b></div>`;
-          }
+      const station = starMapStationInfo(String(sel.id).toLowerCase());
+      if (station) {
+        if (station.empty) baseHtml = `<div><span>Base</span><b>Vide</b></div>`;
+        else {
+          const since = formatStationSince(station.builtAt);
+          baseHtml = `<div><span>Base</span><b style="color:${escapeHtml(station.color)}">[${escapeHtml(station.tag)}]${since ? ` · ${escapeHtml(since)}` : ""}</b></div>`;
         }
-      } catch {}
+      }
       ui.starMapSelInfo.innerHTML =
-        `<div>Groupe : <b>${STARMAP_GROUP_LABELS[sel.group] || sel.group}</b></div>` +
-        `<div>Liaisons : <b>${starMapEdgeCount(sel.id)}</b></div>` +
-        `<div>Niveau requis : <b>${req}</b></div>` +
+        `<div><span>Liaisons</span><b>${starMapEdgeCount(sel.id)}</b></div>` +
+        `<div><span>Niveau requis</span><b${level < req ? ' class="bad"' : ""}>${req}</b></div>` +
         baseHtml +
-        (sel.jumpable !== true && sel.reason ? `<div>${sel.reason}</div>` : "") +
-        (normalizeMapId(sel.id) === normalizeMapId(cur) ? `<div><b>Position actuelle</b></div>` : "");
+        (sel.jumpable !== true && sel.reason ? `<div class="note">${escapeHtml(sel.reason)}</div>` : "") +
+        (normalizeMapId(sel.id) === normalizeMapId(cur) ? `<div class="note here">Position actuelle</div>` : "");
     } else if (ui.starMapSelInfo) {
-      ui.starMapSelInfo.innerHTML = "<div>Clique une carte de l'arbre.</div>";
+      ui.starMapSelInfo.innerHTML = `<div class="note">Clique une carte.</div>`;
+    }
+    const reuseLeft = starMapJumpReuseLeftSec();
+    const cd = document.getElementById("starMapCooldown");
+    if (cd) {
+      cd.hidden = !(reuseLeft > 0) || !!ch;
+      if (reuseLeft > 0) {
+        const fill = cd.querySelector(".starMapCooldownFill"), txt = cd.querySelector(".starMapCooldownText");
+        if (txt) txt.textContent = `Prochain saut dans ${reuseLeft}s`;
+        if (fill) fill.style.width = `${Math.max(0, Math.min(100, reuseLeft / STARMAP_JUMP_REUSE_SEC * 100))}%`;
+      }
     }
     const btn = ui.starMapJumpBtn;
     if (btn) {
-      const reuseLeft = starMapJumpReuseLeftSec();
       const canJump = !!sel && sel.jumpable === true
         && normalizeMapId(sel.id) !== normalizeMapId(cur)
         && !ch && reuseLeft <= 0 && started && !player.dead && rules?.mode !== "gate" && rules?.convoy !== true;
@@ -60945,8 +60985,8 @@ function refreshStarMap() {
       }
     }
     if (ui.starMapStatus && !ch) {
-      if (sel && sel.jumpable !== true && sel.reason) ui.starMapStatus.textContent = sel.reason;
-      else if (!ui.starMapStatus.textContent || /Saut (vers|annulé|terminé)|Réutilisation|Serveur|Niveau|Impossible|Déjà|Carte/.test(ui.starMapStatus.textContent)) {
+      if (sel && sel.jumpable !== true && sel.reason) ui.starMapStatus.textContent = "";
+      else if (!ui.starMapStatus.textContent || /Saut (vers|annulé|terminé)|Réutilisation|Serveur|Niveau|Impossible|Déjà|Carte|Accès/.test(ui.starMapStatus.textContent)) {
         ui.starMapStatus.textContent = "";
       }
     }
@@ -61013,14 +61053,10 @@ function startStarJump() {
     updateStarJumpCountdown(StarJump.channel);
     if (ui.starMapStatus) ui.starMapStatus.textContent = `Saut vers ${String(sel.id).toUpperCase()}…`;
     refreshStarMap();
-    // Les deux fenêtres se réduisent ensemble. On se fie à ce qui est
+    // La fenêtre se réduit pendant la charge. On se fie à ce qui est
     // réellement affiché : l'état "ouvert" mémorisé peut être périmé.
     const manager = window.GameWindowManager;
     if (manager?.isOpen('starMapWindow') || starMapWindowShown('starMapWindow')) manager?.minimize('starMapWindow');
-    if (manager?.isOpen('starMapInfoWindow') || starMapWindowShown('starMapInfoWindow')) {
-      StarJump.restoreInfoOnOpen = true;
-      manager?.minimize('starMapInfoWindow');
-    }
     return true;
   } catch { return false; }
 }
@@ -61070,7 +61106,7 @@ async function executeStarJump(ch) {
     setRespawnOverride({ map: target, x: Math.round(ax), y: Math.round(ay) });
     player.invincibleT = Math.max(Number(player.invincibleT) || 0, STARMAP_JUMP_FX_SEC + 1);
     player.iFrames = Math.max(Number(player.iFrames) || 0, STARMAP_JUMP_FX_SEC + 1);
-    StarJump.lastJumpAt = Date.now();
+    markStarJumpUsed();
     // Canal libéré AVANT le switch : le changement de map ne doit pas
     // déclencher l'annulation ("Carte changée") du tick suivant.
     StarJump.channel = null;
@@ -61106,22 +61142,11 @@ function tickStarJump(dt) {
     updateStarJumpCountdown(ch);
     if (ch.t >= ch.dur && !ch.validating) executeStarJump(ch);
   }
-  if (!shouldRefreshWindow(ui.starMapWindow)) {
-    const info = document.getElementById('starMapInfoWindow');
-    if (info && info.style.display !== 'none' && !info.classList.contains('gameWinMinimized') && !info.classList.contains('gameWinClosing')) {
-      StarJump.restoreInfoOnOpen = true;
-      window.GameWindowManager?.minimize('starMapInfoWindow');
-    }
-    return;
-  }
+  if (!shouldRefreshWindow(ui.starMapWindow)) return;
   try {
     const open = ui.starMapWindow && ui.starMapWindow.style.display !== "none"
       && !ui.starMapWindow.classList.contains("gameWinMinimized")
       && !ui.starMapWindow.classList.contains("gameWinClosing");
-    if (!open && (window.GameWindowManager?.isOpen('starMapInfoWindow') || starMapWindowShown('starMapInfoWindow'))) {
-      StarJump.restoreInfoOnOpen = true;
-      window.GameWindowManager.minimize('starMapInfoWindow');
-    }
     if (open) {
       // Construction une fois, rafraîchi 2x/s (compte à rebours, sélection).
       if (!StarJump.built) renderStarMap();
@@ -61131,10 +61156,6 @@ function tickStarJump(dt) {
       }
       const now = performance.now();
       if (now - StarJump.refreshAt > 500) { StarJump.refreshAt = now; refreshStarMap(); }
-      if (StarJump.restoreInfoOnOpen) {
-        StarJump.restoreInfoOnOpen = false;
-        showStarMapInfo();
-      }
     }
   } catch (e) { try { window.__STARJUMP_ERR__ = String(e?.stack || e); } catch {} }
 }

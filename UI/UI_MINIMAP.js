@@ -15,6 +15,88 @@ export function getMinimapPortalColors(portal, isReturn = false) {
 
 const minimapStaticCache = new Map();
 
+// Couleur du contour d'un portail (mini-carte + aperçu Carte Stellaire) :
+// blanc avec une légère nuance selon la destination, gris foncé pour « ??? ».
+// Firme du joueur (1 MMO, 2 EIC, 3 VRU) : teinte des portails vers une firme ennemie.
+let portalTintSector = "";
+export function setPortalTintSector(sector) {
+  portalTintSector = String(sector || "");
+}
+const PORTAL_FIRM_TINTS = Object.freeze({ 1: "#e8d3c0", 2: "#dbe8ff", 3: "#dcffe0" });
+export function portalTint(portal, { isReturn = false, gateNext = false } = {}) {
+  const to = String(portal?.toMap || "").trim().toLowerCase();
+  if (to === "maudite" || to === "???") return "#6f7379";
+  // Sorties / retours vers la base (LOW, QZ, Hades, retour de GG) : vert léger.
+  if (isReturn || portal?.factionReturn === true) return "#dcffe2";
+  if (to === "x-bl") return "#fffac4";
+  if (to === "low") return "#ffe9d2";
+  if (to === "qz") return "#ffdcee";
+  if (/-bl$/.test(to)) return "#e9dcff";
+  if (to === "5-2") return "#f2e4c6";
+  if (to === "fireworks") return "#ffecb0";
+  if (Number(portal?.shortcutCreditCost || 0) > 0) return "#ffe9d2";
+  if (/^4-\d$/.test(to)) return "#ffd9d9";
+  // Galaxy Gates (et GG d'hiver, suite d'une GG / phase Hades) : cyan léger.
+  if (gateNext || to === "winter" || MINIMAP_GATE_GREEK[to]) return "#d6f8ff";
+  // Territoire d'une firme ennemie : teinte de la firme d'arrivée.
+  const firm = /^([123])-\d$/.exec(to)?.[1];
+  if (firm && portalTintSector && firm !== portalTintSector) return PORTAL_FIRM_TINTS[firm];
+  return "#ffffff";
+}
+
+// Icônes de la mini-carte (modules de base, station, PET, boss…) :
+// ASSETS/UI/MINIMAP/<nom>.png, taille native. Partagées avec l'aperçu de la
+// Carte Stellaire. null tant que l'image n'est pas chargée.
+const MINIMAP_ICON_DIR = "ASSETS/UI/MINIMAP/";
+const minimapIconImgs = new Map();
+let minimapIconsVersion = 0;
+export function minimapIcon(name) {
+  if (!name) return null;
+  let img = minimapIconImgs.get(name);
+  if (!img) {
+    img = new Image();
+    img.onload = () => { minimapIconsVersion++; };
+    img.src = `${MINIMAP_ICON_DIR}${name}.png`;
+    minimapIconImgs.set(name, img);
+  }
+  return img.complete && img.naturalWidth ? img : null;
+}
+
+// Icône d'un module de base d'après son id (CENTRE_MMO, HANGAR_EIC, QUEST_…).
+export function baseModuleIconName(id) {
+  const s = String(id || "").toUpperCase();
+  if (s.startsWith("CENTRE_PIRATE")) return "piratestation";
+  if (s.startsWith("CENTRE_")) {
+    const f = s.slice(7, 10).toLowerCase();
+    return ["mmo", "eic", "vru"].includes(f) ? `hq_${f}` : null;
+  }
+  if (s.startsWith("HANGAR_")) return "hangar";
+  if (s.startsWith("REPAIR_")) return "repair";
+  if (s.startsWith("REFINERY_")) return "ore_trade";
+  if (s.startsWith("QUEST_")) return "questgiver";
+  return null;
+}
+
+// Dessine l'icône d'un module (centrée sur sa position). La station pirate
+// est une silhouette à l'échelle de la carte ; les autres à taille native.
+// Renvoie false si pas d'icône (ou pas encore chargée).
+export function drawBaseModuleIcon(g, module, sx, sy, k = 1) {
+  const name = baseModuleIconName(module?.id);
+  const img = minimapIcon(name);
+  if (!img || !Number.isFinite(Number(module.x)) || !Number.isFinite(Number(module.y))) return false;
+  const x = Number(module.x) * sx, y = Number(module.y) * sy;
+  let w = img.naturalWidth * k, h = img.naturalHeight * k;
+  if (name === "piratestation") {
+    w = Math.max(4, (Number(module.w) || 3000) * sx);
+    h = Math.max(3, (Number(module.h) || 1985) * sy);
+  }
+  g.save();
+  g.imageSmoothingEnabled = name === "piratestation";
+  g.drawImage(img, Math.round(x - w / 2), Math.round(y - h / 2), w, h);
+  g.restore();
+  return true;
+}
+
 // Icônes de boss teintées blanc (ex : Boss Curcubitor) : cache par image.
 const whiteIconCache = new Map();
 function whiteIcon(img) {
@@ -94,7 +176,8 @@ function minimapStaticKey(world, portals, isZoneMap, safeZone, returnPortal, wid
   const portalKey = (portals || []).map((p) => [p.x, p.y, p.r, p.toMap, p.shortcutCreditCost]);
   const safeKey = safeZone
     ? {
-        modules: (safeZone.modules || []).map((m) => [m.x, m.y, m.w, m.h]),
+        modules: (safeZone.modules || []).map((m) => [m.id, m.x, m.y, m.w, m.h]),
+        icons: minimapIconsVersion,
         beacons: (safeZone.beacons || []).map((b) => [b.x, b.y]),
       }
     : null;
@@ -111,7 +194,7 @@ function minimapStaticKey(world, portals, isZoneMap, safeZone, returnPortal, wid
   ].join("|");
 }
 
-// Lettre grecque des Galaxy Gates (affichée au centre du portail sur la minimap).
+// Portails de Galaxy Gates : dessinés sans lettre ni étiquette sur la minimap.
 const MINIMAP_GATE_GREEK = Object.freeze({
   alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "ε",
   zeta: "ζ", kappa: "κ", lambda: "λ", omicron: "ο",
@@ -132,37 +215,25 @@ function drawMinimapStatic(cctx, cw, ch, world, portals, isZoneMap, safeZone, re
 
   if (portals.length) {
     cctx.save();
-    cctx.globalAlpha = 0.9;
-    cctx.lineWidth = 2;
+    cctx.globalAlpha = 1;
+    // Contour 1,25 px : blanc nuancé selon la destination (portalTint).
+    cctx.lineWidth = 1.25;
     for (const portal of portals) {
-      const isReturn = !isZoneMap && portal === returnPortal;
-      const colors = getMinimapPortalColors(portal, isReturn);
       const x = portal.x * scaleX;
       const y = portal.y * scaleY;
       // Taille fixe pour tous les portails du jeu, petite ou grande map.
       const radius = 7;
-      cctx.strokeStyle = colors.stroke;
+      const isReturnPortal = !isZoneMap && portal === returnPortal;
+      cctx.strokeStyle = portalTint(portal, { isReturn: isReturnPortal, gateNext: !isZoneMap && !isReturnPortal });
       cctx.beginPath();
       cctx.arc(x, y, radius, 0, Math.PI * 2);
       cctx.stroke();
-      // Portails GG à nom grec (bases X-1) : la lettre grecque au centre
-      // du cercle, à la place de l'étiquette.
-      const greek = MINIMAP_GATE_GREEK[String(portal?.toMap || "").trim().toLowerCase()];
-      if (greek) {
-        cctx.save();
-        cctx.font = "italic 700 11px Georgia, 'Times New Roman', serif";
-        cctx.textAlign = "center";
-        cctx.textBaseline = "middle";
-        cctx.lineWidth = 3;
-        cctx.strokeStyle = "rgba(3,12,20,0.9)";
-        cctx.fillStyle = colors.stroke;
-        cctx.strokeText(greek, x, y + 0.5);
-        cctx.fillText(greek, x, y + 0.5);
-        cctx.restore();
-        continue;
-      }
+      // Portails GG (bases X-1) : cercle seul, ni lettre ni étiquette.
+      if (MINIMAP_GATE_GREEK[String(portal?.toMap || "").trim().toLowerCase()]) continue;
       // Destination au-dessus du portail (ex : 4-4, LOW).
-      const dest = String(portal?.label || portal?.toMap || "").trim().toUpperCase();
+      // La carte maudite reste « ??? ».
+      const destRaw = String(portal?.label || portal?.toMap || "").trim().toUpperCase();
+      const dest = destRaw === "MAUDITE" ? "???" : destRaw;
       if (dest) {
         // Portail voisin tout proche (ex : les 2 portails de fin de phase
         // Hades) : étiquette sur le côté extérieur, pas l'une sur l'autre.
@@ -176,7 +247,7 @@ function drawMinimapStatic(cctx, cw, ch, world, portals, isZoneMap, safeZone, re
         cctx.font = "900 9px ui-sans-serif, system-ui";
         cctx.lineWidth = 3;
         cctx.strokeStyle = "rgba(3,12,20,0.9)";
-        cctx.fillStyle = "rgba(220,245,255,0.95)";
+        cctx.fillStyle = "#ffffff";
         let lx = x, ly = y - radius - 2;
         if (side !== 0) {
           cctx.textAlign = side < 0 ? "right" : "left";
@@ -198,7 +269,12 @@ function drawMinimapStatic(cctx, cw, ch, world, portals, isZoneMap, safeZone, re
   if (isZoneMap && safeZone) {
     cctx.save();
     cctx.globalAlpha = 0.95;
-    for (const module of safeZone.modules || []) {
+    // Modules : icônes de la mini-carte d'origine (QG de firme, hangar,
+    // réparation, raffinerie, quêtes, station pirate), rond vert sinon.
+    const ordered = [...(safeZone.modules || [])].sort((a, b) =>
+      (baseModuleIconName(b?.id) === "piratestation") - (baseModuleIconName(a?.id) === "piratestation"));
+    for (const module of ordered) {
+      if (drawBaseModuleIcon(cctx, module, scaleX, scaleY)) continue;
       const radius = Math.max(3, Math.max(module.w || 0, module.h || 0) * 0.18 * ((scaleX + scaleY) * 0.5));
       cctx.fillStyle = "rgba(120,255,160,0.22)";
       cctx.beginPath();
@@ -208,10 +284,11 @@ function drawMinimapStatic(cctx, cw, ch, world, portals, isZoneMap, safeZone, re
       cctx.lineWidth = 1.5;
       cctx.stroke();
     }
-    cctx.fillStyle = "rgba(120,255,160,0.95)";
+    // Tourelles autour des bases (X-1 / X-8) : petits points gris discrets.
+    cctx.fillStyle = "rgba(170,180,190,0.75)";
     for (const beacon of safeZone.beacons || []) {
       cctx.beginPath();
-      cctx.arc(beacon.x * scaleX, beacon.y * scaleY, 2, 0, Math.PI * 2);
+      cctx.arc(beacon.x * scaleX, beacon.y * scaleY, 1.1, 0, Math.PI * 2);
       cctx.fill();
     }
     cctx.restore();
@@ -327,15 +404,19 @@ function drawMinimapStatic(cctx, cw, ch, world, portals, isZoneMap, safeZone, re
   }
 }
 
-function getMinimapStaticLayer(world, portals, isZoneMap, safeZone, returnPortal, width, height, rallyZone, walls, outline) {
-  const key = minimapStaticKey(world, portals, isZoneMap, safeZone, returnPortal, width, height, rallyZone, walls, outline);
+function getMinimapStaticLayer(world, portals, isZoneMap, safeZone, returnPortal, width, height, rallyZone, walls, outline, pixelScale = 1) {
+  // Couche rendue à la résolution réelle de l'écran (pixelScale = DPR) :
+  // sinon elle était agrandie et les traits fins (portails) devenaient flous et ternes.
+  const ps = Math.max(1, Math.min(3, Number(pixelScale) || 1));
+  const key = `${minimapStaticKey(world, portals, isZoneMap, safeZone, returnPortal, width, height, rallyZone, walls, outline)}|${ps}|${portalTintSector}`;
   let entry = minimapStaticCache.get(key);
   if (!entry) {
     const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
+    canvas.width = Math.max(1, Math.round(width * ps));
+    canvas.height = Math.max(1, Math.round(height * ps));
     // Canvas logiciel : voir SPRITE_OUTLINE_CACHE.js (murs/portails vides).
     const cctx = canvas.getContext("2d", { willReadFrequently: true });
+    cctx.setTransform(ps, 0, 0, ps, 0, 0);
     drawMinimapStatic(cctx, width, height, world, portals, isZoneMap, safeZone, returnPortal, rallyZone, walls, outline);
     entry = { canvas, key };
     minimapStaticCache.set(key, entry);
@@ -363,11 +444,13 @@ export function renderMinimap(context, options) {
     camera, viewportWidth, viewportHeight, lockedNpc = null, shouldShowNpc = () => true, npcOpacity = () => 1,
     walls = [], bossIconFor = null, station = null, grid = false, npcDotSize = null, pixelMarks = [], outline = null,
   } = options;
-  const staticLayer = getMinimapStaticLayer(world, portals, isZoneMap, safeZone, returnPortal, width, height, rallyZone, walls, outline);
+  let pixelScale = 1;
+  try { pixelScale = Math.abs(context.getTransform().a) || 1; } catch {}
+  const staticLayer = getMinimapStaticLayer(world, portals, isZoneMap, safeZone, returnPortal, width, height, rallyZone, walls, outline, pixelScale);
   // La couche statique contient un fond blanc translucide. Sans effacer le
   // canvas visible, ce voile s'accumule à chaque frame jusqu'à devenir blanc.
   context.clearRect(0, 0, width, height);
-  context.drawImage(staticLayer, 0, 0);
+  context.drawImage(staticLayer, 0, 0, width, height);
   if (grid) drawMinimapGrid(context, width, height);
   const scaleX = width / world.w;
   const scaleY = height / world.h;
@@ -379,6 +462,8 @@ export function renderMinimap(context, options) {
     if (!enemy || enemy.hp <= 0) continue;
     if (typeof bossIconFor === "function") {
       const mark = bossIconFor(enemy);
+      // Icônes « radar » : visibles seulement à portée radar, comme un NPC.
+      if (mark && mark.radar === true && !shouldShowNpc(player, enemy, lockedNpc)) continue;
       if (mark) { bossMarks.push({ enemy, mark }); continue; }
     }
     if (!shouldShowNpc(player, enemy, lockedNpc)) continue;
@@ -406,7 +491,13 @@ export function renderMinimap(context, options) {
       const imgs = Array.isArray(mark.imgs) ? mark.imgs : [];
       const img = imgs.length ? imgs[bossIconFrame % imgs.length] : null;
       const composed = mark.compose ? composeIcon(mark.compose, size) : null;
-      if (composed) {
+      if (mark.raw && img && Number(img.naturalWidth) > 0) {
+        // Icône colorée d'origine, taille native, pixels nets.
+        context.save();
+        context.imageSmoothingEnabled = false;
+        context.drawImage(img, Math.round(x - img.naturalWidth / 2), Math.round(y - img.naturalHeight / 2));
+        context.restore();
+      } else if (composed) {
         context.drawImage(composed.canvas, Math.round(x) - composed.ox, Math.round(y) - composed.oy);
       } else if (img && Number(img.naturalWidth) > 0) {
         context.drawImage(whiteIcon(img), x - size / 2, y - size / 2, size, size);
@@ -451,6 +542,13 @@ export function renderMinimap(context, options) {
   if (pet?.active === true && Number.isFinite(Number(pet.x)) && Number.isFinite(Number(pet.y))) {
     const px = pet.x * scaleX;
     const py = pet.y * scaleY;
+    const petIcon = minimapIcon("pet");
+    if (petIcon) {
+      context.save();
+      context.imageSmoothingEnabled = false;
+      context.drawImage(petIcon, Math.round(px - petIcon.naturalWidth / 2), Math.round(py - petIcon.naturalHeight / 2));
+      context.restore();
+    } else {
     context.fillStyle = "#50ff91";
     context.beginPath();
     context.arc(px, py, 2, 0, Math.PI * 2);
@@ -459,11 +557,21 @@ export function renderMinimap(context, options) {
     context.beginPath();
     context.arc(px, py, 1, 0, Math.PI * 2);
     context.fill();
+    }
   }
 
   // Base de Combat : cercle couleur propriété, comme la base
   // (vert = à nous, jaune = NAP, rouge = ennemie, gris = vide).
-  if (station && Number.isFinite(Number(station.x)) && Number.isFinite(Number(station.y))) {
+  // Icône de station de combat (taille native) quand elle est fournie.
+  const stationIcon = station?.icon;
+  if (station && stationIcon && (stationIcon.naturalWidth || stationIcon.width)
+    && Number.isFinite(Number(station.x)) && Number.isFinite(Number(station.y))) {
+    const iw = stationIcon.naturalWidth || stationIcon.width, ih = stationIcon.naturalHeight || stationIcon.height;
+    context.save();
+    context.imageSmoothingEnabled = false;
+    context.drawImage(stationIcon, Math.round(Number(station.x) * scaleX - iw / 2), Math.round(Number(station.y) * scaleY - ih / 2), iw, ih);
+    context.restore();
+  } else if (station && Number.isFinite(Number(station.x)) && Number.isFinite(Number(station.y))) {
     const rgb = hexToRgb(station.color || "#9aa3ad");
     // Échelle réelle : cœur et modules à la taille de leurs sprites en jeu,
     // modules à leur position exacte (dx/dy en unités monde).
