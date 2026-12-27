@@ -5047,6 +5047,11 @@ export default {
     "Vous avez été détruit par votre propre [lien de bouclier].": "A saját [pajzskapcsolatod] megsemmisített.",
     "Crédits insuffisants pour": "Nincs elég kredit ehhez",
     "portail": "portál",
+    "Tout a été retiré de tous les vaisseaux, drones et P.E.T.": "Minden eltávolítva az összes hajóról, drónról és a P.E.T-ről.",
+    "Impossible de retirer l'équipement.": "A felszerelést nem sikerült eltávolítani.",
+    "Tous les vaisseaux (configs 1 et 2), drones, designs et cosmétiques de drones, P.E.T": "Minden hajó (1. és 2. konfig), drónok, drón dizájnok és kozmetikumok, P.E.T",
+    "Ce vaisseau (configs 1 et 2), avec ses drones et son P.E.T": "Ez a hajó (1. és 2. konfig) a drónjaival és a P.E.T-tel",
+    "Vaisseau à vider": "Kiürítendő hajó",
   },
   patterns: {
     "Prochain saut dans {0}s": "Következő ugrás {0} mp múlva",
@@ -6155,5 +6160,6 @@ export default {
     "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser.": "Maximális sebesség: 750. A képességek és a sebesség-techek túlléphetik.",
     "Vous avez été tué par le pilote {0}.": "{0} pilóta megölt.",
     "Un {0} vous a éliminé.": "Egy {0} kiiktatott.",
+    "Tout a été retiré de {0}.": "Minden eltávolítva innen: {0}.",
   },
 };

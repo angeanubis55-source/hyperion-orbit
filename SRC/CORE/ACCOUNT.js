@@ -3291,6 +3291,51 @@ export function saveHangarLoadout(hangarId, { ship, drones = {}, pet = null }, c
   return { ok: true, user: u, config: Number(cfg) };
 }
 
+// Fenêtre Hangars : « Tout retirer » (hangarId null = tous les hangars) ou
+// « Retirer » (un seul hangar). Vide les configurations 1 et 2 : vaisseau
+// (lasers, générateurs, extras, particules, modules), drones (équipement,
+// design, cosmétique) et P.E.T (lasers, générateurs, gears, protocoles,
+// capacité, design). Les objets retournent dans l'inventaire.
+export function stripHangarLoadouts(hangarId = null) {
+  const u = getCurrentUserForMutation();
+  if (!u) return { ok: false, error: "Non connecté." };
+  const hangars = (Array.isArray(u.hangars) ? u.hangars : []).filter(Boolean);
+  const targets = hangarId == null
+    ? hangars
+    : hangars.filter(h => String(h?.id ?? "") === String(hangarId));
+  if (!targets.length) return { ok: false, error: "Hangar introuvable." };
+  const previousPetShieldMax = petShieldCapacity(u);
+  const petLevel = getPetLevel(u.pet?.exp);
+  const drones = Array.isArray(u.drones?.items) ? u.drones.items : [];
+  for (const h of targets) {
+    const hid = String(h.id ?? "");
+    const shipId = h.shipId || u.ship;
+    h.fits ??= {};
+    for (const cfg of ["1", "2"]) {
+      h.fits[cfg] = normalizeFitForShip(shipId, makeEmptyFit(shipId));
+      for (const drone of drones) {
+        const definition = DRONE_TYPES[drone?.type];
+        if (!definition) continue;
+        // Ancien cosmétique commun : sinon recopié dans les cases vides.
+        delete drone.cosmetic;
+        if (!drone.fitsByHangar || typeof drone.fitsByHangar !== "object" || Array.isArray(drone.fitsByHangar)) drone.fitsByHangar = {};
+        drone.fitsByHangar[hid] ||= {};
+        drone.fitsByHangar[hid][cfg] = normalizeDroneFitValue({ equipment: [], ability: null, cosmetic: null }, definition.slots);
+      }
+      if (u.pet && typeof u.pet === "object") {
+        if (!u.pet.fitsByHangar || typeof u.pet.fitsByHangar !== "object" || Array.isArray(u.pet.fitsByHangar)) u.pet.fitsByHangar = {};
+        u.pet.fitsByHangar[hid] ||= {};
+        u.pet.fitsByHangar[hid][cfg] = normalizePetFitValue({}, petLevel);
+      }
+    }
+    h.fit = h.fits[String(getHangarActiveConfigNo(h))];
+  }
+  ensureUserShape(u);
+  saveUser(u, { previousPetShieldMax });
+  localStorage.setItem("orbit_sync", String(Date.now()));
+  return { ok: true, user: u, hangars: targets.length };
+}
+
 export function setActiveHangarConfig(hangarId, configNo) {
   const u = getCurrentUserForMutation();
   if (!u) return { ok: false, error: "Non connecté." };

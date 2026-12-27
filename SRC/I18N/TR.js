@@ -5047,6 +5047,11 @@ export default {
     "Vous avez été détruit par votre propre [lien de bouclier].": "Kendi [kalkan bağın] tarafından yok edildin.",
     "Crédits insuffisants pour": "Şunlar için yeterli kredi yok",
     "portail": "portal",
+    "Tout a été retiré de tous les vaisseaux, drones et P.E.T.": "Tüm gemilerden, dronlardan ve P.E.T'ten her şey çıkarıldı.",
+    "Impossible de retirer l'équipement.": "Ekipman çıkarılamadı.",
+    "Tous les vaisseaux (configs 1 et 2), drones, designs et cosmétiques de drones, P.E.T": "Tüm gemiler (yapılandırma 1 ve 2), dronlar, dron tasarımları ve kozmetikleri, P.E.T",
+    "Ce vaisseau (configs 1 et 2), avec ses drones et son P.E.T": "Bu gemi (yapılandırma 1 ve 2), dronları ve P.E.T'i ile",
+    "Vaisseau à vider": "Boşaltılacak gemi",
   },
   patterns: {
     "Prochain saut dans {0}s": "Sonraki atlama {0} sn sonra",
@@ -6155,5 +6160,6 @@ export default {
     "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser.": "Azami hız: 750. Yetenekler ve hız teknolojileri bunu aşabilir.",
     "Vous avez été tué par le pilote {0}.": "Pilot {0} tarafından öldürüldün.",
     "Un {0} vous a éliminé.": "Bir {0} seni yok etti.",
+    "Tout a été retiré de {0}.": "{0} üzerindeki her şey çıkarıldı.",
   },
 };

@@ -5053,6 +5053,11 @@ export default {
     "Vous avez été détruit par votre propre [lien de bouclier].": "自分の[シールドリンク]により撃破されました。",
     "Crédits insuffisants pour": "クレジットが足りません",
     "portail": "ポータル",
+    "Tout a été retiré de tous les vaisseaux, drones et P.E.T.": "すべての艦船、ドローン、P.E.Tから装備をすべて外しました。",
+    "Impossible de retirer l'équipement.": "装備を外せませんでした。",
+    "Tous les vaisseaux (configs 1 et 2), drones, designs et cosmétiques de drones, P.E.T": "すべての艦船（構成1と2）、ドローン、ドローンのデザインとコスメティック、P.E.T",
+    "Ce vaisseau (configs 1 et 2), avec ses drones et son P.E.T": "この艦船（構成1と2）とそのドローン、P.E.T",
+    "Vaisseau à vider": "空にする艦船",
   },
   patterns: {
     "Prochain saut dans {0}s": "次のジャンプまで{0}秒",
@@ -6161,5 +6166,6 @@ export default {
     "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser.": "最高速度：750。アビリティと速度テックはこれを超えられます。",
     "Vous avez été tué par le pilote {0}.": "パイロット {0} に倒されました。",
     "Un {0} vous a éliminé.": "{0} に排除されました。",
+    "Tout a été retiré de {0}.": "{0}から装備をすべて外しました。",
   },
 };

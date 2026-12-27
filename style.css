@@ -30531,3 +30531,69 @@ body.fireworksShowActive > *:not(#game):not(#fireworksShowControls):not(#loading
   background:rgba(0,140,185,.3);
   box-shadow:0 0 16px rgba(0,217,255,.12);
 }
+
+/* Fenêtre Hangars : 1re case « Tout retirer » / « Retirer » (vaisseau choisi). */
+body #hangarOverlay .hangarListItem.hangarStripCard {
+  align-self:stretch !important;
+  justify-content:center !important;
+  gap:10px !important;
+  cursor:default !important;
+}
+body #hangarOverlay .hangarStripCard .hangarStripTop,
+body #hangarOverlay .hangarStripCard .hangarStripOne {
+  width:100% !important;
+  display:flex !important;
+  flex-direction:column !important;
+  gap:6px !important;
+}
+body #hangarOverlay .hangarStripCard button {
+  width:100% !important;
+  min-width:0 !important;
+  margin:0 !important;
+  border:1px solid rgba(124,240,255,.38) !important;
+  border-radius:8px !important;
+  color:#eaffff !important;
+  background:linear-gradient(135deg,rgba(0,145,190,.38),rgba(0,70,100,.34)) !important;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.03) !important;
+  font-weight:750 !important;
+  white-space:nowrap !important;
+  cursor:pointer !important;
+}
+body #hangarOverlay .hangarStripCard button.hangarStripAll {
+  min-height:52px !important;
+  font-size:13px !important;
+}
+body #hangarOverlay .hangarStripCard button.hangarStripRemove {
+  min-height:26px !important;
+  padding:4px !important;
+  font-size:10px !important;
+}
+body #hangarOverlay .hangarStripCard button:hover {
+  border-color:rgba(124,240,255,.62) !important;
+  background:rgba(0,140,185,.3) !important;
+  box-shadow:0 0 16px rgba(0,217,255,.12) !important;
+}
+body #hangarOverlay .hangarStripCard button.armed,
+body #hangarOverlay .hangarStripCard button.armed:hover {
+  border-color:rgba(255,110,110,.75) !important;
+  color:#fff !important;
+  background:linear-gradient(135deg,rgba(190,40,40,.55),rgba(110,20,20,.5)) !important;
+  box-shadow:0 0 14px rgba(255,80,80,.25) !important;
+}
+body #hangarOverlay .hangarStripCard select.hangarStripSelect {
+  width:100% !important;
+  min-width:0 !important;
+  height:28px !important;
+  margin:0 !important;
+  padding:0 8px !important;
+  border:1px solid rgba(124,240,255,.38) !important;
+  border-radius:8px !important;
+  color:#eaffff !important;
+  background:rgba(3,14,25,.85) !important;
+  font:700 11px/1 system-ui !important;
+  cursor:pointer !important;
+}
+body #hangarOverlay .hangarStripCard select.hangarStripSelect option {
+  color:#eaffff !important;
+  background:#031421 !important;
+}

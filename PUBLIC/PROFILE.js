@@ -10,6 +10,7 @@ import {
   setActiveHangar,
   setHangarDesign,
   saveHangarLoadout,
+  stripHangarLoadouts,
   setActiveHangarConfig,
   buyModuleRoll,
   addShipModule,
@@ -2439,6 +2440,80 @@ function renderHangars(u) {
   return measureGameTask("ui.renderHangars", () => renderHangarsMeasured(u));
 }
 
+// Première case de la grille : « Tout retirer » (tous les vaisseaux, configs
+// 1 et 2, drones, designs et cosmétiques de drones, P.E.T) et « Retirer »
+// (le vaisseau choisi dans la liste). Deuxième clic pour confirmer.
+let hangarStripChoice = null;
+function hangarStripLabel(hangars, h) {
+  const name = getShipPack(h.shipId)?.name || h.shipId;
+  const same = hangars.filter(x => (getShipPack(x.shipId)?.name || x.shipId) === name);
+  return same.length > 1 ? `${name} ${same.indexOf(h) + 1}` : name;
+}
+
+function armHangarStripButton(button, run) {
+  button.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (button.classList.contains("armed")) {
+      clearTimeout(button._stripTimer);
+      button.classList.remove("armed");
+      button.textContent = button.dataset.label;
+      run();
+      return;
+    }
+    button.dataset.label = button.textContent;
+    button.classList.add("armed");
+    button.textContent = "Confirmer ?";
+    button._stripTimer = setTimeout(() => {
+      button.classList.remove("armed");
+      button.textContent = button.dataset.label;
+    }, 3000);
+  });
+}
+
+function runHangarStrip(hangarId, label) {
+  saveGameBeforeProfileAction();
+  const access = getHangarActionAccess("equip");
+  if (!access.ok) return setMsg(access.error, false);
+  const out = stripHangarLoadouts(hangarId);
+  if (!out.ok) return setMsg("❌ " + (out.error || "Impossible de retirer l'équipement."), false);
+  user = getCurrentUserFull();
+  setMsg(hangarId == null
+    ? "Tout a été retiré de tous les vaisseaux, drones et P.E.T."
+    : `Tout a été retiré de ${label}.`, true);
+  renderHeader(user);
+  renderStats(user);
+  renderHangars(user);
+  refreshShopIfVisible();
+}
+
+function buildHangarStripCard(hangars) {
+  if (!hangars.some(h => String(h.id) === String(hangarStripChoice))) {
+    hangarStripChoice = (hangars.find(h => h?.active) || hangars[0])?.id ?? null;
+  }
+  const card = document.createElement("div");
+  card.className = "hangarListItem hangarStripCard";
+  card.innerHTML = `
+    <div class="hangarStripTop">
+      <button type="button" class="secondary hangarStripAll" data-strip-all title="Tous les vaisseaux (configs 1 et 2), drones, designs et cosmétiques de drones, P.E.T">Tout retirer</button>
+    </div>
+    <div class="hangarStripOne">
+      <select class="hangarStripSelect" aria-label="Vaisseau à vider">
+        ${hangars.map(h => `<option value="${escapeHtml(String(h.id))}"${String(h.id) === String(hangarStripChoice) ? " selected" : ""}>${escapeHtml(hangarStripLabel(hangars, h))}</option>`).join("")}
+      </select>
+      <button type="button" class="secondary hangarStripRemove" data-strip-one title="Ce vaisseau (configs 1 et 2), avec ses drones et son P.E.T">Retirer</button>
+    </div>
+  `;
+  card.addEventListener("click", (event) => event.stopPropagation());
+  const select = card.querySelector(".hangarStripSelect");
+  select.addEventListener("change", () => { hangarStripChoice = select.value; });
+  armHangarStripButton(card.querySelector("[data-strip-all]"), () => runHangarStrip(null));
+  armHangarStripButton(card.querySelector("[data-strip-one]"), () => {
+    const h = hangars.find(x => String(x.id) === String(select.value));
+    if (h) runHangarStrip(h.id, hangarStripLabel(hangars, h));
+  });
+  return card;
+}
+
 function renderHangarsMeasured(u) {
   if (!u) return;
   hangarGrid.innerHTML = "";
@@ -2458,6 +2533,8 @@ function renderHangarsMeasured(u) {
     `;
     return;
   }
+
+  hangarGrid.appendChild(buildHangarStripCard(hangars));
 
   for (const h of hangars) {
     const isActive = !!h.active;
@@ -6672,51 +6749,43 @@ function refreshPresetSelect() {
 function resetAllSlots() {
   if (!fitState?.draft) return;
 
-  if (fitState.section === "drones") {
-    // Brouillon local : appliqué seulement via Appliquer (en base).
-    // On vide les slots sans supprimer les emplacements (taille = slots du drone).
-    for (const drone of user?.drones?.items || []) {
-      const prev = fitState.droneDrafts[drone.id] || { equipment: [], ability: null };
-      const size = Math.max(0, Number(DRONE_TYPES[drone.type]?.slots) || prev.equipment.length);
-      fitState.droneDrafts[drone.id] = { equipment: Array(size).fill(null), ability: prev.ability || null };
-    }
-    clearFitSelection();
-    showFitError("");
-    renderDroneEquipment(user);
-    renderInventoryPalette();
-    return;
+  // Toute la configuration affichée, quel que soit l'onglet : brouillon
+  // local, enregistré seulement par Sauvegarder (Retour = rien ne change).
+  // Drones : équipement, design et cosmétique (emplacements gardés).
+  for (const drone of user?.drones?.items || []) {
+    const prev = fitState.droneDrafts?.[drone.id] || { equipment: [], ability: null };
+    const size = Math.max(0, Number(DRONE_TYPES[drone.type]?.slots) || prev.equipment.length);
+    fitState.droneDrafts ??= {};
+    fitState.droneDrafts[drone.id] = { equipment: Array(size).fill(null), ability: null };
   }
+  const cosmetics = ensureCosmeticDrafts();
+  for (const droneId of Object.keys(cosmetics)) cosmetics[droneId] = null;
 
-  if (fitState.section === "pet") {
-    if (user?.pet?.owned !== true) return showFitError("P.E.T non possédé.");
-    // Brouillon local : appliqué seulement via Appliquer (en base).
-    // On vide les slots sans supprimer les emplacements (taille = niveau du REX).
+  // P.E.T : lasers, générateurs, gears, protocoles, capacité et design.
+  if (user?.pet?.owned === true) {
     const petLevel = Math.max(0, Number(user.pet.level) || getPetLevel(user.pet.exp));
-    const prev = fitState.petDraft || {};
-    fitState.petDraft = {
-      ...emptyPetFit(petLevel),
-      ability: prev.ability || null,
-    };
-    clearFitSelection();
-    showFitError("");
-    renderPetEquipment(user);
-    renderInventoryPalette();
-    return;
+    fitState.petDraft = { ...emptyPetFit(petLevel), ability: null };
+    fitState.petDesign = null;
   }
 
-  // Vaisseau intouchable hors base (ni ajout ni retrait).
-  if (shipEditLocked()) return showFitError("Hors base : le vaisseau ne peut pas être modifié.");
-  fitState.draft.lasers = fitState.draft.lasers.map(() => null);
-  fitState.draft.gens = fitState.draft.gens.map(() => null);
-  fitState.draft.extras = fitState.draft.extras.map(() => null);
-  fitState.draft.particle = (fitState.draft.particle || []).map(() => null);
-  fitState.draft.shipMods = fitState.draft.shipMods.map(() => null);
+  // Vaisseau intouchable hors base (ni ajout ni retrait) : drones et P.E.T
+  // sont quand même vidés.
+  const shipLocked = shipEditLocked();
+  if (!shipLocked) {
+    fitState.draft.lasers = fitState.draft.lasers.map(() => null);
+    fitState.draft.gens = fitState.draft.gens.map(() => null);
+    fitState.draft.extras = fitState.draft.extras.map(() => null);
+    fitState.draft.particle = (fitState.draft.particle || []).map(() => null);
+    fitState.draft.shipMods = fitState.draft.shipMods.map(() => null);
+  }
 
   clearFitSelection();
-  showFitError("");
+  showFitError(shipLocked ? "Hors base : le vaisseau ne peut pas être modifié." : "");
   renderSlots();
-  renderInventoryPalette();
   renderShipModulesList();
+  renderDroneEquipment(user);
+  if (user?.pet?.owned === true) renderPetEquipment(user);
+  renderInventoryPalette();
 }
 
 // -------------------- Inventory Palette --------------------

@@ -5047,6 +5047,11 @@ export default {
     "Vous avez été détruit par votre propre [lien de bouclier].": "Zničilo ťa tvoje vlastné [štítové spojenie].",
     "Crédits insuffisants pour": "Nedostatok kreditov na",
     "portail": "portál",
+    "Tout a été retiré de tous les vaisseaux, drones et P.E.T.": "Zo všetkých lodí, dronov a P.E.T bolo všetko odobraté.",
+    "Impossible de retirer l'équipement.": "Vybavenie sa nedá odobrať.",
+    "Tous les vaisseaux (configs 1 et 2), drones, designs et cosmétiques de drones, P.E.T": "Všetky lode (konfig. 1 a 2), drony, dizajny a kozmetika dronov, P.E.T",
+    "Ce vaisseau (configs 1 et 2), avec ses drones et son P.E.T": "Táto loď (konfig. 1 a 2) s jej dronmi a P.E.T",
+    "Vaisseau à vider": "Loď na vyprázdnenie",
   },
   patterns: {
     "Prochain saut dans {0}s": "Ďalší skok o {0} s",
@@ -6155,5 +6160,6 @@ export default {
     "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser.": "Maximálna rýchlosť: 750. Schopnosti a techy rýchlosti ju môžu prekročiť.",
     "Vous avez été tué par le pilote {0}.": "Zabil ťa pilot {0}.",
     "Un {0} vous a éliminé.": "{0} ťa zlikvidoval.",
+    "Tout a été retiré de {0}.": "Z {0} bolo všetko odobraté.",
   },
 };

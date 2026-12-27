@@ -597,10 +597,37 @@ test("un changement d'identité attend la sauvegarde en cours et ne rejoue pas u
   for (let i = 0; i < 8; i++) await Promise.resolve();
   assert.equal(c.requests.at(-1).path, "/api/account/pseudo");
   const before = c.requests.length;
-  assert.equal((await c.api.flushNetUser()).busy, true); assert.equal(c.requests.length, before);
+  // Sauvegarde urgente pendant l'operation serveur : elle attend sa fin
+  // (aucun envoi en parallele) au lieu de repondre « occupe ».
+  const waiting = c.api.flushNetUser();
+  for (let i = 0; i < 8; i++) await Promise.resolve();
+  assert.equal(c.requests.length, before, "rien ne part pendant l'operation");
   c.requests.at(-1).reply(200, { ok: true, user: { ...request.body.user, pseudo: "Nouveau", revision: 20 } });
   await identity;
+  const waited = await waiting;
+  assert.equal(waited.ok, true); assert.equal(waited.busy, undefined);
+  assert.equal(c.requests.length, before, "rien a sauvegarder apres l'operation : aucun envoi en plus");
   assert.equal(c.current().credits, 97_000_000); assert.equal(c.current().pilotSkills.disks, 10); assert.equal(c.current().pseudo, "Nouveau");
+});
+
+test("un changement fait pendant une operation serveur est sauvegarde juste apres, sans attendre l'autosave", async () => {
+  const c = client(); c.api.enterNetMode("token", user());
+  const identity = c.api.apiAccountIdentity("pseudo", "Nouveau", "password");
+  for (let i = 0; i < 8; i++) await Promise.resolve();
+  const op = c.requests.at(-1); assert.equal(op.path, "/api/account/pseudo");
+  c.mutate(u => { u.credits -= 1234; });
+  const saving = c.api.flushNetUser();
+  for (let i = 0; i < 8; i++) await Promise.resolve();
+  assert.equal(c.requests.length, 1, "attend la fin de l'operation");
+  op.reply(200, { ok: true, user: { ...user(), pseudo: "Nouveau", revision: 5 } });
+  await identity;
+  for (let i = 0; i < 50 && c.requests.length < 2; i++) await new Promise(r => setImmediate(r));
+  const save = c.requests.at(-1);
+  assert.equal(save.path, "/api/save", "la sauvegarde part aussitot");
+  assert.equal(save.body.user.credits, user().credits - 1234);
+  assert.equal(save.body.user.pseudo, "Nouveau");
+  save.reply(200, { ok: true, user: save.body.user });
+  assert.equal((await saving).ok, true);
 });
 
 test("deux actions différentes patientent, mais un double clic identique est ignoré", async () => {

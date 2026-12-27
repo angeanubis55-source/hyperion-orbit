@@ -5053,6 +5053,11 @@ export default {
     "Vous avez été détruit par votre propre [lien de bouclier].": "Вы были уничтожены собственной [связью щита].",
     "Crédits insuffisants pour": "Недостаточно кредитов для",
     "portail": "портал",
+    "Tout a été retiré de tous les vaisseaux, drones et P.E.T.": "Всё снято со всех кораблей, дронов и P.E.T.",
+    "Impossible de retirer l'équipement.": "Не удалось снять снаряжение.",
+    "Tous les vaisseaux (configs 1 et 2), drones, designs et cosmétiques de drones, P.E.T": "Все корабли (конфиг. 1 и 2), дроны, дизайны и косметика дронов, P.E.T",
+    "Ce vaisseau (configs 1 et 2), avec ses drones et son P.E.T": "Этот корабль (конфиг. 1 и 2) вместе с его дронами и P.E.T",
+    "Vaisseau à vider": "Корабль для очистки",
   },
   patterns: {
     "Prochain saut dans {0}s": "Следующий прыжок через {0} с",
@@ -6161,5 +6166,6 @@ export default {
     "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser.": "Максимальная скорость: 750. Способности и техи скорости могут её превысить.",
     "Vous avez été tué par le pilote {0}.": "Вас убил пилот {0}.",
     "Un {0} vous a éliminé.": "{0} устранил вас.",
+    "Tout a été retiré de {0}.": "Всё снято с {0}.",
   },
 };

@@ -5053,6 +5053,11 @@ export default {
     "Vous avez été détruit par votre propre [lien de bouclier].": "Du har förstörts av din egen [sköldlänk].",
     "Crédits insuffisants pour": "Inte tillräckligt med krediter för",
     "portail": "portal",
+    "Tout a été retiré de tous les vaisseaux, drones et P.E.T.": "Allt har tagits bort från alla skepp, drönare och P.E.T.",
+    "Impossible de retirer l'équipement.": "Det gick inte att ta bort utrustningen.",
+    "Tous les vaisseaux (configs 1 et 2), drones, designs et cosmétiques de drones, P.E.T": "Alla skepp (konfig. 1 och 2), drönare, drönardesigner och -kosmetika, P.E.T",
+    "Ce vaisseau (configs 1 et 2), avec ses drones et son P.E.T": "Det här skeppet (konfig. 1 och 2) med dess drönare och P.E.T",
+    "Vaisseau à vider": "Skepp att tömma",
   },
   patterns: {
     "Prochain saut dans {0}s": "Nästa hopp om {0}s",
@@ -6161,5 +6166,6 @@ export default {
     "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser.": "Maxhastighet: 750. Förmågor och hastighets-techs kan överskrida den.",
     "Vous avez été tué par le pilote {0}.": "Du dödades av pilot {0}.",
     "Un {0} vous a éliminé.": "En {0} eliminerade dig.",
+    "Tout a été retiré de {0}.": "Allt har tagits bort från {0}.",
   },
 };

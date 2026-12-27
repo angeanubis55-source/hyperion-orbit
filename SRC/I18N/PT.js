@@ -5047,6 +5047,11 @@ export default {
     "Vous avez été détruit par votre propre [lien de bouclier].": "Foste destruído pela tua própria [ligação de escudo].",
     "Crédits insuffisants pour": "Créditos insuficientes para",
     "portail": "portal",
+    "Tout a été retiré de tous les vaisseaux, drones et P.E.T.": "Tudo foi retirado de todas as naves, drones e P.E.T.",
+    "Impossible de retirer l'équipement.": "Não foi possível retirar o equipamento.",
+    "Tous les vaisseaux (configs 1 et 2), drones, designs et cosmétiques de drones, P.E.T": "Todas as naves (configs 1 e 2), drones, designs e cosméticos de drones, P.E.T",
+    "Ce vaisseau (configs 1 et 2), avec ses drones et son P.E.T": "Esta nave (configs 1 e 2), com os seus drones e o seu P.E.T",
+    "Vaisseau à vider": "Nave a esvaziar",
   },
   patterns: {
     "Prochain saut dans {0}s": "Próximo salto em {0}s",
@@ -6155,5 +6160,6 @@ export default {
     "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser.": "Velocidade máxima: 750. As habilidades e os tecs de velocidade podem ultrapassá-la.",
     "Vous avez été tué par le pilote {0}.": "Foste morto pelo piloto {0}.",
     "Un {0} vous a éliminé.": "Um {0} eliminou-te.",
+    "Tout a été retiré de {0}.": "Tudo foi retirado de {0}.",
   },
 };

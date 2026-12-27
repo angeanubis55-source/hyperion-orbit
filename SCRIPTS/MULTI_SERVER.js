@@ -6382,17 +6382,19 @@ function tickStationDefense(map, room, now) {
       try {
         if (mod.kind === "rocket") {
           const ang = Math.atan2(Number(best.y) - mod.y, Number(best.x) - mod.x);
-          broadcastRoom(room, JSON.stringify({ t: "rshot", map, by, kind: "r310",
+          const out = { t: "rshot", map, by, kind: "r310",
             x: Math.round(mod.x), y: Math.round(mod.y), ang: Math.round(ang * 100) / 100,
             tx: Math.round(Number(best.x)), ty: Math.round(Number(best.y)),
             spd: Math.max(500, 900 + Math.hypot(Number(best.x) - mod.x, Number(best.y) - mod.y) * 1.1),
             arcDir: Math.random() < 0.5 ? -1 : 1, arcScale: 1, arcBoost: 15, prange: mod.range,
-            miss: false, station: true, v: (tickStationDefense._v = (Number(tickStationDefense._v) || 0) + 1) }));
+            miss: false, station: true, v: (tickStationDefense._v = (Number(tickStationDefense._v) || 0) + 1) };
+          broadcastShotNear(room, JSON.stringify(out), out);
         } else {
-          broadcastRoom(room, JSON.stringify({ t: "shot", map, by,
+          const out = { t: "shot", map, by,
             x: Math.round(mod.x), y: Math.round(mod.y),
             tx: Math.round(Number(best.x)), ty: Math.round(Number(best.y)),
-            key: "x1", n: 1, station: true }));
+            key: "x1", n: 1, station: true };
+          broadcastShotNear(room, JSON.stringify(out), out);
         }
       } catch {}
     }
@@ -6629,10 +6631,13 @@ setInterval(() => {
             for (const r of sim.drainRocketFx()) {
               if (!r) continue;
               try {
-                broadcastRoom(room, JSON.stringify({ t: "rshot", map: mapOfKey(key), kind: String(r.kind || "r310").slice(0, 16),
+                // Seulement les joueurs qui peuvent voir le trajet (comme
+                // les tirs des joueurs), pas toute la carte.
+                const out = { t: "rshot", map: mapOfKey(key), kind: String(r.kind || "r310").slice(0, 16),
                   by: String(r.by || ""), x: r.x, y: r.y, ang: r.ang, tx: r.tx, ty: r.ty, spd: r.spd,
                   arcDir: r.arcDir, arcScale: r.arcScale, arcBoost: r.arcBoost, prange: r.prange,
-                  miss: r.miss === true, v: r.v }));
+                  miss: r.miss === true, v: r.v };
+                broadcastShotNear(room, JSON.stringify(out), out);
               } catch {}
             }
           } catch {}
@@ -6644,7 +6649,10 @@ setInterval(() => {
             for (const s of sim.drainShotFx()) {
               if (!s) continue;
               try {
-                broadcastRoom(room, JSON.stringify({ t: "shot", map: mapOfKey(key), by: String(s.by || ""),
+                // Bots JPC, boss QZ, Emperor Hades, canon du Frostfather :
+                // seulement les joueurs proches du trajet (la cible en fait
+                // toujours partie), pas toute la carte.
+                const out = { t: "shot", map: mapOfKey(key), by: String(s.by || ""),
                   x: Math.round(Number(s.x) || 0), y: Math.round(Number(s.y) || 0),
                   tx: Math.round(Number(s.tx) || 0), ty: Math.round(Number(s.ty) || 0),
                   key: String(s.key || "x4").slice(0, 16), n: Math.max(1, Math.min(2, Number(s.n) || 1)),
@@ -6652,7 +6660,8 @@ setInterval(() => {
                   miss: s.miss === true,
                   jpcPart: s.jpcPart === true ? true : undefined,
                   jpcHead: s.jpcHead === true ? true : undefined,
-                  npcType: s.npc === true ? String(s.npcType || "") : undefined }));
+                  npcType: s.npc === true ? String(s.npcType || "") : undefined };
+                broadcastShotNear(room, JSON.stringify(out), out);
               } catch {}
             }
           } catch {}

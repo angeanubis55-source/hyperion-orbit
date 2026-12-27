@@ -5047,6 +5047,11 @@ export default {
     "Vous avez été détruit par votre propre [lien de bouclier].": "Oma [kilpilinkkisi] tuhosi sinut.",
     "Crédits insuffisants pour": "Krediitit eivät riitä",
     "portail": "portaali",
+    "Tout a été retiré de tous les vaisseaux, drones et P.E.T.": "Kaikki poistettiin kaikista aluksista, drooneista ja P.E.T:stä.",
+    "Impossible de retirer l'équipement.": "Varusteita ei voitu poistaa.",
+    "Tous les vaisseaux (configs 1 et 2), drones, designs et cosmétiques de drones, P.E.T": "Kaikki alukset (kokoonpanot 1 ja 2), droonit, droonien designit ja kosmetiikka, P.E.T",
+    "Ce vaisseau (configs 1 et 2), avec ses drones et son P.E.T": "Tämä alus (kokoonpanot 1 ja 2) drooneineen ja P.E.T:ineen",
+    "Vaisseau à vider": "Tyhjennettävä alus",
   },
   patterns: {
     "Prochain saut dans {0}s": "Seuraava hyppy {0} s kuluttua",
@@ -6155,5 +6160,6 @@ export default {
     "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser.": "Enimmäisnopeus: 750. Kyvyt ja nopeustekniikat voivat ylittää sen.",
     "Vous avez été tué par le pilote {0}.": "Lentäjä {0} tappoi sinut.",
     "Un {0} vous a éliminé.": "{0} eliminoi sinut.",
+    "Tout a été retiré de {0}.": "Kaikki poistettiin kohteesta {0}.",
   },
 };

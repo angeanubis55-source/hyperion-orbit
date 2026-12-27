@@ -5047,6 +5047,11 @@ export default {
     "Vous avez été détruit par votre propre [lien de bouclier].": "Καταστράφηκες από τη δική σου [σύνδεση ασπίδας].",
     "Crédits insuffisants pour": "Δεν υπάρχουν αρκετές μονάδες για",
     "portail": "πύλη",
+    "Tout a été retiré de tous les vaisseaux, drones et P.E.T.": "Αφαιρέθηκαν όλα από όλα τα σκάφη, τα drones και το P.E.T.",
+    "Impossible de retirer l'équipement.": "Δεν ήταν δυνατή η αφαίρεση του εξοπλισμού.",
+    "Tous les vaisseaux (configs 1 et 2), drones, designs et cosmétiques de drones, P.E.T": "Όλα τα σκάφη (διαμορφώσεις 1 και 2), drones, σχέδια και διακοσμητικά drones, P.E.T",
+    "Ce vaisseau (configs 1 et 2), avec ses drones et son P.E.T": "Αυτό το σκάφος (διαμορφώσεις 1 και 2), με τα drones και το P.E.T του",
+    "Vaisseau à vider": "Σκάφος προς άδειασμα",
   },
   patterns: {
     "Prochain saut dans {0}s": "Επόμενο άλμα σε {0}s",
@@ -6155,5 +6160,6 @@ export default {
     "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser.": "Μέγιστη ταχύτητα: 750. Οι ικανότητες και οι τεχνολογίες ταχύτητας μπορούν να την ξεπεράσουν.",
     "Vous avez été tué par le pilote {0}.": "Σε σκότωσε ο πιλότος {0}.",
     "Un {0} vous a éliminé.": "Ένας {0} σε εξόντωσε.",
+    "Tout a été retiré de {0}.": "Αφαιρέθηκαν όλα από το {0}.",
   },
 };

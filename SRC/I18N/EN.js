@@ -5053,6 +5053,11 @@ export default {
     "Vous avez été détruit par votre propre [lien de bouclier].": "You have been destroyed by your own [shield link].",
     "Crédits insuffisants pour": "Not enough credits for",
     "portail": "portal",
+    "Tout a été retiré de tous les vaisseaux, drones et P.E.T.": "Everything was removed from all ships, drones and P.E.T.",
+    "Impossible de retirer l'équipement.": "Unable to remove the equipment.",
+    "Tous les vaisseaux (configs 1 et 2), drones, designs et cosmétiques de drones, P.E.T": "All ships (configs 1 and 2), drones, drone designs and cosmetics, P.E.T",
+    "Ce vaisseau (configs 1 et 2), avec ses drones et son P.E.T": "This ship (configs 1 and 2), with its drones and its P.E.T",
+    "Vaisseau à vider": "Ship to empty",
   },
   patterns: {
     "Prochain saut dans {0}s": "Next jump in {0}s",
@@ -6161,5 +6166,6 @@ export default {
     "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser.": "Maximum speed: 750. Abilities and speed techs can exceed it.",
     "Vous avez été tué par le pilote {0}.": "You were killed by pilot {0}.",
     "Un {0} vous a éliminé.": "A {0} eliminated you.",
+    "Tout a été retiré de {0}.": "Everything was removed from {0}.",
   },
 };

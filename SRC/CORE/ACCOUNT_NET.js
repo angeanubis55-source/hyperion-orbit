@@ -1508,7 +1508,23 @@ function adoptServerUserScoped(user, { base, admin, reason, conflicts }) {
 let followUpPush = null;
 async function pushNow({ urgent = false } = {}) {
   saveTimer = null;
-  if (authoritativeWriter) { schedulePush(); return { ok: false, busy: true }; }
+  if (authoritativeWriter) {
+    if (!urgent || !netActive()) { schedulePush(); return { ok: false, busy: true }; }
+    // Urgent pendant une opération serveur (achat, amélioration, module…) :
+    // attendre sa fin puis sauvegarder aussitôt, au lieu de répondre
+    // « occupé » et de repousser la sauvegarde de ~10 s. Garde-fou 15 s.
+    const writer = authoritativeWriter;
+    let timer = null;
+    const finished = await Promise.race([
+      writer.done.then(() => true),
+      new Promise(resolve => { timer = setTimeout(() => resolve(false), 15000); }),
+    ]);
+    clearTimeout(timer);
+    if (!finished || !netActive()) { schedulePush(); return { ok: false, busy: true }; }
+    if (!authoritativeWriter && !saveInFlight && !netHasPendingSave()) return { ok: true, nothingToSave: true };
+    try { clearTimeout(saveTimer); } catch {}
+    return pushNow({ urgent: true });
+  }
   if (saveInFlight) {
     if (!netActive()) return saveInFlight;
     if (!urgent) { schedulePush(); return saveInFlight; }

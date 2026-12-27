@@ -23,7 +23,8 @@ await new Promise(resolve => reserve.close(resolve));
 const fixture = join(temporary, 'fixture.mjs');
 await writeFile(fixture, 'import { ZoneNpcSim } from ' + JSON.stringify(new URL('../SCRIPTS/NPC_ROOM.js', import.meta.url).href) + '; ZoneNpcSim.prototype.drainPlayerHits = function() { this.playerHits.length = 0; return []; };');
 const server = spawn(process.execPath, ['--import', pathToFileURL(fixture).href, join(root, 'SCRIPTS/MULTI_SERVER.js')], {
-  cwd: temporary, windowsHide: true, env: { ...process.env, PORT: String(port) }, stdio: ["ignore", "pipe", "pipe"],
+  // ~15 portes jouées en accéléré : au-delà des 120 sauvegardes/min d'un joueur.
+  cwd: temporary, windowsHide: true, env: { ...process.env, PORT: String(port), ORBIT_SAVE_RATE_LIMIT: '1000' }, stdio: ["ignore", "pipe", "pipe"],
 });
 let browser, page, output = "";
 server.stdout.on("data", b => { output += b; }); server.stderr.on("data", b => { output += b; });
@@ -313,6 +314,9 @@ try {
   await page.locator('#ggRewards').hover();
   assert.equal(await page.locator('#ggRewards').isVisible(), true, 'panneau reste ouvert pendant la lecture');
   await page.keyboard.press('Escape');
+  // Le navigateur ferme le popover tout de suite ; le jeu retire sa classe
+  // d'affichage a l'evenement « toggle », livre juste apres.
+  await page.locator('#ggRewards').waitFor({ state: 'hidden', timeout: 2000 }).catch(() => {});
   assert.equal(await page.locator('#ggRewards').isVisible(), false, 'Echap referme le panneau');
   await page.locator('#ggRewardsHelp').click();
   assert.equal(await page.locator('#ggRewards').isVisible(), true, 'recompenses accessibles au clic');

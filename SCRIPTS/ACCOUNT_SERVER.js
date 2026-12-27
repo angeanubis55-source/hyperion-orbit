@@ -66,6 +66,9 @@ const STARTER_CREDITS = 55_000_000;
 
 // Anti-bourrinage register/login : 20/min/IP.
 const rateLimits = new Map();
+// Sauvegardes par minute et par IP (120 en jeu). Les vérifications qui
+// jouent des Galaxy Gates en accéléré montent ce plafond pour leur serveur.
+const SAVE_RATE_LIMIT = Math.max(1, Number(process.env.ORBIT_SAVE_RATE_LIMIT) || 120);
 function rateLimited(ip, limit = 20) {
   const now = Date.now();
   const e = rateLimits.get(ip);
@@ -5603,7 +5606,7 @@ export function handleAccountApi(req, res) {
     return true;
   }
   if (pathname === "/api/save" && req.method === "POST") {
-    if (rateLimited(`${ip}:/api/save`, 120)) return json(res, 429, { ok: false, error: "Trop de sauvegardes, reessaie dans un instant." });
+    if (rateLimited(`${ip}:/api/save`, SAVE_RATE_LIMIT)) return json(res, 429, { ok: false, error: "Trop de sauvegardes, reessaie dans un instant." });
     readBody(req, res, (body) => {
       try { handleSave(req, body, res).catch(() => { try { json(res, 500, { ok: false, error: "Erreur serveur." }); } catch {} }); } catch {
         json(res, 500, { ok: false, error: "Erreur serveur." });

@@ -5047,6 +5047,11 @@ export default {
     "Vous avez été détruit par votre propre [lien de bouclier].": "Ai fost distrus de propria ta [legătură de scut].",
     "Crédits insuffisants pour": "Credite insuficiente pentru",
     "portail": "portal",
+    "Tout a été retiré de tous les vaisseaux, drones et P.E.T.": "Totul a fost scos de pe toate navele, dronele și P.E.T.",
+    "Impossible de retirer l'équipement.": "Echipamentul nu a putut fi scos.",
+    "Tous les vaisseaux (configs 1 et 2), drones, designs et cosmétiques de drones, P.E.T": "Toate navele (config. 1 și 2), drone, designuri și cosmetice de drone, P.E.T",
+    "Ce vaisseau (configs 1 et 2), avec ses drones et son P.E.T": "Această navă (config. 1 și 2), cu dronele și P.E.T-ul ei",
+    "Vaisseau à vider": "Navă de golit",
   },
   patterns: {
     "Prochain saut dans {0}s": "Următorul salt în {0}s",
@@ -6155,5 +6160,6 @@ export default {
     "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser.": "Viteză maximă: 750. Abilitățile și tehnologiile de viteză o pot depăși.",
     "Vous avez été tué par le pilote {0}.": "Ai fost ucis de pilotul {0}.",
     "Un {0} vous a éliminé.": "Un {0} te-a eliminat.",
+    "Tout a été retiré de {0}.": "Totul a fost scos de pe {0}.",
   },
 };
