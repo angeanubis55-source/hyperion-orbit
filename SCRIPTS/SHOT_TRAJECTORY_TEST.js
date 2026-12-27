@@ -210,12 +210,19 @@ test("nos lasers : 6 éclairs par attaque en alternance continue paire / central
   assert.match(source, /petState\.altShot = !isRealPair;/);
 });
 
-test("SAB officiel : rayons à 0 / 60 / 440 / 500 ms, rétrécit de 1 à 0,1 pendant le vol", () => {
+test("SAB / CBO : 8 rayons en doublés (0/60, 220/280, 440/500, 660/720 ms), rétrécit de 1 à 0,1", () => {
   const c = cadenceWorld();
-  assert.deepEqual([...c.sabRayDelays()].map((d) => Math.round(d * 1000)), [60, 440, 500]);
-  assert.deepEqual([...cadenceWorld(2).sabRayDelays()].map((d) => Math.round(d * 1000)), [30, 220, 250]);
+  assert.deepEqual([...c.sabRayDelays()].map((d) => Math.round(d * 1000)), [60, 220, 280, 440, 500, 660, 720]);
+  assert.deepEqual([...cadenceWorld(2).sabRayDelays()].map((d) => Math.round(d * 1000)), [30, 110, 140, 220, 250, 330, 360]);
   const fire = source.slice(source.indexOf("function tryFireOnce("), source.indexOf("// ✅ Zone map spawner"));
   assert.match(fire, /for \(const d of sabRayDelays\(\)\) scheduleSalvoPart\(d, \{ \.\.\.salvoShotParams, items: singleItems \}\);/);
+  // CBO : salve X1 visuelle en plus (6 éclairs, double puis centre, toutes les 0,2 s).
+  // Même volley que le rayon : un seul son par attaque, chez nous comme chez les alliés.
+  assert.match(fire, /if \(isCbo\) \{[\s\S]{0,120}const x1Params = \{ key: "x1", forceKey: "x1", targetId, speed, life, volleyId, volleySize: 1, sabReverse: false \};/);
+  assert.match(fire, /const x1Count = salvoShotCount\("x1"\);/);
+  assert.match(fire, /scheduleSalvoPart\(i \* 0\.2, \{ \.\.\.x1Params, items: i % 2 === 0 \? pairItems : singleItems \}\);/);
+  // Les faux tirs X1 sont visuels (dégâts 0) : la clé forcée est bien lue.
+  assert.match(source, /const key = e\.forceKey \|\| e\.key \|\| "x1";/);
   // Taille selon l'avancée sur le vol figé.
   const mk = (trav) => ({ _ln: { L: 500, trav } });
   assert.equal(c.sabShrinkScale(mk(0)), 1);
@@ -243,13 +250,23 @@ test("SAB officiel : rayons à 0 / 60 / 440 / 500 ms, rétrécit de 1 à 0,1 pen
   assert.match(source, /\(b\.scale \?\? 1\.5\) \* \(b\.sabReverse \? sabShrinkScale\(b\) : 1\)/);
 });
 
-test("JPC : 4 éclairs par attaque, ouverts par la paire (serveur, solo, ancien format)", async () => {
+test("JPC : même système de tir que nous (6 éclairs double / centre, 12 rapides en x6), serveur, solo et ancien format", async () => {
   const { JPC_LASER, jpcVolleyParts } = await import("../NPC/JPC_BEHAVIOR.js");
-  assert.equal(JPC_LASER.parts, 4);
-  assert.deepEqual(jpcVolleyParts(true).map((p) => [Math.round(p.delay * 1000), p.offsets.length]), [[0, 2], [200, 1], [400, 2], [600, 1]]);
-  assert.match(readFileSync(new URL("./NPC_ROOM.js", import.meta.url), "utf8"), /const pair = true;\s*const ammo = String\(key \|\| "x1"\)/);
-  assert.match(readFileSync(new URL("../NPC/JPC_BOTS.js", import.meta.url), "utf8"), /const pair = true;\s*from\.jpcVisualParts/);
-  assert.match(source, /const isPair = e\.isJpcBot === true \? true : e\._altShot === true;/);
-  assert.match(source, /const fauxTotal = e\.isJpcBot === true \? JPC_LASER\.parts - 1/);
-  assert.match(source, /for \(let i = 1; i < JPC_LASER\.parts; i\+\+\)/);
+  assert.equal(JPC_LASER.parts, 6);
+  const fmt = (parts) => parts.map((p) => [Math.round(p.delay * 1000), p.offsets.length]);
+  assert.deepEqual(fmt(jpcVolleyParts(true)), [[0, 2], [200, 1], [400, 2], [600, 1], [800, 2], [1000, 1]]);
+  assert.deepEqual(fmt(jpcVolleyParts(false)), [[0, 1], [200, 2], [400, 1], [600, 2], [800, 1], [1000, 2]]);
+  const rsb = jpcVolleyParts(false, "x6");
+  assert.equal(rsb.length, 12);
+  assert.ok(Math.abs(rsb[11].delay - 11 / 12) < 1e-9);
+  // Mêmes valeurs que nos lasers (tryFireOnce).
+  const c = cadenceWorld();
+  assert.equal(JPC_LASER.parts, c.salvoShotCount("x1"));
+  assert.equal(JPC_LASER.rsbParts, c.salvoShotCount("x6"));
+  // Alternance d'une attaque à l'autre (serveur, solo farm, solo riposte).
+  assert.match(readFileSync(new URL("./NPC_ROOM.js", import.meta.url), "utf8"), /const pair = e\.jpcAltShot === true;\s*e\.jpcAltShot = !pair;[\s\S]{0,120}jpcVolleyParts\(pair, ammo\)/);
+  assert.match(readFileSync(new URL("../NPC/JPC_BOTS.js", import.meta.url), "utf8"), /const pair = from\._altShot === true;\s*from\._altShot = !pair;/);
+  assert.match(source, /const isPair = e\._altShot === true;/);
+  assert.match(source, /const fauxTotal = e\.isJpcBot === true \? jpcVolleyParts\(isPair, ammo\)\.length - 1/);
+  assert.match(source, /const legacyParts = jpcVolleyParts\(isPair, jpcAmmo\);/);
 });

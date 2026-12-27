@@ -197,7 +197,7 @@ import { applyNpcSeparation as separateNpcEntities } from "../../NPC/NPC_MOVEMEN
 import { CUBIKON_RESET } from "../../NPC/NPC_SPECIAL_BEHAVIORS.js";
 import { selectNpcCombatTarget } from "../../NPC/NPC_COMBAT.js";
 import { resetJpcState, resetJpcFill, tickJpcSystem, ensureJpcTypes, findJpcPreyForNpc, isJpcBotSheltered } from "../../NPC/JPC_BOTS.js";
-import { JPC_LASER } from "../../NPC/JPC_BEHAVIOR.js";
+import { JPC_LASER, jpcVolleyParts } from "../../NPC/JPC_BEHAVIOR.js";
 import { getNpcSpriteFrame, getNpcSpriteBrightness } from "../../NPC/NPC_RENDERER.js";
 import { pushBounded } from "./BOUNDED_COLLECTION.js";
 import { createRadiationSystem } from "./RADIATION_SYSTEM.js";
@@ -43033,15 +43033,6 @@ function npcShotSpeed(src, dist, ammoKey = (typeof src === "object" ? src?.ammoK
   return Math.max(400, (Number(dist) || 0) / time) * ammoShotSpeedMult(key);
 }
 
-// Trajectoire des lasers, comme le client officiel (LaserSalvo2D : tween
-// LINÉAIRE de durée fixe vers la position de la cible AU MOMENT DU TIR).
-// Le déplacement de la cible depuis le tir n'est rattrapé que
-// progressivement (poids k², k = temps / durée) : départ bien droit, aucune
-// cassure, arrivée pile sur la cible à la fin de la durée prévue, même en
-// zigzag ou en tournant en rond. (L'ancien suivi image par image faisait
-// des arcs ; une visée anticipée sur la vitesse s'affolait aux changements
-// de direction rapides.) Renvoie false une fois arrivé : le suivi classique
-// prend le relais si l'impact n'a pas encore eu lieu.
 // Faux tirs : vitesse recalculée au départ de CHAQUE éclair (distance du
 // moment), sinon ils gardaient la vitesse du dernier vrai tir quand on
 // s'éloigne ou se rapproche brusquement.
@@ -43126,9 +43117,11 @@ function salvoShotCount(ammoKey) {
   const base = isRsbLike(ammoKey) ? 12 : PLAYER_SALVO_FLASHES;
   return Math.max(1, Math.round(base / formationFireRateMult()));
 }
-// SAB (absorbeur officiel) : rayons à 0, 60, 440 et 500 ms par attaque
-// (délais suivant le premier, resserrés si la cadence est accélérée).
-const SAB_RAY_DELAYS = [0.06, 0.44, 0.5];
+// SAB / CBO : rythme officiel en doublés (2 rayons à 60 ms d'écart),
+// doublé pour plus de présence : 0/60, 220/280, 440/500, 660/720 ms, soit
+// 8 rayons par attaque (délais suivant le premier, resserrés si la cadence
+// est accélérée).
+const SAB_RAY_DELAYS = [0.06, 0.22, 0.28, 0.44, 0.5, 0.66, 0.72];
 function sabRayDelays() {
   const m = Math.max(1, Number(formationFireRateMult()) || 1);
   return SAB_RAY_DELAYS.map((d) => d / m);
@@ -44466,8 +44459,18 @@ addCappedProjectile(bullets, {
   const singleItems = [[0, 0]];
   const salvoShotParams = { key: ammoKey, targetId, speed, life, volleyId, volleySize: isSabLike ? 1 : volleySize, sabReverse: isSabLike };
   if (isSabLike) {
-    // SAB / CBO : rayons officiels à 60, 440 et 500 ms après le premier.
+    // SAB / CBO : 7 rayons après le premier (8 par attaque).
     for (const d of sabRayDelays()) scheduleSalvoPart(d, { ...salvoShotParams, items: singleItems });
+    // CBO-100 : absorption + tirs X1 en même temps (comme son double son) :
+    // salve X1 visuelle (dégâts déjà portés par le rayon), double puis centre.
+    if (isCbo) {
+      // Même volley que le rayon : un seul son par attaque chez les alliés.
+      const x1Params = { key: "x1", forceKey: "x1", targetId, speed, life, volleyId, volleySize: 1, sabReverse: false };
+      const x1Count = salvoShotCount("x1");
+      for (let i = 0; i < x1Count; i++) {
+        scheduleSalvoPart(i * 0.2, { ...x1Params, items: i % 2 === 0 ? pairItems : singleItems });
+      }
+    }
   } else {
     for (let i = 1; i < salvoShots; i++) {
       const fakeIsPair = isRealPair ? i % 2 === 0 : i % 2 === 1;
@@ -48253,10 +48256,11 @@ function spawnNetShotVisual(ev) {
       // ici; les serveurs recents signalent chaque eclair par jpcPart.
       const volley = (Number(jpcShooter._netJpcVolley) || 0) + 1;
       jpcShooter._netJpcVolley = volley;
-      for (let i = 1; i < JPC_LASER.parts; i++) {
+      const legacyParts = jpcVolleyParts(isPair, jpcAmmo);
+      for (let i = 1; i < legacyParts.length; i++) {
         const pair = (i % 2 === 0) === isPair;
         for (const off of pair ? [-SIDE_OFFSET, SIDE_OFFSET] : [0]) {
-          scheduleNpcFaux(i * 0.2, {
+          scheduleNpcFaux(legacyParts[i].delay, {
             npcId: jpcShooter.id, jpcVolley: volley, off, dmg: 0,
             spd, life: Math.hypot(target.x - jpcShooter.x, target.y - jpcShooter.y) / spd + 0.3,
             key: jpcAmmo, scale: 1, sprite: jpcSprite, bulletR: 6,
@@ -53342,9 +53346,9 @@ function enemyShoot(e, dt, combatTarget = player) {
   // la phase inverse (central puis paire, en alternance), étalés comme le
   // joueur (file d'attente 0,2 s, départ recalculé au moment du tir).
   if (e.altShot === true) {
-    // Bot JPC (faux joueur) : cadence officielle, chaque attaque commence
-    // par la paire. Police Awakened : alternance d'origine (faux = dégâts).
-    const isPair = e.isJpcBot === true ? true : e._altShot === true;
+    // Bot JPC (faux joueur) : même système de tir que nous (6 éclairs
+    // double / centre en alternance continue, 12 rapides en x6).
+    const isPair = e._altShot === true;
     const ammo = e.ammoKey || "x1";
     const spd = npcShotSpeed(e, Math.sqrt(d2p), ammo);
     const muzzleBase = (e.r || 18) + (e.isJpcBot ? 10 : 12);
@@ -53390,12 +53394,14 @@ function enemyShoot(e, dt, combatTarget = player) {
     // au moment de chaque tir, le MISS sera tiré au sort à ce moment-là.
     const fauxTarget = combatTarget === player ? "player" : "escort";
     const fauxTargetId = combatTarget === player ? null : combatTarget.id;
-    const fauxTotal = e.isJpcBot === true ? JPC_LASER.parts - 1 : Math.max(0, Math.floor(Number(e.fauxLasers ?? 5)));
+    const jpcRsb = e.isJpcBot === true && (ammo === "x6" || ammo === "rcb");
+    const fauxTotal = e.isJpcBot === true ? jpcVolleyParts(isPair, ammo).length - 1 : Math.max(0, Math.floor(Number(e.fauxLasers ?? 5)));
+    const fauxStep = jpcRsb ? JPC_LASER.rsbInterval : 0.2;
     for (let i = 1; i <= fauxTotal; i++) {
       const fakeIsPair = ((i % 2) === 0) === isPair;
       const offs = fakeIsPair ? [-SIDE_OFFSET, SIDE_OFFSET] : [0];
       for (const off of offs) {
-        scheduleNpcFaux(i * 0.2, {
+        scheduleNpcFaux(i * fauxStep, {
           npcId: e.id, off, dmg: e.isJpcBot ? 0 : dmgBase,
           spd, life, key: ammo,
           scale: e.bulletScale ?? 1.5,

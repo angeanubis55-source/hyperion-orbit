@@ -1904,10 +1904,12 @@ export class ZoneNpcSim {
   }
 
   jpcStartVolley(e, targetId, playerTarget, nowMs, key = "x1", miss = false) {
-    // Officiel : chaque attaque commence par la paire de canons.
-    const pair = true;
+    // Comme le joueur : double / centre en alternance d'une attaque à l'autre,
+    // 6 éclairs (12 rapides en x6).
+    const pair = e.jpcAltShot === true;
+    e.jpcAltShot = !pair;
     const ammo = String(key || "x1").toLowerCase();
-    e.jpcVisualParts = [...(e.jpcVisualParts || []), ...jpcVolleyParts(pair).map((part, idx) => ({
+    e.jpcVisualParts = [...(e.jpcVisualParts || []), ...jpcVolleyParts(pair, ammo).map((part, idx) => ({
       at: nowMs + part.delay * 1000, n: part.offsets.length, head: idx === 0,
       targetId: String(targetId), playerTarget, seq: e.seq, key: ammo,
       miss: miss === true,

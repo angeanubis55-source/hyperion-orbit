@@ -961,8 +961,9 @@ function fireJpcRocket(ctx, e, target, rocketId, flightOpts = {}) {
 // la cible (ils s'arrêtent dessus comme les tirs joueur), vie juste assez
 // longue pour l'atteindre (pas de traînées qui filent à l'infini).
 function fireSilentVisual(ctx, from, to, dt) {
-  // Officiel : chaque attaque commence par la paire de canons.
-  const pair = true;
+  // Comme le joueur : double / centre en alternance d'une attaque à l'autre.
+  const pair = from._altShot === true;
+  from._altShot = !pair;
   from.jpcVisualParts = [...(from.jpcVisualParts || []), ...jpcVolleyParts(pair).map(part => ({
     ...part, delay: part.delay + dt, targetId: to.id, target: to === ctx.player ? "player" : "npc",
   }))];

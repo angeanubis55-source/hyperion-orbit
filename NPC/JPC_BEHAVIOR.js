@@ -1,13 +1,17 @@
 import { computeBotCombatMove, computeWallDetour } from "../SRC/CORE/BOT_NAVIGATION.js";
 
 // Même cadence et balistique que BASE_RUN et la salve x1 du joueur.
-// Cadence officielle (LaserSalvo2D) : 4 groupes de canons par attaque,
-// 1 toutes les 200 ms (paire, central, paire, central).
-export const JPC_LASER = Object.freeze({ interval: 1, visualInterval: 0.2, parts: 4, sideOffset: 30, baseSpeed: 4000 });
+// Même système de tir que le joueur : 6 éclairs par attaque, 1 toutes les
+// 200 ms, double / centre en alternance continue (l'attaque suivante
+// repart dans l'autre sens) ; salve rapide x6 / RCB : 12 éclairs à 1/12 s.
+export const JPC_LASER = Object.freeze({ interval: 1, visualInterval: 0.2, parts: 6, rsbParts: 12, rsbInterval: 1 / 12, sideOffset: 30, baseSpeed: 4000 });
 
-export function jpcVolleyParts(isPair) {
-  return Array.from({ length: JPC_LASER.parts }, (_, i) => ({
-    delay: i * JPC_LASER.visualInterval,
+export function jpcVolleyParts(isPair, key = "x1") {
+  const rsb = key === "x6" || key === "rcb";
+  const n = rsb ? JPC_LASER.rsbParts : JPC_LASER.parts;
+  const step = rsb ? JPC_LASER.rsbInterval : JPC_LASER.visualInterval;
+  return Array.from({ length: n }, (_, i) => ({
+    delay: i * step,
     offsets: ((i % 2 === 0) === isPair) ? [-JPC_LASER.sideOffset, JPC_LASER.sideOffset] : [0],
   }));
 }

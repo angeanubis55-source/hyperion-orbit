@@ -204,14 +204,14 @@ test("serveur : nouvelles cibles évitées au lock joueur, cible en cours gardé
   assert.equal(sim.jpcPickPrey(b), prey.uid);
 });
 
-test("serveur : 4 eclairs x1 espaces de 200 ms (officiel : paire, centre, paire, centre), cible exacte", () => {
+test("serveur : 6 eclairs x1 espaces de 200 ms, centre/cotes en alternance comme le joueur, cible exacte", () => {
   const { sim, bots: [bot, other], prey } = controlledSim();
   other.hp = 0;
   bot.jpcPreyUid = prey.uid;
   sim.setPlayer("spectator", 1500, 3000);
   sim.jpcStartVolley(bot, prey.uid, false, 100000);
   const counts = [];
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 6; i++) {
     sim.jpcTickVisuals(bot, 100000 + i * 200 - 1);
     assert.equal(sim.drainShotFx().length, 0);
     bot.x += 10;
@@ -223,9 +223,9 @@ test("serveur : 4 eclairs x1 espaces de 200 ms (officiel : paire, centre, paire,
     assert.equal(shot.key, "x1");
     counts.push(shot.n);
   }
-  assert.deepEqual(counts, [2, 1, 2, 1]);
-  sim.jpcTickVisuals(bot, 100000 + 4 * 200);
-  assert.equal(sim.drainShotFx().length, 0, "pause jusqu'a l'attaque suivante");
+  assert.deepEqual(counts, [1, 2, 1, 2, 1, 2]);
+  sim.jpcTickVisuals(bot, 100000 + 6 * 200);
+  assert.equal(sim.drainShotFx().length, 0, "salve terminee");
   sim.jpcStartVolley(bot, prey.uid, false, 102000);
   sim.jpcTickVisuals(bot, 102000);
   assert.equal(sim.drainShotFx()[0].n, 2);
@@ -234,6 +234,25 @@ test("serveur : 4 eclairs x1 espaces de 200 ms (officiel : paire, centre, paire,
   const [lockShot] = sim.drainShotFx();
   assert.ok(lockShot, "visuels continuent malgré le lock joueur (gris, comme un vrai joueur)");
   assert.equal(lockShot.tuid, prey.uid);
+});
+
+test("serveur : salve x6 = 12 eclairs a 1/12 s, comme le joueur", () => {
+  const { sim, bots: [bot, other], prey } = controlledSim();
+  other.hp = 0;
+  bot.jpcPreyUid = prey.uid;
+  sim.setPlayer("spectator", 1500, 3000);
+  sim.jpcStartVolley(bot, prey.uid, false, 200000, "x6");
+  const counts = [];
+  for (let i = 0; i < 12; i++) {
+    sim.jpcTickVisuals(bot, 200000 + Math.ceil(i * 1000 / 12));
+    const [shot] = sim.drainShotFx();
+    assert.ok(shot, `eclair ${i}`);
+    assert.equal(shot.key, "x6");
+    counts.push(shot.n);
+  }
+  assert.deepEqual(counts, [1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2]);
+  sim.jpcTickVisuals(bot, 201000);
+  assert.equal(sim.drainShotFx().length, 0);
 });
 
 test("respawn 90 s : pas de refill en boucle après un kill", () => {
@@ -675,9 +694,9 @@ test("solo : faux tirs etales, sans degats, cible gardée au lock joueur (gris)"
     tickJpcSystem(0.05, ctx);
   }
   const groups = Map.groupBy(shots, shot => Math.round(shot.time * 1000));
-  // Officiel : 4 groupes par attaque (paire, centre, paire, centre), puis pause.
-  assert.deepEqual([...groups.keys()], [0, 200, 400, 600]);
-  assert.deepEqual([...groups.values()].map(parts => parts.length), [2, 1, 2, 1]);
+  // Comme le joueur : 1 éclair / 200 ms, centre puis double en alternance.
+  assert.deepEqual([...groups.keys()], [0, 200, 400, 600, 800]);
+  assert.deepEqual([...groups.values()].map(parts => parts.length), [1, 2, 1, 2, 1]);
   assert.ok(shots.every(s => s.dmg === 0 && s.key === "x1" && s.targetId === prey.id));
   ctx.lockedId = prey.id;
   // Comme un vrai joueur : le bot garde sa cible (lock gris côté joueur),
