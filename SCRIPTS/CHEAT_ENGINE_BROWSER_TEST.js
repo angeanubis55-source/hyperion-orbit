@@ -45,7 +45,11 @@ try {
   game.on("pageerror", e => errors.push(e.message)); admin.on("pageerror", e => errors.push(e.message));
   await game.goto(url + "/admin.html");
   await game.evaluate(token => localStorage.setItem("orbit_token", token), account.token);
-  const net = `const NETWORK_TIMING_GRACE_SEC = ${NETWORK_TIMING_GRACE_SEC};\n` + (await readFile(new URL("../SRC/CORE/NETPLAY.js", import.meta.url), "utf8")).replace(/^export /gm, "").replace(/^import .*NETWORK_TIMING.*\r?\n/gm, "");
+  // NETPLAY et ses modules (sans import) dans un seul script de page.
+  const inlineModule = async path => (await readFile(new URL(path, import.meta.url), "utf8"))
+    .replace(/^export /gm, "").replace(/^import .*\r?\n/gm, "").replace(/^"use strict";\r?\n/m, "");
+  const net = `const NETWORK_TIMING_GRACE_SEC = ${NETWORK_TIMING_GRACE_SEC};\n`
+    + (await Promise.all(["../SRC/CORE/NET_SALVO.js", "../SRC/CORE/ABILITY_FX.js", "../SRC/CORE/SAFE_RELOAD.js", "../SRC/CORE/NETPLAY.js"].map(inlineModule))).join("\n");
   const engine = await readFile(new URL("../SRC/CORE/ORBIT_ENGINE.js", import.meta.url), "utf8");
   const ui = (await readFile(new URL("../SRC/CORE/SPEED_GUARD_UI.js", import.meta.url), "utf8")).replace(/^export /gm, "");
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");

@@ -5046,6 +5046,13 @@ export default {
     "Hangar :": "Hangar:",
     "ouvre Hangars & Équipement.": "abre Hangares y equipo.",
     "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.": "Los botones solo aparecen en la base de tu empresa: acércate al edificio para hacer clic.",
+    "Vous avez été détruit.": "Has sido destruido.",
+    "Vous avez été détruit par la [zone de radiation].": "Has sido destruido por la [zona de radiación].",
+    "L'écran de mort indique la cause de ta destruction : le pilote ou le NPC qui t'a abattu, la zone de radiation, ou ta propre nébuleuse toxique / ton lien de bouclier.": "La pantalla de muerte indica la causa de tu destrucción: el piloto o NPC que te derribó, la zona de radiación, o tu propia nebulosa tóxica / enlace de escudo.",
+    "Vous avez été détruit par votre propre [nébuleuse toxique].": "Has sido destruido por tu propia [nebulosa tóxica].",
+    "Vous avez été détruit par votre propre [lien de bouclier].": "Has sido destruido por tu propio [enlace de escudo].",
+    "Crédits insuffisants pour": "Créditos insuficientes para",
+    "portail": "portal",
   },
   patterns: {
     "Prochain saut dans {0}s": "Próximo salto en {0}s",
@@ -6152,5 +6159,7 @@ export default {
     "Vitesse maximum": "Velocidad máxima",
     "750, quels que soient le vaisseau, les générateurs, les améliorations, la formation et les designs. Les aptitudes et les techs de vitesse peuvent dépasser ce maximum ; le vaisseau police n'est pas concerné.": "750, sean cuales sean la nave, los generadores, las mejoras, la formación y los diseños. Las habilidades y los tecs. de velocidad pueden superar este máximo; la nave de policía no se ve afectada.",
     "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser.": "Velocidad máxima: 750. Las habilidades y los tecs. de velocidad pueden superarla.",
+    "Vous avez été tué par le pilote {0}.": "Has sido abatido por el piloto {0}.",
+    "Un {0} vous a éliminé.": "Un {0} te ha eliminado.",
   },
 };

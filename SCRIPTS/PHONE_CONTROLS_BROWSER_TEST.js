@@ -53,7 +53,7 @@ try {
   page.on('pageerror', error => { errors.push(error.stack || error.message); console.log('Erreur page :', error.stack); });
   await page.context().route('**/*', async route => {
     const parsed = new URL(route.request().url());
-    if (parsed.origin !== origin || parsed.pathname === '/index.html' || parsed.pathname.startsWith('/api/')) return route.continue();
+    if (parsed.origin !== origin || parsed.pathname === '/index.html' || parsed.pathname === '/game' || parsed.pathname.startsWith('/api/')) return route.continue();
     try {
       const file = resolve(root, decodeURIComponent(parsed.pathname).replace(/^\/+/, ''));
       assert.ok(file.startsWith(root + sep));
@@ -66,11 +66,25 @@ window.__PHONE_TEST__ = {
     target: Target.get()?.id, aim: phoneControls.aimAngle(), move: phoneControls.movement(), locked: isPlayerMovementLocked() }),
   prepare: () => {
     stopAttack(); Target.clear(); phoneControls.cancel(); moveTarget.active = false; player.angle = 0;
+    // Une seule cible de test : celle de l'orientation précédente est retirée.
+    for (let i = enemies.length - 1; i >= 0; i--) if (enemies[i]._phoneFixture) enemies.splice(i, 1);
     const type = Object.keys(NPC_TYPES).find(key => /streuner/i.test(key));
     const enemy = makeEnemy(type, player.x + 150, player.y);
+    enemy._phoneFixture = true;
     // Un renfort local de fixture reste present parmi les NPC serveur.
     Object.assign(enemy, { hp: 10000000, hpMax: 10000000, freezeT: 60, speed: 0, damage: 0, _bossPhaseMinion: true });
-    enemies.push(enemy); return enemy.id;
+    // Visée en profondeur : la cible la plus proche du point visé gagne.
+    // La cible de test suit ce point (aucun NPC serveur ne passe devant).
+    const follow = () => {
+      if (!enemies.includes(enemy)) return;
+      const angle = phoneControls?.aimAngle?.(), depth = phoneControls?.aimDepth?.();
+      if (Number.isFinite(angle) && Number.isFinite(depth)) {
+        const reach = Math.max(60, depth * phoneAimRange());
+        enemy.x = player.x + Math.cos(angle) * reach; enemy.y = player.y + Math.sin(angle) * reach;
+      }
+      requestAnimationFrame(follow);
+    };
+    enemies.push(enemy); follow(); return enemy.id;
   },
   portal: on => { portalJumpActive = on; syncPhoneControls(); },
 };
@@ -129,18 +143,14 @@ window.__ORBIT_ENGINE__ = {`));
     return point;
   };
   for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }, { width: 667, height: 375 }]) {
-    await page.setViewportSize(viewport); await page.waitForTimeout(100);
+    await page.evaluate(() => { if (!window.__resizeWatch) { window.__resizeWatch = true; window.__lastResize = 0; addEventListener('resize', () => { window.__lastResize = performance.now(); }); } });
+    const resizeStart = await page.evaluate(() => performance.now());
+    await page.setViewportSize(viewport);
+    // Rotation : le resize arrive en retard et annule les gestes en cours.
+    // Attendre 400 ms sans resize avant de toucher l'écran.
+    await page.waitForFunction(start => performance.now() - Math.max(start, window.__lastResize) > 400, resizeStart);
     const closedLayout = await inspectLayout();
     assert.ok(closedLayout.every(stick => !stick.blocked), 'dock ferme accessible et poignees degagees : ' + JSON.stringify(closedLayout));
-    await page.locator('#ammoBar .actionPaletteToggle').tap();
-    for (const category of ['ammo', 'rockets', 'formations', 'skills']) {
-      await page.locator(`#ammoBar [data-action-category="${category}"]`).tap();
-      await page.waitForTimeout(100);
-      const layout = await inspectLayout();
-      assert.ok(layout.every(stick => !stick.blocked), `${category} : dock et menu degages : ` + JSON.stringify(layout));
-    }
-    await page.locator('#ammoBar [data-action-category="ammo"]').tap();
-    await page.waitForTimeout(100);
     const move = { id: 10, ...await center('move') }, aim = { id: 20, ...await center('aim') };
     const target = await page.evaluate(() => window.__PHONE_TEST__.prepare());
     const before = await state();
@@ -168,8 +178,13 @@ window.__ORBIT_ENGINE__ = {`));
     const stopped = await state(); await page.waitForTimeout(120);
     assert.ok(Math.abs((await state()).x - stopped.x) < 1, 'pas de deplacement apres relachement');
     const tap = { id: 21, ...await center('aim') };
+    // Centre du joystick = annulation : le tir en cours continue.
     await touch('touchStart', [tap]); await touch('touchEnd', []);
-    assert.equal((await state()).attacking, false, 'toucher de nouveau bascule le tir comme CTRL');
+    assert.equal((await state()).attacking, true, 'toucher le centre annule le geste sans couper le tir');
+    // Couronne d'attaque sur la cible déjà attaquée : bascule le tir comme CTRL.
+    await touch('touchStart', [tap]); tap.x += 38; await touch('touchMove', [tap]); await touch('touchEnd', []);
+    tap.x -= 38;
+    await page.waitForFunction(() => window.__PHONE_TEST__.state().attacking === false);
     await touch('touchStart', [tap]); tap.x += 38; await touch('touchMove', [tap]);
     await touch('touchCancel', []);
     assert.equal((await state()).attacking, false, 'annulation ne tire pas');
@@ -179,11 +194,9 @@ window.__ORBIT_ENGINE__ = {`));
     await touch('touchEnd', []);
     await page.evaluate(() => window.__PHONE_TEST__.portal(false));
     assert.equal((await state()).attacking, false, 'sortie du portail ne reprend pas le geste');
-    await page.locator('#ammoBar .actionPaletteToggle').tap();
-    await page.waitForTimeout(100);
     const restoredLayout = await inspectLayout();
     for (let i = 0; i < closedLayout.length; i++) {
-      assert.deepEqual(restoredLayout[i].rect, closedLayout[i].rect, 'fermer le menu restitue les positions normales');
+      assert.deepEqual(restoredLayout[i].rect, closedLayout[i].rect, 'les poignees reprennent leur position normale');
     }
     // Une vraie fenetre couvrant la poignee garde la priorite au toucher.
     const point = await center('move');
@@ -209,7 +222,7 @@ window.__ORBIT_ENGINE__ = {`));
     });
     await page.waitForSelector('#chatWindow', { state: 'hidden' });
     console.log(`Deux doigts, cone, tir au relachement, arret et annulation OK : ${viewport.width}x${viewport.height}`);
-    console.log('Dock, quatre menus et fenetre devant les poignees OK');
+    console.log('Poignees degagees et fenetre devant les poignees OK');
   }
   await page.reload({ waitUntil: 'domcontentloaded' }); await boot();
   assert.equal(await page.locator('#phoneControls').isVisible(), true, 'mode conserve apres refresh');

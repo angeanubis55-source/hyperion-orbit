@@ -5046,6 +5046,13 @@ export default {
     "Hangar :": "ハンガー：",
     "ouvre Hangars & Équipement.": "ハンガー＆装備を開きます。",
     "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.": "ボタンは自社の基地にのみ表示されます：クリックするには建物に近づいてください。",
+    "Vous avez été détruit.": "撃破されました。",
+    "Vous avez été détruit par la [zone de radiation].": "[放射能ゾーン]により撃破されました。",
+    "L'écran de mort indique la cause de ta destruction : le pilote ou le NPC qui t'a abattu, la zone de radiation, ou ta propre nébuleuse toxique / ton lien de bouclier.": "撃破画面に撃破の原因が表示されます：撃墜したパイロットまたはNPC、放射能ゾーン、または自分の毒性ネビュラ／シールドリンク。",
+    "Vous avez été détruit par votre propre [nébuleuse toxique].": "自分の[毒性ネビュラ]により撃破されました。",
+    "Vous avez été détruit par votre propre [lien de bouclier].": "自分の[シールドリンク]により撃破されました。",
+    "Crédits insuffisants pour": "クレジットが足りません",
+    "portail": "ポータル",
   },
   patterns: {
     "Prochain saut dans {0}s": "次のジャンプまで{0}秒",
@@ -6152,5 +6159,7 @@ export default {
     "Vitesse maximum": "最高速度",
     "750, quels que soient le vaisseau, les générateurs, les améliorations, la formation et les designs. Les aptitudes et les techs de vitesse peuvent dépasser ce maximum ; le vaisseau police n'est pas concerné.": "艦、ジェネレーター、強化、フォーメーション、デザインに関係なく 750 です。アビリティと速度テックはこの上限を超えられます。警察艦は対象外です。",
     "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser.": "最高速度：750。アビリティと速度テックはこれを超えられます。",
+    "Vous avez été tué par le pilote {0}.": "パイロット {0} に倒されました。",
+    "Un {0} vous a éliminé.": "{0} に排除されました。",
   },
 };

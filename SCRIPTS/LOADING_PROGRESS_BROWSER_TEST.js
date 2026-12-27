@@ -1,17 +1,40 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { mkdtemp, rm } from "node:fs/promises";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
 import { chromium } from "playwright-core";
 import { fileURLToPath } from "node:url";
 
-// Serveur statique et stockage navigateur isole : aucun compte reel utilise.
+// Serveur sur un port libre et SQLite temporaire : aucun compte réel utilisé.
+const temporary = await mkdtemp(join(tmpdir(), "orbit-loading-progress-"));
+const reserve = createServer();
+await new Promise(done => reserve.listen(0, "127.0.0.1", done));
+const { port } = reserve.address();
+await new Promise(done => reserve.close(done));
+const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const server = spawn(process.execPath, [fileURLToPath(new URL("./MULTI_SERVER.js", import.meta.url))], {
-  windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
+  cwd: root, windowsHide: true, env: { ...process.env, PORT: String(port), ORBIT_DATA_DIR: temporary },
+  stdio: ["ignore", "pipe", "pipe"],
 });
+let serverOutput = "";
+server.stdout.on("data", chunk => { serverOutput += chunk; });
+server.stderr.on("data", chunk => { serverOutput += chunk; });
 let browser;
 try {
-  const [line] = await once(server.stdout, "data");
-  const url = String(line).trim();
+  const url = `http://127.0.0.1:${port}/`;
+  let ready = false;
+  for (let i = 0; i < 100 && !ready; i++) {
+    try { ready = (await fetch(url + "api/ping")).ok; } catch {}
+    if (!ready) await new Promise(done => setTimeout(done, 100));
+  }
+  assert.ok(ready, serverOutput);
+  const registered = await fetch(url + "api/register", { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ pseudo: "loading-progress", email: "loading-progress@example.test", password: "test-password-123", faction: "mmo" }) });
+  assert.ok(registered.ok);
+  const account = await registered.json();
   browser = await chromium.launch({ channel: "msedge", headless: true });
   const context = await browser.newContext({ serviceWorkers: "block" });
   const page = await context.newPage();
@@ -22,13 +45,12 @@ try {
   // quand sa configuration met du temps à arriver, sans charger une autre map.
   await page.route("**/MAPS/1-1/WORLD.js", async route => {
     delayedImports++;
-    await new Promise(resolve => setTimeout(resolve, 700));
+    await new Promise(done => setTimeout(done, 700));
     await route.continue();
   });
-  await page.addInitScript(() => {
-    const user = { id: "loading-progress-test", pseudo: "Loading", email: "loading@local", password: "test",
-      ship: "PhoenixBleu", inventory: { counts: { laser_lf1: 1 }, ships: ["PhoenixBleu"], shipModules: [] } };
-    localStorage.setItem("orbit_users", JSON.stringify([user]));
+  await page.addInitScript(({ token, user }) => {
+    localStorage.setItem("orbit_token", token);
+    localStorage.setItem("orbit_user_cache", JSON.stringify({ user }));
     localStorage.setItem("orbit_current_user", JSON.stringify({ id: user.id, pseudo: user.pseudo, email: user.email }));
     window.loadingHistory = [];
     const observer = new MutationObserver(() => {
@@ -43,10 +65,11 @@ try {
       }
     });
     observer.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-valuenow", "class"] });
-  });
+   }, { token: account.token, user: account.user });
   for (const phase of ["delayed imports", "cold", "cached"]) {
     await page.goto(new URL("index.html?map=1-1", url).href, { waitUntil: "domcontentloaded" });
-    await page.waitForSelector("#loadingStartBtn:not([disabled])", { timeout: 90000 });
+    // Démarrage automatique : secteur prêt (100 %) puis entrée en jeu.
+    await page.waitForFunction(() => { const o = document.getElementById("loadingOverlay"); return o && (o.classList.contains("isReady") || getComputedStyle(o).display === "none"); }, null, { timeout: 90000 });
     const history = await page.evaluate(() => window.loadingHistory);
     const regressions = history.filter((entry, i) => i > 0 && entry.percent < history[i - 1].percent);
     console.log(JSON.stringify({ phase, updates: history.length, regressions, first: history[0], last: history.at(-1) }));
@@ -65,5 +88,10 @@ try {
   }
 } finally {
   await browser?.close();
+  const stopped = server.exitCode === null ? once(server, "exit") : Promise.resolve();
   server.kill();
+  await stopped;
+  assert.equal(dirname(resolve(temporary)), resolve(tmpdir()));
+  assert.ok(basename(temporary).startsWith("orbit-loading-progress-"));
+  await rm(temporary, { recursive: true, force: true });
 }

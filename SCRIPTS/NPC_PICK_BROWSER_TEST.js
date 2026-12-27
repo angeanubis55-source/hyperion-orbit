@@ -14,6 +14,10 @@ const functions = ['angleToFrameIndex', 'getEnemySpriteFrame', 'enemySpriteSize'
   assert.ok(start >= 0 && end > start, name);
   return engine.slice(start, end + 2);
 }).join('\n');
+// Verrouillage sur la forme réelle du NPC (masque alpha + marge) : mêmes
+// helpers que le jeu, chargés avant enemySpriteContainsPoint.
+const shapeLock = engine.slice(engine.indexOf('const NPC_SHAPE_LOCK_MARGIN'), engine.indexOf('function enemySpriteContainsPoint('));
+assert.ok(shapeLock.includes('function lockShapeHit('));
 const server = createServer(async (request, response) => {
   try {
     const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
@@ -57,6 +61,8 @@ try {
       isImgReady: img => !!(img?.complete && img.naturalWidth > 0),
       ctx: document.getElementById('fixture').getContext('2d'),
       camera: { x: 12000, y: 7000 }, petLockValid: () => false, netplayNpcActive: () => false,
+      // Hors carte partagée : ni bases de combat ni P.E.T distants à verrouiller.
+      isSharedZone: () => false, stationCombatTargets: () => [], netPetProxies: new Map(), PET_DRAW_W: 90, PET_DRAW_H: 90,
       drawCenteredImage: (ctx, image, w, h) => {
         lastDrawing = { image, w, h }; return drawCenteredImage(ctx, image, w, h);
       },
@@ -90,8 +96,10 @@ try {
         oracle.width = img.naturalWidth; oracle.height = img.naturalHeight;
         oracleCtx.drawImage(img, 0, 0);
         const rgba = oracleCtx.getImageData(0, 0, oracle.width, oracle.height).data;
-        // Zone cliquable pleine (sprite + anneau) : chaque pixel du sprite
-        // verrouille le NPC, opaque comme transparent (aucun clic à travers).
+        // Verrouillage sur la silhouette : tout pixel de coque verrouille le
+        // NPC ; un vide transparent loin de la coque (au-delà de la marge de
+        // 14 px monde + une case de masque) laisse cliquer à travers.
+        const solid = index => rgba[index * 4 + 3] >= 24;
         const indexes = new Set();
         for (let y = 0; y < oracle.height; y += Math.max(1, Math.floor(oracle.height / 20))) {
           for (let x = 0; x < oracle.width; x += Math.max(1, Math.floor(oracle.width / 20))) {
@@ -116,7 +124,20 @@ try {
             const screen = worldToScreenPoint(npc.x + ((px + 0.5) / oracle.width - 0.5) * w,
               npc.y + ((py + 0.5) / oracle.height - 0.5) * h, camera, innerWidth, innerHeight);
             const hit = production.pickEnemyAtScreen(screen.x, screen.y) === npc;
-            const expected = true;
+            let expected = null;
+            if (solid(index)) expected = true;
+            else {
+              // Distance (px image) à la coque la plus proche, bornée.
+              const scale = oracle.width / w, far = Math.ceil((14 + 10) * scale) + 8;
+              let near = false;
+              for (let yy = Math.max(0, py - far); yy <= Math.min(oracle.height - 1, py + far) && !near; yy++) {
+                for (let xx = Math.max(0, px - far); xx <= Math.min(oracle.width - 1, px + far); xx++) {
+                  if (solid(yy * oracle.width + xx)) { near = true; break; }
+                }
+              }
+              if (!near) expected = false;
+            }
+            if (expected === null) continue; // bord de la marge : arrondi des cases
             samples++;
             if (hit !== expected && failures.length < 20) failures.push(`${type}:${frame}:${px},${py}:boss=${boss}`);
           }
@@ -126,7 +147,7 @@ try {
       types++;
     }
     return { types, frames, samples, mindfireFrames, maskReads, cache: cache.stats(), unavailable, failures };
-  }, functions);
+  }, shapeLock + '\n' + functions);
   assert.deepEqual(results.failures, []);
   assert.equal(results.mindfireFrames, 32);
   assert.equal(results.unavailable.length, 0, JSON.stringify(results.unavailable));

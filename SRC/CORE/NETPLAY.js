@@ -3,6 +3,7 @@
 // restent des instances privees locales, avec la session serveur conservee.
 // Protocole compatible SCRIPTS/MULTI_SERVER.js (rooms par map, snapshot 20 Hz).
 
+import { netSalvoPlan } from "./NET_SALVO.js";
 import { NETWORK_TIMING_GRACE_SEC } from "./NETWORK_TIMING.js";
 import { sanitizeAbilityFxList } from "./ABILITY_FX.js";
 import { reliableTimeout, safeReload } from "./SAFE_RELOAD.js";
@@ -2209,6 +2210,10 @@ export function ensureNetplayConnection() {
             npcAt: Number(p.npcAt) || 0,
             npcSeq: Math.max(0, Math.floor(Number(p.npcSeq) || 0)),
             npcFrom: p.npcFrom != null ? String(p.npcFrom) : null,
+            // Tueur designe par le serveur (ecran de mort).
+            killedBy: p.dead === true && p.kb && typeof p.kb === "object"
+              ? { k: p.kb.k === "pilot" ? "pilot" : "npc", n: String(p.kb.n || "").slice(0, 32), t: String(p.kb.t || "").slice(0, 64) }
+              : null,
             npcDamage: Math.max(0, Number(p.npcDamage) || 0),
             npcHpDamage: Math.max(0, Number(p.npcHpDamage) || 0),
             npcShDamage: Math.max(0, Number(p.npcShDamage) || 0),
@@ -2880,9 +2885,17 @@ export function sendShotEvent(ev) {
     if (ev.prec === true) o.prec = true;
     // Volley du tireur (deduplique l'affichage MISS, namespace par expediteur).
     if (Number.isFinite(Number(ev.v))) o.v = Math.max(0, Math.floor(Number(ev.v)));
+    // Salve en un seul message : plan des faux tirs (rejoués par les allies),
+    // retint au changement de munition (rt), arret de l'attaque (sc).
+    const plan = netSalvoPlan(ev.sp);
+    if (plan) o.sp = plan;
+    if (typeof ev.rt === "string" && ev.rt) o.rt = String(ev.rt).slice(0, 16);
+    if (ev.sc === 1 || ev.sc === true) o.sc = 1;
+    if (ev.po === 1 && plan) o.po = 1;
     ws.send(JSON.stringify(o));
   } catch {}
 }
+
 
 export function clearNetBoxes() {
   netBoxes.clear();

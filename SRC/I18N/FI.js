@@ -5040,6 +5040,13 @@ export default {
     "Hangar :": "Hangaari:",
     "ouvre Hangars & Équipement.": "avaa Hangaarit ja varusteet.",
     "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.": "Painikkeet näkyvät vain oman yhtiösi tukikohdassa: lennä rakennuksen lähelle klikataksesi.",
+    "Vous avez été détruit.": "Sinut tuhottiin.",
+    "Vous avez été détruit par la [zone de radiation].": "[Säteilyalue] tuhosi sinut.",
+    "L'écran de mort indique la cause de ta destruction : le pilote ou le NPC qui t'a abattu, la zone de radiation, ou ta propre nébuleuse toxique / ton lien de bouclier.": "Kuolemaruutu näyttää tuhosi syyn: sinut ampunut lentäjä tai NPC, säteilyalue tai oma myrkkysumusi / kilpilinkkisi.",
+    "Vous avez été détruit par votre propre [nébuleuse toxique].": "Oma [myrkkysumusi] tuhosi sinut.",
+    "Vous avez été détruit par votre propre [lien de bouclier].": "Oma [kilpilinkkisi] tuhosi sinut.",
+    "Crédits insuffisants pour": "Krediitit eivät riitä",
+    "portail": "portaali",
   },
   patterns: {
     "Prochain saut dans {0}s": "Seuraava hyppy {0} s kuluttua",
@@ -6146,5 +6153,7 @@ export default {
     "Vitesse maximum": "Enimmäisnopeus",
     "750, quels que soient le vaisseau, les générateurs, les améliorations, la formation et les designs. Les aptitudes et les techs de vitesse peuvent dépasser ce maximum ; le vaisseau police n'est pas concerné.": "750 aluksesta, generaattoreista, päivityksistä, muodostelmasta ja muotoiluista riippumatta. Kyvyt ja nopeustekniikat voivat ylittää tämän enimmäisarvon; poliisialus ei kuulu rajoituksen piiriin.",
     "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser.": "Enimmäisnopeus: 750. Kyvyt ja nopeustekniikat voivat ylittää sen.",
+    "Vous avez été tué par le pilote {0}.": "Lentäjä {0} tappoi sinut.",
+    "Un {0} vous a éliminé.": "{0} eliminoi sinut.",
   },
 };

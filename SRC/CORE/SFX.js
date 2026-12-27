@@ -86,6 +86,9 @@ export function createSFX() {
   const api = {
     ctx: null,
     master: null,
+    // Fondu global (mort : tous les sons s'éteignent), après le master.
+    fade: null,
+    fadeLevel: 1,
 buffers: Object.create(null),
     // Variantes officielles d'un même son : une est tirée au hasard à
     // chaque play() (comme AudioMultiPattern du client d'origine).
@@ -162,7 +165,26 @@ enabled: true,
       api.ctx = new AC();
       api.master = api.ctx.createGain();
       api.master.gain.value = api.masterVolume;
-      api.master.connect(api.ctx.destination);
+      api.fade = api.ctx.createGain();
+      api.fade.gain.value = api.fadeLevel;
+      api.master.connect(api.fade);
+      api.fade.connect(api.ctx.destination);
+    },
+
+    // Fondu de tous les sons vers `level` (0..1) en `seconds` (0 = aussitôt).
+    fadeTo(level, seconds = 0) {
+      api.fadeLevel = Math.max(0, Math.min(1, Number(level) || 0));
+      if (!api.fade || !api.ctx) return;
+      const g = api.fade.gain;
+      const now = api.ctx.currentTime;
+      try {
+        g.cancelScheduledValues(now);
+        g.setValueAtTime(g.value, now);
+        if (seconds > 0) g.linearRampToValueAtTime(api.fadeLevel, now + seconds);
+        else g.setValueAtTime(api.fadeLevel, now);
+      } catch {
+        try { g.value = api.fadeLevel; } catch {}
+      }
     },
 
     setMasterVolume(value) {

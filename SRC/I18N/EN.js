@@ -5046,6 +5046,13 @@ export default {
     "Hangar :": "Hangar:",
     "ouvre Hangars & Équipement.": "opens Hangars & Equipment.",
     "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.": "Buttons only appear in your company's base: get close to the building to click.",
+    "Vous avez été détruit.": "You have been destroyed.",
+    "Vous avez été détruit par la [zone de radiation].": "You have been destroyed by the [radiation zone].",
+    "L'écran de mort indique la cause de ta destruction : le pilote ou le NPC qui t'a abattu, la zone de radiation, ou ta propre nébuleuse toxique / ton lien de bouclier.": "The death screen shows what destroyed you: the pilot or NPC that shot you down, the radiation zone, or your own toxic nebula / shield link.",
+    "Vous avez été détruit par votre propre [nébuleuse toxique].": "You have been destroyed by your own [toxic nebula].",
+    "Vous avez été détruit par votre propre [lien de bouclier].": "You have been destroyed by your own [shield link].",
+    "Crédits insuffisants pour": "Not enough credits for",
+    "portail": "portal",
   },
   patterns: {
     "Prochain saut dans {0}s": "Next jump in {0}s",
@@ -6152,5 +6159,7 @@ export default {
     "Vitesse maximum": "Maximum speed",
     "750, quels que soient le vaisseau, les générateurs, les améliorations, la formation et les designs. Les aptitudes et les techs de vitesse peuvent dépasser ce maximum ; le vaisseau police n'est pas concerné.": "750, whatever the ship, generators, upgrades, formation and designs. Abilities and speed techs can exceed this maximum; the police ship is not affected.",
     "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser.": "Maximum speed: 750. Abilities and speed techs can exceed it.",
+    "Vous avez été tué par le pilote {0}.": "You were killed by pilot {0}.",
+    "Un {0} vous a éliminé.": "A {0} eliminated you.",
   },
 };

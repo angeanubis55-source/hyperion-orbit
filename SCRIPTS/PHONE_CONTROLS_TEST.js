@@ -146,7 +146,8 @@ for (const type of ['pointercancel', 'lostpointercapture', 'blur', 'resize', 'vi
     if (type === 'disabled') h.controls.configure(false);
     else if (type === 'portal') h.controls.configure(true, true);
     else if (type === 'visibilitychange') { h.document.hidden = true; h.document.emit(type); }
-    else if (type === 'blur' || type === 'resize') h.document.defaultView.emit(type);
+    else if (type === 'resize') { h.document.defaultView.innerWidth = 300; h.document.defaultView.innerHeight = 400; h.document.defaultView.emit(type); }
+    else if (type === 'blur') h.document.defaultView.emit(type);
     else { h.move.emit(type, { pointerId: 10 }); h.aim.emit(type, { pointerId: 20 }); }
     h.controls.configure(true);
     h.aim.emit('pointerup', { pointerId: 20, clientX: 120 });
@@ -156,6 +157,15 @@ for (const type of ['pointercancel', 'lostpointercapture', 'blur', 'resize', 'vi
     assert.deepEqual(h.moves, ['start', 'stop']);
   });
 }
+
+test('resize a taille identique ne coupe pas les joysticks en plein geste', () => {
+  const h = controlsHarness();
+  h.move.emit('pointerdown', { pointerId: 10, clientX: 120 });
+  h.aim.emit('pointerdown', { pointerId: 20, clientX: 120 });
+  h.document.defaultView.emit('resize');
+  assert.notEqual(h.controls.movement(), null, 'le deplacement continue');
+  assert.deepEqual(h.moves, ['start']);
+});
 
 test('poignee bloquee et mode desactive ignorent les nouvelles pressions', () => {
   const h = controlsHarness();

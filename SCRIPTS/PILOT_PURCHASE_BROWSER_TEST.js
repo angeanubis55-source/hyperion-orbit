@@ -74,7 +74,8 @@ try {
   const account = await registration.json();
   const seed = { ...account.user, revision: account.user.revision + 1, schemaVersion: 4,
     ship: "goliath", inventory: { ships: ["goliath"], modules: ["shd_sg3nb02"], counts: { shd_sg3nb02: 11 } },
-    pilotSkills: { points: 10, disks: 0, resets: 0, spent: { shiphull01: 2 } },
+    // 10 points : les 6 échanges suivants coûtent 78+86+94+104+114+125 = 601 disques.
+    pilotSkills: { points: 10, disks: 661, resets: 0, spent: { shiphull01: 2 } },
     hangars: [{ id: "sync-hangar", active: true, shipId: "goliath", activeConfig: 1, lastMap: "1-1", lastPos: { x: 1500, y: 1500 },
       fits: { "1": { lasers: [], gens: Array(11).fill("shd_sg3nb02"), extras: [], shipMods: [] },
         "2": { lasers: [], gens: Array(11).fill("shd_sg3nb02"), extras: [], shipMods: [] } } }],
@@ -98,7 +99,7 @@ try {
   page.on("console", e => { if (e.type() === "error") consoleErrors.push(e.text()); });
   await page.route("**/*", async route => {
     const parsed = new URL(route.request().url());
-    if (parsed.origin === url && parsed.pathname === "/index.html") return route.continue();
+    if (parsed.origin === url && (parsed.pathname === "/index.html" || parsed.pathname === "/game")) return route.continue();
     if (parsed.origin !== url || parsed.pathname.startsWith("/api/")) return route.continue();
     try {
       const path = resolve(root, decodeURIComponent(parsed.pathname).replace(/^\/+/, "") || "index.html");
@@ -136,11 +137,11 @@ try {
   await page.evaluate(() => {
     window.__pilotSamples = [];
     window.addEventListener("click", event => {
-      if (!event.target.closest?.("#pilotBuyDisks")) return;
+      if (!event.target.closest?.("#pilotExchange")) return;
       window.__pilotStarted = performance.now(); window.__pilotTrace = [];
     }, true);
     window.addEventListener("click", event => {
-      if (!event.target.closest?.("#pilotBuyDisks")) return;
+      if (!event.target.closest?.("#pilotExchange")) return;
       const clickMs = performance.now() - window.__pilotStarted;
       const clickTrace = [...window.__pilotTrace];
       requestAnimationFrame(() => {
@@ -151,7 +152,7 @@ try {
   });
   for (let i = 0; i < 6; i++) {
     await page.evaluate(() => window.__pilotDirty());
-    await page.locator("#pilotBuyDisks").click();
+    await page.locator("#pilotExchange").click();
     await page.waitForFunction(count => window.__pilotSamples.length === count, i + 1);
     await page.waitForTimeout(100);
   }
@@ -163,14 +164,19 @@ try {
   }
   const persisted = (await (await fetch(url + "/api/me", { headers })).json()).user;
   assert.equal(persisted.pilotSkills.disks, 60);
-  assert.equal(persisted.credits, seed.credits + 6 * 12345 - 6 * 3_000_000);
+  assert.equal(persisted.pilotSkills.points, 16);
+  assert.equal(persisted.credits, seed.credits + 6 * 12345, "échange gratuit en crédits");
   assert.equal(persisted.ammo.x4, 9994);
   assert.equal(persisted.rockets.plt2026, 94);
   assert.deepEqual(errors, []);
   if (process.env.PILOT_PURCHASE_BASELINE !== "1") {
-    for (const sample of samples) assert.equal(sample.clickTrace.some(entry =>
-      ["saveProgressNow", "ensureUserShape", "getCurrentUserFull", "petShieldCapacity", "render"].includes(entry.name)), false,
-      "aucune sauvegarde compl?te, migration ou reconstruction d'inventaire au clic");
+    // L'échange ne touche que disques et points : chemin léger, comme
+    // l'ancien achat de disques.
+    for (const sample of samples) {
+      const heavy = sample.clickTrace.filter(entry =>
+        ["saveProgressNow", "ensureUserShape", "getCurrentUserFull", "petShieldCapacity", "render"].includes(entry.name)).map(entry => entry.name);
+      assert.deepEqual(heavy, [], "aucune sauvegarde complète, migration ou reconstruction d'inventaire au clic");
+    }
   }
   console.log(JSON.stringify({ baseline: process.env.PILOT_PURCHASE_BASELINE === "1", cpuThrottle: 4, hangars: 50, modules: 500,
     samples: process.env.PILOT_PURCHASE_TRACE === "1" ? samples : samples.map(({ clickMs, frameMs }) => ({ clickMs, frameMs })),

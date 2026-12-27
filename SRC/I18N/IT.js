@@ -5038,6 +5038,13 @@ export default {
     "Hangar :": "Hangar:",
     "ouvre Hangars & Équipement.": "apre Hangar ed equipaggiamento.",
     "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.": "I pulsanti compaiono solo nella base della tua compagnia: avvicinati all'edificio per cliccare.",
+    "Vous avez été détruit.": "Sei stato distrutto.",
+    "Vous avez été détruit par la [zone de radiation].": "Sei stato distrutto dalla [zona di radiazioni].",
+    "L'écran de mort indique la cause de ta destruction : le pilote ou le NPC qui t'a abattu, la zone de radiation, ou ta propre nébuleuse toxique / ton lien de bouclier.": "La schermata di morte indica la causa della tua distruzione: il pilota o l'NPC che ti ha abbattuto, la zona di radiazioni, o la tua stessa nebulosa tossica / collegamento scudo.",
+    "Vous avez été détruit par votre propre [nébuleuse toxique].": "Sei stato distrutto dalla tua stessa [nebulosa tossica].",
+    "Vous avez été détruit par votre propre [lien de bouclier].": "Sei stato distrutto dal tuo stesso [collegamento scudo].",
+    "Crédits insuffisants pour": "Crediti insufficienti per",
+    "portail": "portale",
   },
   patterns: {
     "Prochain saut dans {0}s": "Prossimo salto tra {0}s",
@@ -6144,5 +6151,7 @@ export default {
     "Vitesse maximum": "Velocità massima",
     "750, quels que soient le vaisseau, les générateurs, les améliorations, la formation et les designs. Les aptitudes et les techs de vitesse peuvent dépasser ce maximum ; le vaisseau police n'est pas concerné.": "750, qualunque siano la nave, i generatori, i potenziamenti, la formazione e i design. Le abilità e le tech di velocità possono superare questo massimo; la nave della polizia non è interessata.",
     "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser.": "Velocità massima: 750. Le abilità e le tech di velocità possono superarla.",
+    "Vous avez été tué par le pilote {0}.": "Sei stato ucciso dal pilota {0}.",
+    "Un {0} vous a éliminé.": "Un {0} ti ha eliminato.",
   },
 };

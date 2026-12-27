@@ -98,7 +98,7 @@ body:has(> #phoneControls:not([hidden])) [contenteditable="true"] {
 }
 /* Sur téléphone, la roue centrale remplace entièrement le dock PC et son
    bouton d'ouverture. Le dock ne revient que dans l'éditeur mobile. */
-body:not(.phoneDockEditorOpen):has(> #phoneControls:not([hidden])) #ammoBar {
+body:has(> #phoneControls:not([hidden])) #ammoBar {
   display:none !important;
 }
 #phoneControls {
@@ -449,24 +449,6 @@ body.phoneJoystickLayoutOpen .phoneActionDeleteBtn { display:block; }
   box-shadow:0 0 0 2px rgba(255,241,120,.45),0 0 16px #fff178;
   transform:translate(-50%,-50%) scale(1.18);
 }
-.phoneQuickEditBtn {
-  position:absolute;
-  left:calc(10px + env(safe-area-inset-left, 0px));
-  right:auto;
-  bottom:calc(8px + env(safe-area-inset-bottom, 0px));
-  z-index:5;
-  min-width:92px;
-  padding:8px 16px;
-  transform:none;
-  border:1px solid rgba(216,176,255,.9);
-  border-radius:999px;
-  color:#f8efff;
-  background:linear-gradient(#603a87,#321b4e);
-  box-shadow:0 3px 12px rgba(0,0,0,.65);
-  font-weight:900;
-  pointer-events:auto;
-  touch-action:manipulation;
-}
 /* Rangée bas-droite : "Déplacer" + "+" (même hauteur via stretch). */
 .phoneLayoutActions {
   position:absolute;
@@ -639,8 +621,7 @@ body.phoneJoystickLayoutOpen::before {
   background:rgba(0,0,0,.72);
   pointer-events:auto;
 }
-body.phoneJoystickLayoutOpen #settingsWindow,
-body.phoneDockEditorOpen #settingsWindow {
+body.phoneJoystickLayoutOpen #settingsWindow {
   z-index:2147483646 !important;
   visibility:visible !important;
   pointer-events:auto !important;
@@ -673,7 +654,6 @@ body.phoneJoystickLayoutOpen .phoneJoystickResetBtn { display:block; }
   background:linear-gradient(135deg,rgba(220,30,50,.55),rgba(130,10,25,.55));
   box-shadow:inset 0 0 0 1px rgba(255,255,255,.06), 0 0 14px rgba(255,60,80,.3);
 }
-body.phoneDockEditorOpen .phoneTargetModeBtn { visibility:hidden; }
 /* Mode Déplacer : le bouton PVP / PVE laisse la place à la rangée rouge. */
 body.phoneJoystickLayoutOpen .phoneTargetModeBtn { display:none; }
 /* Placement d'un bouton ajouté : consigne en haut + bouton en surbrillance. */
@@ -723,10 +703,7 @@ body.phoneJoystickLayoutOpen .phoneJoystick {
   box-shadow:0 0 0 3px rgba(255,241,120,.35),0 0 22px rgba(255,241,120,.6);
 }
 body.phoneJoystickLayoutOpen .phoneJoystick.layoutDragging { cursor:grabbing; }
-body.phoneJoystickLayoutOpen .phoneQuickEditBtn { display:none; }
-body.phoneJoystickLayoutOpen .phoneActionTray,
-body.phoneDockEditorOpen .phoneActionLauncher,
-body.phoneDockEditorOpen .phoneActionTray { visibility:hidden; }
+body.phoneJoystickLayoutOpen .phoneActionTray { visibility:hidden; }
 body.phoneJoystickLayoutOpen .phoneActionLauncher { visibility:visible; z-index:8; }
 body.phoneJoystickLayoutOpen .phoneActionLauncher button {
   border-color:#fff178;
@@ -734,16 +711,16 @@ body.phoneJoystickLayoutOpen .phoneActionLauncher button {
   cursor:grab;
 }
 body.phoneJoystickLayoutOpen .phoneActionLauncher button.layoutDragging { cursor:grabbing; }
-body.phoneJoystickLayoutOpen #gameWindowDock,
-body.phoneDockEditorOpen #gameWindowDock { z-index:100102 !important; }
-body.phoneJoystickLayoutOpen #gameWindowDock > :not(.sessionDockMenu):not(#btnSettingsHub),
-body.phoneDockEditorOpen #gameWindowDock > :not(.sessionDockMenu):not(#btnSettingsHub) { visibility:hidden !important; }
+body.phoneJoystickLayoutOpen #gameWindowDock { z-index:100102 !important; }
+body.phoneJoystickLayoutOpen #gameWindowDock > :not(.sessionDockMenu):not(#btnSettingsHub) { visibility:hidden !important; }
 body.phoneJoystickLayoutOpen #gameWindowDock #btnSettingsHub,
-body.phoneJoystickLayoutOpen #gameWindowDock .sessionDockMenu,
-body.phoneDockEditorOpen #gameWindowDock #btnSettingsHub,
-body.phoneDockEditorOpen #gameWindowDock .sessionDockMenu { visibility:visible !important; }
-body.phoneJoystickLayoutOpen #sessionMenu > :not(#btnLogout),
-body.phoneDockEditorOpen #sessionMenu > :not(#btnLogout) { display:none !important; }
+body.phoneJoystickLayoutOpen #gameWindowDock .sessionDockMenu { visibility:visible !important; }
+/* Icônes masquées : la bande transparente du dock (toute la largeur) ne doit
+   pas capter les appuis destinés aux boutons et joysticks dessous. */
+body.phoneJoystickLayoutOpen #gameWindowDock { pointer-events:none !important; }
+body.phoneJoystickLayoutOpen #gameWindowDock #btnSettingsHub,
+body.phoneJoystickLayoutOpen #gameWindowDock .sessionDockMenu { pointer-events:auto !important; }
+body.phoneJoystickLayoutOpen #sessionMenu > :not(#btnLogout) { display:none !important; }
 #settingsWindow .phoneOnlySettingsBtn { display:none; }
 body.phoneModeOn #settingsWindow .phoneOnlySettingsBtn { display:block; }
 .phoneJoystickKnob {
@@ -804,75 +781,6 @@ body.phoneModeOn #settingsWindow .phoneOnlySettingsBtn { display:block; }
 @media (max-height:500px) {
   .phoneJoystick { width:112px; height:112px; bottom:calc(34px + env(safe-area-inset-bottom, 0px)); }
   .phoneJoystickQuick { width:190px; height:190px; bottom:calc(42px + env(safe-area-inset-bottom, 0px)); }
-  .phoneQuickEditBtn { bottom:calc(8px + env(safe-area-inset-bottom, 0px)); }
-}
-body.phoneDockEditorOpen #ammoBar {
-  position:fixed !important;
-  left:50% !important;
-  right:auto !important;
-  top:auto !important;
-  bottom:calc(350px + env(safe-area-inset-bottom, 0px)) !important;
-  width:min(540px,calc(80vw - 12px)) !important;
-  max-width:calc(80vw - 12px) !important;
-  height:auto !important;
-  z-index:100101 !important;
-  padding:5px !important;
-  overflow:visible !important;
-  transform:translateX(-50%) scale(1.25) !important;
-  transform-origin:center bottom !important;
-  border-color:transparent !important;
-  background:transparent !important;
-  box-shadow:none !important;
-}
-body.phoneDockEditorOpen #ammoBar .actionSlots {
-  width:100% !important;
-  grid-template-columns:repeat(auto-fill,46px) !important;
-  grid-template-rows:none !important;
-  justify-content:center !important;
-}
-body.phoneDockEditorOpen::before {
-  content:"";
-  position:fixed;
-  inset:0;
-  z-index:100000;
-  background:rgba(0,0,0,.68);
-  pointer-events:none;
-}
-body.phoneDockEditorOpen #ammoBar .actionPalette {
-  width:100% !important;
-  max-width:100% !important;
-  max-height:none !important;
-  overflow:visible !important;
-}
-body.phoneDockEditorOpen #ammoBar .actionPaletteItems,
-body.phoneDockEditorOpen #ammoBar .actionPalette nav {
-  flex-wrap:wrap !important;
-  justify-content:center !important;
-}
-body.phoneDockEditorOpen #phoneControls { z-index:100101; opacity:1; }
-body.phoneDockEditorOpen .phoneJoystick,
-body.phoneDockEditorOpen .phoneJoystickLayoutBtn { visibility:hidden; }
-body.phoneDockEditorOpen .phoneQuickEditBtn { pointer-events:auto; }
-.phoneDockSave {
-  position:absolute;
-  right:0;
-  top:calc(100% + 6px);
-  z-index:5;
-  display:none !important;
-  margin:0;
-  padding:8px 10px;
-  border:1px solid #76f6bd;
-  border-radius:10px;
-  color:#04140e;
-  background:#76f6bd;
-  font-weight:900;
-}
-@media (max-height:500px) {
-  body.phoneDockEditorOpen #ammoBar { bottom:calc(285px + env(safe-area-inset-bottom, 0px)) !important; }
-}
-body.phoneDockEditorOpen #ammoBar .phoneEditorSelected {
-  outline:3px solid #ffd36b !important;
-  box-shadow:0 0 18px rgba(255,211,107,.75) !important;
 }
 #hud {
   position:fixed;
@@ -10013,10 +9921,16 @@ body.orbitNoFade #gameWindowDock, body.orbitNoFade #ammoBar, body.orbitNoFade .g
   border-color:rgba(255,255,255,.12);
   background:rgba(255,255,255,.06);
 }
+/* Écran de mort : logo en haut, cause au centre, réparations collées en bas
+   (même marge que le logo). */
 #respawnOverlay .respawnModal {
-  display:grid;
-  gap:12px;
-  justify-items:center;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:10px;
+  width:min(980px, calc(100vw - 24px));
+  padding:24px 18px 16px;
+  box-sizing:border-box;
 }
 #respawnOverlay {
   z-index:2147483000 !important;
@@ -10034,29 +9948,40 @@ body.orbitNoFade #gameWindowDock, body.orbitNoFade #ammoBar, body.orbitNoFade .g
   pointer-events:auto !important;
   touch-action:manipulation;
 }
-#respawnOverlay .respawnHeader {
-  display:grid;
-  justify-items:center;
-  gap:6px;
-  text-align:center;
-}
 #respawnOverlay .respawnLogo {
-  width:min(220px, 60%);
+  flex:0 0 auto;
+  width:min(200px, 50%);
   height:auto;
   image-rendering:auto;
   filter:drop-shadow(0 0 18px rgba(0,217,255,.25));
 }
-#respawnOverlay .respawnHeaderTxt h2 {
-  margin:0;
-  color:var(--accent);
-  font-size:18px;
-  font-weight:1000;
-  letter-spacing:.04em;
+#respawnOverlay .respawnCenter {
+  flex:1 1 auto;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  padding:34px 0 30px;
+  text-align:center;
 }
-#respawnOverlay .respawnHeaderTxt p {
+#respawnOverlay #respawnCause {
   margin:0;
-  color:var(--muted);
-  font-size:12px;
+  color:#eaffff;
+  font-size:26px !important; /* .modal h2 impose 11px !important */
+  font-weight:800;
+  letter-spacing:.02em;
+  line-height:1.3;
+  text-shadow:0 0 14px rgba(0,217,255,.25);
+}
+/* La cause (pilote, NPC, radiations) en cyan. */
+#respawnOverlay #respawnCause .respawnReason {
+  color:#00e5ff;
+  text-shadow:0 0 16px rgba(0,229,255,.55);
+}
+#respawnOverlay .respawnChoices {
+  flex:0 0 auto;
+  width:100%;
 }
 #respawnOverlay .respawnPrice {
   color:#ffd76a;
@@ -10066,6 +9991,9 @@ body.orbitNoFade #gameWindowDock, body.orbitNoFade #ammoBar, body.orbitNoFade .g
 }
 #respawnOverlay .respawnPrice.free {
   color:#7dffb0;
+}
+#respawnOverlay .respawnCd:empty {
+  display:none;
 }
 #respawnOverlay .respawnCd {
   min-height:14px;
@@ -10078,6 +10006,9 @@ body.orbitNoFade #gameWindowDock, body.orbitNoFade #ammoBar, body.orbitNoFade .g
   font-size:11px;
   text-align:center;
   line-height:1.4;
+}
+#respawnOverlay .respawnHint:empty {
+  display:none;
 }
 #respawnOverlay .respawnDisabled {
   opacity:.75;
@@ -10094,6 +10025,10 @@ body.orbitNoFade #gameWindowDock, body.orbitNoFade #ammoBar, body.orbitNoFade .g
   justify-items:center;
   gap:8px;
   text-align:center;
+}
+/* Pas de vide sous les réparations (le padding en ligne fait 14 px). */
+#respawnOverlay .respawnChoices .shopItem {
+  padding:10px 14px 0 !important;
 }
 #respawnOverlay .shopItem h4 {
   margin:0;

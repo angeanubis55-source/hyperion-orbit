@@ -10,8 +10,8 @@ import { createServer } from "node:net";
 import { basename, dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium } from "playwright-core";
-import { GALAXY_GATE_DEFINITIONS, KRONOS_PARTS_BY_GATE } from '../SRC/CORE/GALAXY_GATES.js';
-import { GALAXY_GATE_DRONE_DESIGN_DROPS, galaxyGateDroneDesignRewardMessage } from '../SRC/CORE/GALAXY_GATES.js';
+import { GALAXY_GATE_DEFINITIONS, KRONOS_PARTS_BY_GATE, applyGalaxyGateRewardEvent, rollGalaxyGateResourceRewards } from '../SRC/CORE/GALAXY_GATES.js';
+import { GALAXY_GATE_DRONE_DESIGN_DROPS, GALAXY_GATE_EQUIPMENT_DROPS, galaxyGateDroneDesignRewardMessage, galaxyGateEquipmentRewardMessage } from '../SRC/CORE/GALAXY_GATES.js';
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const temporary = await mkdtemp(join(tmpdir(), "orbit-gg-audit-"));
@@ -63,7 +63,7 @@ try {
   page.on("pageerror", e => errors.push(e.message));
   await page.route("**/*", async route => {
     const parsed = new URL(route.request().url());
-    if (parsed.origin !== url || parsed.pathname === "/index.html" || parsed.pathname.startsWith("/api/")) return route.continue();
+    if (parsed.origin !== url || parsed.pathname === "/index.html" || parsed.pathname === "/game" || parsed.pathname.startsWith("/api/")) return route.continue();
     try {
       const path = resolve(root, decodeURIComponent(parsed.pathname).replace(/^\/+/, ""));
       assert.ok(path.startsWith(root + sep));
@@ -99,11 +99,15 @@ try {
             account.user = user;
             await flushNetUser();
           },
-          spin(roll) {
+          async spin(roll) {
+            // Spin confirmé par le serveur : attendre la fin de la file
+            // (classe is-spinning retirée) avant de lire l'état.
             const previousRandom = Math.random;
             Math.random = () => roll;
-            try { document.getElementById('ggSpinBtn').click(); }
+            const button = document.getElementById('ggSpinBtn');
+            try { button.click(); }
             finally { Math.random = previousRandom; }
+            for (let i = 0; i < 400 && button.classList.contains('is-spinning'); i++) await new Promise(done => setTimeout(done, 25));
             return { selected: selectedGalaxyGateId,
               tab: document.querySelector('[data-gg-gate].active')?.dataset.ggGate,
               state: structuredClone(account.user.galaxyGates) };
@@ -190,6 +194,9 @@ try {
         };` + source.slice(end);
         body = body.replace('function scheduleGalaxyGateCompletion(gateId, completion) {',
           'function scheduleGalaxyGateCompletion(gateId, completion) { const setTimeout = (callback, delay) => window.__ggAudit.timers.push({ callback, delay }); const showNotificationGroup = (messages, ...args) => { window.__ggAudit.rewardMessages = [...messages]; return window.__ggAudit.notify(messages, ...args); };');
+        // Les messages de fin sont émis par la remise de la récompense.
+        body = body.replace('function grantGalaxyGateCompletionReward(gateId, completion) {',
+          'function grantGalaxyGateCompletionReward(gateId, completion) { const showNotificationGroup = (messages, ...args) => { window.__ggAudit.rewardMessages = [...messages]; return window.__ggAudit.notify(messages, ...args); };');
         body = body.replace('completeCurrentUserGalaxyGate(currentGateId, account.user, { deferReward: true })',
           'completeCurrentUserGalaxyGate(currentGateId, account.user, { deferReward: true, rng: () => window.__ggAudit.designRoll })');
       }
@@ -232,7 +239,7 @@ try {
       const rewards = document.querySelector('.ggPreviewTop').getBoundingClientRect();
       const multiplier = document.getElementById('ggMultiplierBtn').getBoundingClientRect();
       return {
-        controlsHidden: [...controls.querySelectorAll('label, select, button')].every(node => getComputedStyle(node).display === 'none'),
+        controlsHidden: [...controls.querySelectorAll('label, select, button')].every(node => !node.checkVisibility()),
         countersVisible: getComputedStyle(panel).display === 'grid',
         rows: [...panel.children].map(row => ({ text: row.textContent, x: row.getBoundingClientRect().x,
           y: row.getBoundingClientRect().y })),
@@ -240,7 +247,8 @@ try {
         statsBottom: stats.bottom, countersTop: bounds.top,
         statsOverlapCounters: stats.bottom > bounds.top && stats.top < bounds.bottom,
         countersOverflow: bounds.bottom > panel.parentElement.getBoundingClientRect().bottom,
-        headerOverlaps: rewards.right > multiplier.left,
+        // Kronos : multiplicateur masqué (aucune boîte), donc rien à recouvrir.
+        headerOverlaps: document.getElementById('ggMultiplierBtn').checkVisibility() && rewards.right > multiplier.left,
         separator: getComputedStyle(controls).borderTopWidth,
         geometry: Object.fromEntries(['.ggBuiltLine', '.ggDetailsBottom', '#ggSpinControls', '#ggPortalImage', '#galaxyGateWindow'].map(selector => {
           const rect = document.querySelector(selector).getBoundingClientRect();
@@ -259,6 +267,11 @@ try {
     assert.equal(layout.headerOverlaps, false, 'le multiplicateur ne recouvre pas les recompenses NPC');
     assert.equal(layout.separator, '1px', 'le separateur du bloc de spin est conserve');
     for (const [selector, bounds] of Object.entries(reference)) for (const key of ['x', 'y', 'width', 'height']) {
+      // Kronos : « GG construite » remontée exprès (multiplicateur masqué).
+      if (selector === '.ggBuiltLine' && key === 'y') continue;
+      // Image du portail : échelle et recentrage propres à chaque art
+      // (normalizeGgPortalImage) : sa boîte varie d'une GG à l'autre.
+      if (selector === '#ggPortalImage') continue;
       assert.ok(Math.abs(layout.geometry[selector][key] - bounds[key]) < 1, `${width}px ${selector} ${key} : meme disposition que les autres GG (${layout.geometry[selector][key]} vs ${bounds[key]})`);
     }
   }
@@ -323,20 +336,29 @@ try {
         document.querySelector(`[data-gg-gate="${id}"]`).click();
         document.getElementById('ggSpinCount').value = '1';
       }, id);
+      let energyBefore = 10;
       for (let spin = 1; spin <= 2; spin++) {
         const spun = await page.evaluate(roll => window.__ggAudit.spin(roll), roll);
         assert.equal(spun.selected, id, `${id} : selection au spin ${spin}, tirage ${roll}`);
         assert.equal(spun.tab, id, `${id} : onglet toujours actif`);
         assert.equal(spun.state.lastOpenedGate, id, `${id} : selection memorisee`);
         assert.equal(spun.state.history.at(-1).gate, id, `${id} : spin de la bonne roue`);
-        assert.equal(spun.state.energy, 10 - spin, 'un seul spin par clic');
+        // Tirage serveur : un spin peut rendre de l'énergie.
+        const last = spun.state.history.at(-1);
+        assert.equal(last.spins, 1, 'un seul spin par clic');
+        assert.equal(spun.state.energy, energyBefore - 1 + (Number(last.rewards?.energy) || 0), 'un seul spin par clic');
+        energyBefore = spun.state.energy;
       }
-      await page.evaluate(async () => {
+      await page.evaluate(async id => {
         const net = await import('/SRC/CORE/ACCOUNT_NET.js');
         await net.flushNetUser();
-        for (let i = 0; i < 10 && net.netHasPendingSave(); i++) await net.flushNetUser();
-        if (net.netHasPendingSave()) throw new Error('Sauvegarde spin non confirmee');
-      });
+        // Spins encore en file côté serveur : laisser leurs réponses arriver.
+        for (let i = 0; i < 40 && net.netHasPendingSave(); i++) {
+          await new Promise(done => setTimeout(done, 50));
+          await net.flushNetUser();
+        }
+        if (net.netHasPendingSave()) throw new Error('Sauvegarde spin non confirmee : ' + id);
+      }, id);
       const stored = (await (await fetch(url + '/api/me', { headers: { Authorization: `Bearer ${account.token}` } })).json()).user;
       assert.equal(stored.galaxyGates.lastOpenedGate, id, `${id} : selection sauvegardee serveur`);
       spinResults.push({ id, roll });
@@ -374,36 +396,52 @@ try {
     assert.deepEqual(killed.materials, spawned.materials, id + ': materiaux attendus avec les autres recompenses');
     assert.deepEqual(killed.designs, spawned.designs, id + ': CPU attendu avec les autres recompenses');
     const finished = await page.evaluate(() => window.__ggAudit.finish());
-    const xenomit = GALAXY_GATE_DEFINITIONS[id].completion.credits / 40000;
+    // Xénomit fixé par GG (completion.xenomit), éventuellement multiplié.
+    const xenoBase = Number(GALAXY_GATE_DEFINITIONS[id].completion.xenomit) || 0;
     assert.equal(finished.map, '1-1', id + ': retour effectif a la base');
     assert.equal(finished.pending, false, id + ': verrou libere sur la nouvelle carte');
     assert.equal(finished.gates.completed[id], count, id + ': pas de double validation');
-    assert.equal(finished.xenomit, killed.xenomit + xenomit, id + ': Xenomit proportionnel aux credits dans la soute');
-    const energy = GALAXY_GATE_DEFINITIONS[id].completion.energy || 0;
+    const xenomit = finished.xenomit - killed.xenomit;
+    assert.ok(xenoBase === 0 ? xenomit === 0 : xenomit >= xenoBase && xenomit % xenoBase === 0,
+      `${id}: Xenomit de la GG dans la soute (${xenomit} pour ${xenoBase} de base)`);
+    // Événement de récompenses (×2 le dimanche) : mêmes règles que le jeu.
+    const eventMult = Number(applyGalaxyGateRewardEvent({ xenomit: 1 }, id).xenomit) || 1;
+    const energy = (GALAXY_GATE_DEFINITIONS[id].completion.energy || 0) * eventMult;
     assert.equal(finished.energy, killed.energy + energy, id + ': gain energie');
     assert.deepEqual(finished.energyPhase, { delay: 3000, before: killed.energy, after: killed.energy + energy });
-    assert.deepEqual(finished.rewardMessages.filter(message => message.includes('énergies Galaxy')),
-      energy ? [`Vous avez reçu ${energy} énergies Galaxy`] : [], 'gain energie annonce une fois');
-    if (energy) assert.ok((await page.locator('#ggRewards').textContent()).includes(`${energy} énergies Galaxy`));
+    // Montants formatés « 1 000 » : comparés sans espaces.
+    const noSpace = text => String(text).replace(/\s/g, '');
+    assert.deepEqual(finished.rewardMessages.filter(message => message.includes('énergies Galaxy')).map(noSpace),
+      energy ? [noSpace(`Vous avez reçu ${energy} énergies Galaxy`)] : [], 'gain energie annonce une fois');
+    if (energy) assert.ok(noSpace(await page.locator('#ggRewards').textContent()).includes(noSpace(`${energy} énergies Galaxy`)));
     assert.deepEqual(finished.rewardPhase, { delay: 3000, before: killed.xenomit, after: killed.xenomit + xenomit },
       id + ': gain au moment de la recompense');
-    assert.ok((await page.locator('#ggRewards').textContent()).replace(/\s/g, '').includes(`${xenomit}Xénomit`),
-      'montant proportionnel visible dans les recompenses de la gate');
+    // Sans Xénomit (Epsilon, Zeta…), la ligne n'est pas affichée.
+    if (xenomit > 0) assert.ok((await page.locator('#ggRewards').textContent()).replace(/\s/g, '').includes(`${xenomit}Xénomit`),
+      'montant de Xenomit visible dans les recompenses de la gate');
     const stored = (await (await fetch(url + '/api/me', { headers: { Authorization: `Bearer ${account.token}` } })).json()).user;
     assert.equal(stored.galaxyGates.completed[id], count, id + ': fin persistante sur le serveur');
     assert.equal(stored.galaxyGates.energy, finished.energy, id + ': energies sauvegardees serveur');
-    const equipmentAmount = id === 'epsilon' && bossFirst ? 1 : 0;
+    // Objet à tirage : « 50% label », ou pendant l'événement « 50% 1x label 2x label ».
+    const dropShown = async (pct, label) => {
+      const text = await page.locator('#ggRewards').textContent();
+      return eventMult > 1 ? text.includes(`${pct}%`) && text.includes(`${eventMult}x ${label}`) : text.includes(`${pct}% ${label}`);
+    };
+    const equipmentAmount = id === 'epsilon' && bossFirst ? eventMult : 0;
     assert.equal(finished.anchorlock, killed.anchorlock + equipmentAmount, id + ': un Anchorlock sur un tirage gagne');
     assert.equal(Number(stored.inventory.counts.laser_lf5al) || 0, finished.anchorlock, 'laser sauvegarde serveur');
     assert.deepEqual(finished.equipmentPhase, { delay: 3000, before: killed.anchorlock, after: killed.anchorlock + equipmentAmount });
-    assert.deepEqual(finished.rewardMessages.filter(message => message.includes('Anchorlock') || message === 'Aucun équipement reçu'),
-      id === 'epsilon' ? [equipmentAmount ? '1x LF-5 Anchorlock reçu' : 'Aucun équipement reçu'] : []);
-    if (id === 'epsilon') assert.ok((await page.locator('#ggRewards').textContent()).includes('50% LF-5 Anchorlock'));
+    // Tirage d'équipement de la GG (table du jeu : Epsilon LF-5, Kappa LF-4…).
+    const equipDrop = GALAXY_GATE_EQUIPMENT_DROPS[id];
+    const equipMessage = equipDrop ? galaxyGateEquipmentRewardMessage({ itemId: equipDrop.itemId, amount: bossFirst ? eventMult : 0 }) : null;
+    assert.deepEqual(finished.rewardMessages.filter(message => /LF-\d/.test(message) || message === 'Aucun équipement reçu'),
+      equipMessage ? [equipMessage] : [], id + ': tirage d\'equipement annonce une fois');
+    if (id === 'epsilon') assert.ok(await dropShown(50, 'LF-5 Anchorlock'), 'Anchorlock visible dans la gate');
     assert.equal(stored.inventory.resources.xenomit, finished.xenomit, id + ': Xenomit sauvegarde serveur');
     assert.deepEqual(finished.materialPhase, { before: killed.materials, after: finished.materials });
     assert.deepEqual(finished.designPhase, { before: killed.designs, after: finished.designs });
     const drop = GALAXY_GATE_DRONE_DESIGN_DROPS[id];
-    const amount = drop && (bossFirst || drop.chance === 1) ? 1 : 0;
+    const amount = drop && (bossFirst || drop.chance === 1) ? eventMult : 0;
     for (const [itemId, before] of Object.entries(killed.designs)) {
       assert.equal(finished.designs[itemId], before + (drop?.itemId === itemId ? amount : 0));
       assert.equal(Number(stored.inventory.counts[itemId]) || 0, finished.designs[itemId], itemId + ': CPU sauvegarde serveur');
@@ -411,14 +449,24 @@ try {
     const expectedDesignMessage = drop ? galaxyGateDroneDesignRewardMessage({ itemId: drop.itemId, amount }) : null;
     const designMessages = finished.rewardMessages.filter(message => message.includes('Design de drones'));
     assert.deepEqual(designMessages, expectedDesignMessage ? [expectedDesignMessage] : [], 'resultat du tirage annonce exactement une fois');
-    if (drop) assert.ok((await page.locator('#ggRewards').textContent()).includes(`${Math.round(drop.chance * 100)}% Design de drones ( ${drop.itemId.replace('drone_design_', '')} )`));
+    // Pourcentage au format de la fenêtre : 37,5 % pour 0.375.
+    if (drop) assert.ok(await dropShown(`${+(drop.chance * 100).toFixed(1)}`.replace('.', ','), `Design de drones ( ${drop.itemId.replace('drone_design_', '')} )`), 'design visible dans la gate');
     for (const [material, label] of [['kyhalon', 'Kyhalon'], ['tetrathrin', 'Tetrathrin'], ['bifenon', 'Bifenon'], ['schism', 'Schism'], ['diametrion', 'Diamétrion']]) {
       const gained = finished.materials[material] - killed.materials[material];
-      const creditsPerUnit = material === 'schism' ? 10000000 : material === 'diametrion' ? 2000000 : 1000000;
-      const expected = Math.floor(GALAXY_GATE_DEFINITIONS[id].completion.credits / creditsPerUnit);
-      assert.equal(gained, expected, `${id} : ${material} proportionnel aux credits`);
+      // Fourchettes de la GG tirées avec le même aléa que la fin de gate
+      // (0 si gagné, 0.99 sinon), puis événement de récompenses éventuel.
+      const roll = bossFirst ? 0 : 0.99;
+      const completion = GALAXY_GATE_DEFINITIONS[id].completion;
+      const expected = Number(applyGalaxyGateRewardEvent({ ...completion, resources: rollGalaxyGateResourceRewards(completion.resources, () => roll) }, id)
+        .resources[material]) || 0;
+      assert.equal(gained, expected, `${id} : ${material} de la recompense de fin`);
       assert.equal(stored.inventory.resources[material], finished.materials[material], `${id} : ${material} sauvegarde serveur`);
-      assert.ok((await page.locator('#ggRewards').textContent()).includes(expected + ' ' + label), `${material} visible dans la gate`);
+      // La fenêtre affiche la fourchette (ou la quantité fixe) de la GG.
+      const shown = applyGalaxyGateRewardEvent(completion, id).resources[material];
+      if (shown != null) {
+        const text = Array.isArray(shown) ? `${shown[0]}–${shown[1]}` : String(shown);
+        assert.ok((await page.locator('#ggRewards').textContent()).includes(text + ' ' + label), `${material} visible dans la gate (${text})`);
+      }
     }
     results.push({ id, bossFirst, wave: spawned.wave, npc: spawned.enemies.length, completed: count });
   }

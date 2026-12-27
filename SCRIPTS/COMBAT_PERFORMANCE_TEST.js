@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { formatInteger } from "../SRC/CORE/NUMBER_FORMAT.js";
+import { netSalvoPlan } from "../SRC/CORE/NET_SALVO.js";
 import { REFINERY_RECIPES, getRefineryRecipe, refineOreOutput } from "../SRC/DATA/RESOURCES.js";
 import { guidedChaseSpeed } from "../COMBAT/PROJECTILES.js";
 import { damageEnemyLayers } from "../COMBAT/COMBAT_RULES.js";
@@ -79,6 +80,7 @@ function engineConst(name, source = engine) {
 function salvoHarness({ ammo = 'x4', stock = 100, pair = false } = {}) {
   const target = { id: 'target', x: 200, y: 0, hp: 1000000, r: 18 };
   const packets = [], consumption = [];
+  const clock = { t: 0 };
   const noop = () => {}, one = () => 1;
   const context = vm.createContext({
     player: { x: 0, y: 0, r: 30, hp: 100000, dead: false, altShot: pair,
@@ -99,7 +101,7 @@ function salvoHarness({ ammo = 'x4', stock = 100, pair = false } = {}) {
     getEnemyById: id => id === target.id && target.hp > 0 ? target : null,
     dist2: (ax, ay, bx, by) => (ax - bx) ** 2 + (ay - by) ** 2,
     bulletLifeForRange: () => 1, addCappedProjectile: (list, bullet) => list.push(bullet),
-    sendShotEvent: packet => packets.push(packet),
+    sendShotEvent: packet => packets.push(Object.defineProperty(packet, SHOT_AT, { value: clock.t })),
     noteNetConsumption: (field, key, count) => consumption.push({ field, key, count }),
     playerBoosterMults: () => ({ dmg: 1, hit: 0 }),
     playerPilotMults: () => ({ alienDmg: 1, laserHit: 0 }), playerUpgradeMults: () => ({ laser: 1 }),
@@ -116,10 +118,12 @@ function salvoHarness({ ammo = 'x4', stock = 100, pair = false } = {}) {
   });
   // Load the actual firing, selection, queue and emission paths together.
   vm.runInContext('const isRsbLike = key => key === "x6" || key === "rcb";\n'
+    + 'let salvoPartCollector = null;\nconst NET_SALVO_MAX_PARTS = 16;\n'
     + ['LASER_FLIGHT_TIME', 'ABSORBER_FLIGHT_TIME', 'RSB_SHOT_SPEED_MULT', 'PLAYER_SALVO_FLASHES', 'SAB_RAY_DELAYS']
       .map(name => engineConst(name)).join('\n') + '\n'
     + ['formationFireRateMult', 'formationBulletSpeedMult', 'laserShotSpeed', 'ammoShotSpeedMult',
-      'decoyShotSpeed', 'decoyShotLife', 'salvoShotCount', 'sabRayDelays', 'retintPendingSalvo',
+      'decoyShotSpeed', 'decoyShotLife', 'salvoShotCount', 'sabRayDelays', 'retintSalvoList', 'retintPendingSalvo',
+      'encodeSalvoParts', 'beginSalvoPlan', 'endSalvoPlan',
       'rsbLikeCooldown', 'ammoCount', 'setAmmo', 'consumeAmmo', 'countPlayerLasers',
       'resolveAmmoMult', 'isBlacklightTargetType', 'laserFitVsExtra', 'laserFitUnstableDelta', 'laserFitOverdrive',
       'clearPendingSalvo', 'scheduleSalvoPart', 'spawnScheduledSalvo', 'spawnSalvoDecoy',
@@ -128,7 +132,40 @@ function salvoHarness({ ammo = 'x4', stock = 100, pair = false } = {}) {
     ].map(name => name === 'tryFireOnce'
       ? engine.slice(engine.indexOf('function tryFireOnce('), engine.indexOf('\nlet isZoneMap'))
       : engineFunction(name)).join('\n'), context);
-  return { context, target, packets, consumption };
+  // Horloge de la scene : date chaque message pour rejouer la salve chez un allie.
+  const tick = context.tickPendingSalvo;
+  context.tickPendingSalvo = dt => { tick(dt); clock.t += dt; };
+  return { context, target, packets, consumption, ally: () => allyView(packets, context) };
+}
+
+// Ce que voit un allie : chaque vrai tir + les faux tirs de son plan (sp),
+// rejoues a leur date ; rt reteinte et sc arrete ceux encore en attente
+// (meme regle que le moteur, retintSalvoList).
+const SHOT_AT = Symbol('shotAt');
+function allyView(packets, c) {
+  const flashes = [], pending = [];
+  const flush = until => {
+    pending.sort((a, b) => a.fireAt - b.fireAt);
+    while (pending.length && pending[0].fireAt <= until + 1e-6) {
+      const e = pending.shift();
+      const key = e.forceKey || e.key;
+      flashes.push({ key, n: e.n, sab: e.sabReverse === true && (key === 'sab' || key === 'cbo'), v: e.v });
+    }
+  };
+  for (const p of packets) {
+    const at = p[SHOT_AT] ?? 0;
+    flush(at);
+    if (p.rt) { c.retintSalvoList(pending, String(p.rt).toLowerCase()); continue; }
+    if (p.sc) { pending.length = 0; continue; }
+    if (p.po !== 1) flashes.push({ key: p.key, n: p.n, sab: p.sab === true, v: p.v });
+    for (const part of p.sp || []) {
+      const explicit = typeof part[2] === 'string' && part[2] ? part[2] : '';
+      pending.push({ fireAt: at + part[0] / 1000, key: explicit || p.key, forceKey: explicit || undefined,
+        sabReverse: part.length > 3 ? part[3] === 1 : p.sab === true, n: part[1], v: p.v });
+    }
+  }
+  flush(Infinity);
+  return flashes;
 }
 
 test('JPC protege : aucun laser, faux tir ou roquette, et arret immediat au portail', () => {
@@ -165,13 +202,14 @@ test('JPC protege : aucun laser, faux tir ou roquette, et arret immediat au port
   assert.equal(c.Target.get(), target);
   assert.equal(c.bullets.length, before.bullets);
   assert.equal(consumption.length, before.consumption);
-  assert.equal(packets.length, before.packets);
+  // Seul l'arret de salve (sc) part : les allies coupent leurs faux tirs.
+  assert.ok(packets.slice(before.packets).every(p => p.sc === 1 && !p.key));
 });
 
 for (const burst of ['x6', 'rcb']) {
   for (const pair of [false, true]) {
     test(`${burst} : x4 -> rafale -> x4 : la rafale remplace les faux x4 et se termine (paire=${pair})`, () => {
-      const { context: c, packets, consumption } = salvoHarness({ pair });
+      const { context: c, packets, consumption, ally } = salvoHarness({ pair });
       c.startAttack('x4');
       c.tickPendingSalvo(0.21);
       c.startAttack(burst);
@@ -182,10 +220,12 @@ for (const burst of ['x6', 'rcb']) {
       c.startAttack('x4');
       assert.ok(shotsInFlight.every(b => b.key === burst), 'les lasers en vol restent inchanges');
       c.tickPendingSalvo(2);
-      const events = packets.filter(p => p.v === burstId);
+      const seen = ally();
+      const events = seen.filter(p => p.v === burstId);
       assert.equal(events.length, 12, 'la rafale rapide se termine entierement');
       assert.ok(events.every(p => p.key === burst), 'la munition reseau reste celle du depart');
-      assert.equal(packets.filter(p => p.key === 'x4').length, 2, 'les faux x4 en attente laissent la place a la rafale');
+      assert.equal(seen.filter(p => p.key === 'x4').length, 2, 'les faux x4 en attente laissent la place a la rafale');
+      assert.equal(packets.filter(p => p.v === burstId).length, 1, 'la rafale part en un seul message');
       assert.equal(c.bullets.filter(b => b.volleyId === burstId).reduce((sum, b) => sum + b.dmg, 0),
         1000 * AMMO[burst].mult);
       assert.deepEqual(consumption, [{ field: 'ammo', key: 'x4', count: 2 },
@@ -198,24 +238,26 @@ for (const burst of ['x6', 'rcb']) {
     });
   }
   test(`${burst} : un switch pendant le cooldown ne coupe aucune rafale deja lancee`, () => {
-    const { context: c, packets } = salvoHarness({ ammo: burst });
+    const { context: c, packets, ally } = salvoHarness({ ammo: burst });
     c.startAttack(burst); c.startAttack('x4');
     const burstId = packets[0].v;
     c.startAttack(burst);
     c.tickPendingSalvo(2);
-    assert.equal(packets.filter(p => p.v === burstId).length, 12);
-    assert.ok(packets.filter(p => p.v === burstId).every(p => p.key === burst));
+    const seen = ally();
+    assert.equal(seen.filter(p => p.v === burstId).length, 12);
+    assert.ok(seen.filter(p => p.v === burstId).every(p => p.key === burst));
     // Retour sur la rafale en recharge : les faux x4 en attente disparaissent
     // (rien ne part jusqu'a la fin de la recharge), seul le vrai tir x4 reste.
-    assert.equal(packets.filter(p => p.key === 'x4').length, 1);
+    assert.equal(seen.filter(p => p.key === 'x4').length, 1);
   });
   test(`${burst} : le dernier stock et le repli automatique x1 preservent la rafale`, () => {
-    const { context: c, packets, consumption } = salvoHarness({ ammo: burst, stock: 2 });
+    const { context: c, packets, consumption, ally } = salvoHarness({ ammo: burst, stock: 2 });
     c.startAttack(burst);
     assert.equal(c.player.ammo.active, 'x1');
     c.tickPendingSalvo(2);
-    assert.equal(packets.length, 12);
-    assert.ok(packets.every(p => p.key === burst));
+    assert.equal(packets.length, 1);
+    assert.equal(ally().length, 12);
+    assert.ok(ally().every(p => p.key === burst));
     assert.equal(c.player.ammo[burst], 0);
     assert.deepEqual(consumption, [{ field: 'ammo', key: burst, count: 2 }]);
   });
@@ -223,7 +265,7 @@ for (const burst of ['x6', 'rcb']) {
 
 for (const pair of [false, true]) {
   test(`changement de munition : les faux tirs en attente prennent aussitot la nouvelle couleur (paire=${pair})`, () => {
-    const { context: c, packets, consumption } = salvoHarness({ pair });
+    const { context: c, packets, consumption, ally } = salvoHarness({ pair });
     c.startAttack('x4');
     c.tickPendingSalvo(0.21);
     const volley = packets[0].v;
@@ -231,8 +273,9 @@ for (const pair of [false, true]) {
     c.startAttack('x3');
     assert.ok(c.pendingSalvo.every(e => e.key === 'x3'), 'file reteinte des le changement');
     for (let k = 0; k < 40; k++) c.tickPendingSalvo(0.05);
-    const events = packets.filter(p => p.v === volley);
+    const events = ally().filter(p => p.v === volley);
     for (const p of events) sizes.push(p.n);
+    assert.deepEqual(packets.map(p => p.rt || p.key), ['x4', 'x3'], 'un tir + un retint, rien de plus');
     assert.equal(events.length, 6, 'la salve garde ses 6 eclairs');
     assert.deepEqual(events.map(p => p.key), ['x4', 'x4', 'x3', 'x3', 'x3', 'x3']);
     assert.deepEqual(sizes, pair ? [2, 1, 2, 1, 2, 1] : [1, 2, 1, 2, 1, 2], 'alternance double / centre conservee');
@@ -242,27 +285,28 @@ for (const pair of [false, true]) {
 }
 
 test('changement de munition : SAB -> CBO reteinte les rayons, CBO -> SAB retire les X1', () => {
-  const { context: c, packets } = salvoHarness({ ammo: 'sab' });
+  const { context: c, ally } = salvoHarness({ ammo: 'sab' });
   c.startAttack('sab');
   c.startAttack('cbo');
   assert.ok(c.pendingSalvo.length > 0 && c.pendingSalvo.every(e => e.key === 'cbo' && e.sabReverse));
   c.tickPendingSalvo(2);
-  assert.equal(packets.filter(p => p.key === 'sab').length, 1);
-  assert.equal(packets.filter(p => p.key === 'cbo' && p.sab).length, 7);
+  assert.equal(ally().filter(p => p.key === 'sab').length, 1);
+  assert.equal(ally().filter(p => p.key === 'cbo' && p.sab).length, 7);
   const r = salvoHarness({ ammo: 'cbo' });
   r.context.startAttack('cbo');
   r.context.startAttack('sab');
   assert.ok(r.context.pendingSalvo.every(e => e.key === 'sab' && e.sabReverse), 'plus aucun X1 en attente');
   r.context.tickPendingSalvo(2);
-  assert.equal(r.packets.filter(p => p.key === 'x1').length, 1, 'seul le premier X1 deja parti');
+  assert.equal(r.ally().filter(p => p.key === 'x1').length, 1, 'seul le premier X1 deja parti');
 });
 
 for (const ammo of ['sab', 'cbo']) {
   test(`${ammo} : le switch x4 arrete les rayons et passe aussitot aux faux x4`, () => {
-    const { context: c, packets } = salvoHarness({ ammo });
+    const { context: c, ally } = salvoHarness({ ammo });
     c.startAttack(ammo); c.startAttack('x4');
     assert.ok(c.pendingSalvo.every(e => !e.sabReverse && e.key === 'x4'));
     c.tickPendingSalvo(2);
+    const packets = ally();
     assert.equal(packets.filter(p => p.key === ammo).length, 1, 'seul le vrai rayon reste');
     assert.ok(packets.filter(p => p.key === ammo).every(p => p.sab));
     assert.equal(packets.filter(p => p.key === 'x4').length, 5);
@@ -272,7 +316,8 @@ for (const ammo of ['sab', 'cbo']) {
   });
 }
 
-// Charge reseau : chaque eclair est un message "shot" relaye a toute la map.
+// Charge reseau : un seul message "shot" par attaque, qui porte le plan des
+// faux tirs ; le serveur ne le relaie qu'aux joueurs assez proches.
 // Taille mesuree comme le serveur la renvoie (by + map ajoutes au relais).
 function relayedShotBytes(packet) {
   const out = { t: 'shot', by: 'u_0123456789abcdef', map: '1-1', ...packet };
@@ -280,15 +325,20 @@ function relayedShotBytes(packet) {
   return Buffer.byteLength(JSON.stringify(out));
 }
 for (const [ammo, expected] of [['x4', 6], ['sab', 8], ['cbo', 14], ['x6', 12]]) {
-  test(`charge reseau : ${ammo} = ${expected} messages par attaque, moins de 260 octets chacun`, () => {
-    const { context: c, packets } = salvoHarness({ ammo });
+  test(`charge reseau : ${ammo} = 1 message par attaque pour ${expected} eclairs, moins de 400 octets`, () => {
+    const { context: c, packets, ally } = salvoHarness({ ammo });
     c.startAttack(ammo);
     for (let k = 0; k < 25; k++) c.tickPendingSalvo(0.05);
-    assert.equal(packets.length, expected);
+    assert.equal(packets.length, 1);
+    assert.equal(ally().length, expected, 'les allies voient toute la salve');
+    assert.equal(packets[0].sp.length, expected - 1);
+    // Le plan survit a la validation client puis serveur sans rien perdre.
+    const plan = JSON.parse(JSON.stringify(packets[0].sp));
+    assert.deepEqual(netSalvoPlan(plan), plan);
     const sizes = packets.map(relayedShotBytes);
-    assert.ok(Math.max(...sizes) < 260, `taille max ${Math.max(...sizes)} octets`);
+    assert.ok(Math.max(...sizes) < 400, `taille max ${Math.max(...sizes)} octets`);
     // Un seul identifiant de salve par attaque : le son ne joue qu'une fois chez les autres.
-    assert.equal(new Set(packets.map(p => p.v)).size, 1);
+    assert.equal(new Set(ally().map(p => p.v)).size, 1);
   });
 }
 
@@ -305,8 +355,8 @@ test('charge reseau : budget par joueur et par map (pire cas CBO + P.E.T + 2 clo
   const worst = { count: cbo.count + 3 * escort.count, bytes: cbo.bytes + 3 * escort.bytes };
   const usual = { count: x4.count + escort.count, bytes: x4.bytes + escort.bytes };
   t.diagnostic(`x4 ${x4.count} msg / ${x4.bytes} o, CBO ${cbo.count} msg / ${cbo.bytes} o, pire cas ${worst.count} msg / ${worst.bytes} o/s, habituel ${usual.count} msg / ${usual.bytes} o/s`);
-  assert.equal(worst.count, 32);
-  assert.equal(usual.count, 12);
+  assert.equal(worst.count, 4);
+  assert.equal(usual.count, 2);
   // Une attaque par seconde : envoi d'un joueur, reception d'un joueur parmi 30.
   assert.ok(worst.bytes < 8000, `pire cas ${worst.bytes} o/s envoyes`);
   assert.ok(usual.bytes * 29 < 80000, `30 joueurs x4 + P.E.T : ${usual.bytes * 29} o/s recus par joueur`);

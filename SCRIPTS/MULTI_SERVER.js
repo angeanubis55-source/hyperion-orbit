@@ -1,4 +1,5 @@
 // En premier : capture la console (journal serveur du panneau admin).
+import { netSalvoPlan } from "../SRC/CORE/NET_SALVO.js";
 import { readServerLog } from "./SERVER_LOG.js";
 import { ETERNAL_INFINITE_MODE } from "../SRC/CORE/GALAXY_GATES.js";
 import { FIREWORK_TYPES, FIREWORK_FUSE_MS, FIREWORK_EXPLOSION_SPEED } from "../SRC/DATA/FIREWORKS.js";
@@ -2044,6 +2045,8 @@ function mineFeed(map, victim, by, amount, green = false) {
 
 function mineKillCheck(room, victim, by, now) {
   if (Number(victim.hp) > 0 || victim.pvpDead === true) return;
+  // Écran de mort : le poseur de la mine est le tueur.
+  victim._deathBy = String(by);
   if (triggerTempestBackup(victim, room, now)) return;
   victim.dead = true;
   victim.pvpDead = true;
@@ -2740,6 +2743,60 @@ function handleHangarArrivalRequest(ws, peer, accountId, fromMap, hangarId, setM
 function broadcastRoom(room, payload, excludeId = null) {
   for (const [pid, entry] of room) {
     if (excludeId != null && String(pid) === String(excludeId)) continue;
+    try { if (entry.ws.readyState === 1) entry.ws.send(payload); } catch {}
+  }
+}
+
+// Écran de mort : tueur d'un joueur mort, d'après le dernier coup reçu
+// (mine, joueur, bot JPC ou NPC partagé). { k: "pilot", n } / { k: "npc", t }.
+function serverKillerOf(s, room, sim) {
+  const hits = [];
+  if (s._deathBy != null) hits.push([Infinity, String(s._deathBy)]);
+  if (s.pvpFrom != null) hits.push([Number(s.pvpAt) || 0, String(s.pvpFrom)]);
+  if (s.npcFrom != null) hits.push([Number(s.npcAt) || 0, String(s.npcFrom)]);
+  hits.sort((a, b) => b[0] - a[0]);
+  for (const [, by] of hits) {
+    if (!by || by === String(s.id)) continue;
+    const peer = room?.get(by)?.state;
+    if (peer?.pseudo) return { k: "pilot", n: String(peer.pseudo).slice(0, 32) };
+    const e = sim?.entries?.get(by);
+    if (e?.jpcPseudo) return { k: "pilot", n: String(e.jpcPseudo).slice(0, 32) };
+    if (e?.type) return { k: "npc", t: String(e.type).slice(0, 64) };
+  }
+  return null;
+}
+
+// Tirs : envoyes seulement aux joueurs qui peuvent les voir. Distance du
+// joueur au trajet du tir (depart -> cible) ; sans coordonnees, position du
+// tireur. Marge large : ecran entier au zoom le plus eloigne (0,6).
+const SHOT_VIEW_RADIUS = 3500;
+function shotSegmentDistance2(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay;
+  const len2 = dx * dx + dy * dy;
+  let k = len2 > 0 ? ((px - ax) * dx + (py - ay) * dy) / len2 : 0;
+  k = Math.max(0, Math.min(1, k));
+  const cx = ax + dx * k - px, cy = ay + dy * k - py;
+  return cx * cx + cy * cy;
+}
+function shotAudienceCheck(shot, shooter = null) {
+  const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
+  let ax = num(shot?.x), ay = num(shot?.y);
+  if (ax == null || ay == null) { ax = num(shooter?.x); ay = num(shooter?.y); }
+  if (ax == null || ay == null) return null; // inconnu : tout le monde
+  let bx = num(shot?.tx), by = num(shot?.ty);
+  if (bx == null || by == null) { bx = ax; by = ay; }
+  const r2 = SHOT_VIEW_RADIUS * SHOT_VIEW_RADIUS;
+  return (viewer) => {
+    const vx = num(viewer?.x), vy = num(viewer?.y);
+    if (vx == null || vy == null) return true;
+    return shotSegmentDistance2(vx, vy, ax, ay, bx, by) <= r2;
+  };
+}
+function broadcastShotNear(room, payload, shot, shooter = null, excludeId = null) {
+  const near = shotAudienceCheck(shot, shooter);
+  for (const [pid, entry] of room) {
+    if (excludeId != null && String(pid) === String(excludeId)) continue;
+    if (near && !near(entry.state)) continue;
     try { if (entry.ws.readyState === 1) entry.ws.send(payload); } catch {}
   }
 }
@@ -5058,7 +5115,16 @@ if (!payTechUse(ws, accountId, skill)) return;
         // Precision Targeter : cercle rouge sous la roquette, des deux cotes.
         if (msg.prec === true) out.prec = true;
         if (Number.isFinite(Number(msg.v))) out.v = Math.max(0, Math.floor(Number(msg.v)));
-        broadcastRoom(room, JSON.stringify(out), id);
+        // Salve en un seul message (plan des faux tirs, retint, arret).
+        if (msg.t === "shot") {
+          const plan = netSalvoPlan(msg.sp);
+          if (plan) out.sp = plan;
+          if (typeof msg.rt === "string" && msg.rt) out.rt = String(msg.rt).slice(0, 16);
+          if (msg.sc === 1 || msg.sc === true) out.sc = 1;
+          if (msg.po === 1 && plan) out.po = 1;
+        }
+        // Seuls les joueurs assez proches pour voir le tir le recoivent.
+        broadcastShotNear(room, JSON.stringify(out), out, state, id);
       } catch {}
       return;
     }
@@ -6609,6 +6675,9 @@ setInterval(() => {
     for (const [, entry] of room) {
       const s = entry?.state;
       if (!s) continue;
+      // Tueur figé à la mort (le NPC peut disparaître ensuite), oublié en vie.
+      if (s.dead === true) { if (!s._killedBy) s._killedBy = serverKillerOf(s, room, npcSims.get(key)); }
+      else if (s._killedBy || s._deathBy != null) { s._killedBy = null; s._deathBy = null; }
       // Anti-fantôme : pas de pos envoyée = invisible pour les autres.
       if (s._posOk !== true) continue;
       // Un dash arrivé ou un canal interrompu perd aussi son aura visuelle.
@@ -6630,6 +6699,7 @@ setInterval(() => {
         // PvP : PV autoritaires + date du dernier coup recu + attaquant (anneau Ship_damage).
         pvpAt: Number(s.pvpAt) || 0, pvpFrom: s.pvpFrom != null ? String(s.pvpFrom) : null, pvpHp: Math.max(0, Math.round(Number(s.hp) || 0)), pvpSh: Math.max(0, Math.round(Number(s.sh) || 0)),
         npcAt: Number(s.npcAt) || 0, npcSeq: Math.max(0, Math.floor(Number(s.npcSeq) || 0)), npcFrom: s.npcFrom != null ? String(s.npcFrom) : null,
+        kb: s.dead === true && s._killedBy ? s._killedBy : undefined,
         npcDamage: Math.max(0, Math.round(Number(s.npcDamage) || 0)), npcHpDamage: Math.max(0, Math.round(Number(s.npcHpDamage) || 0)), npcShDamage: Math.max(0, Math.round(Number(s.npcShDamage) || 0)),
         slowPct: now < Number(s.slowUntil || 0) ? Number(s.slowPct) || 0 : 0,
         slowT: Math.max(0, (Number(s.slowUntil) || 0) - now) / 1000,

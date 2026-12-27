@@ -5,6 +5,7 @@ import { petEscortTarget, stepPetMotion, petCombatVelocity, orientPet } from "..
 import { isWindowShown, normalizeBackgroundRefresh, setBackgroundRefresh, shouldRefreshWindow } from "./BACKGROUND_REFRESH.js";
 import { measureGameTask, recordGameTask } from "./PERFORMANCE_TIMINGS.js";
 import { createDeferredPersistence } from "./DEFERRED_PERSISTENCE.js";
+import { NET_SALVO_MAX_PARTS, NET_SALVO_MAX_DELAY_MS } from "./NET_SALVO.js";
 import { drawCombatFloatTexts } from "./COMBAT_TEXT_RENDERER.js";
 import { createSpriteOutlineCache } from "./SPRITE_OUTLINE_CACHE.js";
 import { createSpriteHitCache } from "./SPRITE_HIT_CACHE.js";
@@ -776,6 +777,8 @@ function markDeathPending() {
         x: player.x,
         y: player.y,
         ts: Date.now(),
+        // Phrase de l'écran de mort, reprise après un rechargement.
+        cause: deathCause,
       }),
     );
   } catch {}
@@ -816,6 +819,8 @@ function tryReplayPendingDeath() {
     lastDeathPos.x = player.x;
     lastDeathPos.y = player.y;
     lastDeathPos.map = currentMap;
+    deathCause = restoreDeathCause(rec.cause);
+    deathCauseRestoredAt = performance.now();
 
     // ✅ au boot, les buffers audio ne sont pas encore chargés ET le
 // AudioContext est souvent suspendu par la politique d'autoplay (aucun geste
@@ -827,7 +832,10 @@ function tryReplayPendingDeath() {
     const playDeathSound = () => {
       if (deathSoundPlayed || !player.dead) return;
       deathSoundPlayed = true;
+      // Son de mort audible puis éteint progressivement, comme à la mort.
+      try { SFX.fadeTo(1, 0); } catch {}
       SFX.crossfade("deathPlayer", "deathPlayer2", { crossAt: 0.2 });
+      try { SFX.fadeTo(0, DEATH_FREEZE_SEC); } catch {}
     };
     const armOnResume = () => {
       const ctx = SFX.ctx;
@@ -964,8 +972,8 @@ function refreshRespawnShop() {
     if (credits < RESPAWN_PORTAL_COST) missing.push("portail");
     if (credits < RESPAWN_HERE_COST) missing.push("sur place");
     hint.innerHTML = missing.length
-      ? `Choisis ta réparation ci-dessus · Crédits insuffisants pour : <b>${missing.join(" · ")}</b> (${formatInteger(credits)} crédits).`
-      : "Choisis ta réparation ci-dessus.";
+      ? `Crédits insuffisants pour : <b>${missing.map((label) => i18nText(label)).join(" · ")}</b> (${formatInteger(credits)} crédits).`
+      : "";
   }
 }
 
@@ -1038,7 +1046,12 @@ function showRespawnOverlay(show, { gateOnly = null } = {}) {
     const grid = ui.respawnOverlay.querySelector(".grid");
     if (grid) grid.style.gridTemplateColumns = "repeat(3, 1fr)";
     const hint = ui.respawnOverlay.querySelector("#respawnHint");
-    if (hint) hint.innerHTML = "Choisis ta réparation ci-dessus.";
+    if (hint) hint.innerHTML = "";
+  }
+  if (show) {
+    renderDeathCause(document.getElementById("respawnCause"));
+  } else {
+    endDeathFreeze();
   }
   ui.respawnOverlay.style.display = show ? "grid" : "none";
   if (show) startRespawnShopTick();
@@ -1070,9 +1083,189 @@ function updateShipMoveSound() {
 // armé dans startRespawn, lu dans startDeathSequence et respawn().
 let respawnRunning = false;
 
+// ============================================================
+// Écran de mort : cause affichée au centre de la fenêtre de réparation.
+// Ordre : radiations, tueur désigné par le serveur, dernier assaillant
+// connu depuis la réparation (pilote, JPC, NPC, notre propre nébuleuse ou
+// lien de bouclier). « Vous avez été détruit. » en tout dernier recours.
+// ============================================================
+const DEATH_DEFAULT_TEXT = "Vous avez été détruit.";
+let lastPlayerAttacker = null;
+// { fmt: phrase française, reason: nom du pilote / NPC (inséré en {0}) }.
+// Sans reason, la cause est entre [crochets] dans la phrase traduite.
+let deathCause = { fmt: DEATH_DEFAULT_TEXT };
+// Cause relue après un rechargement : la mort confirmée ensuite par le
+// serveur (sans assaillant connu ici) ne l'efface pas.
+let deathCauseRestoredAt = 0;
+
+// "-=[ Kristallin ]=-" -> "Kristallin" (décor du nom retiré).
+function cleanDeathName(name) {
+  return String(name || "").replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "").trim().slice(0, 40);
+}
+
+function notePlayerAttackerPilot(pseudo) {
+  const name = String(pseudo || "").trim().slice(0, 32);
+  if (name) lastPlayerAttacker = { kind: "pilot", name, at: performance.now() };
+}
+
+// Source d'un coup subi (NPC local, NPC serveur, JPC, joueur distant).
+function notePlayerAttacker(source) {
+  if (!source || typeof source !== "object") return;
+  try {
+    // Dégâts sans tireur : notre nébuleuse toxique, notre lien de bouclier.
+    if (source._deathKind === "nebula" || source._deathKind === "shieldLink") {
+      lastPlayerAttacker = { kind: source._deathKind, at: performance.now() };
+      return;
+    }
+    if (source.isJpcBot === true) { notePlayerAttackerPilot(source.jpcPseudo || source.name); return; }
+    if (source._netPlayer != null || source.byPlayer === true) { notePlayerAttackerPilot(source.pseudo || source.name); return; }
+    const cfg = source.type ? NPC_TYPES[source.type] : null;
+    const name = cleanDeathName(source.name || cfg?.name || "");
+    if (name && (cfg || source.type)) lastPlayerAttacker = { kind: "npc", name, at: performance.now() };
+  } catch {}
+}
+
+// Tueur désigné par le serveur (cartes partagées) : { k: "pilot", n } ou
+// { k: "npc", t: type }.
+function deathCauseFromServer(kb) {
+  if (!kb || typeof kb !== "object") return null;
+  if (kb.k === "pilot") {
+    const name = String(kb.n || "").trim().slice(0, 32);
+    return name ? { fmt: "Vous avez été tué par le pilote {0}.", reason: name } : null;
+  }
+  if (kb.k === "npc") {
+    const name = cleanDeathName(NPC_TYPES[String(kb.t || "")]?.name || "");
+    return name ? { fmt: "Un {0} vous a éliminé.", reason: name, npc: true } : null;
+  }
+  return null;
+}
+
+function describePlayerDeath(cause) {
+  if (cause === "radiation") return { fmt: "Vous avez été détruit par la [zone de radiation]." };
+  try {
+    const fromServer = deathCauseFromServer(getNetSelf()?.killedBy);
+    if (fromServer) return fromServer;
+  } catch {}
+  const a = lastPlayerAttacker;
+  if (a) {
+    if (a.kind === "pilot") return { fmt: "Vous avez été tué par le pilote {0}.", reason: a.name };
+    if (a.kind === "npc") return { fmt: "Un {0} vous a éliminé.", reason: a.name, npc: true };
+    if (a.kind === "nebula") return { fmt: "Vous avez été détruit par votre propre [nébuleuse toxique]." };
+    if (a.kind === "shieldLink") return { fmt: "Vous avez été détruit par votre propre [lien de bouclier]." };
+  }
+  return { fmt: DEATH_DEFAULT_TEXT };
+}
+
+// Mort encore sans cause : le tueur annoncé ensuite par le serveur la
+// complète (écran affiché et sauvegarde pour un rechargement).
+function upgradeDeathCauseFromServer(self) {
+  if (!player.dead || !self || self.dead !== true) return;
+  if (deathCause?.fmt && deathCause.fmt !== DEATH_DEFAULT_TEXT) return;
+  const next = deathCauseFromServer(self.killedBy);
+  if (!next) return;
+  deathCause = next;
+  try { renderDeathCause(document.getElementById("respawnCause")); } catch {}
+  try { if (sessionStorage.getItem("orbit_death_pending")) markDeathPending(); } catch {}
+}
+
+// Cause relue après un rechargement (ancien format : phrase seule).
+function restoreDeathCause(raw) {
+  if (typeof raw === "string" && raw) return { fmt: raw.slice(0, 120) };
+  if (!raw || typeof raw !== "object" || typeof raw.fmt !== "string" || !raw.fmt) return { fmt: DEATH_DEFAULT_TEXT };
+  const out = { fmt: raw.fmt.slice(0, 120) };
+  if (typeof raw.reason === "string" && raw.reason) out.reason = raw.reason.slice(0, 40);
+  if (raw.npc === true) out.npc = true;
+  return out;
+}
+
+// Phrase traduite, la cause (pilote, NPC, radiations) en cyan.
+const DEATH_REASON_MARK = "\uE000";
+function renderDeathCause(el) {
+  if (!el) return;
+  const c = deathCause || { fmt: DEATH_DEFAULT_TEXT };
+  let parts;
+  if (c.reason) {
+    const tr = String(i18nText(c.fmt.replace("{0}", DEATH_REASON_MARK)) || "");
+    const at = tr.indexOf(DEATH_REASON_MARK);
+    const reason = c.npc ? i18nText(c.reason) : c.reason;
+    parts = at >= 0 ? [tr.slice(0, at), reason, tr.slice(at + 1)] : [c.fmt.replace("{0}", c.reason)];
+  } else {
+    const tr = String(i18nText(c.fmt) || c.fmt);
+    const m = /^(.*?)\[(.+?)\](.*)$/s.exec(tr);
+    parts = m ? [m[1], m[2], m[3]] : [tr];
+  }
+  // Déjà traduit ici : le traducteur DOM ne doit pas retoucher les morceaux.
+  el.setAttribute("translate", "no");
+  const nodes = [document.createTextNode(parts[0])];
+  if (parts.length > 1) {
+    const span = document.createElement("span");
+    span.className = "respawnReason";
+    span.textContent = parts[1];
+    nodes.push(span, document.createTextNode(parts[2]));
+  }
+  el.replaceChildren(...nodes);
+}
+
+// ============================================================
+// Mort : le monde ralentit jusqu'à l'arrêt (image figée derrière la fenêtre
+// de réparation) et tous les sons s'éteignent en même temps. La simulation
+// continue en arrière-plan (réseau, serveur) : seule l'image est figée.
+// ============================================================
+const DEATH_FREEZE_SEC = 1.6;
+const DEATH_FREEZE_MIN_SCALE = 0.05;
+const deathFreeze = { active: false, t: 0, scale: 1, frozen: false, redraw: false };
+
+function beginDeathFreeze() {
+  if (deathFreeze.active) return;
+  deathFreeze.active = true;
+  deathFreeze.t = 0;
+  deathFreeze.scale = 1;
+  deathFreeze.frozen = false;
+  deathFreeze.redraw = false;
+  try { SFX.fadeTo(0, DEATH_FREEZE_SEC); } catch {}
+}
+
+function endDeathFreeze() {
+  if (!deathFreeze.active) return;
+  deathFreeze.active = false;
+  deathFreeze.t = 0;
+  deathFreeze.scale = 1;
+  deathFreeze.frozen = false;
+  try { SFX.fadeTo(1, 0); } catch {}
+  try { applyMusicVolume(); } catch {}
+}
+
+// Volume restant de la musique pendant le gel (1 -> 0).
+function deathAudioMul() {
+  if (!deathFreeze.active) return 1;
+  return Math.max(0, 1 - deathFreeze.t / DEATH_FREEZE_SEC);
+}
+
+// Facteur de temps de la frame : ralenti (1 -> 0,05) puis 1 une fois figé
+// (le monde tourne normalement, mais n'est plus dessiné).
+function tickDeathFreeze(realDt) {
+  if (!deathFreeze.active) return 1;
+  if (!player.dead) { endDeathFreeze(); return 1; }
+  if (deathFreeze.frozen) return 1;
+  deathFreeze.t += Math.max(0, Number(realDt) || 0);
+  const p = Math.min(1, deathFreeze.t / DEATH_FREEZE_SEC);
+  deathFreeze.scale = Math.max(DEATH_FREEZE_MIN_SCALE, (1 - p) * (1 - p));
+  try { applyMusicVolume(); } catch {}
+  if (p >= 1) deathFreeze.frozen = true;
+  return deathFreeze.scale;
+}
+
+function deathFreezeSkipsDraw() {
+  if (!deathFreeze.frozen) return false;
+  // Redimensionnement : le canvas a été vidé, on le redessine une fois.
+  if (deathFreeze.redraw) { deathFreeze.redraw = false; return false; }
+  return true;
+}
+
 function startDeathSequence() {
   // ✅ (voir verrou ci-dessus : ne pas réafficher la fenêtre par-dessus un switch)
   setCenterMsg(false);
+  beginDeathFreeze();
   // Fondu de sortie de tout le HUD (réapparition instantanée au choix).
   document.body.classList.remove("orbitNoFade");
   document.body.classList.add("orbitDead");
@@ -1167,6 +1360,7 @@ function resize() {
   canvas.style.height = innerHeight + "px";
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.imageSmoothingEnabled = false;
+  try { if (deathFreeze.frozen) deathFreeze.redraw = true; } catch {}
 }
 addEventListener("resize", resize);
 resize();
@@ -4573,24 +4767,31 @@ function tbrCloneFire(c) {
       ownerEscortId: c.id, volleyId, volleySize: shots.length,
     }, ENTITY_LIMITS.playerBullets);
   });
-  try {
-    sendShotEvent({ t: "shot", key: ammoKey, n: shots.length,
-      petClone: c.id === "tbr0" ? 0 : 1,
-      petTarget: tgt.isPetTarget === true ? "owner" : (tgt._netPet || undefined),
-      stationTarget: tgt._stationTarget || undefined,
-      x: Math.round(c.x), y: Math.round(c.y), ang: angle,
-      tx: Math.round(tgt.x), ty: Math.round(tgt.y), spd: Math.round(speed),
-      miss: missRolls.some(Boolean), v: volleyId });
-  } catch {}
+  const cloneNetShotEv = { t: "shot", key: ammoKey, n: shots.length,
+    petClone: c.id === "tbr0" ? 0 : 1,
+    petTarget: tgt.isPetTarget === true ? "owner" : (tgt._netPet || undefined),
+    stationTarget: tgt._stationTarget || undefined,
+    x: Math.round(c.x), y: Math.round(c.y), ang: angle,
+    tx: Math.round(tgt.x), ty: Math.round(tgt.y), spd: Math.round(speed),
+    miss: missRolls.some(Boolean), v: volleyId };
   playEscortShot(ammoKey, c.x);
   const salvoShots = typeof salvoShotCount === "function" ? salvoShotCount(ammoKey) : (isRsbLike(ammoKey) ? 12 : 6);
   const salvoInterval = isRsbLike(ammoKey) ? 1 / 12 : 0.2;
-  for (let i = 1; i < salvoShots; i++) {
-    const items = stage >= 4 && i % 2 === 0 ? [[-SIDE_OFFSET, 0], [SIDE_OFFSET, 0]] : [[0, 0]];
-    scheduleEscortSalvoPart(i * salvoInterval, {
-      escortId: c.id, targetId: tgt.id, speed, life, volleyId,
-      volleySize: items.length, key: ammoKey, items,
-    });
+  beginSalvoPlan();
+  try {
+    for (let i = 1; i < salvoShots; i++) {
+      const items = stage >= 4 && i % 2 === 0 ? [[-SIDE_OFFSET, 0], [SIDE_OFFSET, 0]] : [[0, 0]];
+      scheduleEscortSalvoPart(i * salvoInterval, {
+        escortId: c.id, targetId: tgt.id, speed, life, volleyId,
+        volleySize: items.length, key: ammoKey, items,
+      });
+    }
+  } finally {
+    const plan = endSalvoPlan();
+    try {
+      cloneNetShotEv.sp = encodeSalvoParts(plan, ammoKey, false);
+      sendShotEvent(cloneNetShotEv);
+    } catch {}
   }
 }
 function nearestTempestLinkNext(from, hit, radius) {
@@ -6868,6 +7069,8 @@ function nebulaFrameMask(frame) {
   } catch { return null; }
 }
 let petNebulaMult = 1;
+// Cause de mort : notre propre nébuleuse (écran de mort).
+const NEBULA_SELF_SOURCE = { _deathKind: "nebula" };
 function nebulaDamageTick() {
   if (player.nebX == null || player.nebY == null) return;
   const frame = (Math.floor(performance.now() / 1000 * NEBULA_FPS) % NEBULA_FRAMES) + 1;
@@ -6909,7 +7112,7 @@ function nebulaDamageTick() {
       tickTarget(esc, (t, dmg) => { t.hp = Math.max(0, Number(t.hp || 0) - dmg); });
     }
     // Nous : mêmes règles (stack + retombée), via le circuit normal.
-    tickTarget(player, (t, dmg) => hurtPlayer(dmg));
+    tickTarget(player, (t, dmg) => hurtPlayer(dmg, NEBULA_SELF_SOURCE));
     // Notre PET : mêmes règles, dégâts directs (stack suivi à part).
     const pet = account.user?.pet;
     if (pet?.owned === true && pet?.active === true && Number(pet.hp) > 0 && petState.ready) {
@@ -10709,70 +10912,6 @@ function initializeCustomActionBar() {
   toggle.onclick = flipActionPalette;
   toggleActionDockMenu = flipActionPalette;
 
-  // Éditeur tactile plein écran : le bouton Modifier sous la roue centrale
-  // l'ouvre. En plus du drag & drop existant, toucher une action
-  // puis un slot permet une configuration fiable sur tous les téléphones.
-  let phoneEditorActionId = "";
-  const phoneSave = document.createElement("button");
-  phoneSave.type = "button";
-  phoneSave.className = "phoneDockSave";
-  phoneSave.textContent = "Sauvegarder";
-  phoneSave.hidden = true;
-  bar.appendChild(phoneSave);
-  function closePhoneDockEditor() {
-    persist();
-    phoneEditorActionId = "";
-    bar.querySelectorAll(".phoneEditorSelected").forEach(node => node.classList.remove("phoneEditorSelected"));
-    document.body.classList.remove("phoneDockEditorOpen");
-    phoneSave.hidden = true;
-    palette.hidden = true;
-    toggle.classList.remove("active");
-    toggle.textContent = "⌃";
-    updateHudKeyHints();
-    try { syncPhoneControls(); } catch {}
-  }
-  phoneSave.onclick = closePhoneDockEditor;
-  window.__CLOSE_PHONE_DOCK_EDITOR__ = closePhoneDockEditor;
-  window.__OPEN_PHONE_DOCK_EDITOR__ = () => {
-    // Le dock compact s'affiche au-dessus de la roue. La palette reste fermée
-    // jusqu'au bouton du menu, comme sur PC.
-    palette.hidden = true;
-    toggle.classList.remove("active");
-    toggle.textContent = "⌃";
-    phoneSave.hidden = true;
-    document.body.classList.add("phoneDockEditorOpen");
-    try { syncPhoneControls(); } catch {}
-  };
-  bar.addEventListener("click", event => {
-    if (!document.body.classList.contains("phoneDockEditorOpen")) return;
-    if (event.target.closest(".phoneDockSave, .actionPalette nav")) return;
-    const paletteAction = event.target.closest(".actionPaletteItems [data-action-id]");
-    if (paletteAction) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      phoneEditorActionId = String(paletteAction.dataset.actionId || "");
-      bar.querySelectorAll(".phoneEditorSelected").forEach(node => node.classList.remove("phoneEditorSelected"));
-      paletteAction.classList.add("phoneEditorSelected");
-      return;
-    }
-    const slot = event.target.closest(".actionSlot");
-    if (!slot || !phoneEditorActionId) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    const original = byId.get(phoneEditorActionId);
-    if (!original) return;
-    const instance = original.cloneNode(true);
-    instance.removeAttribute("id");
-    instance.classList.remove("ready", "phoneEditorSelected");
-    instance.dataset.actionId = phoneEditorActionId;
-    instance.draggable = true;
-    instance.onclick = () => original.click();
-    slot.replaceChildren(instance);
-    persist();
-    updateHudKeyHints();
-    phoneEditorActionId = "";
-    bar.querySelectorAll(".phoneEditorSelected").forEach(node => node.classList.remove("phoneEditorSelected"));
-  }, true);
   document.addEventListener("dragover", event => {
     if (event.dataTransfer?.types?.includes("application/x-orbit-action")) event.preventDefault();
   });
@@ -10880,7 +11019,7 @@ function initializeCustomActionBar() {
   // Restauration : fermée par défaut (les touches pilotent la barre principale).
   try { if (localStorage.getItem(TERTIARY_OPEN_KEY) === "1") setTertiaryOpen(true); } catch {}
   // Fermeture au clic ailleurs désactivée : seul le toggle ouvre/ferme.
-  bar.append(toggle, palette, phoneSave);
+  bar.append(toggle, palette);
   paletteItems.addEventListener("wheel", event => {
     if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
     event.preventDefault();
@@ -24902,7 +25041,9 @@ function buildMusicPlaylist(factionId) {
 function applyMusicVolume() {
   const el = MUSIC_STATE.audio;
   if (!el) return;
-  const vol = clamp(Number(GAME_SETTINGS.musicVolume ?? 1) || 0, 0, 100) / 100;
+  let deathMul = 1;
+  try { deathMul = deathAudioMul(); } catch {}
+  const vol = clamp(Number(GAME_SETTINGS.musicVolume ?? 1) || 0, 0, 100) / 100 * deathMul;
   const mix = clamp(Number(MUSIC_STATE.combatMix) || 0, 0, 1);
   try {
     el.volume = vol * (1 - mix);
@@ -29825,11 +29966,6 @@ function releasePhoneQuickSlot(index) {
   if (action) action.click();
 }
 
-function openPhoneDockEditor() {
-  if (GAME_SETTINGS.phoneMode !== true || !started) return;
-  try { window.__OPEN_PHONE_DOCK_EDITOR__?.(); } catch {}
-}
-
 function drawPhoneAim(ox, oy) {
   let angle = phoneControls?.aimAngle();
   let depth = phoneControls?.aimDepth?.();
@@ -30323,16 +30459,6 @@ if (phoneControlsRoot) {
     },
     onAimRelease: releasePhoneAim,
     onQuickRelease: releasePhoneQuickSlot,
-  });
-  const dockEditButton = document.getElementById("phoneQuickEditBtn");
-  dockEditButton?.addEventListener("click", () => {
-    if (document.body.classList.contains("phoneDockEditorOpen")) {
-      try { window.__CLOSE_PHONE_DOCK_EDITOR__?.(); } catch {}
-      dockEditButton.textContent = "Modifier le dock";
-      return;
-    }
-    openPhoneDockEditor();
-    if (document.body.classList.contains("phoneDockEditorOpen")) dockEditButton.textContent = "Sauvegarder";
   });
   // Bouton PVP / PVE : affiche le mode en cours, un appui bascule.
   const targetModeButton = document.getElementById("phoneTargetModeBtn");
@@ -31524,30 +31650,37 @@ const isSab = ammoKey === "sab";
   });
   // Multi : le vrai tir du PET part de sa position (pas du vaisseau) pour
   // que le 2e compte voie le laser sortir du REX (MISS inclus).
-  try {
-    sendShotEvent({
-      t: "shot", key: ammoKey, n: shotOffsets.length,
-      petSource: true,
-      petTarget: target?.isPetTarget === true ? "owner" : (target?._netPet || undefined),
-      stationTarget: target?._stationTarget || undefined,
-      x: Math.round(petState.x), y: Math.round(petState.y), ang: Number(angle) || 0,
-      tx: Math.round(target.x), ty: Math.round(target.y), spd: Math.round(speed), sab: isSab === true,
-      miss: petMissRolls.some(Boolean), v: volleyId,
-    });
-  } catch {}
+  const petNetShotEv = {
+    t: "shot", key: ammoKey, n: shotOffsets.length,
+    petSource: true,
+    petTarget: target?.isPetTarget === true ? "owner" : (target?._netPet || undefined),
+    stationTarget: target?._stationTarget || undefined,
+    x: Math.round(petState.x), y: Math.round(petState.y), ang: Number(angle) || 0,
+    tx: Math.round(target.x), ty: Math.round(target.y), spd: Math.round(speed), sab: isSab === true,
+    miss: petMissRolls.some(Boolean), v: volleyId,
+  };
   // Comme dans DarkOrbit, les lasers du REX puisent dans la réserve choisie
   // par le joueur. Le X1 reste naturellement illimité.
   consumeAmmo(count);
   playPetShot(ammoKey, petState.x);
   const salvoShots = typeof salvoShotCount === "function" ? salvoShotCount(ammoKey) : (isRsbLike(ammoKey) ? 12 : 6);
   const salvoInterval = isRsbLike(ammoKey) ? 1 / 12 : 0.2;
-  for (let i = 1; i < salvoShots; i++) {
-    const fakeIsPair = canFirePair && (isRealPair ? i % 2 === 0 : i % 2 === 1);
-    const items = fakeIsPair ? [[-SIDE_OFFSET, 0], [SIDE_OFFSET, 0]] : [[0, 0]];
-    scheduleEscortSalvoPart(i * salvoInterval, {
-      escortId: "pet", targetId: target.id, speed, life, volleyId,
-      volleySize: items.length, key: ammoKey, items,
-    });
+  beginSalvoPlan();
+  try {
+    for (let i = 1; i < salvoShots; i++) {
+      const fakeIsPair = canFirePair && (isRealPair ? i % 2 === 0 : i % 2 === 1);
+      const items = fakeIsPair ? [[-SIDE_OFFSET, 0], [SIDE_OFFSET, 0]] : [[0, 0]];
+      scheduleEscortSalvoPart(i * salvoInterval, {
+        escortId: "pet", targetId: target.id, speed, life, volleyId,
+        volleySize: items.length, key: ammoKey, items,
+      });
+    }
+  } finally {
+    const plan = endSalvoPlan();
+    try {
+      petNetShotEv.sp = encodeSalvoParts(plan, ammoKey, false);
+      sendShotEvent(petNetShotEv);
+    } catch {}
   }
   petState.altShot = !isRealPair;
   const retaliation = petState.attackers.get(target.id);
@@ -32942,9 +33075,11 @@ function updatePet(dt) {
   if (target && isPlayerUntargetable()) target = null;
   petState.target = target;
   if (!target) {
+    let removed = 0;
     for (let i = pendingEscortSalvo.length - 1; i >= 0; i--) {
-      if (pendingEscortSalvo[i].escortId === "pet") pendingEscortSalvo.splice(i, 1);
+      if (pendingEscortSalvo[i].escortId === "pet") { pendingEscortSalvo.splice(i, 1); removed++; }
     }
+    if (removed > 0) { try { sendShotEvent({ t: "shot", sc: 1, petSource: true }); } catch {} }
   }
   if (!target) petState.combatTarget = null;
   const ownerSpeed = Math.max(260, getSpeedBreakdown().total) * playerSlowMult(player);
@@ -33829,6 +33964,14 @@ function drawEngineTrails(ox, oy) {
 
 function addCappedProjectile(collection, options, limit) {
   while (collection.length >= limit) removeProjectile(collection, 0);
+  // Tir NPC dangereux : type du tireur retenu pour l'écran de mort, même
+  // si le NPC meurt avant l'impact.
+  if (collection === enemyBullets && options && options.ownerId != null && !options.visual && !options.ownerType) {
+    try {
+      const owner = enemies.find((x) => x?.id === options.ownerId);
+      if (owner?.type) { options.ownerType = owner.type; options.ownerName = owner.name; }
+    } catch {}
+  }
   return addProjectile(collection, options);
 }
 
@@ -37912,9 +38055,28 @@ function scheduleSwitchDecoys(target) {
     const interval = 0.2;
     const n = Math.max(1, Math.min(15, Math.ceil(cd / interval)));
     const params = { key: ammoKey, targetId: target.id, speed, life, volleyId, volleySize: isSabLike ? 1 : volleySize, sabReverse: isSabLike };
-    for (let i = 1; i <= n; i++) {
-      const fakeIsPair = !isSabLike && (isRealPair ? i % 2 === 0 : i % 2 === 1);
-      scheduleSalvoPart(i * interval, { ...params, items: fakeIsPair ? pairItems : singleItems });
+    // Plan seul (po) : les alliés rejouent ces faux tirs, sans vrai tir.
+    const outer = salvoPartCollector;
+    salvoPartCollector = [];
+    let plan = [];
+    try {
+      for (let i = 1; i <= n; i++) {
+        const fakeIsPair = !isSabLike && (isRealPair ? i % 2 === 0 : i % 2 === 1);
+        scheduleSalvoPart(i * interval, { ...params, items: fakeIsPair ? pairItems : singleItems });
+      }
+    } finally {
+      plan = salvoPartCollector || [];
+      salvoPartCollector = outer;
+    }
+    if (plan.length) {
+      sendShotEvent({
+        t: "shot", key: ammoKey, n: 1, po: 1,
+        petTarget: target?.isPetTarget === true ? "owner" : (target?._netPet || undefined),
+        stationTarget: target?._stationTarget || undefined,
+        x: Math.round(player.x), y: Math.round(player.y), ang: Number(player.angle) || 0,
+        tx: Math.round(target.x), ty: Math.round(target.y), spd: Math.round(speed), sab: isSabLike,
+        v: volleyId, sp: encodeSalvoParts(plan, ammoKey, isSabLike),
+      });
     }
   } catch {}
 }
@@ -38785,6 +38947,7 @@ function damageEnemy(e, dmg, shieldPenetration, crit, opts = {}) {
       const sharedDamage = damagePlayerLayers(player, shared, absorb, 0, playerPilotMults().tough);
       onPlayerPreparationDamage(sharedDamage.hp, sharedDamage.sh);
       player.attackedT = REPAIR.cooldown;
+      notePlayerAttacker({ _deathKind: "shieldLink" });
       if (player.hp <= 0) {
         player.hp = 0;
         die();
@@ -39233,6 +39396,7 @@ function npcDroneDamageMult(e) {
 
 function hurtPlayer(amount, source = null) {
   if (player.dead || player.iFrames > 0 || (player.invincibleT || 0) > 0) return;
+  notePlayerAttacker(source);
 
   // Blacklight : dégâts des NPC non doublés (officiel : seul le joueur
   // tape x2). Les renvois vers les NPC repassent par damageEnemy qui
@@ -43837,26 +44001,79 @@ const pendingSalvo = [];
 // - SAB/CBO -> laser : les rayons restants disparaissent ;
 // - vers X6/RCB : leur propre rafale remplace les faux tirs en attente.
 // Les rafales X6/RCB déjà lancées et la QA ne sont jamais touchées.
-function retintPendingSalvo(newKey) {
-  if (!pendingSalvo.length || !newKey) return;
+// Même règle pour nos faux tirs et pour les salves alliées rejouées chez
+// nous (voir scheduleNetSalvo) : `accept(entry)` choisit les entrées
+// concernées. Retourne le nombre d'entrées changées ou retirées.
+function retintSalvoList(list, newKey, accept = null) {
+  if (!list.length || !newKey) return 0;
   const toSab = newKey === "sab" || newKey === "cbo";
   const toBurst = isRsbLike(newKey);
-  for (let i = pendingSalvo.length - 1; i >= 0; i--) {
-    const entry = pendingSalvo[i];
+  let changed = 0;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const entry = list[i];
     if (!entry || entry.ability === "ability_hyperion_qa") continue;
+    if (accept && !accept(entry)) continue;
     const oldKey = entry.forceKey || entry.key || "x1";
     if (isRsbLike(oldKey)) continue;
-    if (toBurst) { pendingSalvo.splice(i, 1); continue; }
+    changed++;
+    if (toBurst) { list.splice(i, 1); continue; }
     if (entry.sabReverse) {
       if (toSab) { entry.key = newKey; delete entry.forceKey; }
-      else pendingSalvo.splice(i, 1);
+      else list.splice(i, 1);
       continue;
     }
-    if (newKey === "sab") { pendingSalvo.splice(i, 1); continue; }
+    if (newKey === "sab") { list.splice(i, 1); continue; }
     const laserKey = newKey === "cbo" ? "x1" : newKey;
     entry.key = laserKey;
     if (entry.forceKey) entry.forceKey = laserKey;
   }
+  return changed;
+}
+
+function retintPendingSalvo(newKey) {
+  if (!pendingSalvo.length || !newKey) return;
+  // Les alliés rejouent notre salve : ils reteintent la leur aussi.
+  if (retintSalvoList(pendingSalvo, newKey) > 0) {
+    try { sendShotEvent({ t: "shot", rt: String(newKey) }); } catch {}
+  }
+}
+
+// ============================================================
+// Salve réseau : un seul message par attaque. Le vrai tir porte le plan
+// de ses faux tirs (sp = [[délai ms, 1|2, munition|0, rayon SAB 0|1]...])
+// et chaque allié les rejoue lui-même, depuis la position du tireur au
+// moment de chaque éclair. Un changement de munition (rt) ou l'arrêt de
+// l'attaque (sc) envoient un petit message, seulement s'il reste des
+// faux tirs en attente.
+// ============================================================
+let salvoPartCollector = null;
+
+function encodeSalvoParts(parts, baseKey, baseSab) {
+  const out = [];
+  for (const [delay, entry] of parts || []) {
+    if (out.length >= NET_SALVO_MAX_PARTS) break;
+    // La rafale Q-A a ses propres messages (x0) : jamais dans le plan.
+    if (entry?.ability === "ability_hyperion_qa") continue;
+    const key = String(entry?.forceKey || entry?.key || baseKey || "x1");
+    const sab = entry?.sabReverse === true;
+    const part = [Math.max(0, Math.round((Number(delay) || 0) * 1000)), (entry?.items?.length || 1) > 1 ? 2 : 1];
+    if (key !== baseKey || sab !== baseSab) {
+      part.push(key === baseKey ? 0 : key);
+      if (sab !== baseSab) part.push(sab ? 1 : 0);
+    }
+    out.push(part);
+  }
+  return out;
+}
+
+// Démarre / termine la collecte des faux tirs programmés par un vrai tir.
+function beginSalvoPlan() {
+  salvoPartCollector = [];
+}
+function endSalvoPlan() {
+  const parts = salvoPartCollector || [];
+  salvoPartCollector = null;
+  return parts;
 }
 
 function clearPendingSalvo({ keepQa = false } = {}) {
@@ -43865,12 +44082,16 @@ function clearPendingSalvo({ keepQa = false } = {}) {
     return;
   }
   // L'arret du laser standard ne coupe pas une capacite independante.
+  let removed = 0;
   for (let i = pendingSalvo.length - 1; i >= 0; i--) {
-    if (pendingSalvo[i].ability !== "ability_hyperion_qa") pendingSalvo.splice(i, 1);
+    if (pendingSalvo[i].ability !== "ability_hyperion_qa") { pendingSalvo.splice(i, 1); removed++; }
   }
+  // Attaque arrêtée : les alliés coupent aussi notre salve rejouée.
+  if (removed > 0) { try { sendShotEvent({ t: "shot", sc: 1 }); } catch {} }
 }
 
 function scheduleSalvoPart(delay, entry) {
+  if (salvoPartCollector) salvoPartCollector.push([delay, entry]);
   if (delay <= 0) {
     spawnScheduledSalvo(entry);
     return;
@@ -43898,17 +44119,7 @@ function spawnSalvoDecoy(e) {
     const baseAng = Math.atan2(rny, rnx);
     const sabSpd = decoyShotSpeed(key, rdl, e.speed);
     e = { ...e, speed: sabSpd, life: decoyShotLife(rdl, sabSpd, e.life) };
-    // Multi : faux tirs exacts pour les allies (jamais MISS, meme volley).
-    try {
-      sendShotEvent({
-        t: "shot", key, n: e.items.length,
-        petTarget: t2.isPetTarget === true ? "owner" : (t2._netPet || undefined),
-        stationTarget: t2._stationTarget || undefined,
-        x: Math.round(startX), y: Math.round(startY), ang: baseAng,
-        tx: Math.round(t2.x), ty: Math.round(t2.y), spd: Math.round(e.speed), sab: true,
-        miss: false, v: e.volleyId,
-      });
-    } catch {}
+    // Multi : rejoué par les alliés d'après le plan du vrai tir (sp).
     const qx = -rny, qy = rnx;
     for (const [off, aOff] of e.items) {
       addCappedProjectile(bullets, {
@@ -43946,17 +44157,7 @@ function spawnSalvoDecoy(e) {
     const sDecoy = decoyShotSpeed(key, dDecoy, e.speed);
     e = { ...e, speed: sDecoy, life: decoyShotLife(dDecoy, sDecoy, e.life) };
   }
-  // Multi : faux tirs exacts pour les allies (jamais MISS, meme volley).
-  try {
-    sendShotEvent({
-      t: "shot", key, n: e.items.length,
-      petTarget: t2.isPetTarget === true ? "owner" : (t2._netPet || undefined),
-      stationTarget: t2._stationTarget || undefined,
-      x: Math.round(player.x), y: Math.round(player.y), ang: ang2,
-      tx: Math.round(t2.x), ty: Math.round(t2.y), spd: Math.round(e.speed), sab: false,
-      miss: false, v: e.volleyId,
-    });
-  } catch {}
+  // Multi : rejoué par les alliés d'après le plan du vrai tir (sp).
   for (const [off, aOff] of e.items) {
     addCappedProjectile(bullets, {
       x: muzzle2X + px2 * off,
@@ -44083,6 +44284,7 @@ function clearPendingEscortSalvo() {
 }
 
 function scheduleEscortSalvoPart(delay, entry) {
+  if (salvoPartCollector) salvoPartCollector.push([delay, entry]);
   if (delay <= 0) {
     spawnEscortSalvoDecoy(entry);
     return;
@@ -44109,23 +44311,8 @@ function spawnEscortSalvoDecoy(e) {
     const sDecoy = decoyShotSpeed(e.key || "x1", dDecoy, e.speed);
     e = { ...e, speed: sDecoy, life: decoyShotLife(dDecoy, sDecoy, e.life) };
   }
-  // Multi : faux tirs du PET et de ses clones depuis leur propre position.
-  // Jamais MISS, meme volley (deduplique l'affichage MISS distant).
-  if (isPet || isTbr) {
-    try {
-      sendShotEvent({
-        t: "shot", key: e.key || "x1", n: (e.items || []).length || 1,
-        petSource: isPet,
-        petClone: isTbr ? (e.escortId === "tbr0" ? 0 : 1) : undefined,
-        petTarget: t2.isPetTarget === true ? "owner" : (t2._netPet || undefined),
-        stationTarget: t2._stationTarget || undefined,
-        x: Math.round(escort.x), y: Math.round(escort.y),
-        ang: Math.atan2(t2.y - escort.y, t2.x - escort.x),
-        tx: Math.round(t2.x), ty: Math.round(t2.y), spd: Math.round(e.speed || 4000), sab: false,
-        miss: false, v: e.volleyId,
-      });
-    } catch {}
-  }
+  // Multi : faux tirs du PET et de ses clones rejoués par les alliés
+  // d'après le plan du vrai tir (sp), depuis leur propre position.
   const ang2 = Math.atan2(t2.y - escort.y, t2.x - escort.x);
   const fx2 = Math.cos(ang2), fy2 = Math.sin(ang2);
   const px2 = -fy2, py2 = fx2;
@@ -44356,16 +44543,15 @@ const shotHitBonusPct = Number(player.laserHitBonusPct || 0) + Number(shotBooste
 
   const shotMiss = Math.random() < Math.max(0, PLAYER_SHOTS.missChance - ((shotHitBonusPct + playerPilotMults().laserHit) / 100)) * playerMissMult();
   // Multi : evenement de tir exact pour les allies (vrais tirs, MISS inclus).
-  try {
-    sendShotEvent({
-      t: "shot", key: ammoKey, n: isSabLike ? 1 : volleySize,
-      petTarget: t?.isPetTarget === true ? "owner" : (t?._netPet || undefined),
-      stationTarget: t?._stationTarget || undefined,
-      x: Math.round(player.x), y: Math.round(player.y), ang: Number(player.angle) || 0,
-      tx: Math.round(t.x), ty: Math.round(t.y), spd: Math.round(speed), sab: isSabLike,
-      miss: shotMiss === true, v: volleyId,
-    });
-  } catch {}
+  // Envoyé après la programmation de la salve, avec son plan (sp).
+  const netShotEv = {
+    t: "shot", key: ammoKey, n: isSabLike ? 1 : volleySize,
+    petTarget: t?.isPetTarget === true ? "owner" : (t?._netPet || undefined),
+    stationTarget: t?._stationTarget || undefined,
+    x: Math.round(player.x), y: Math.round(player.y), ang: Number(player.angle) || 0,
+    tx: Math.round(t.x), ty: Math.round(t.y), spd: Math.round(speed), sab: isSabLike,
+    miss: shotMiss === true, v: volleyId,
+  };
 
   const ang = player.angle;
   const fx = Math.cos(ang), fy = Math.sin(ang);
@@ -44490,6 +44676,8 @@ addCappedProjectile(bullets, {
   const pairItems = [[-SIDE_OFFSET, 0], [SIDE_OFFSET, 0]];
   const singleItems = [[0, 0]];
   const salvoShotParams = { key: ammoKey, targetId, speed, life, volleyId, volleySize: isSabLike ? 1 : volleySize, sabReverse: isSabLike };
+  beginSalvoPlan();
+  try {
   if (isSabLike) {
     // SAB / CBO : 7 rayons après le premier (8 par attaque).
     for (const d of sabRayDelays()) scheduleSalvoPart(d, { ...salvoShotParams, items: singleItems });
@@ -44511,6 +44699,13 @@ addCappedProjectile(bullets, {
         items: fakeIsPair ? pairItems : singleItems,
       });
     }
+  }
+  } finally {
+    const plan = endSalvoPlan();
+    try {
+      netShotEv.sp = encodeSalvoParts(plan, ammoKey, isSabLike);
+      sendShotEvent(netShotEv);
+    } catch {}
   }
 
   // SAB inversé : toujours central unique → l'alternance altShot est préservée
@@ -46452,7 +46647,7 @@ jumpBaseFade: 1,
 function die() {
   // Cause de la mort (titres secrets) : lue puis effacée à chaque appel,
   // même quand un passif annule la mort.
-  const deathCause = player._deathCause || "other";
+  const deathCauseKind = player._deathCause || "other";
   player._deathCause = null;
   // Paladin Dernier rempart (passif) : à 1 PV, full heal au lieu de mourir.
   try { if (tryLastStand()) return; } catch {}
@@ -46461,7 +46656,22 @@ function die() {
   attackActive = false;
   laserCombatInRange = null;
   escapeWatch = null;
+  const wasDead = player.dead === true;
   player.dead = true;
+  // Mort déjà connue (rejouée après un rechargement, puis confirmée par le
+  // serveur) : une cause inconnue ne remplace pas celle déjà affichée.
+  const nextCause = describePlayerDeath(deathCauseKind);
+  const keepRestored = deathCauseRestoredAt > 0 && performance.now() - deathCauseRestoredAt < 60000
+    && deathCause?.fmt && deathCause.fmt !== DEATH_DEFAULT_TEXT;
+  if (nextCause.fmt !== DEATH_DEFAULT_TEXT || (!wasDead && !keepRestored)) deathCause = nextCause;
+  deathCauseRestoredAt = 0;
+  // Les tirs NPC encore en vol vers nous disparaissent (plus de cible).
+  try {
+    for (let i = enemyBullets.length - 1; i >= 0; i--) {
+      const b = enemyBullets[i];
+      if (b && !b._netFriend && (b.target == null || b.target === "player")) enemyBullets.splice(i, 1);
+    }
+  } catch {}
   phoneControls?.cancel();
   portalJumpActive = false;
   // Mort = aptitudes coupées : leurs recharges démarrent.
@@ -46632,10 +46842,10 @@ function die() {
     if (account.user) {
       const st = account.user.stats ||= {};
       st.deaths = Math.max(0, Math.floor(Number(st.deaths) || 0)) + 1;
-      if (deathCause === "radiation") st.radiationDeaths = Math.max(0, Math.floor(Number(st.radiationDeaths) || 0)) + 1;
+      if (deathCauseKind === "radiation") st.radiationDeaths = Math.max(0, Math.floor(Number(st.radiationDeaths) || 0)) + 1;
       markProgressDirty();
     }
-    window.dispatchEvent(new CustomEvent("orbit:player-died", { detail: { cause: deathCause } }));
+    window.dispatchEvent(new CustomEvent("orbit:player-died", { detail: { cause: deathCauseKind } }));
   } catch {}
 
   // ✅ les bases mères sont déjà chargées au boot : rien à précharger ici.
@@ -46992,6 +47202,10 @@ function startRespawn(action) {
   if (respawnRunning) return;
   respawnRunning = true;
   clearDeathPending();
+  // Nouvelle vie : les assaillants de la précédente sont oubliés.
+  lastPlayerAttacker = null;
+  respawnAppliedAt = performance.now();
+  endDeathFreeze();
   SFX.resume();
   SFX.stop("deathPlayer");
   SFX.stop("deathPlayer2");
@@ -48199,7 +48413,94 @@ function spawnNetFrostfatherShot(ev, from) {
   spawnFrostfatherCannonVisual(from || { x: Number(ev.x), y: Number(ev.y), r: 52 }, tx, ty, ref);
 }
 
+// Salves alliées rejouées chez nous d'après le plan du vrai tir (sp).
+const netSalvoPending = [];
+const NET_SALVO_PENDING_MAX = 600;
+
+function netSalvoSameSource(entry, ev) {
+  if (entry.by !== String(ev?.by || "")) return false;
+  if (ev?.petSource === true) return entry.petSource === true;
+  return entry.petSource !== true && entry.petClone == null;
+}
+
+// Plan reçu : programme chaque faux tir (cible et tireur relus à l'éclair).
+function scheduleNetSalvo(ev, tgtId) {
+  if (!Array.isArray(ev?.sp) || tgtId == null) return;
+  const baseKey = String(ev.key || "x1").toLowerCase();
+  const baseSab = ev.sab === true;
+  const by = String(ev.by || "");
+  for (const part of ev.sp.slice(0, NET_SALVO_MAX_PARTS)) {
+    if (!Array.isArray(part)) continue;
+    const ms = Number(part[0]);
+    if (!Number.isFinite(ms) || ms < 0 || ms > NET_SALVO_MAX_DELAY_MS) continue;
+    const explicitKey = typeof part[2] === "string" && part[2] ? String(part[2]).toLowerCase().slice(0, 16) : "";
+    const entry = {
+      t: ms / 1000, by, tgtId,
+      key: explicitKey || baseKey,
+      // Munition imposée (X1 du CBO) : même règle de retint qu'en local.
+      forceKey: explicitKey || undefined,
+      sabReverse: part.length > 3 ? Number(part[3]) === 1 : baseSab,
+      n: Number(part[1]) === 2 ? 2 : 1,
+      v: ev.v, spd: Number(ev.spd) || 4000,
+      petSource: ev.petSource === true,
+      petClone: ev.petClone === 0 || ev.petClone === 1 ? ev.petClone : undefined,
+    };
+    if (entry.t <= 0) fireNetSalvoPart(entry);
+    else netSalvoPending.push(entry);
+  }
+  if (netSalvoPending.length > NET_SALVO_PENDING_MAX) netSalvoPending.splice(0, netSalvoPending.length - NET_SALVO_PENDING_MAX);
+}
+
+function fireNetSalvoPart(entry) {
+  const target = getEnemyById(entry.tgtId);
+  if (!target) return;
+  // Tireur parti, mort ou hors de la carte : la salve s'arrête.
+  const remote = getNetplayRemotes()?.get(entry.by);
+  if (!remote || remote.dead) return;
+  const origin = netVisualShotOrigin({ by: entry.by, petSource: entry.petSource, petClone: entry.petClone });
+  const key = entry.forceKey || entry.key || "x1";
+  const dist = Math.hypot(Number(target.x) - Number(origin.x), Number(target.y) - Number(origin.y));
+  spawnNetShotVisual({
+    t: "shot", by: entry.by, key, n: entry.n, sab: entry.sabReverse === true && (key === "sab" || key === "cbo"),
+    miss: false, v: entry.v, spd: decoyShotSpeed(key, dist, entry.spd),
+    petSource: entry.petSource || undefined, petClone: entry.petClone,
+    tx: target.x, ty: target.y, _tgtId: entry.tgtId, _salvoPart: true,
+  });
+}
+
+function tickNetSalvoPending(dt) {
+  if (!netSalvoPending.length) return;
+  const step = Math.max(0, Number(dt) || 0);
+  // Éclairs dus sur la même image : tirés dans l'ordre du plan.
+  const due = [];
+  let keep = 0;
+  for (const entry of netSalvoPending) {
+    entry.t -= step;
+    if (entry.t > 0) netSalvoPending[keep++] = entry;
+    else due.push(entry);
+  }
+  netSalvoPending.length = keep;
+  due.sort((a, b) => a.t - b.t);
+  for (const entry of due) { try { fireNetSalvoPart(entry); } catch {} }
+}
+
+// Messages de contrôle d'une salve alliée : retint (rt) ou arrêt (sc).
+function applyNetSalvoControl(ev) {
+  if (typeof ev?.rt === "string" && ev.rt) {
+    retintSalvoList(netSalvoPending, String(ev.rt).toLowerCase(), (entry) => netSalvoSameSource(entry, ev));
+    return true;
+  }
+  if (ev?.sc === 1 || ev?.sc === true) {
+    for (let i = netSalvoPending.length - 1; i >= 0; i--) {
+      if (netSalvoSameSource(netSalvoPending[i], ev)) netSalvoPending.splice(i, 1);
+    }
+    return true;
+  }
+  return false;
+}
+
 function spawnNetShotVisual(ev) {
+  if (applyNetSalvoControl(ev)) return;
   // Tir NPC<->JPC partagé : streak rouge téléguidé (aucune collision).
   if (ev && ev.npcShot === true) {
     const from = enemies.find(e => e?.hp > 0 && e._netUid === String(ev.by || ""));
@@ -48313,8 +48614,13 @@ function spawnNetShotVisual(ev) {
   const key = String(ev.key || "x1").toLowerCase();
   const ammo = (typeof PLAYER_BULLET_SPRITES !== "undefined" && PLAYER_BULLET_SPRITES[key]) ? key : "x1";
   const n = Math.max(1, Math.min(2, Math.round(Number(ev.n) || 1)));
-  const tgtId = netVisualTarget(tx, ty, ev.station === true ? 1200 : 400, ev);
+  const tgtId = ev._tgtId != null ? ev._tgtId : netVisualTarget(tx, ty, ev.station === true ? 1200 : 400, ev);
   if (tgtId == null) return;
+  if (ev._salvoPart !== true) {
+    scheduleNetSalvo(ev, tgtId);
+    // Plan seul (faux tirs pendant la recharge) : aucun vrai tir à dessiner.
+    if (ev.po === 1) return;
+  }
   const sab = ev.sab === true;
   const shotSound = sab ? PLAYER_SHOT_SFX.sab : (PLAYER_SHOT_SFX[key] || PLAYER_SHOT_SFX.x1);
   if (shouldPlayNetVolleySound(ev)) {
@@ -48724,6 +49030,7 @@ function tickNetplayVisuals(dt) {
       }
     }
   } catch {}
+  try { tickNetSalvoPending(dt); } catch {}
   let evs = [];
   try { evs = drainNetShotEvents(); } catch {}
   if (!evs.length) return;
@@ -55123,6 +55430,7 @@ if (movementLocked) {
         const from = self.pvpFrom != null ? String(self.pvpFrom) : null;
         if (from && from !== String(netMyId())) {
           const foe = getNetplayRemotes().get(from);
+          notePlayerAttackerPilot(foe?.pseudo);
           if (foe && !foe.dead) { ax = Number(foe.rx ?? foe.x); ay = Number(foe.ry ?? foe.y); foeRid = String(from); }
         }
         if (ax == null) {
@@ -55164,6 +55472,7 @@ if (movementLocked) {
         player.hp = 0;
         try { die(); } catch {}
       }
+      upgradeDeathCauseFromServer(self);
     } catch {}
     const npcDamageSeq = Math.max(0, Math.floor(Number(self?.npcSeq) || 0));
     if (self && Number(self.npcAt) > 0 && (
@@ -55210,6 +55519,7 @@ if (movementLocked) {
           source._serverHitAt = performance.now();
           spawnShipDamage(source.x, source.y);
           notePetAttacker(source);
+          notePlayerAttacker(source);
         }
         const shown = Math.max(0, Math.round(Number(self.npcDamage) || 0));
         if (shown > 0) addPlayerCombatFloat(shown, DMG_FLOAT_TAKEN);
@@ -56052,7 +56362,10 @@ for (let i = enemyBullets.length - 1; i >= 0; i--) {
           const ownerNpc = b.ownerId != null ? enemies.find((x) => x?.id === b.ownerId) || null : null;
           // Sur les maps partagees, le projectile reste visuel : le pool
           // hp/sh est deja retire par la simulation NPC autoritaire serveur.
-          if (!(ownerNpc?._netUid && isSharedZone())) hurtPlayer(b.dmg, ownerNpc);
+          // Tireur déjà mort : son type (noté au tir) reste la cause.
+          if (!(ownerNpc?._netUid && isSharedZone())) {
+            hurtPlayer(b.dmg, ownerNpc || (b.ownerType ? { type: b.ownerType, name: b.ownerName } : null));
+          }
           // Dégâts réellement reçus → le P.E.T pourra riposter sur ce NPC.
           if (b.ownerId != null) {
             notePetAttacker(enemies.find((x) => x?.id === b.ownerId) || null);
@@ -60027,6 +60340,10 @@ function frame(t) {
     }
   } catch {}
 
+  // Mort : ralenti jusqu'à l'arrêt de l'image (voir tickDeathFreeze).
+  let deathTimeScale = 1;
+  try { deathTimeScale = tickDeathFreeze(realDt); } catch {}
+
   try {
     // Liaison morte : simulation gelée (on ne peut ni bouger ni mourir),
     // overlay bloquant + reconnexion jusqu'au succès.
@@ -60037,7 +60354,7 @@ function frame(t) {
       renderSpeedGuard(netSpeedGuardActive() && kickedReason == null);
       if (!netSpeedGuardActive()) do {
         const dt = Math.min(0.033, remainingDt);
-        measureGameTask("frame.update", () => update(dt));
+        measureGameTask("frame.update", () => update(dt * deathTimeScale));
         remainingDt -= dt;
       } while (remainingDt > 0.0001);
     }
@@ -60203,11 +60520,11 @@ function frame(t) {
       finally { recordGameTask("frame.netPush", performance.now() - netPushStartedAt); }
     }
     // Multi : projectiles visuels des allies (memes sprites, zero degat).
-    try { measureGameTask("frame.netVisuals", () => tickNetplayVisuals(Math.min(0.1, realDt))); } catch {}
+    try { measureGameTask("frame.netVisuals", () => tickNetplayVisuals(Math.min(0.1, realDt) * deathTimeScale)); } catch {}
 
     if (document.visibilityState !== "hidden") {
-      lastDrawDt = Math.min(0.1, realDt);
-      measureGameTask("frame.draw", draw);
+      lastDrawDt = Math.min(0.1, realDt) * deathTimeScale;
+      if (!deathFreezeSkipsDraw()) measureGameTask("frame.draw", draw);
       if (botMinimalRenderActive()) {
         minimalUiRefreshAcc += realDt;
         // Les textes, jauges et boutons du HUD n'ont pas besoin d'etre
@@ -60236,11 +60553,29 @@ function frame(t) {
 // Une position refusée doit être adoptée par le propriétaire aussi, pour
 // éviter une désynchronisation permanente après un lag ou un saut rejeté.
 let serverPositionCorrectionRunning = false;
+// Correction partie pendant la mort, arrivée juste après la réparation :
+// elle ramènerait le vaisseau sur le lieu de sa mort (radiations comprises).
+// Ignorée sans accusé de réception : le serveur renvoie sa position à jour
+// (le portail ou la base si la réparation est acceptée).
+const RESPAWN_CORRECTION_GUARD_MS = 3000;
+let respawnAppliedAt = 0;
+function staleDeathCorrection(correction, now = performance.now()) {
+  if (player.dead || !(respawnAppliedAt > 0) || now - respawnAppliedAt > RESPAWN_CORRECTION_GUARD_MS) return false;
+  const x = Number(correction?.x), y = Number(correction?.y);
+  const deathMap = String(lastDeathPos.map || "").toLowerCase();
+  if (!deathMap || String(correction?.map || "").toLowerCase() !== deathMap) return false;
+  if (Math.hypot(x - lastDeathPos.x, y - lastDeathPos.y) > 400) return false;
+  // Réparé sur place : la correction ne déplace rien, elle s'applique.
+  const sameMap = currentMapId().toLowerCase() === deathMap;
+  return !sameMap || Math.hypot(x - player.x, y - player.y) > 400;
+}
+
 window.addEventListener("orbit:server-position", async (event) => {
   const correction = event.detail;
   if (!started || !correction || serverPositionCorrectionRunning) return;
   const x = Number(correction.x), y = Number(correction.y);
   if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+  if (staleDeathCorrection(correction)) return;
   serverPositionCorrectionRunning = true;
   try {
     if (String(correction.map).toLowerCase() !== currentMapId().toLowerCase()) {
@@ -61304,8 +61639,7 @@ function cancelStarJump(reason) {
 }
 
 function isPlayerMovementLocked() {
-  return !!(document.body.classList.contains("phoneDockEditorOpen")
-    || document.body.classList.contains("phoneJoystickLayoutOpen")
+  return !!(document.body.classList.contains("phoneJoystickLayoutOpen")
     || hangarSwapFx || StarJump.channel || isPortalJumpInProgress());
 }
 

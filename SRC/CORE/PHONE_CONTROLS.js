@@ -305,7 +305,15 @@ export function createPhoneControls(root, { onMoveStart = () => {}, onMoveStop =
   const cancel = () => { for (const side of sides) layoutEditing ? endLayoutDrag(side) : end(side); };
   const doc = root.ownerDocument, view = doc.defaultView;
   view.addEventListener('blur', cancel);
-  view.addEventListener('resize', () => { cancel(); queueLayout(); });
+  // Rotation ou vraie taille modifiée : gestes annulés. Un resize à taille
+  // identique (émis par certains navigateurs au premier toucher) ne coupe
+  // plus les joysticks en plein geste.
+  let viewW = view.innerWidth, viewH = view.innerHeight;
+  view.addEventListener('resize', () => {
+    const w = view.innerWidth, h = view.innerHeight;
+    if (w !== viewW || h !== viewH) { viewW = w; viewH = h; cancel(); }
+    queueLayout();
+  });
   doc.addEventListener('visibilitychange', () => { if (doc.hidden) cancel(); });
 
   const dock = doc.getElementById?.('ammoBar'), palette = dock?.querySelector('.actionPalette');

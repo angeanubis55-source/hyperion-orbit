@@ -5040,6 +5040,13 @@ export default {
     "Hangar :": "Hangar:",
     "ouvre Hangars & Équipement.": "abre Hangares e equipamento.",
     "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.": "Os botões só aparecem na base da tua empresa: aproxima-te do edifício para clicar.",
+    "Vous avez été détruit.": "Foste destruído.",
+    "Vous avez été détruit par la [zone de radiation].": "Foste destruído pela [zona de radiação].",
+    "L'écran de mort indique la cause de ta destruction : le pilote ou le NPC qui t'a abattu, la zone de radiation, ou ta propre nébuleuse toxique / ton lien de bouclier.": "O ecrã de morte indica a causa da tua destruição: o piloto ou NPC que te abateu, a zona de radiação, ou a tua própria nebulosa tóxica / ligação de escudo.",
+    "Vous avez été détruit par votre propre [nébuleuse toxique].": "Foste destruído pela tua própria [nebulosa tóxica].",
+    "Vous avez été détruit par votre propre [lien de bouclier].": "Foste destruído pela tua própria [ligação de escudo].",
+    "Crédits insuffisants pour": "Créditos insuficientes para",
+    "portail": "portal",
   },
   patterns: {
     "Prochain saut dans {0}s": "Próximo salto em {0}s",
@@ -6146,5 +6153,7 @@ export default {
     "Vitesse maximum": "Velocidade máxima",
     "750, quels que soient le vaisseau, les générateurs, les améliorations, la formation et les designs. Les aptitudes et les techs de vitesse peuvent dépasser ce maximum ; le vaisseau police n'est pas concerné.": "750, independentemente da nave, dos geradores, das melhorias, da formação e dos designs. As habilidades e os tecs de velocidade podem ultrapassar este máximo; a nave da polícia não é afetada.",
     "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser.": "Velocidade máxima: 750. As habilidades e os tecs de velocidade podem ultrapassá-la.",
+    "Vous avez été tué par le pilote {0}.": "Foste morto pelo piloto {0}.",
+    "Un {0} vous a éliminé.": "Um {0} eliminou-te.",
   },
 };

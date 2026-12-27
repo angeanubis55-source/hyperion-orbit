@@ -5040,6 +5040,13 @@ export default {
     "Hangar :": "Hangar:",
     "ouvre Hangars & Équipement.": "deschide Hangare și echipament.",
     "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.": "Butoanele apar doar în baza companiei tale: apropie-te de clădire pentru a da clic.",
+    "Vous avez été détruit.": "Ai fost distrus.",
+    "Vous avez été détruit par la [zone de radiation].": "Ai fost distrus de [zona de radiații].",
+    "L'écran de mort indique la cause de ta destruction : le pilote ou le NPC qui t'a abattu, la zone de radiation, ou ta propre nébuleuse toxique / ton lien de bouclier.": "Ecranul de moarte arată cauza distrugerii tale: pilotul sau NPC-ul care te-a doborât, zona de radiații sau propria ta nebuloasă toxică / legătură de scut.",
+    "Vous avez été détruit par votre propre [nébuleuse toxique].": "Ai fost distrus de propria ta [nebuloasă toxică].",
+    "Vous avez été détruit par votre propre [lien de bouclier].": "Ai fost distrus de propria ta [legătură de scut].",
+    "Crédits insuffisants pour": "Credite insuficiente pentru",
+    "portail": "portal",
   },
   patterns: {
     "Prochain saut dans {0}s": "Următorul salt în {0}s",
@@ -6146,5 +6153,7 @@ export default {
     "Vitesse maximum": "Viteză maximă",
     "750, quels que soient le vaisseau, les générateurs, les améliorations, la formation et les designs. Les aptitudes et les techs de vitesse peuvent dépasser ce maximum ; le vaisseau police n'est pas concerné.": "750, indiferent de navă, generatoare, îmbunătățiri, formație și designuri. Abilitățile și tehnologiile de viteză pot depăși acest maxim; nava de poliție nu este afectată.",
     "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser.": "Viteză maximă: 750. Abilitățile și tehnologiile de viteză o pot depăși.",
+    "Vous avez été tué par le pilote {0}.": "Ai fost ucis de pilotul {0}.",
+    "Un {0} vous a éliminé.": "Un {0} te-a eliminat.",
   },
 };

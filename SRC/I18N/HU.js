@@ -5040,6 +5040,13 @@ export default {
     "Hangar :": "Hangár:",
     "ouvre Hangars & Équipement.": "megnyitja a Hangárok és felszerelés ablakot.",
     "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.": "A gombok csak a cégeid bázisán jelennek meg: menj közel az épülethez a kattintáshoz.",
+    "Vous avez été détruit.": "Megsemmisültél.",
+    "Vous avez été détruit par la [zone de radiation].": "A [sugárzási zóna] megsemmisített.",
+    "L'écran de mort indique la cause de ta destruction : le pilote ou le NPC qui t'a abattu, la zone de radiation, ou ta propre nébuleuse toxique / ton lien de bouclier.": "A halálképernyő mutatja a megsemmisülésed okát: a pilótát vagy NPC-t, aki lelőtt, a sugárzási zónát, vagy a saját mérgező ködödet / pajzskapcsolatodat.",
+    "Vous avez été détruit par votre propre [nébuleuse toxique].": "A saját [mérgező ködöd] megsemmisített.",
+    "Vous avez été détruit par votre propre [lien de bouclier].": "A saját [pajzskapcsolatod] megsemmisített.",
+    "Crédits insuffisants pour": "Nincs elég kredit ehhez",
+    "portail": "portál",
   },
   patterns: {
     "Prochain saut dans {0}s": "Következő ugrás {0} mp múlva",
@@ -6146,5 +6153,7 @@ export default {
     "Vitesse maximum": "Maximális sebesség",
     "750, quels que soient le vaisseau, les générateurs, les améliorations, la formation et les designs. Les aptitudes et les techs de vitesse peuvent dépasser ce maximum ; le vaisseau police n'est pas concerné.": "750, hajótól, generátoroktól, fejlesztésektől, alakzattól és dizájnoktól függetlenül. A képességek és a sebesség-techek túlléphetik ezt a maximumot; a rendőrhajóra ez nem vonatkozik.",
     "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser.": "Maximális sebesség: 750. A képességek és a sebesség-techek túlléphetik.",
+    "Vous avez été tué par le pilote {0}.": "{0} pilóta megölt.",
+    "Un {0} vous a éliminé.": "Egy {0} kiiktatott.",
   },
 };

@@ -269,12 +269,17 @@ ZoneNpcSim.prototype.drainPlayerHits = function() { this.playerHits.length = 0; 
     const peer = await connect(account, '4-5');
     let after = peer.messages.length;
     peer.send({ ...peer.pos, dead: true, hpPct: 0, shPct: 0 });
-    const dead = await peer.snapshot(after);
+    // Snapshot déjà en route au moment de l'envoi : attendre celui qui
+    // reflète le message (sinon le test dépend de la charge machine).
+    const deadOrNone = await peer.wait(m => m.t === 'snapshot' && m.players.some(p => p.id === peer.id && p.dead === true), after)
+      .then(m => m.players.find(p => p.id === peer.id)).catch(() => null);
+    const dead = deadOrNone || await peer.snapshot(after);
     assert.equal(dead.dead, true); assert.equal(dead.pvpHp, 0);
     after = peer.messages.length;
     Object.assign(peer.pos, { x: spawnAt.x, y: spawnAt.y, dead: false, hpPct: 0.1, shPct: 0.1 });
     peer.send(peer.pos);
-    const revived = await peer.snapshot(after);
+    const revived = await peer.wait(m => m.t === 'snapshot' && m.players.some(p => p.id === peer.id && p.dead === false), after)
+      .then(m => m.players.find(p => p.id === peer.id)).catch(() => peer.snapshot(after));
     assert.equal(revived.dead, false, `${mode} : le serveur doit confirmer la réparation en 4-5`);
     assert.ok(revived.pvpHp > 0); assert.equal(revived.x, spawnAt.x); assert.equal(revived.y, spawnAt.y);
     assert.ok(revived.teleportSeq > dead.teleportSeq);

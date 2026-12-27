@@ -5040,6 +5040,13 @@ export default {
     "Hangar :": "Υπόστεγο:",
     "ouvre Hangars & Équipement.": "ανοίγει Υπόστεγα & Εξοπλισμός.",
     "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.": "Τα κουμπιά εμφανίζονται μόνο στη βάση της εταιρείας σου: πλησίασε το κτίριο για να κάνεις κλικ.",
+    "Vous avez été détruit.": "Καταστράφηκες.",
+    "Vous avez été détruit par la [zone de radiation].": "Καταστράφηκες από τη [ζώνη ακτινοβολίας].",
+    "L'écran de mort indique la cause de ta destruction : le pilote ou le NPC qui t'a abattu, la zone de radiation, ou ta propre nébuleuse toxique / ton lien de bouclier.": "Η οθόνη θανάτου δείχνει την αιτία της καταστροφής σου: τον πιλότο ή το NPC που σε κατέρριψε, τη ζώνη ακτινοβολίας ή το δικό σου τοξικό νεφέλωμα / σύνδεση ασπίδας.",
+    "Vous avez été détruit par votre propre [nébuleuse toxique].": "Καταστράφηκες από το δικό σου [τοξικό νεφέλωμα].",
+    "Vous avez été détruit par votre propre [lien de bouclier].": "Καταστράφηκες από τη δική σου [σύνδεση ασπίδας].",
+    "Crédits insuffisants pour": "Δεν υπάρχουν αρκετές μονάδες για",
+    "portail": "πύλη",
   },
   patterns: {
     "Prochain saut dans {0}s": "Επόμενο άλμα σε {0}s",
@@ -6146,5 +6153,7 @@ export default {
     "Vitesse maximum": "Μέγιστη ταχύτητα",
     "750, quels que soient le vaisseau, les générateurs, les améliorations, la formation et les designs. Les aptitudes et les techs de vitesse peuvent dépasser ce maximum ; le vaisseau police n'est pas concerné.": "750, ανεξάρτητα από το σκάφος, τις γεννήτριες, τις αναβαθμίσεις, τον σχηματισμό και τα σχέδια. Οι ικανότητες και οι τεχνολογίες ταχύτητας μπορούν να ξεπεράσουν αυτό το μέγιστο· το αστυνομικό σκάφος δεν επηρεάζεται.",
     "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser.": "Μέγιστη ταχύτητα: 750. Οι ικανότητες και οι τεχνολογίες ταχύτητας μπορούν να την ξεπεράσουν.",
+    "Vous avez été tué par le pilote {0}.": "Σε σκότωσε ο πιλότος {0}.",
+    "Un {0} vous a éliminé.": "Ένας {0} σε εξόντωσε.",
   },
 };

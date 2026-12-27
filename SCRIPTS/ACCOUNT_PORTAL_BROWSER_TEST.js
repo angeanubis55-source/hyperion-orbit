@@ -61,7 +61,7 @@ try {
   page.on("pageerror", e => errors.push(e.message));
   await page.route("**/*", async route => {
     const parsed = new URL(route.request().url());
-    if (parsed.origin !== url || parsed.pathname === "/index.html" || parsed.pathname.startsWith("/api/")) return route.continue();
+    if (parsed.origin !== url || parsed.pathname === "/index.html" || parsed.pathname === "/game" || parsed.pathname.startsWith("/api/")) return route.continue();
     try {
       const path = resolve(root, decodeURIComponent(parsed.pathname).replace(/^\/+/, ""));
       assert.ok(path.startsWith(root + sep));

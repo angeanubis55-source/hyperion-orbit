@@ -1583,14 +1583,13 @@
     <!-- ✅ Respawn overlay (ZONE ONLY) -->
 <div id="respawnOverlay" class="overlay" style="display:none;">
   <div class="modal respawnModal" style="max-width: 980px;">
-    <div class="respawnHeader">
-      <img class="respawnLogo" src="ASSETS/UI/LOGO.png" alt="Hyperion Orbit" />
-      <div class="respawnHeaderTxt">
-        <h2>Vaisseau détruit</h2>
-        <p>Choisis ton lieu de réparation</p>
-      </div>
+    <img class="respawnLogo" src="ASSETS/UI/LOGO.png" alt="Hyperion Orbit" />
+    <!-- Cause de la mort : pilote, NPC, radiations... (ORBIT_ENGINE, describePlayerDeath) -->
+    <div class="respawnCenter">
+      <h2 id="respawnCause">Vous avez été détruit.</h2>
+      <div id="respawnHint" class="respawnHint"></div>
     </div>
-    <div class="grid" style="grid-template-columns: repeat(3, 1fr); gap: 8px;">
+    <div class="grid respawnChoices" style="grid-template-columns: repeat(3, 1fr); gap: 8px;">
       <div class="shopItem" style="padding:14px; cursor:pointer;" id="respawnBaseBtn">
         <h4>Réparée à la base</h4>
         <button class="primaryBtn" style="width:100%;">Aller base</button>
@@ -1612,7 +1611,6 @@
         <small class="respawnCd" id="respawnHereCd"></small>
       </div>
     </div>
-    <div id="respawnHint" class="respawnHint"></div>
   </div>
 </div>
 

@@ -5040,6 +5040,13 @@ export default {
     "Hangar :": "Hangar:",
     "ouvre Hangars & Équipement.": "Hangarlar ve ekipmanı açar.",
     "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.": "Düğmeler yalnızca şirketinin üssünde görünür: tıklamak için binaya yaklaş.",
+    "Vous avez été détruit.": "Yok edildin.",
+    "Vous avez été détruit par la [zone de radiation].": "[Radyasyon bölgesi] tarafından yok edildin.",
+    "L'écran de mort indique la cause de ta destruction : le pilote ou le NPC qui t'a abattu, la zone de radiation, ou ta propre nébuleuse toxique / ton lien de bouclier.": "Ölüm ekranı yok olma nedenini gösterir: seni düşüren pilot ya da NPC, radyasyon bölgesi veya kendi zehirli bulutsun / kalkan bağın.",
+    "Vous avez été détruit par votre propre [nébuleuse toxique].": "Kendi [zehirli bulutsun] tarafından yok edildin.",
+    "Vous avez été détruit par votre propre [lien de bouclier].": "Kendi [kalkan bağın] tarafından yok edildin.",
+    "Crédits insuffisants pour": "Şunlar için yeterli kredi yok",
+    "portail": "portal",
   },
   patterns: {
     "Prochain saut dans {0}s": "Sonraki atlama {0} sn sonra",
@@ -6146,5 +6153,7 @@ export default {
     "Vitesse maximum": "Azami hız",
     "750, quels que soient le vaisseau, les générateurs, les améliorations, la formation et les designs. Les aptitudes et les techs de vitesse peuvent dépasser ce maximum ; le vaisseau police n'est pas concerné.": "Gemi, jeneratörler, yükseltmeler, formasyon ve tasarımlar ne olursa olsun 750. Yetenekler ve hız teknolojileri bu sınırı aşabilir; polis gemisi bundan etkilenmez.",
     "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser.": "Azami hız: 750. Yetenekler ve hız teknolojileri bunu aşabilir.",
+    "Vous avez été tué par le pilote {0}.": "Pilot {0} tarafından öldürüldün.",
+    "Un {0} vous a éliminé.": "Bir {0} seni yok etti.",
   },
 };

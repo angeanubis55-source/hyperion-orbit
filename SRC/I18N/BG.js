@@ -5040,6 +5040,13 @@ export default {
     "Hangar :": "Хангар:",
     "ouvre Hangars & Équipement.": "отваря Хангари и екипировка.",
     "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.": "Бутоните се появяват само в базата на твоята компания: приближи се до сградата, за да кликнеш.",
+    "Vous avez été détruit.": "Беше унищожен.",
+    "Vous avez été détruit par la [zone de radiation].": "Беше унищожен от [зоната с радиация].",
+    "L'écran de mort indique la cause de ta destruction : le pilote ou le NPC qui t'a abattu, la zone de radiation, ou ta propre nébuleuse toxique / ton lien de bouclier.": "Екранът при смърт показва причината за унищожението ти: пилотът или NPC-то, което те е свалило, зоната с радиация или собствената ти токсична мъглявина / щитова връзка.",
+    "Vous avez été détruit par votre propre [nébuleuse toxique].": "Беше унищожен от собствената си [токсична мъглявина].",
+    "Vous avez été détruit par votre propre [lien de bouclier].": "Беше унищожен от собствената си [щитова връзка].",
+    "Crédits insuffisants pour": "Недостатъчно кредити за",
+    "portail": "портал",
   },
   patterns: {
     "Prochain saut dans {0}s": "Следващ скок след {0} сек.",
@@ -6146,5 +6153,7 @@ export default {
     "Vitesse maximum": "Максимална скорост",
     "750, quels que soient le vaisseau, les générateurs, les améliorations, la formation et les designs. Les aptitudes et les techs de vitesse peuvent dépasser ce maximum ; le vaisseau police n'est pas concerné.": "750, независимо от кораба, генераторите, подобренията, формацията и дизайните. Умения и технологии за скорост могат да надвишат този максимум; полицейският кораб не е засегнат.",
     "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser.": "Максимална скорост: 750. Умения и технологии за скорост могат да я надвишат.",
+    "Vous avez été tué par le pilote {0}.": "Беше убит от пилота {0}.",
+    "Un {0} vous a éliminé.": "{0} те елиминира.",
   },
 };

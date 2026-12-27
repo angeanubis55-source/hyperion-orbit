@@ -5046,6 +5046,13 @@ export default {
     "Hangar :": "Ангар:",
     "ouvre Hangars & Équipement.": "открывает Ангары и снаряжение.",
     "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.": "Кнопки появляются только на базе твоей компании: подлети к зданию, чтобы нажать.",
+    "Vous avez été détruit.": "Вы были уничтожены.",
+    "Vous avez été détruit par la [zone de radiation].": "Вы были уничтожены [зоной радиации].",
+    "L'écran de mort indique la cause de ta destruction : le pilote ou le NPC qui t'a abattu, la zone de radiation, ou ta propre nébuleuse toxique / ton lien de bouclier.": "Экран гибели показывает причину уничтожения: пилота или NPC, который вас сбил, зону радиации или вашу собственную токсичную туманность / связь щита.",
+    "Vous avez été détruit par votre propre [nébuleuse toxique].": "Вы были уничтожены собственной [токсичной туманностью].",
+    "Vous avez été détruit par votre propre [lien de bouclier].": "Вы были уничтожены собственной [связью щита].",
+    "Crédits insuffisants pour": "Недостаточно кредитов для",
+    "portail": "портал",
   },
   patterns: {
     "Prochain saut dans {0}s": "Следующий прыжок через {0} с",
@@ -6152,5 +6159,7 @@ export default {
     "Vitesse maximum": "Максимальная скорость",
     "750, quels que soient le vaisseau, les générateurs, les améliorations, la formation et les designs. Les aptitudes et les techs de vitesse peuvent dépasser ce maximum ; le vaisseau police n'est pas concerné.": "750 независимо от корабля, генераторов, улучшений, формации и дизайнов. Способности и техи скорости могут превысить этот максимум; полицейского корабля это не касается.",
     "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser.": "Максимальная скорость: 750. Способности и техи скорости могут её превысить.",
+    "Vous avez été tué par le pilote {0}.": "Вас убил пилот {0}.",
+    "Un {0} vous a éliminé.": "{0} устранил вас.",
   },
 };

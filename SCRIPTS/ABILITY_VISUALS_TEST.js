@@ -53,7 +53,7 @@ function visuals() {
     netHoloClonesSeen: new Map(), spawnExplosion: () => {},
     drawTbrClones: () => {}, drawRemoteTempestChain: () => {}, getNetSelf: () => null,
     getNetplayRemotes: () => remotes, netMyId: () => "me", player: { x: 100, y: 100 },
-    drainNetSkillInbox: () => [], drainNetSkillDenied: () => [], drainNetShotEvents: () => [],
+    drainNetSkillInbox: () => [], drainNetSkillDenied: () => [], drainNetShotEvents: () => [], tickNetSalvoPending: () => {},
     playNetSpatialSound: (...args) => sounds.push(args),
     getCachedImage: path => ({ ...image, path }), isImgReady: img => !!img,
     loadImage: () => {}, drawCenteredImage: (ctx, img, w, h) => draws.push({ img, w, h }),

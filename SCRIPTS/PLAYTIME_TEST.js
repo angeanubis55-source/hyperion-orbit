@@ -17,7 +17,7 @@ function engineFunction(name, source = engine) {
 
 const context = vm.createContext({});
 vm.runInContext(engineFunction("formatPlaytime"), context);
-vm.runInContext(engineFunction("formatRegDate"), context);
+vm.runInContext("let regDateFormatter = null;\nconst regDateMemo = { t: NaN, text: \"—\" };\n" + engineFunction("formatRegDate"), context);
 const formatPlaytime = (s) => vm.runInContext(`formatPlaytime(${JSON.stringify(s)})`, context);
 const formatRegDate = (t) => vm.runInContext(`formatRegDate(${JSON.stringify(t)})`, context);
 

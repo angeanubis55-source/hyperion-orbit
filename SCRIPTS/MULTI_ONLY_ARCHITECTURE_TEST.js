@@ -28,7 +28,8 @@ test("les cartes partagees n'ont plus de controleur NPC local", () => {
 
 test("les Galaxy Gates restent des instances privees", () => {
   assert.match(bodyOf(engine, "isPrivateInstance"), /!isSharedZone\(\)/);
-  assert.match(engine, /if \(!isZoneMap\) waveController\(dt\)/);
+  // Le convoi de la GG d'hiver a son propre contrôleur de vagues.
+  assert.match(engine, /if \(!isZoneMap(?: && !winterConvoy)?\) waveController\(dt\)/);
 });
 
 test("un navigateur ne peut jamais ouvrir un compte local", () => {

@@ -5046,6 +5046,13 @@ export default {
     "Hangar :": "Hangar:",
     "ouvre Hangars & Équipement.": "öppnar Hangarer och utrustning.",
     "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.": "Knapparna visas bara i ditt företags bas: flyg nära byggnaden för att klicka.",
+    "Vous avez été détruit.": "Du har förstörts.",
+    "Vous avez été détruit par la [zone de radiation].": "Du har förstörts av [strålningszonen].",
+    "L'écran de mort indique la cause de ta destruction : le pilote ou le NPC qui t'a abattu, la zone de radiation, ou ta propre nébuleuse toxique / ton lien de bouclier.": "Dödsskärmen visar vad som förstörde dig: piloten eller NPC:n som sköt ner dig, strålningszonen eller din egen giftiga nebulosa / sköldlänk.",
+    "Vous avez été détruit par votre propre [nébuleuse toxique].": "Du har förstörts av din egen [giftiga nebulosa].",
+    "Vous avez été détruit par votre propre [lien de bouclier].": "Du har förstörts av din egen [sköldlänk].",
+    "Crédits insuffisants pour": "Inte tillräckligt med krediter för",
+    "portail": "portal",
   },
   patterns: {
     "Prochain saut dans {0}s": "Nästa hopp om {0}s",
@@ -6152,5 +6159,7 @@ export default {
     "Vitesse maximum": "Maxhastighet",
     "750, quels que soient le vaisseau, les générateurs, les améliorations, la formation et les designs. Les aptitudes et les techs de vitesse peuvent dépasser ce maximum ; le vaisseau police n'est pas concerné.": "750, oavsett skepp, generatorer, uppgraderingar, formation och designer. Förmågor och hastighets-techs kan överskrida detta maximum; polisskeppet påverkas inte.",
     "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser.": "Maxhastighet: 750. Förmågor och hastighets-techs kan överskrida den.",
+    "Vous avez été tué par le pilote {0}.": "Du dödades av pilot {0}.",
+    "Un {0} vous a éliminé.": "En {0} eliminerade dig.",
   },
 };

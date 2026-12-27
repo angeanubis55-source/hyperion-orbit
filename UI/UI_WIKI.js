@@ -39,10 +39,14 @@
 // vitesse au-dessus, vaisseau police exclu). Le reste (vitesse et
 // trajectoire des tirs, SAB / CBO à 8 rayons, tirs des JPC, couleur des
 // faux tirs au changement de munition) est visuel.
-// Prochaine grosse mise à jour : repartir des changements APRÈS 0.856
+// 857 (27/12/2026) : cause de la mort sur l'écran de réparation. Le reste
+// (écran figé, fondu du son, salve réseau en un message, filtre de
+// distance des tirs, correction du retour au lieu de la mort) est
+// technique ou visuel.
+// Prochaine grosse mise à jour : repartir des changements APRÈS 0.857
 // (git log / diff depuis le commit qui contient ce marqueur), puis
 // remonter ce numéro. Les textes ajoutés sont aussi à traduire (SRC/I18N).
-export const WIKI_SYNC_VERSION = "0.856";
+export const WIKI_SYNC_VERSION = "0.857";
 
 import { CATALOG } from "../SRC/CORE/CATALOG.js";
 import { SHIP_PACKS, MODULE_V2_SHIPS, getHullModuleMult, getShipDesignBaseId, getShipDesignIds, isRemovedShipPack } from "../SHIP/SHIP_PACKS.js";
@@ -450,6 +454,7 @@ function pageCombat() {
     ])),
     card("Mort et réparation", list([
       "Après destruction : réparation à la base, au portail le plus proche ou sur place quand c'est disponible.",
+      "L'écran de mort indique la cause de ta destruction : le pilote ou le NPC qui t'a abattu, la zone de radiation, ou ta propre nébuleuse toxique / ton lien de bouclier.",
       "En Galaxy Gate, les vies sont limitées et les choix dépendent de la gate.",
       "Depuis les maps 4-x, le retour base se fait à la base X-8 de ta firme.",
       "Low : réparation à la base X-1 de ta firme. QZ : réparation en X-8 de ta firme, et il faut repayer l'entrée pour revenir.",

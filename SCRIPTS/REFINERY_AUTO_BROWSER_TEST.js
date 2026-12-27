@@ -49,7 +49,7 @@ try {
   page.on('pageerror', error => errors.push(error.message));
   await page.context().route('**/*', async route => {
     const parsed = new URL(route.request().url());
-    if (parsed.origin !== url || parsed.pathname === '/index.html' || parsed.pathname.startsWith('/api/')) return route.continue();
+    if (parsed.origin !== url || parsed.pathname === '/index.html' || parsed.pathname === '/game' || parsed.pathname.startsWith('/api/')) return route.continue();
     try {
       const path = resolve(root, decodeURIComponent(parsed.pathname).replace(/^\/+/, ''));
       assert.ok(path.startsWith(root + sep)); let body = await readFile(path);
@@ -135,6 +135,9 @@ window.__ORBIT_ENGINE__ = {`));
   await page.locator('[data-recipe-id="craft_seprom_5000"]').click();
   await page.locator('#craftingQuantity').selectOption('5');
   await page.locator('#craftingBuildBtn').click();
+  // Craft confirmé par le serveur : attendre la réponse avant de lire la soute.
+  await page.waitForFunction(() => window.__REFINERY_TEST__.state().resources.seprom === 25000, null, { timeout: 15000 })
+    .catch(async () => assert.fail('craft non confirme : ' + await page.locator('#craftingMessage').innerText()));
   state = await page.evaluate(() => window.__REFINERY_TEST__.state());
   assert.equal(state.resources.seprom, 25000);
   assert.equal(state.credits, 5012345);

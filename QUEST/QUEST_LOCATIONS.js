@@ -4,6 +4,8 @@ import { MAP_LOADERS } from "../SRC/CORE/MAP_REGISTRY.js";
 import { NPC_TYPES } from "../NPC/NPC_TYPES.js";
 
 const GATE_MAPS = new Set(["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal", "winter"]);
+// Instances sans NPC ni portail (aucun SPAWNS.js) : jamais indexées.
+const NO_SPAWN_MAPS = new Set(["fireworks"]);
 // Alias mapId -> dossier (la Low partagée vit dans MAPS/LOW_MAP).
 const MAP_DIRS = Object.freeze({ low: "LOW_MAP", qz: "BLIGHTED_MAP", hades: "HADES_MAP" });
 // Vagues de chaque Galaxy Gate. Seules QZ et Eternal font aussi apparaître
@@ -18,7 +20,7 @@ const WORLD_SAMPLE = Object.freeze({ w: 24000, h: 14000 });
 
 export async function loadNpcLocationIndex() {
   const locations = {};
-  const mapIds = Object.keys(MAP_LOADERS).filter(mapId => !GATE_MAPS.has(mapId));
+  const mapIds = Object.keys(MAP_LOADERS).filter(mapId => !GATE_MAPS.has(mapId) && !NO_SPAWN_MAPS.has(mapId));
   await Promise.all(mapIds.map(async mapId => {
     try {
       const module = await import(`../MAPS/${MAP_DIRS[mapId] || mapId}/SPAWNS.js`);
@@ -78,7 +80,7 @@ export async function loadNpcLocationIndex() {
 // elles demandent une GG construite (placement sur la map automatique).
 export async function loadPortalIndex() {
   const index = {};
-  const mapIds = Object.keys(MAP_LOADERS).filter(mapId => !GATE_MAPS.has(mapId));
+  const mapIds = Object.keys(MAP_LOADERS).filter(mapId => !GATE_MAPS.has(mapId) && !NO_SPAWN_MAPS.has(mapId));
   await Promise.all(mapIds.map(async mapId => {
     try {
       const module = await import(`../MAPS/${MAP_DIRS[mapId] || mapId}/SPAWNS.js`);

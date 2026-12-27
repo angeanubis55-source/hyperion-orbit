@@ -5040,6 +5040,13 @@ export default {
     "Hangar :": "Hangár:",
     "ouvre Hangars & Équipement.": "otevře Hangáry a vybavení.",
     "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.": "Tlačítka se zobrazují jen na základně tvé společnosti: přibliž se k budově, abys mohl kliknout.",
+    "Vous avez été détruit.": "Byl jsi zničen.",
+    "Vous avez été détruit par la [zone de radiation].": "Byl jsi zničen [radiační zónou].",
+    "L'écran de mort indique la cause de ta destruction : le pilote ou le NPC qui t'a abattu, la zone de radiation, ou ta propre nébuleuse toxique / ton lien de bouclier.": "Obrazovka smrti ukazuje příčinu tvého zničení: pilota nebo NPC, který tě sestřelil, radiační zónu, nebo tvou vlastní toxickou mlhovinu / štítové spojení.",
+    "Vous avez été détruit par votre propre [nébuleuse toxique].": "Zničila tě tvoje vlastní [toxická mlhovina].",
+    "Vous avez été détruit par votre propre [lien de bouclier].": "Zničilo tě tvoje vlastní [štítové spojení].",
+    "Crédits insuffisants pour": "Nedostatek kreditů na",
+    "portail": "portál",
   },
   patterns: {
     "Prochain saut dans {0}s": "Další skok za {0} s",
@@ -6146,5 +6153,7 @@ export default {
     "Vitesse maximum": "Maximální rychlost",
     "750, quels que soient le vaisseau, les générateurs, les améliorations, la formation et les designs. Les aptitudes et les techs de vitesse peuvent dépasser ce maximum ; le vaisseau police n'est pas concerné.": "750 bez ohledu na loď, generátory, vylepšení, formaci a vzhledy. Schopnosti a techy rychlosti mohou toto maximum překročit; policejní loď se to netýká.",
     "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser.": "Maximální rychlost: 750. Schopnosti a techy rychlosti ji mohou překročit.",
+    "Vous avez été tué par le pilote {0}.": "Zabil tě pilot {0}.",
+    "Un {0} vous a éliminé.": "{0} tě zlikvidoval.",
   },
 };

@@ -61,7 +61,7 @@ try {
   page.on("pageerror", e => errors.push(e.message));
   await page.route("**/*", async route => {
     const parsed = new URL(route.request().url());
-    if (parsed.origin !== url || parsed.pathname === "/index.html" || parsed.pathname.startsWith("/api/")) return route.continue();
+    if (parsed.origin !== url || parsed.pathname === "/index.html" || parsed.pathname === "/game" || parsed.pathname.startsWith("/api/")) return route.continue();
     try {
       const path = resolve(root, decodeURIComponent(parsed.pathname).replace(/^\/+/, ""));
       assert.ok(path.startsWith(root + sep));
@@ -180,9 +180,9 @@ try {
   await page.evaluate(() => window.GameWindowManager.restore('settingsWindow'));
   assert.equal(await page.locator('#optBackgroundRefresh').inputValue(), 'disabled', 'reglage conserve apres rechargement');
   assert.equal(await page.evaluate(() => window.__backgroundRefreshTest.allowed('galaxyGateWindow')), false);
-  assert.equal(await page.locator('#starMapNodes .starMapNode').count(), 0, 'carte fermee : aucune construction au demarrage');
+  assert.equal(await page.locator('#starMapNodes .starMapHex').count(), 0, 'carte fermee : aucune construction au demarrage');
   await page.evaluate(() => window.GameWindowManager.restore('starMapWindow'));
-  assert.ok(await page.locator('#starMapNodes .starMapNode').count() > 20, 'carte stellaire construite a la premiere ouverture');
+  assert.ok(await page.locator('#starMapNodes .starMapHex').count() > 20, 'carte stellaire construite a la premiere ouverture');
   await page.evaluate(() => window.GameWindowManager.restore('botWindow'));
   assert.ok(await page.locator('#botNpcList .botNpcRow').count() > 0, 'liste du bot construite a la premiere ouverture');
   await page.evaluate(() => window.GameWindowManager.close('botWindow'));

@@ -5040,6 +5040,13 @@ export default {
     "Hangar :": "Hangar:",
     "ouvre Hangars & Équipement.": "otwiera Hangary i wyposażenie.",
     "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.": "Przyciski pojawiają się tylko w bazie twojej firmy: podleć do budynku, aby kliknąć.",
+    "Vous avez été détruit.": "Zostałeś zniszczony.",
+    "Vous avez été détruit par la [zone de radiation].": "Zostałeś zniszczony przez [strefę promieniowania].",
+    "L'écran de mort indique la cause de ta destruction : le pilote ou le NPC qui t'a abattu, la zone de radiation, ou ta propre nébuleuse toxique / ton lien de bouclier.": "Ekran śmierci pokazuje przyczynę zniszczenia: pilota lub NPC, który cię zestrzelił, strefę promieniowania albo własną toksyczną mgławicę / połączenie tarczy.",
+    "Vous avez été détruit par votre propre [nébuleuse toxique].": "Zostałeś zniszczony przez własną [toksyczną mgławicę].",
+    "Vous avez été détruit par votre propre [lien de bouclier].": "Zostałeś zniszczony przez własne [połączenie tarczy].",
+    "Crédits insuffisants pour": "Za mało kredytów na",
+    "portail": "portal",
   },
   patterns: {
     "Prochain saut dans {0}s": "Następny skok za {0} s",
@@ -6146,5 +6153,7 @@ export default {
     "Vitesse maximum": "Prędkość maksymalna",
     "750, quels que soient le vaisseau, les générateurs, les améliorations, la formation et les designs. Les aptitudes et les techs de vitesse peuvent dépasser ce maximum ; le vaisseau police n'est pas concerné.": "750 niezależnie od statku, generatorów, ulepszeń, formacji i wyglądów. Umiejętności i techy prędkości mogą przekroczyć to maksimum; nie dotyczy to statku policyjnego.",
     "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser.": "Prędkość maksymalna: 750. Umiejętności i techy prędkości mogą ją przekroczyć.",
+    "Vous avez été tué par le pilote {0}.": "Zostałeś zabity przez pilota {0}.",
+    "Un {0} vous a éliminé.": "{0} cię wyeliminował.",
   },
 };

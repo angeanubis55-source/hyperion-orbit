@@ -235,13 +235,14 @@ function onPilotClick(event) {
     return;
   }
   if (el.closest("#pilotExchange")) {
-    ctx?.beforeAction?.();
+    // Disques et points seulement : aucun bonus ne change avant d'investir.
+    ctx?.beforeAction?.("disks");
     const res = exchangeLogDisksForPoint();
     if (!res?.ok) {
       ctx?.toast?.(res?.error || "Impossible.", 2.2);
       return;
     }
-    ctx?.afterAction?.();
+    ctx?.afterAction?.("disks");
     try { renderPilotSkillsWindow(); } catch {}
     ctx?.toast?.(`+1 point pilote (${res.points} / ${PILOT_MAX_POINTS}).`, 1.8);
     return;

@@ -45,7 +45,7 @@ try {
   const account = await registration.json();
   const seed = { ...account.user, revision: account.user.revision + 1, schemaVersion: 4,
     ship: "goliath", inventory: { ships: ["goliath"], modules: ["shd_sg3nb02"], counts: { shd_sg3nb02: 11 } },
-    pilotSkills: { points: 10, disks: 0, resets: 0, spent: { shiphull01: 2 } },
+    pilotSkills: { points: 10, disks: 100, resets: 0, spent: { shiphull01: 2 } },
     hangars: [{ id: "sync-hangar", active: true, shipId: "goliath", activeConfig: 1, lastMap: "1-1", lastPos: { x: 1500, y: 1500 },
       fits: { "1": { lasers: [], gens: Array(11).fill("shd_sg3nb02"), extras: [], shipMods: [] },
         "2": { lasers: [], gens: Array(11).fill("shd_sg3nb02"), extras: [], shipMods: [] } } }],
@@ -63,7 +63,7 @@ try {
   page.on("console", e => { if (e.type() === "error") consoleErrors.push(e.text()); });
   await page.route("**/*", async route => {
     const parsed = new URL(route.request().url());
-    if (parsed.origin === url && parsed.pathname === "/index.html") return route.continue();
+    if (parsed.origin === url && (parsed.pathname === "/index.html" || parsed.pathname === "/game")) return route.continue();
     if (parsed.origin !== url || parsed.pathname.startsWith("/api/")) {
       if (parsed.pathname === "/api/save" && interceptNextSave) {
         interceptNextSave = false;
@@ -152,29 +152,32 @@ try {
   for (let i = 0; i < 80 && !held; i++) await pause(50);
   assert.ok(held);
   await page.locator('[data-window-id="pilotWindow"]').click();
-  const displayedPilotCredits = async () => Number((await page.locator("#pilotCredits").innerText()).replace(/\D/g, ""));
-  assert.equal(await displayedPilotCredits(), beforeBuy.credits);
+  // Échange disques -> point (l'achat de disques en crédits a quitté la fenêtre).
+  const EXCHANGE_COST = 78; // LOGDISK_ROWS[10] : 11e point pilote
+  const displayedPilotDisks = async () => Number(/^[\d\s\u00a0\u202f.]+/.exec(await page.locator("#pilotDisks").innerText())[0].replace(/\D/g, ""));
+  assert.equal(await displayedPilotDisks(), beforeBuy.pilotSkills.disks);
   await page.evaluate(() => {
     window.pilotClickPerf = { clickMs: null, nodesReused: null };
     window.addEventListener("click", event => {
-      if (event.target.closest?.("#pilotBuyDisks")) {
+      if (event.target.closest?.("#pilotExchange")) {
         window.pilotClickPerf.start = performance.now();
         window.pilotClickPerf.node = document.querySelector("#pilotPanels [data-pilot-node]");
       }
     }, true);
     window.addEventListener("click", event => {
-      if (event.target.closest?.("#pilotBuyDisks")) {
+      if (event.target.closest?.("#pilotExchange")) {
         window.pilotClickPerf.clickMs = performance.now() - window.pilotClickPerf.start;
         window.pilotClickPerf.nodesReused = window.pilotClickPerf.node === document.querySelector("#pilotPanels [data-pilot-node]");
       }
     });
   });
-  await page.locator("#pilotBuyDisks").click();
+  await page.locator("#pilotExchange").click();
   const pilotClickPerf = await page.evaluate(() => ({ clickMs: window.pilotClickPerf.clickMs,
     nodesReused: window.pilotClickPerf.nodesReused }));
   console.log(JSON.stringify({ pilotClickPerf }));
-  assert.equal(pilotClickPerf.nodesReused, true, "l'achat conserve les noeuds de l'arbre et leurs images");
-  assert.equal(await displayedPilotCredits(), beforeBuy.credits - 3_000_000);
+  // L'échange redessine l'arbre (cases disponibles / verrouillées) : seul le
+  // temps du clic est relevé, sans exiger la réutilisation des noeuds.
+  assert.equal(await displayedPilotDisks(), beforeBuy.pilotSkills.disks - EXCHANGE_COST);
   await page.locator('[data-pilot-node="engineering"]').click();
   await page.locator('[data-pilot-invest="engineering"]').click();
   await page.locator('[data-pilot-invest="engineering"]').click();
@@ -185,12 +188,18 @@ try {
     const remote = (await (await fetch(url + "/api/me", { headers })).json()).user;
     const update = await fetch(url + "/api/save", { method: "POST", headers,
       body: JSON.stringify({ user: { ...remote, revision: remote.revision + 100, credits: remote.credits + 500 } }) });
-    assert.ok(update.ok); assert.equal((await flush()).status, 409);
+    assert.ok(update.ok);
+    // Une sauvegarde automatique déjà en vol renvoie son propre résultat :
+    // le flush suivant part bien de l'ancienne révision (409 attendu).
+    let pushed = await flush();
+    if (pushed.status !== 409) pushed = await flush();
+    assert.equal(pushed.status, 409);
     const local = await readUser();
-    assert.equal(local.pilotSkills.disks, beforeBuy.pilotSkills.disks + 10);
+    assert.equal(local.pilotSkills.disks, beforeBuy.pilotSkills.disks - EXCHANGE_COST);
+    assert.equal(local.pilotSkills.points, beforeBuy.pilotSkills.points + 1);
     assert.equal(local.pilotSkills.spent.engineering, 2);
-    assert.equal(local.credits, beforeBuy.credits - 3_000_000 + (i + 1) * 500);
-    assert.equal(await displayedPilotCredits(), local.credits);
+    assert.equal(local.credits, beforeBuy.credits + (i + 1) * 500);
+    assert.equal(await displayedPilotDisks(), local.pilotSkills.disks);
     assert.ok((await page.locator('[data-pilot-node="engineering"]').getAttribute("title")).includes("2/5"));
   }
   await flush();
@@ -211,13 +220,13 @@ try {
   for (let i = 0; i < 3; i++) { const result = await flush(); if (result.ok) break; }
   const persisted = (await (await fetch(url + "/api/me", { headers })).json()).user;
   assert.equal(persisted.credits, afterSale.credits); assert.equal(persisted.inventory.counts.shd_sg3nb02 || 0, 0);
-  assert.equal(persisted.pilotSkills.disks, 10); assert.equal(persisted.pilotSkills.spent.engineering, 2);
+  assert.equal(persisted.pilotSkills.disks, 100 - EXCHANGE_COST); assert.equal(persisted.pilotSkills.points, 11); assert.equal(persisted.pilotSkills.spent.engineering, 2);
   for (const cfg of ["1", "2"]) assert.ok(persisted.hangars[0].fits[cfg].gens.every(v => !v));
   await page.reload({ waitUntil: "domcontentloaded" }); await start();
   const restored = await readUser(); assert.equal(restored.credits, afterSale.credits);
-  assert.equal(restored.pilotSkills.spent.engineering, 2); assert.equal(restored.pilotSkills.disks, 10);
+  assert.equal(restored.pilotSkills.spent.engineering, 2); assert.equal(restored.pilotSkills.disks, 100 - EXCHANGE_COST);
   await page.locator('[data-window-id="pilotWindow"]').click();
-  assert.equal(await displayedPilotCredits(), restored.credits);
+  assert.equal(await displayedPilotDisks(), restored.pilotSkills.disks);
   const pilotScreenshot = join(tmpdir(), "orbit-pilot-window.png");
   await page.locator("#pilotWindow").screenshot({ path: pilotScreenshot });
   await page.locator('[data-window-id="pilotWindow"]').click();
@@ -309,7 +318,7 @@ try {
   assert.equal(revoked.status, 401);
   assert.deepEqual(errors, []);
   console.log(JSON.stringify({ selections: wanted, delayedResponse: "OK", conflict409: "OK", reload: "OK",
-    pilotSkills: "OK", logDisks: "OK", pilotCreditBalance: "OK", pilotScreenshot,
+    pilotSkills: "OK", logDisks: "OK", pilotDiskExchange: "OK", pilotScreenshot,
     saleWithOpenDraft: "OK", bothConfigurations: "OK", skylabInputFocus: "OK", auctionInputFocus: "OK",
     liveAccountReferences: "OK", logoutWaitsForSave: "OK", credits: restored.credits, errors }));
 } catch (error) {

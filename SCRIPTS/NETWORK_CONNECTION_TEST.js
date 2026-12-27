@@ -4,12 +4,13 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { NETWORK_TIMING_GRACE_SEC } from "../SRC/CORE/NETWORK_TIMING.js";
 import { sanitizeAbilityFxList } from "../SRC/CORE/ABILITY_FX.js";
+import { netSalvoPlan } from "../SRC/CORE/NET_SALVO.js";
 import { NPC_TYPES } from "../NPC/NPC_TYPES.js";
 import { isJpcBotSheltered } from "../NPC/JPC_BOTS.js";
 import { jpcVolleyParts, JPC_LASER } from "../NPC/JPC_BEHAVIOR.js";
 
 // Execute les vrais handlers du client avec sockets et horloge controles.
-const source = readFileSync(new URL("../SRC/CORE/NETPLAY.js", import.meta.url), "utf8").replace(/^export /gm, "").replace(/^import .*NETWORK_TIMING.*\r?\n/gm, "").replace(/^import .*ABILITY_FX.*\r?\n/gm, "").replace(/^import .*SAFE_RELOAD.*\r?\n/gm, "");
+const source = readFileSync(new URL("../SRC/CORE/NETPLAY.js", import.meta.url), "utf8").replace(/^export /gm, "").replace(/^import .*NETWORK_TIMING.*\r?\n/gm, "").replace(/^import .*ABILITY_FX.*\r?\n/gm, "").replace(/^import .*SAFE_RELOAD.*\r?\n/gm, "").replace(/^import .*NET_SALVO.*\r?\n/gm, "");
 const engine = readFileSync(new URL("../SRC/CORE/ORBIT_ENGINE.js", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 // Vitesses officielles des tirs (duree de vol fixe) : vrais calculs du moteur.
 const engineFn = name => { const a = engine.indexOf(`function ${name}(`); return engine.slice(a, engine.indexOf("\n}", a) + 2); };
@@ -33,7 +34,7 @@ function client() {
   }
   const reloads = [];
   const context = vm.createContext({
-    NETWORK_TIMING_GRACE_SEC, sanitizeAbilityFxList, window: {},
+    NETWORK_TIMING_GRACE_SEC, sanitizeAbilityFxList, netSalvoPlan, window: {},
     // Minuteurs fiables (Worker en jeu) : ici sur l'horloge controlee du test.
     reliableTimeout: (fn, ms) => { const id = context.setTimeout(fn, ms); return { cancel: () => context.clearTimeout(id) }; },
     safeReload: options => reloads.push(options), location: { protocol: "http:", host: "localhost" },
@@ -279,7 +280,7 @@ test("JPC : pseudo, drones et arret survivent au protocole, reprise sans dash", 
 });
 
 test("JPC : les lasers suivent la coque rendue et la cible exacte en x1", () => {
-  const start = engine.indexOf("function spawnNetShotVisual(ev)"), end = engine.indexOf("function netVisualSabHome(", start);
+  const start = engine.indexOf("const netSalvoPending = [];"), end = engine.indexOf("function netVisualSabHome(", start);
   const shots = [];
   const shooter = { id: 1, hp: 100, isJpcBot: true, _netUid: "1-1#jpc0", x: 100, y: 200, r: 20 };
   const target = { id: 2, hp: 100, _netUid: "prey", x: 500, y: 200 };
@@ -298,7 +299,7 @@ test("JPC : les lasers suivent la coque rendue et la cible exacte en x1", () => 
 });
 
 test("JPC : les paquets du serveur deja lance sans tuid affichent aussi les tirs", () => {
-  const start = engine.indexOf("function spawnNetShotVisual(ev)"), end = engine.indexOf("function netVisualSabHome(", start);
+  const start = engine.indexOf("const netSalvoPending = [];"), end = engine.indexOf("function netVisualSabHome(", start);
   const shots = [];
   const shooter = { id: 1, hp: 100, isJpcBot: true, _netUid: "1-1#jpc0", x: 100, y: 200, r: 20 };
   const target = { id: 2, hp: 100, _netUid: "prey", x: 500, y: 200 };
@@ -340,7 +341,7 @@ test("JPC : les paquets du serveur deja lance sans tuid affichent aussi les tirs
 });
 
 test("NPC vers JPC : sprite et taille natifs, duree de vol officielle, meme avant le snapshot du tireur", () => {
-  const start = engine.indexOf("function spawnNetShotVisual(ev)"), end = engine.indexOf("function netVisualSabHome(", start);
+  const start = engine.indexOf("const netSalvoPending = [];"), end = engine.indexOf("function netVisualSabHome(", start);
   const target = { id: 2, hp: 100, _netUid: "jpc", x: 500, y: 200 };
   const shots = [], loaded = [];
   const enemies = [target];
@@ -386,7 +387,7 @@ test("rendu : masquer les tirs NPC conserve les lasers x1 des JPC", () => {
     ox: 0, oy: 0, innerWidth: 1000, innerHeight: 800, viewW: 1000, viewH: 800, ctx: new Proxy({}, { get: () => () => {}, set: () => true }),
     drawBulletSprite: (...args) => drawn.push(args),
   });
-  const spawnStart = engine.indexOf("function spawnNetShotVisual(ev)"), spawnEnd = engine.indexOf("function netVisualSabHome(", spawnStart);
+  const spawnStart = engine.indexOf("const netSalvoPending = [];"), spawnEnd = engine.indexOf("function netVisualSabHome(", spawnStart);
   vm.runInContext(shotSpeedCode + engine.slice(spawnStart, spawnEnd) + "\nfunction drawShots() {\n" + engine.slice(start, end) + "\n}", context);
   context.spawnNetShotVisual({ by: "jpc", tuid: "prey", n: 2 });
   shots.push({ x: 100, y: 200, vx: 4000, vy: 0, sprite: NPC_TYPES.npc_Mordon.bulletSprite });
@@ -814,3 +815,130 @@ for (const [type, expected] of [["cheatHold", /examen/], ["banned", /banni/]]) {
     assert.equal(c.sockets.length, 1);
   });
 }
+
+// Salve alliee en un seul message : le plan (sp) est rejoue chez nous,
+// rt reteinte et sc arrete les faux tirs encore en attente.
+function netSalvoContext() {
+  const start = engine.indexOf("const netSalvoPending = [];"), end = engine.indexOf("function netVisualSabHome(", start);
+  const prey = { id: 7, hp: 100, x: 800, y: 0 };
+  const remote = { x: 0, y: 0, dead: false };
+  const fired = [];
+  const context = vm.createContext({
+    enemies: [prey], player: { hp: 100, x: 5000, y: 5000 }, NET_SALVO_MAX_PARTS: 16, NET_SALVO_MAX_DELAY_MS: 3000,
+    isRsbLike: key => key === "x6" || key === "rcb",
+    getEnemyById: id => (id === prey.id && prey.hp > 0 ? prey : null),
+    getNetplayRemotes: () => new Map([["ally", remote], ["other", { x: 0, y: 0, dead: false }]]),
+    netVisualShotOrigin: () => ({ x: remote.x, y: remote.y }),
+    netVisualTarget: () => prey.id, decoyShotSpeed: () => 4000,
+  });
+  vm.runInContext(engineFn("retintSalvoList") + "\n" + engine.slice(start, end), context);
+  const real = context.spawnNetShotVisual;
+  context.spawnNetShotVisual = ev => (ev._salvoPart ? fired.push(ev) : real(ev));
+  return { c: context, prey, remote, fired };
+}
+
+test("salve alliee : le plan rejoue chaque eclair a sa date, depuis la coque du tireur", () => {
+  const { c, fired } = netSalvoContext();
+  c.spawnNetShotVisual({ t: "shot", by: "ally", key: "x4", n: 1, tx: 800, ty: 0, v: 3, po: 1,
+    sp: netSalvoPlan([[200, 2], [400, 1], [600, 2, "x1", 0], [5000, 1], ["bad", 1]]) });
+  assert.equal(fired.length, 0, "plan seul : aucun vrai tir dessine");
+  c.tickNetSalvoPending(0.199);
+  assert.equal(fired.length, 0);
+  c.tickNetSalvoPending(0.002);
+  assert.deepEqual(fired.map(e => [e.key, e.n]), [["x4", 2]]);
+  c.tickNetSalvoPending(0.4);
+  assert.deepEqual(fired.map(e => [e.key, e.n]), [["x4", 2], ["x4", 1], ["x1", 2]], "munition imposee (X1 du CBO) conservee");
+  assert.ok(fired.every(e => e.v === 3 && e._tgtId === 7));
+  c.tickNetSalvoPending(10);
+  assert.equal(fired.length, 3, "delai hors borne et entree invalide ignores");
+});
+
+test("salve alliee : rt reteinte, sc arrete, un tireur mort ou une cible morte coupent la salve", () => {
+  const { c, prey, remote, fired } = netSalvoContext();
+  const plan = [[200, 1], [400, 2], [600, 1], [800, 2]];
+  c.spawnNetShotVisual({ t: "shot", by: "ally", key: "x4", n: 2, tx: 800, ty: 0, v: 1, po: 1, sp: plan });
+  c.spawnNetShotVisual({ t: "shot", by: "other", key: "x4", n: 2, tx: 800, ty: 0, v: 1, po: 1, sp: plan });
+  c.tickNetSalvoPending(0.25);
+  c.spawnNetShotVisual({ t: "shot", by: "ally", rt: "x3" });
+  c.tickNetSalvoPending(0.2);
+  assert.deepEqual(fired.filter(e => e.by === "ally").map(e => e.key), ["x4", "x3"]);
+  assert.deepEqual(fired.filter(e => e.by === "other").map(e => e.key), ["x4", "x4"], "seul le tireur concerne est reteint");
+  c.spawnNetShotVisual({ t: "shot", by: "ally", sc: 1 });
+  c.tickNetSalvoPending(1);
+  assert.equal(fired.filter(e => e.by === "ally").length, 2, "sc : plus aucun faux tir de ce tireur");
+  assert.equal(fired.filter(e => e.by === "other").length, 4);
+  fired.length = 0;
+  c.spawnNetShotVisual({ t: "shot", by: "ally", key: "x4", n: 2, tx: 800, ty: 0, v: 2, po: 1, sp: plan });
+  remote.dead = true;
+  c.tickNetSalvoPending(1);
+  assert.equal(fired.length, 0, "tireur mort : salve coupee");
+  remote.dead = false;
+  c.spawnNetShotVisual({ t: "shot", by: "ally", key: "x4", n: 2, tx: 800, ty: 0, v: 3, po: 1, sp: plan });
+  prey.hp = 0;
+  c.tickNetSalvoPending(1);
+  assert.equal(fired.length, 0, "cible morte : salve coupee");
+});
+
+test("plan de salve : validation commune client / serveur", () => {
+  assert.equal(netSalvoPlan(null), null);
+  assert.equal(netSalvoPlan([]), null);
+  assert.equal(netSalvoPlan([["x", 1], [-5, 1], [3001, 2]]), null);
+  assert.deepEqual(netSalvoPlan([[199.6, 3], [0, 2, "CBO-ammo-very-long-key", 7], [10, 1, 0, 1]]),
+    [[200, 1], [0, 2, "CBO-ammo-very-lo", 0], [10, 1, 0, 1]]);
+  assert.equal(netSalvoPlan(Array.from({ length: 40 }, (_, i) => [i, 1])).length, 16);
+});
+
+test("serveur : un tir n'est relaye qu'aux joueurs assez proches pour le voir", () => {
+  const server = readFileSync(new URL("./MULTI_SERVER.js", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const a = server.indexOf("const SHOT_VIEW_RADIUS"), b = server.indexOf("\n}\n", server.indexOf("function broadcastShotNear(")) + 3;
+  const sent = [];
+  const peer = (id, x, y) => [id, { state: { x, y }, ws: { readyState: 1, send: () => sent.push(id) } }];
+  const room = new Map([peer("me", 0, 0), peer("near", 2000, 0), peer("onPath", 6000, 1500),
+    peer("far", 20000, 20000), peer("unknown", NaN, NaN)]);
+  const ctx = vm.createContext({});
+  vm.runInContext(server.slice(a, b), ctx);
+  ctx.broadcastShotNear(room, "{}", { x: 0, y: 0, tx: 9000, ty: 0 }, { x: 0, y: 0 }, "me");
+  assert.deepEqual(sent.sort(), ["near", "onPath", "unknown"], "distance au trajet du tir, tireur exclu");
+  sent.length = 0;
+  ctx.broadcastShotNear(room, "{}", { rt: "x3" }, { x: 0, y: 0 }, "me");
+  assert.deepEqual(sent.sort(), ["near", "unknown"], "sans coordonnees : position du tireur");
+  sent.length = 0;
+  ctx.broadcastShotNear(room, "{}", { sc: 1 }, {}, "me");
+  assert.equal(sent.length, 4, "position inconnue : toute la room");
+});
+
+test("serveur : l'ecran de mort recoit le dernier tueur (mine, pilote, bot JPC ou NPC)", () => {
+  const server = readFileSync(new URL("./MULTI_SERVER.js", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const a = server.indexOf("function serverKillerOf(");
+  const ctx = vm.createContext({});
+  vm.runInContext(server.slice(a, server.indexOf("\n}\n", a) + 3), ctx);
+  const room = new Map([["u_1", { state: { id: "u_1", pseudo: "Orion" } }]]);
+  const sim = { entries: new Map([["n1", { type: "npc_Kristallin" }], ["1-1#jpc0", { type: "jpc", jpcPseudo: "Vega" }]]) };
+  const kill = (s) => JSON.parse(JSON.stringify(ctx.serverKillerOf({ id: "me", ...s }, room, sim)));
+  assert.deepEqual(kill({ pvpFrom: "u_1", pvpAt: 10, npcFrom: "n1", npcAt: 20 }), { k: "npc", t: "npc_Kristallin" });
+  assert.deepEqual(kill({ pvpFrom: "u_1", pvpAt: 30, npcFrom: "n1", npcAt: 20 }), { k: "pilot", n: "Orion" });
+  assert.deepEqual(kill({ npcFrom: "1-1#jpc0", npcAt: 5 }), { k: "pilot", n: "Vega" });
+  assert.deepEqual(kill({ _deathBy: "u_1", npcFrom: "n1", npcAt: 99 }), { k: "pilot", n: "Orion" }, "mine : le poseur");
+  assert.equal(ctx.serverKillerOf({ id: "me", pvpFrom: "me", pvpAt: 1 }, room, sim), null);
+});
+
+test("reparation : une correction partie pendant la mort ne ramene pas sur le lieu de la mort", () => {
+  const a = engine.indexOf("const RESPAWN_CORRECTION_GUARD_MS"), b = engine.indexOf('window.addEventListener("orbit:server-position"', a);
+  const ctx = vm.createContext({ player: { dead: false, x: 10232, y: 5900 }, lastDeathPos: { x: -450, y: 3600, map: "1-1" },
+    currentMapId: () => "1-1", performance: { now: () => 1000 } });
+  vm.runInContext(engine.slice(a, b) + "\nrespawnAppliedAt = 0;", ctx);
+  const stale = { map: "1-1", x: -440, y: 3610 };
+  assert.equal(ctx.staleDeathCorrection(stale, 1000), false, "sans reparation : correction appliquee");
+  vm.runInContext("respawnAppliedAt = 1000;", ctx);
+  assert.equal(ctx.staleDeathCorrection(stale, 1500), true, "portail : retour au lieu de la mort refuse");
+  assert.equal(ctx.staleDeathCorrection({ map: "1-1", x: 10240, y: 5900 }, 1500), false, "correction vers le portail appliquee");
+  assert.equal(ctx.staleDeathCorrection(stale, 4500), false, "garde limitee a 3 s");
+  ctx.currentMapId = () => "1-1";
+  Object.assign(ctx.player, { x: -450, y: 3600 });
+  assert.equal(ctx.staleDeathCorrection(stale, 1500), false, "sur place : rien a refuser");
+  ctx.currentMapId = () => "1-8";
+  Object.assign(ctx.player, { x: 1500, y: 1500 });
+  assert.equal(ctx.staleDeathCorrection(stale, 1500), true, "base sur une autre carte : pas de retour sur la carte de la mort");
+  ctx.player.dead = true;
+  assert.equal(ctx.staleDeathCorrection(stale, 1500), false, "mort : corrections toujours appliquees");
+});

@@ -5130,7 +5130,10 @@ export function buyLogDiskPack() {
 
 // Échange de disques contre 1 point pilote (table officielle, max 50).
 export function exchangeLogDisksForPoint() {
-  const u = getCurrentUserForMutation();
+  // Ne touche que disques et points de l'arbre (aucune stat) : même chemin
+  // léger que l'achat de disques, sans migrer tout le compte au clic.
+  prepareCurrentUserMutation(netActive() ? { scope: "credits" } : {});
+  const u = netActive() ? netList()[0] || null : getCurrentUserFull();
   if (!u) return { ok: false, error: "Non connecté." };
   ensurePilotSkills(u);
   const owned = Math.max(0, Math.floor(Number(u.pilotSkills.points) || 0));
@@ -5141,8 +5144,7 @@ export function exchangeLogDisksForPoint() {
   if (have < need) return { ok: false, error: `Il faut ${need} disques de log (${have}).`, user: u };
   u.pilotSkills.disks = have - need;
   u.pilotSkills.points = owned + 1;
-  ensureUserShape(u);
-  saveUser(u);
+  saveUser(u, { source: "pilot-disks" });
   const next = LOGDISK_ROWS[owned + 1];
   return { ok: true, user: u, points: u.pilotSkills.points, disks: u.pilotSkills.disks, nextNeed: Number.isFinite(next) ? next : null };
 }

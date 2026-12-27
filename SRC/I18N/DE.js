@@ -5046,6 +5046,13 @@ export default {
     "Hangar :": "Hangar:",
     "ouvre Hangars & Équipement.": "öffnet Hangars & Ausrüstung.",
     "Les boutons n'apparaissent que dans la base de ta firme : approche-toi du bâtiment pour cliquer.": "Die Buttons erscheinen nur in der Basis deiner Firma: nähere dich dem Gebäude, um zu klicken.",
+    "Vous avez été détruit.": "Du wurdest zerstört.",
+    "Vous avez été détruit par la [zone de radiation].": "Du wurdest von der [Strahlungszone] zerstört.",
+    "L'écran de mort indique la cause de ta destruction : le pilote ou le NPC qui t'a abattu, la zone de radiation, ou ta propre nébuleuse toxique / ton lien de bouclier.": "Der Todesbildschirm zeigt die Ursache deiner Zerstörung: den Piloten oder NPC, der dich abgeschossen hat, die Strahlungszone oder deinen eigenen toxischen Nebel / deine Schildverbindung.",
+    "Vous avez été détruit par votre propre [nébuleuse toxique].": "Du wurdest von deinem eigenen [toxischen Nebel] zerstört.",
+    "Vous avez été détruit par votre propre [lien de bouclier].": "Du wurdest von deiner eigenen [Schildverbindung] zerstört.",
+    "Crédits insuffisants pour": "Nicht genug Credits für",
+    "portail": "Portal",
   },
   patterns: {
     "Prochain saut dans {0}s": "Nächster Sprung in {0}s",
@@ -6152,5 +6159,7 @@ export default {
     "Vitesse maximum": "Höchstgeschwindigkeit",
     "750, quels que soient le vaisseau, les générateurs, les améliorations, la formation et les designs. Les aptitudes et les techs de vitesse peuvent dépasser ce maximum ; le vaisseau police n'est pas concerné.": "750, unabhängig von Schiff, Generatoren, Verbesserungen, Formation und Designs. Fähigkeiten und Geschwindigkeits-Techs können dieses Maximum überschreiten; das Polizeischiff ist nicht betroffen.",
     "Vitesse maximum : 750. Les aptitudes et les techs de vitesse peuvent la dépasser.": "Höchstgeschwindigkeit: 750. Fähigkeiten und Geschwindigkeits-Techs können sie überschreiten.",
+    "Vous avez été tué par le pilote {0}.": "Du wurdest von Pilot {0} getötet.",
+    "Un {0} vous a éliminé.": "Ein {0} hat dich eliminiert.",
   },
 };

@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
 import WebSocket from 'ws';
 import { DRONE_DESIGNS } from '../DRONE/DRONE_DESIGNS.js';
-import { createDrone } from '../DRONE/DRONE_TYPES.js';
+import { createDrone, getDroneSpritePath } from '../DRONE/DRONE_TYPES.js';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const temporary = await mkdtemp(join(tmpdir(), 'orbit-drone-audit-'));
@@ -61,7 +61,7 @@ try {
   page.on('pageerror', e => errors.push(e.message));
   await page.route('**/*', async route => {
     const parsed = new URL(route.request().url());
-    if (parsed.origin !== url || parsed.pathname === '/index.html' || parsed.pathname.startsWith('/api/')) return route.continue();
+    if (parsed.origin !== url || parsed.pathname === '/index.html' || parsed.pathname === '/game' || parsed.pathname.startsWith('/api/')) return route.continue();
     try {
       const path = resolve(root, decodeURIComponent(parsed.pathname).replace(/^\/+/, ''));
       assert.ok(path.startsWith(root + sep));
@@ -118,14 +118,22 @@ try {
     // Double-clic natif sur chaque CPU : dix vrais placements dans les slots DESIGN.
     for (let copy = 0; copy < 10; copy++) await cells.first().dblclick();
     assert.equal(await page.locator('.droneDesignSlot.filled').count(), 10, design.id);
-    const rarity = ({ havoc: 'rare', hermes: 'rare', hercules: 'epic', admin: 'legendary', saturn: 'legendary' })[design.id];
+    // Rareté attendue : celle du catalogue (même source que la fenêtre).
+    const rarity = await page.evaluate(async itemId => {
+      const [{ findCatalogItem }, { rarityForCatalogItem }] = await Promise.all([
+        import('/SRC/CORE/CATALOG.js'), import('/SRC/DATA/CRAFTING.js')]);
+      return rarityForCatalogItem(findCatalogItem(itemId)) || 'common';
+    }, design.itemId);
     assert.equal(await page.locator(`.droneDesignSlot.filled.rarity-${rarity}`).count(), 10);
     await page.locator('[data-drone-design="d0"]').click({ modifiers: ['Shift'] });
     assert.equal(await page.locator('.droneDesignSlot.selected').count(), 10, design.id + ': Maj selectionne les dix designs identiques');
     await page.locator('[data-drone-design="d0"]').click({ modifiers: ['Shift'] });
     assert.equal(await page.locator('.droneDesignSlot.selected').count(), 0, 'Maj sur le groupe deja choisi deselectionne');
     assert.ok((await page.locator('.droneCardDesignBonus').allTextContents()).every(text => !text.includes('Aucun bonus')));
-    for (const image of await page.locator('.droneCardSprite').evaluateAll(images => images.map(i => i.getAttribute('src')))) assert.equal(image, design.shopIcon);
+    // La carte montre le vaisseau-drone tel qu'en jeu, avec son design (image 21).
+    const cardImages = await page.locator('.droneCardSprite').evaluateAll(images => images.map(i => i.getAttribute('src')));
+    const droneTypes = Array.from({ length: 10 }, (_, i) => (i < 8 ? 'iris' : i === 8 ? 'apis' : 'zeus'));
+    assert.deepEqual(cardImages, droneTypes.map(type => `/${getDroneSpritePath({ type, level: 6 }, 21, design.id)}`), design.id);
     assert.deepEqual(Object.values(await page.evaluate(() => window.__droneProfileAudit.snapshot())).map(f => f.ability), Array(10).fill(design.itemId));
     const badLayout = await page.locator('.droneEquipmentCard').evaluateAll(cards => cards.some(card => {
       const label = card.querySelector('.droneCardDesignBonus').getBoundingClientRect(), slot = card.querySelector('.droneDesignSlot').getBoundingClientRect();
@@ -145,7 +153,9 @@ try {
     await page.evaluate(() => window.__droneEngineAudit.resume());
     await page.waitForTimeout(100);
     const local = await page.evaluate(() => window.__droneEngineAudit.snapshot());
-    assert.ok(local.sprites.every(path => path.startsWith(design.sprite + '5/')), design.id + ': sprites niveau 6 ' + JSON.stringify(local.drones[0]));
+    // Dossier attendu : celui du jeu (niveau 6, ou sprites « flat » du design).
+    const spritePrefix = getDroneSpritePath({ type: 'iris', level: 6 }, 1, design.id).replace(/\d+\.png$/, '');
+    assert.ok(local.sprites.every(path => path.startsWith(spritePrefix)), design.id + ': sprites niveau 6 ' + spritePrefix + ' ' + JSON.stringify(local.sprites.slice(0, 3)));
     assert.equal(local.cooldown, design.effects.cooldownPct ? 10 : 0, 'bonus recharge applique au moteur');
     const deadline = Date.now() + 5000;
     let remote;
@@ -159,27 +169,29 @@ try {
     results.push(design.id);
     await page.evaluate(() => { window.__droneEngineAudit.base(); window.__droneProfileAudit.open(); });
   }
+  // Dernier design équipé par la boucle (la liste s'allonge avec le temps).
+  const lastItem = Object.values(DRONE_DESIGNS).at(-1).itemId;
   // Retrait natif : le CPU redevient disponible et le label se vide.
   await page.locator('[data-drone-design="d0"]').dblclick();
   assert.equal(await page.locator('.droneDesignSlot.filled').count(), 9);
   assert.ok((await page.locator('.droneCardDesignBonus').first().textContent()).includes('Aucun bonus'));
-  assert.equal(await page.locator('#fitInvGrid .invCell[data-item-id="drone_design_saturn"]:not(.disabled)').count(), 1);
-  await page.locator('#fitInvGrid .invCell[data-item-id="drone_design_saturn"]:not(.disabled)').first()
+  assert.equal(await page.locator(`#fitInvGrid .invCell[data-item-id="${lastItem}"]:not(.disabled)`).count(), 1);
+  await page.locator(`#fitInvGrid .invCell[data-item-id="${lastItem}"]:not(.disabled)`).first()
     .dragTo(page.locator('[data-drone-design="d0"]'));
   assert.equal(await page.locator('.droneDesignSlot.filled').count(), 10, 'glisser un CPU dans son slot');
   await page.locator('[data-drone-design="d1"]').dblclick();
   await page.locator('[data-drone-design="d0"]').dragTo(page.locator('[data-drone-design="d1"]'));
   const moved = await page.evaluate(() => window.__droneProfileAudit.snapshot());
-  assert.equal(moved.d0.ability, null); assert.equal(moved.d1.ability, 'drone_design_saturn');
+  assert.equal(moved.d0.ability, null); assert.equal(moved.d1.ability, lastItem);
   assert.equal(await page.locator('.droneDesignSlot.filled').count(), 9, 'deplacer un design ne duplique pas le CPU');
   await page.locator('[data-drone-design="d1"]').click({ modifiers: ['Shift'] });
   assert.equal(await page.locator('.droneDesignSlot.selected').count(), 9);
   await page.locator('[data-drone-design="d1"]').dblclick({ modifiers: ['Control'] });
   assert.equal(await page.locator('.droneDesignSlot.filled').count(), 0, 'Ctrl + double-clic retire toute la selection');
-  assert.equal(await page.locator('#fitInvGrid .invCell[data-item-id="drone_design_saturn"]:not(.disabled)').count(), 10);
+  assert.equal(await page.locator(`#fitInvGrid .invCell[data-item-id="${lastItem}"]:not(.disabled)`).count(), 10);
   assert.equal(await page.locator('.droneCardDesignBonus').filter({ hasText: 'Aucun bonus' }).count(), 10);
   // Selection manuelle de deux CPU, puis retour en groupe dans l'inventaire.
-  for (let i = 0; i < 3; i++) await page.locator('#fitInvGrid .invCell[data-item-id="drone_design_saturn"]:not(.disabled)').first().dblclick();
+  for (let i = 0; i < 3; i++) await page.locator(`#fitInvGrid .invCell[data-item-id="${lastItem}"]:not(.disabled)`).first().dblclick();
   assert.equal(await page.locator('.droneDesignSlot.filled').count(), 3, JSON.stringify(await page.evaluate(() => window.__droneProfileAudit.snapshot())));
   await page.keyboard.down('Control');
   await page.locator('[data-drone-design="d0"]').click({ delay: 30 });
@@ -190,7 +202,7 @@ try {
   await page.locator('[data-drone-design="d0"]').dragTo(page.locator('.fitInventoryPane'), { targetPosition: { x: 5, y: 5 } });
   const returned = await page.evaluate(() => window.__droneProfileAudit.snapshot());
   assert.equal(returned.d0.ability, null); assert.equal(returned.d1.ability, null);
-  assert.equal(returned.d2.ability, 'drone_design_saturn', 'le design non selectionne reste equipe');
+  assert.equal(returned.d2.ability, lastItem, 'le design non selectionne reste equipe');
   assert.equal(await page.locator('.droneDesignSlot.filled').count(), 1);
   // Maj selectionne uniquement le meme design parmi une flotte mixte.
   await page.locator('#fitInvGrid .invCell[data-item-id="drone_design_havoc"]:not(.disabled)').first().dblclick();
