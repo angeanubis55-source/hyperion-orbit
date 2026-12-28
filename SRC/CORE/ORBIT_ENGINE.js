@@ -46437,7 +46437,10 @@ collectableFarTickT = 0;
       const mapId = String(window.__CURRENT_MAP_ID__ || "1-1");
       // Hors event, les slots Halloween persistés sont écartés : les
       // Curcubitors disparaissent vraiment le 02/11.
-      const stored = stripInactiveEventSlots(universe?.maps?.[mapId]);
+      // Slots d'un type retiré ou hors de la map (map rétrécie) : écartés,
+      // les camps frais les remplacent.
+      const stored = (stripInactiveEventSlots(universe?.maps?.[mapId]) || []).filter((s) => s && NPC_TYPES[String(s.type)]
+        && Number(s.homeX) >= 0 && Number(s.homeX) <= WORLD.w && Number(s.homeY) >= 0 && Number(s.homeY) <= WORLD.h);
       if (Array.isArray(stored) && stored.length > 0) {
         const tuningByType = new Map();
         for (const c of freshCamps) {

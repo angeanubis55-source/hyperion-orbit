@@ -378,14 +378,10 @@ export const NPC_REWARDS = Object.freeze({
   npc_Sunder_Star_4: { credits: 50000, exp: 25000, honor: 100 },
   npc_Impulse_II: { credits: 650000, exp: 55000, honor: 200 },
   // Famille Nekr* (4-0, niveau 12).
-  npc_Nekril: { credits: 160000, exp: 16000, honor: 65 },
-  npc_Nekran: { credits: 900000, exp: 90000, honor: 360 },
-  npc_Nekrodon: { credits: 1000000, exp: 100000, honor: 400 },
-  npc_Nekrovor: { credits: 2800000, exp: 280000, honor: 1000 },
-  npc_Nekra_Matriarche: { credits: 40000000, exp: 8000000, honor: 40000 },
-  // Famille des lames (4-0, niveau 12).
-  npc_Ardent: { credits: 160000, exp: 16000, honor: 65 },
-  npc_Torride: { credits: 1100000, exp: 110000, honor: 440 },
+  npc_Nekril: { credits: 1920000, exp: 192000, honor: 780 },
+  npc_Nekran: { credits: 10800000, exp: 1080000, honor: 4320 },
+  npc_Nekrodon: { credits: 12000000, exp: 1200000, honor: 4800 },
+  npc_Nekrovor: { credits: 33600000, exp: 3360000, honor: 12000 },
   npc_Purpose_XXI: { credits: 50000, exp: 25000, honor: 100 },
   npc_Urge_IV: { credits: 50000, exp: 25000, honor: 100 },
   npc_Attitude_XIII: { credits: 50000, exp: 25000, honor: 100 },

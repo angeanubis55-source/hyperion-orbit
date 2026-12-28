@@ -11,7 +11,7 @@ import { NPC_TYPES } from "../../NPC/NPC_TYPES.js";
 import { LOCK_SPR, PORTAL_IDLE_SPR, PORTAL_OPEN_SPR } from "../../UI/UI_SPRITES.js";
 
 // 4-0 : map commune aux trois firmes, sous la 4-4 (entrée unique par la
-// 4-4, sorties par 6 portails aléatoires vers une x-1..x-8 au hasard).
+// 4-4, sortie par un portail aléatoire au centre vers une x-1..x-8 au hasard).
 export function init() {
   startOrbitGame({
     WORLD,

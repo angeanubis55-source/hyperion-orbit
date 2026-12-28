@@ -1,5 +1,5 @@
-// 4-0 : deux fois la 4-4 (22000 x 14000) dans chaque sens.
+// 4-0 : taille standard (comme les x-1..x-8).
 export const WORLD = {
-  w: 44000,
-  h: 28000
+  w: 11000,
+  h: 7000
 };

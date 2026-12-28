@@ -1,37 +1,25 @@
 const rand = (a, b) => a + Math.random() * (b - a);
 const dist2 = (ax, ay, bx, by) => { const dx = ax - bx, dy = ay - by; return dx * dx + dy * dy; };
 
-// Portails aléatoires : 2, vers les coins haut-gauche et bas-droite
-// (avec une vraie marge au bord).
-const RANDOM_PORTAL_CORNER_PAD = 3500;
+// Portail aléatoire : un seul, au centre de la map.
 function randomPortalSpots(WORLD) {
-  const pad = RANDOM_PORTAL_CORNER_PAD;
-  return [
-    { x: pad, y: pad },
-    { x: WORLD.w - pad, y: WORLD.h - pad },
-  ];
+  return [{ x: Math.round(WORLD.w / 2), y: Math.round(WORLD.h / 2) }];
 }
 
 export function getZoneSpawns(WORLD) {
   const pad = 600;
   const camps = [];
-  // Point d'arrivée (centre) et portails dégagés : pas de camp collé dessus.
-  const clear = [
-    { x: WORLD.w / 2, y: WORLD.h / 2, r: 2600 },
-    ...randomPortalSpots(WORLD).map((p) => ({ ...p, r: 1400 })),
-  ];
+  // Portail du centre dégagé : pas de camp collé dessus.
+  const clear = randomPortalSpots(WORLD).map((p) => ({ ...p, r: 1200 }));
 
-  // ✅ Quotas : 427 camps + 1 Nekra Matriarche = 428 ; la densité NPC
-  // (×0,7, tirage au hasard) en laisse 300 actifs. Grande majorité de
-  // Nekril et d'Ardent, les plus gros de plus en plus rares.
+  // ✅ Quotas : 100 camps, comme une x-5 / x-7 ; la densité NPC (×0,7,
+  // tirage au hasard) en laisse 70 actifs. Grande majorité de Nekril,
+  // les plus gros de plus en plus rares.
   const quota = [
-    { type: "npc_Nekril", left: 156 },
-    { type: "npc_Nekran", left: 49 },
-    { type: "npc_Nekrodon", left: 20 },
-    { type: "npc_Nekrovor", left: 13 },
-    // Famille des lames.
-    { type: "npc_Ardent", left: 140 },
-    { type: "npc_Torride", left: 49 },
+    { type: "npc_Nekril", left: 60 },
+    { type: "npc_Nekran", left: 24 },
+    { type: "npc_Nekrodon", left: 10 },
+    { type: "npc_Nekrovor", left: 6 },
   ];
 
   const place = () => {
@@ -60,26 +48,14 @@ export function getZoneSpawns(WORLD) {
     }
   }
 
-  // Nekra Matriarche : une seule, réapparaît 10 min après sa mort.
-  const boss = place();
-  camps.push({
-    type: "npc_Nekra_Matriarche",
-    x: boss.x, y: boss.y,
-    radius: 500,
-    respawn: 600,
-    maxAlive: 1,
-    aggroRange: 850,
-    leashRange: 2200,
-    aggroHold: 12,
-  });
-
   return camps;
 }
 
 export function getZonePortals(WORLD) {
   return [
     {
-      // Aller simple depuis la 4-4 : point d'arrivée uniquement (centre).
+      // Aller simple depuis la 4-4 : référence d'arrivée uniquement (l'arrivée
+      // réelle est tirée au hasard dans la map).
       // hidden = ni rendu, ni clic, ni touche J, ni retour, ni safe.
       id: "p_40_from_44",
       x: Math.round(WORLD.w / 2),
@@ -89,7 +65,7 @@ export function getZonePortals(WORLD) {
       toPortal: "p_4-4_to_4-0",
       hidden: true,
     },
-    // Portails aléatoires : destination tirée au saut (x-1..x-8, toutes firmes).
+    // Portail aléatoire : destination tirée au saut (x-1..x-8, toutes firmes).
     ...randomPortalSpots(WORLD).map((p, i) => ({
       id: `p_40_random_${i + 1}`,
       x: p.x,

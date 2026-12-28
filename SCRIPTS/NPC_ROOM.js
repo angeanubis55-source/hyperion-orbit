@@ -210,7 +210,7 @@ export class ZoneNpcSim {
     // par SCRIPTS/WINTER_GATE.js ; ses attaquants le visent et l'abîment ici.
     this.convoy = null;
     this.convoySeq = 0;
-    ensureMapSlots(this.universe, this.mapId, camps, Date.now());
+    ensureMapSlots(this.universe, this.mapId, camps, Date.now(), this.world);
   }
 
   static async create(mapId, savedUniverse = null) {

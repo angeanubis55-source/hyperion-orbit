@@ -163,7 +163,8 @@ function normalizeCampId(camp, idx) {
 // - premier passage : slots alive avec home = position du camp defini
 // - passages suivants : preserve alive/deadAt/respawnAt/hp, met juste a jour type/home si la def a change
 // - prune les camps qui n'existent plus dans la def
-export function ensureMapSlots(universe, mapId, campDefs = [], nowMs = 0) {
+// - world (optionnel) : un slot sauvé hors de la map (map rétrécie) repart à neuf
+export function ensureMapSlots(universe, mapId, campDefs = [], nowMs = 0, world = null) {
   if (!universe || typeof universe !== "object") throw new Error("Universe invalide");
   if (!universe.maps || typeof universe.maps !== "object") universe.maps = {};
   const id = String(mapId);
@@ -171,13 +172,15 @@ export function ensureMapSlots(universe, mapId, campDefs = [], nowMs = 0) {
   const defs = Array.isArray(campDefs) ? campDefs.slice(0, MAX_SLOTS_PER_MAP) : [];
   const prev = Array.isArray(universe.maps[id]) ? universe.maps[id] : [];
   const prevByUid = new Map(prev.map((s) => [String(s?.uid), s]));
+  const ww = Number(world?.w) || 0, wh = Number(world?.h) || 0;
+  const outside = (s) => ww > 0 && wh > 0 && !(Number(s?.homeX) >= 0 && Number(s?.homeX) <= ww && Number(s?.homeY) >= 0 && Number(s?.homeY) <= wh);
   const next = defs.map((camp, idx) => {
     const campId = normalizeCampId(camp, idx);
     const uid = slotUid(id, campId);
     const old = prevByUid.get(uid);
     const homeX = asFiniteNumber(camp?.x, 0);
     const homeY = asFiniteNumber(camp?.y, 0);
-    if (old && typeof old === "object") {
+    if (old && typeof old === "object" && !outside(old)) {
       // Stable : on ne deplace jamais un slot existant avec les nouvelles
       // positions random de getZoneSpawns(). Seul le type est mis a jour
       // (equilibrage), la home et l'etat vivant sont preserves.

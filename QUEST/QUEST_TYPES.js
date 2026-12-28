@@ -449,30 +449,27 @@ const PIRATE_52_OPERATIONS = [
 ];
 
 // ---------------------------------------------------------------------------
-// Opérations 4-0 (15 quêtes chaînées) : familles Nekr et lames.
-// Récompenses calculées (KQ) d'après les gains des NPC demandés.
+// Opérations 4-0 (15 quêtes chaînées) : famille Nekr.
+// Récompenses fixes (figées le 2026-12-28, indépendantes des gains NPC).
 // ---------------------------------------------------------------------------
 const M40 = "4-0";
 const k40 = (id, type, amount, name) => K(id, `npc_${type}`, amount, `Éliminer des ${name}s`, M40);
-const MATRIARCH_40 = amount => amount === 1
-  ? K("matriarche", "npc_Nekra_Matriarche", 1, "Abattre la Nekra Matriarche", M40)
-  : k40("matriarche", "Nekra_Matriarche", amount, "Nekra Matriarche");
 const NEKR_40_OPERATIONS = [
-  KQ("nekr40_01", "4-0 — Terre brûlée", "Pose le pied dans la 4-0 et repousse les premiers Nekril.", [V("4-0"), k40("nekril", "Nekril", 30, "Nekril")]),
-  KQ("nekr40_02", "4-0 — Lames nues", "Les Ardent tournoient partout : brise leurs lames.", [k40("ardent", "Ardent", 30, "Ardent")], "nekr40_01"),
-  KQ("nekr40_03", "4-0 — Essaim vert", "Réduis l'essaim de Nekril et d'Ardent qui couvre le secteur.", [k40("nekril", "Nekril", 60, "Nekril"), k40("ardent", "Ardent", 40, "Ardent")], "nekr40_02"),
-  KQ("nekr40_04", "4-0 — Sang neuf", "Les Nekran se régénèrent : frappe fort et sans répit.", [k40("nekran", "Nekran", 15, "Nekran")], "nekr40_03"),
-  KQ("nekr40_05", "4-0 — Tourbillon", "Approche les Torride sans te faire hacher.", [k40("torride", "Torride", 15, "Torride")], "nekr40_04"),
-  KQ("nekr40_06", "4-0 — Pluie d'obus", "Les Nekrodon pilonnent la zone : esquive leurs tirs et abats-les.", [k40("nekrodon", "Nekrodon", 10, "Nekrodon")], "nekr40_05"),
-  KQ("nekr40_07", "4-0 — Le dévoreur", "Les Nekrovor se nourrissent de leurs victimes : affame-les.", [k40("nekrovor", "Nekrovor", 6, "Nekrovor")], "nekr40_06"),
-  KQ("nekr40_08", "4-0 — Deux familles", "Brise une offensive qui mêle les Nekr et les lames.", [k40("nekril", "Nekril", 80, "Nekril"), k40("nekran", "Nekran", 25, "Nekran"), k40("ardent", "Ardent", 60, "Ardent"), k40("torride", "Torride", 20, "Torride")], "nekr40_07"),
-  KQ("nekr40_09", "4-0 — Mère de la meute", "Abats la Nekra Matriarche et sa couvée.", [MATRIARCH_40(1), k40("nekril", "Nekril", 40, "Nekril")], "nekr40_08"),
-  KQ("nekr40_10", "4-0 — Lames ébréchées", "Brise une vague entière de lames.", [k40("ardent", "Ardent", 150, "Ardent"), k40("torride", "Torride", 40, "Torride")], "nekr40_09"),
-  KQ("nekr40_11", "4-0 — Canons verts", "Fais taire les plus gros canons Nekr.", [k40("nekrodon", "Nekrodon", 25, "Nekrodon"), k40("nekrovor", "Nekrovor", 15, "Nekrovor")], "nekr40_10"),
-  KQ("nekr40_12", "4-0 — Longue traque", "Une traque sans fin contre la famille Nekr.", [k40("nekril", "Nekril", 150, "Nekril"), k40("nekran", "Nekran", 50, "Nekran")], "nekr40_11"),
-  KQ("nekr40_13", "4-0 — Trois couronnes", "Abats la Nekra Matriarche trois fois.", [MATRIARCH_40(3)], "nekr40_12"),
-  KQ("nekr40_14", "4-0 — Purge totale", "Purge la 4-0 de ses deux familles.", [k40("nekril", "Nekril", 300, "Nekril"), k40("ardent", "Ardent", 300, "Ardent"), k40("nekran", "Nekran", 80, "Nekran"), k40("torride", "Torride", 80, "Torride")], "nekr40_13"),
-  KQ("nekr40_15", "4-0 — Seigneur des cendres", "L'épreuve finale de la 4-0 : rien ne doit rester debout.", [MATRIARCH_40(5), k40("nekrovor", "Nekrovor", 40, "Nekrovor"), k40("nekrodon", "Nekrodon", 60, "Nekrodon"), k40("torride", "Torride", 150, "Torride")], "nekr40_14"),
+  Q("nekr40_01", "4-0 — Terre brûlée", "Pose le pied dans la 4-0 et repousse les premiers Nekril.", [V("4-0"), k40("nekril", "Nekril", 30, "Nekril")], 87800000, 9340000, 37800),
+  Q("nekr40_02", "4-0 — Premiers crocs", "Les Nekril chassent en meute : disperse-les.", [k40("nekril", "Nekril", 50, "Nekril")], 146000000, 15400000, 62400, "nekr40_01"),
+  Q("nekr40_03", "4-0 — Essaim vert", "Réduis l'essaim de Nekril qui couvre le secteur.", [k40("nekril", "Nekril", 60, "Nekril"), k40("nekran", "Nekran", 10, "Nekran")], 337400000, 34780000, 140200, "nekr40_02"),
+  Q("nekr40_04", "4-0 — Sang neuf", "Les Nekran se régénèrent : frappe fort et sans répit.", [k40("nekran", "Nekran", 15, "Nekran")], 243950000, 24774000, 99000, "nekr40_03"),
+  Q("nekr40_05", "4-0 — Fosse aux Nekran", "Les Nekran tiennent le terrain : brise leurs rangs.", [k40("nekran", "Nekran", 30, "Nekran"), k40("nekril", "Nekril", 40, "Nekril")], 603800000, 61420000, 246400, "nekr40_04"),
+  Q("nekr40_06", "4-0 — Pluie d'obus", "Les Nekrodon pilonnent la zone : esquive leurs tirs et abats-les.", [k40("nekrodon", "Nekrodon", 10, "Nekrodon")], 180800000, 18400000, 73600, "nekr40_05"),
+  Q("nekr40_07", "4-0 — Le dévoreur", "Les Nekrovor se nourrissent de leurs victimes : affame-les.", [k40("nekrovor", "Nekrovor", 6, "Nekrovor")], 303080000, 30580000, 109200, "nekr40_06"),
+  Q("nekr40_08", "4-0 — Toute la meute", "Brise une offensive qui mêle toute la famille Nekr.", [k40("nekril", "Nekril", 80, "Nekril"), k40("nekran", "Nekran", 25, "Nekran"), k40("nekrodon", "Nekrodon", 10, "Nekrodon")], 819350000, 83514000, 335400, "nekr40_07"),
+  Q("nekr40_09", "4-0 — Mur d'artillerie", "Abats une batterie entière de Nekrodon.", [k40("nekrodon", "Nekrodon", 20, "Nekrodon"), k40("nekril", "Nekril", 40, "Nekril")], 477500000, 48670000, 195400, "nekr40_08"),
+  Q("nekr40_10", "4-0 — Festin interrompu", "Empêche les Nekrovor de se repaître du secteur.", [k40("nekrovor", "Nekrovor", 12, "Nekrovor"), k40("nekran", "Nekran", 30, "Nekran")], 1092560000, 109960000, 413800, "nekr40_09"),
+  Q("nekr40_11", "4-0 — Canons verts", "Fais taire les plus gros canons Nekr.", [k40("nekrodon", "Nekrodon", 25, "Nekrodon"), k40("nekrovor", "Nekrovor", 15, "Nekrovor")], 1207700000, 121450000, 453400, "nekr40_10"),
+  Q("nekr40_12", "4-0 — Longue traque", "Une traque sans fin contre la famille Nekr.", [k40("nekril", "Nekril", 150, "Nekril"), k40("nekran", "Nekran", 50, "Nekran")], 1248500000, 127450000, 512400, "nekr40_11"),
+  Q("nekr40_13", "4-0 — Colosses abattus", "Abats les Nekrovor un par un.", [k40("nekrovor", "Nekrovor", 25, "Nekrovor")], 1261250000, 126624000, 452400, "nekr40_12"),
+  Q("nekr40_14", "4-0 — Purge totale", "Purge la 4-0 de toute la famille Nekr.", [k40("nekril", "Nekril", 300, "Nekril"), k40("nekran", "Nekran", 80, "Nekran"), k40("nekrodon", "Nekrodon", 40, "Nekrodon")], 2890500000, 293250000, 1183600, "nekr40_13"),
+  Q("nekr40_15", "4-0 — Seigneur des cendres", "L'épreuve finale de la 4-0 : rien ne doit rester debout.", [k40("nekrovor", "Nekrovor", 40, "Nekrovor"), k40("nekrodon", "Nekrodon", 60, "Nekrodon"), k40("nekran", "Nekran", 150, "Nekran")], 5534000000, 556600000, 2140000, "nekr40_14"),
 ];
 const SALVAGE_GATE_OPERATIONS = [
   Q("salvage_gate_01", "Charogne — Boîtes bonus", "Lance les opérations de récupération.", [C("bonus", "Bonus_Box", 30, "Collecter des Bonus Boxes"), K("streuner", "npc_Streuner", 20, "Éliminer des Streuners")], 500000, 250000, 1000, "collector_route"),
