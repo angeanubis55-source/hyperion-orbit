@@ -29,6 +29,8 @@ export const STARMAP_NODES = Object.freeze([
   // Colonne centrale : grandes cartes PvP et pirates.
   N("4-4", 357, 199, "pvp", true, "4-4", true), N("4-5", 358, 19, "pvp", true, "4-5", true),
   N("5-2", 294, 34, "pirate", false),
+  // 4-0 : sous la 4-4, à gauche (miroir de la QZ).
+  N("4-0", 298, 296, "pvp"),
   // Upper : MMO en bas, EIC au milieu, VRU en haut.
   N("1-5", 502, 373, "mmo"), N("1-6", 542, 331, "mmo"),
   N("1-7", 542, 414, "mmo"), N("1-8", 582, 373, "mmo"),

@@ -23,6 +23,7 @@
 // - x-9 / x-10 (contenu endgame) : 12 comme X-8, 17 en territoire ennemi
 // - 5-2 (pirates) : 12 comme les 5-x officiels
 // - MAUDITE (cimetière Cubikon, contenu niveau 4-5) : 12
+// - 4-0 (sous la 4-4, famille Nekr*) : 12 comme la 4-5
 // - X-BL (Blacklight commune) : 24, comme les BL ennemies
 // - low / qz : aucune limite (déjà verrouillées par leurs coûts d'entrée)
 // - Galaxy Gates alpha / beta / gamma / delta / epsilon / zeta / kappa / lambda / kronos : 1 (déjà verrouillées par pièces et énergie)
@@ -42,6 +43,7 @@ const SPECIAL_MAP_LEVELS = Object.freeze({
   "4-3": 8,
   "4-4": 9,
   "4-5": 12,
+  "4-0": 12,
   "5-2": 12,
   maudite: 12,
   "x-bl": ENEMY_BLACKLIGHT_LEVEL,

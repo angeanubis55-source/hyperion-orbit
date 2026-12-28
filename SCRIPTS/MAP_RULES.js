@@ -1,12 +1,13 @@
 import { getFaction, getFactionBaseSpawn, getFactionRespawnMap, getFactionUpperBaseMap } from "../SRC/CORE/FACTIONS.js";
 
 import { winterGateArrival } from "../SRC/CORE/WINTER_CONVOY.js";
+import { isRandomPortalTarget, randomArrivalZone } from "../SRC/CORE/RANDOM_PORTALS.js";
 import { winterGateEntryOpen } from "./WINTER_GATE.js";
 
 export async function loadServerMaps() {
   const ids = ["low", "qz", "hades", "maudite", "winter", "5-2", ...[1, 2, 3].flatMap(s =>
     [...Array.from({ length: 8 }, (_, i) => `${s}-${i + 1}`), `${s}-bl`]), "x-bl",
-    ...Array.from({ length: 5 }, (_, i) => `4-${i + 1}`)];
+    ...Array.from({ length: 6 }, (_, i) => `4-${i}`)];
   const aliases = { low: "LOW_MAP", qz: "BLIGHTED_MAP", hades: "HADES_MAP", maudite: "MAUDITE", winter: "WINTER_MAP", "1-bl": "1-BL", "2-bl": "2-BL", "3-bl": "3-BL", "x-bl": "X-BL" };
   const entries = await Promise.all(ids.map(async id => {
     const dir = aliases[id] || id;
@@ -54,10 +55,19 @@ export function mapTransition(maps, state, fromMap, toMap, faction, now) {
   // Low : X-3 ; QZ : X-7 (factionLevel / factionKey du portail).
   const factionSector = String(getFaction(faction)?.sector || "1");
   const returnLevel = (p) => Math.max(1, Math.floor(Number(p?.factionLevel) || 3));
+  // Portail aléatoire (4-0) : toute x-1..x-8 est une destination valable
+  // (le tirage et le niveau requis se font côté client, comme les accès).
   const source = maps.get(fromMap)?.portals.find(p => p?.hidden !== true
-    && (p.factionReturn === true ? toMap === `${factionSector}-${returnLevel(p)}` : String(p.toMap).toLowerCase() === toMap)
+    && (p.randomDest === true ? isRandomPortalTarget(toMap)
+      : p.factionReturn === true ? toMap === `${factionSector}-${returnLevel(p)}` : String(p.toMap).toLowerCase() === toMap)
     && near(state, p, Math.max(450, Number(p.r) || 0) + 150));
   if (!source) return null;
+  // Portail aléatoire / entrée de la 4-0 (landAnywhere) : arrivée n'importe
+  // où dans la map (point tiré par le client, voir randomMapArrival).
+  if (source.randomDest === true || source.landAnywhere === true) {
+    const world = maps.get(toMap)?.world;
+    return world ? randomArrivalZone(world) : null;
+  }
   // Sortie vers la base de la firme (QZ → X-8) : arrivée au centre de la base.
   if (source.factionReturn === true && source.factionBase === true) return baseArrival(maps, toMap, faction);
   const targetPortalId = source.factionReturn === true

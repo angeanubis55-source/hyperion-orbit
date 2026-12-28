@@ -183,7 +183,8 @@ test("gel de l'image : ralenti jusqu'à l'arrêt, son coupé, reprise à la rép
   const { api, env } = makeEngine();
   env.player.dead = true;
   api.beginFreeze();
-  assert.deepEqual(env.fades.at(-1), [0, 1.6], "les sons s'éteignent pendant le ralenti");
+  assert.deepEqual(env.fades.at(-1), [0, 0], "les sons sont coupés net (le son de mort est hors coupure)");
+  assert.equal(api.audioMul(), 0, "musique coupée net");
   let last = 1;
   for (let i = 0; i < 15; i++) {
     const scale = api.tickFreeze(0.1);

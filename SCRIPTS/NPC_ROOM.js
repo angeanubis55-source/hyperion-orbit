@@ -11,7 +11,7 @@ import { appendHalloweenCamps, applyHalloweenKill, halloweenCampBlocked, hallowe
 import { SUNDAY_DMG_MULT, SUNDAY_MAPS, SUNDAY_UFONIT_TYPE, buildSundayCamp, isSundayBossVariant, isSundayEventActive, sundayPickMap } from "../NPC/NPC_SUNDAY.js";
 import { WINTER_SPAWN_GROUPS, WINTER_TYPES, buildWinterCamp, isWinterEventActive, winterPickMap } from "../NPC/NPC_WINTER.js";
 import { HITAC_SNOW_EVENT, HITAC_SNOW_MAPS, HITAC_SNOW_TYPE, HITAC_SNOW_MINION_TYPE, buildHitacSnowCamp, hitacSnowPickMap, isHitacSnowActive } from "../NPC/NPC_HITAC_SNOW.js";
-import { NPC_TYPES } from "../NPC/NPC_TYPES.js";
+import { NPC_TYPES, bladeStickDist, bladeHitDist } from "../NPC/NPC_TYPES.js";
 import { isMindfireType, mindfireWaveFor, MINDFIRE_X_TYPE } from "../NPC/NPC_MINDFIRE.js";
 import { damageEnemyLayers } from "../COMBAT/COMBAT_RULES.js";
 import { JPC_LASER, jpcVolleyParts, tickJpcRepair, jpcTravel, jpcCombatMove, jpcCombatDistance, jpcEngageRange } from "../NPC/JPC_BEHAVIOR.js";
@@ -76,9 +76,9 @@ function minionWaveStart(spec, nowMs) {
     : { phase: "delay", until: nowMs + 2000, spawnAt: nowMs + 4600 };
 }
 
-// Maps doublées (1-BL / 2-BL / 3-BL / 4-5 : 22000x14000 vs 11000x7000
-// standard) : distance d'aggro et de poursuite x2.
-const DOUBLE_RANGE_MAP_IDS = new Set(["1-bl", "2-bl", "3-bl", "x-bl", "4-5"]);
+// Maps doublées (1-BL / 2-BL / 3-BL / 4-5 : 22000x14000, 4-0 : 44000x28000,
+// vs 11000x7000 standard) : distance d'aggro et de poursuite x2.
+const DOUBLE_RANGE_MAP_IDS = new Set(["1-bl", "2-bl", "3-bl", "x-bl", "4-5", "4-0"]);
 function aggroRangeMultFor(mapId) {
   return DOUBLE_RANGE_MAP_IDS.has(String(mapId || "").trim().toLowerCase()) ? 2 : 1;
 }
@@ -258,8 +258,8 @@ export class ZoneNpcSim {
             });
           }
         }
-        // Maps PvP (4-1 à 4-5) : les portails ne protègent pas.
-        if (typeof spawns?.getZonePortals === "function" && !/^4-[1-5]$/.test(id)) {
+        // Maps PvP (4-0 à 4-5) : les portails ne protègent pas.
+        if (typeof spawns?.getZonePortals === "function" && !/^4-[0-5]$/.test(id)) {
           for (const portal of spawns.getZonePortals(world) || []) {
             if (!portal || portal.hidden === true) continue;
             const destination = String(portal.toMap || "").trim().toLowerCase();
@@ -1941,7 +1941,145 @@ export class ZoneNpcSim {
   }
 
 
+// Famille Nekr* : le coup part après la charge aux canons (nekroShot.charge)
+  // et arrive après le vol des sphères (distance / nekroShot.speed), comme à
+  // l'écran. Un NPC tué pendant sa charge ne tire jamais.
+  // Nekrodon (Mortier) : la sphère vise le point où était la cible au
+  // départ (fin de charge) ; elle ne touche que si la cible y est encore
+  // (rayon nekroAbility.mortar) à l'arrivée.
+  queueNekroHit(e, hit, distance, nowMs) {
+    const cfg = NPC_TYPES[e.type]?.nekroShot || {};
+    const chargeMs = Math.max(0, Number(cfg.charge) || 0.5) * 1000;
+    const speed = Math.max(200, Number(cfg.speed) || 1600);
+    const travelMs = Math.min(4000, Math.max(0, Number(distance) || 0) / speed * 1000);
+    const mortar = Math.max(0, Number(NPC_TYPES[e.type]?.nekroAbility?.mortar) || 0);
+    // Mortier : coup de zone, jamais esquivé (évasion) une fois dedans.
+    if (mortar > 0) hit.kind = "mortar";
+    (this.nekroHits ||= []).push({ hit, npc: e, seq: Number(e.seq || 0), chargeEnd: nowMs + chargeMs, at: nowMs + chargeMs + travelMs, charged: false,
+      mortar: mortar > 0 ? { radius: mortar, speed, aim: null } : null });
+  }
+
+  releaseNekroHits(nowMs = Date.now()) {
+    if (!this.nekroHits?.length) return;
+    const keep = [];
+    for (const h of this.nekroHits) {
+      if (!h.charged && nowMs >= h.chargeEnd) {
+        if (!(h.npc?.hp > 0) || Number(h.npc?.seq || 0) !== h.seq) continue;
+        h.charged = true;
+        if (h.mortar) {
+          const p = this.players.get(String(h.hit.playerId));
+          if (!p || p.dead) continue;
+          h.mortar.aim = { x: Number(p.x) || 0, y: Number(p.y) || 0 };
+          const d = Math.hypot(h.mortar.aim.x - h.npc.x, h.mortar.aim.y - h.npc.y);
+          h.at = h.chargeEnd + Math.min(4000, d / h.mortar.speed * 1000);
+        }
+      }
+      if (h.charged && nowMs >= h.at) {
+        if (h.mortar?.aim) {
+          const p = this.players.get(String(h.hit.playerId));
+          if (!p || p.dead || Math.hypot(Number(p.x) - h.mortar.aim.x, Number(p.y) - h.mortar.aim.y) > h.mortar.radius) continue;
+        }
+        this.playerHits.push(h.hit);
+        // Nekrovor (Dévoreur) : récupère une part des dégâts infligés.
+        const devour = Number(NPC_TYPES[h.npc?.type]?.nekroAbility?.devour) || 0;
+        if (devour > 0 && h.npc.hp > 0 && Number(h.npc.seq || 0) === h.seq && h.npc.hp < h.npc.hpMax) {
+          const before = h.npc.hp;
+          h.npc.hp = Math.min(h.npc.hpMax, h.npc.hp + Math.max(0, Number(h.hit.damage) || 0) * devour);
+          const gained = h.npc.hp - before;
+          if (gained > 0) {
+            const prev = this.healFeed.get(String(h.npc.uid)) || { uid: String(h.npc.uid), hp: 0, sh: 0 };
+            prev.hp += gained;
+            this.healFeed.set(String(h.npc.uid), prev);
+          }
+        }
+        continue;
+      }
+      keep.push(h);
+    }
+    this.nekroHits = keep;
+  }
+
+  // Nekra Matriarche (Salve) : cible supplémentaire au hasard parmi les
+  // joueurs à portée (autre que la cible principale si possible).
+  nekroSalveTarget(e, mainId, nowMs) {
+    const range = Math.max(0, Number(e.shootRange) || 0);
+    const pool = [];
+    for (const [pid, p] of this.players) {
+      if (!p || p.dead || String(pid) === String(mainId)) continue;
+      if (!this.validTarget(p) && !this.retaliationOpen(e, pid, nowMs)) continue;
+      if (Math.hypot(Number(p.x) - e.x, Number(p.y) - e.y) > range) continue;
+      pool.push({ id: String(pid), x: Number(p.x) || 0, y: Number(p.y) || 0 });
+    }
+    return pool.length ? pool[(Math.random() * pool.length) | 0] : null;
+  }
+
+  // Nekril (Meute) : les Nekril proches rejoignent l'attaque sur le tireur.
+  nekroPackAggro(entry, clientId, nowMs, radius) {
+    if (nowMs < Number(entry.nekroPackAt || 0)) return;
+    entry.nekroPackAt = nowMs + 1000;
+    if (!this.validTarget(this.players.get(String(clientId)))) return;
+    const r2 = radius * radius;
+    for (const o of this.entries.values()) {
+      if (!o || o === entry || o.type !== entry.type || !(o.hp > 0) || o.jpc === true) continue;
+      const dx = o.x - entry.x, dy = o.y - entry.y;
+      if (dx * dx + dy * dy > r2) continue;
+      if (o.aggroBy != null && nowMs < Number(o.aggroUntil || 0)) continue;
+      o.aggroBy = String(clientId);
+      o.aggroUntil = nowMs + (Number(o.aggroHoldMs) || 3500);
+      o.retreating = false;
+    }
+  }
+
+  // Nekra Matriarche (Couvée) : `count` Nekril aux paliers de durabilité,
+  // lancés sur l'attaquant. Non bloquant (elle reste vulnérable).
+  checkNekroBrood(entry, clientId, nowMs, brood) {
+    if (nowMs < Number(entry.jamUntil || 0)) return;
+    const max = Math.max(0, Number(entry.hpMax) || 0) + Math.max(0, Number(entry.shMax) || 0);
+    if (!(max > 0)) return;
+    const frac = (Math.max(0, Number(entry.hp) || 0) + Math.max(0, Number(entry.sh) || 0)) / max;
+    const type = String(brood.type || "npc_Nekril");
+    const stats = statsFor(type);
+    if (!stats) return;
+    entry.nekroBrood ||= {};
+    const target = this.validTarget(this.players.get(String(clientId))) ? String(clientId) : null;
+    for (const threshold of brood.at || []) {
+      const key = String(threshold);
+      if (!(frac <= threshold) || entry.nekroBrood[key]) continue;
+      entry.nekroBrood[key] = true;
+      for (let i = 0; i < Math.max(1, Number(brood.count) || 4); i++) {
+        if (this.countCamplessAlive() >= ZoneNpcSim.WAVELESS_MAX) return;
+        const ang = Math.random() * TAU;
+        const dist = 120 + Math.random() * 300;
+        const seq = (this.waveSeq = (Number(this.waveSeq) || 0) + 1) + (Number(entry.seq) || 0) * 100000;
+        const uid = `${this.mapId}#wave${Number(this.waveSeq) || 0}`;
+        this.entries.set(uid, {
+          uid, campId: null, type,
+          masterUid: null, masterSeq: 0,
+          x: clamp(Number(entry.x) + Math.cos(ang) * dist, 80, this.world.w - 80),
+          y: clamp(Number(entry.y) + Math.sin(ang) * dist, 80, this.world.h - 80),
+          angle: Math.random() * TAU,
+          hp: stats.hpMax, sh: stats.shMax,
+          hpMax: stats.hpMax, shMax: stats.shMax,
+          speed: stats.speed, dr: stats.dr, spread: stats.spread,
+          passive: !!stats.passive, kamikaze: !!stats.kamikaze,
+          explodeOnTouch: !!stats.explodeOnTouch, explodeRadius: stats.explodeRadius, explodeDmg: stats.explodeDmg,
+          canShoot: stats.canShoot, shootRange: stats.shootRange, shootRate: stats.shootRate,
+          bulletDmg: stats.bulletDmg, burst: stats.burst, shootCd: 0.6 + Math.random() * 0.6,
+          aggroRange: 750, aggroHoldMs: 8000,
+          aggroBy: target, aggroUntil: target ? nowMs + 8000 : 0,
+          tx: null, ty: null, killer: null, firstBy: null, lastHitBy: null,
+          lockBy: null, lockHitAt: 0, lockReleaseAt: 0, hitHist: [],
+          masterKiller: null, decaying: false, decayPerSec: 0, decayAge: 0,
+          fleeVx: 0, fleeVy: 0, deadAt: 0,
+          orbitDir: Math.random() < 0.5 ? -1 : 1, orbitT: 2 + Math.random() * 3,
+          seq,
+        });
+      }
+    }
+  }
+
 drainPlayerHits() {
+    try { this.releaseNekroHits(); } catch {}
     if (!this.playerHits.length) return [];
     return this.playerHits.splice(0, this.playerHits.length);
   }
@@ -2720,6 +2858,12 @@ drainPlayerHits() {
     if (applied > 0 && isMindfireType(entry.type) && entry.hp > 0) {
       try { this.checkMindfireWaves(entry, nowMs); } catch {}
     }
+    // Famille Nekr* : Meute (Nekril) et Couvée (Nekra Matriarche).
+    const nekroAb = NPC_TYPES[entry.type]?.nekroAbility || null;
+    if (nekroAb && applied > 0 && entry.hp > 0) {
+      if (nekroAb.pack > 0) { try { this.nekroPackAggro(entry, clientId, nowMs, Number(nekroAb.pack)); } catch {} }
+      if (nekroAb.brood) { try { this.checkNekroBrood(entry, clientId, nowMs, nekroAb.brood); } catch {} }
+    }
     // Invoke XVI : 7 Impulse II dès le premier dégât, une seule fois
     // par incarnation (l'entrée serveur persiste aux départs/retours).
     // Non bloquant : l'Invoke reste vulnérable.
@@ -3318,6 +3462,13 @@ drainPlayerHits() {
           e.retreating = false;
         }
       }
+      // Nekran (Régénération) : sans dégât depuis `delay` s, le bouclier
+      // remonte de `pct` par seconde (même en combat). Brouillé : rien.
+      const nekroRegen = NPC_TYPES[e.type]?.nekroAbility?.regen || null;
+      if (nekroRegen && e.hp > 0 && e.sh < e.shMax && !(nowMs < Number(e.jamUntil || 0))
+        && nowMs - Number(e.lastHitAt || 0) >= Math.max(0, Number(nekroRegen.delay) || 4) * 1000) {
+        e.sh = Math.min(e.shMax, e.sh + e.shMax * Math.max(0, Number(nekroRegen.pct) || 0.1) * dt);
+      }
       // Les NPC peuvent aller partout sur la map, meme sur la base :
       // aucune repulsion / glissade autour des zones sures (c'etait ca
       // qui les faisait se stacker en haut / a gauche de la base).
@@ -3398,7 +3549,15 @@ drainPlayerHits() {
         const dx = chase.x - e.x, dy = chase.y - e.y;
         const d = Math.hypot(dx, dy) || 1;
         e.angle = Math.atan2(dy, dx);
-        if (e.kamikaze || d > 320) {
+        // Famille des lames : fonce puis s'arrête bout des lames sur la cible.
+        const bladeSpinCfg = NPC_TYPES[e.type]?.bladeSpin;
+        const bladeStick = bladeSpinCfg ? bladeStickDist(bladeSpinCfg, dx, dy) : null;
+        if (bladeStick != null) {
+          if (d > bladeStick) {
+            mx = dx / d; my = dy / d;
+            spd = Math.min(e.speed, (d - bladeStick) / Math.max(0.001, dt));
+          }
+        } else if (e.kamikaze || d > 320) {
           mx = dx / d; my = dy / d; spd = e.speed * (e.kamikaze ? 1 : 0.7);
         } else {
           e.orbitT -= dt;
@@ -3448,6 +3607,42 @@ drainPlayerHits() {
       e.x = clamp(e.x + mx * spd * dt, minBound, maxBoundX);
       e.y = clamp(e.y + my * spd * dt, minBound, maxBoundY);
       if (this.npcWallBlock) this.wallSlide(e, preX, preY);
+
+      // Famille des lames : chaque lame qui passe sur une cible à portée
+      // (bout des lames + slack) inflige bulletDmg ; blades × spin passages par
+      // seconde. Gelée : plus de dégâts. Bots JPC : dégâts directs.
+      const bladeCfg = !e.jpc ? NPC_TYPES[e.type]?.bladeSpin || null : null;
+      if (bladeCfg && !frozen) {
+        e.bladeAcc = (Number(e.bladeAcc) || 0) + dt * Math.max(0, Number(bladeCfg.blades) || 0) * Math.max(0, Number(bladeCfg.spin) || 0);
+        const passes = Math.min(8, Math.floor(e.bladeAcc));
+        e.bladeAcc -= Math.floor(e.bladeAcc);
+        if (passes > 0) {
+          for (const [pid, p] of this.players) {
+            if (!p || p.dead) continue;
+            if (!this.validTarget(p) && !this.retaliationOpen(e, pid, nowMs)) continue;
+            const pdx = Number(p.x) - e.x, pdy = Number(p.y) - e.y;
+            if (Math.hypot(pdx, pdy) > bladeHitDist(bladeCfg, pdx, pdy)) continue;
+            for (let k = 0; k < passes; k++) {
+              this.playerHits.push({ playerId: String(pid), npcUid: e.uid, damage: npcShotDamage(e), kind: "blade" });
+            }
+          }
+          for (const n of jpcAlive || []) {
+            if (!n || !(n.hp > 0) || this.inSafe(n.x, n.y)) continue;
+            if (nowMs < Number(n.jpcIshUntil || 0)) continue;
+            try { if (this.jpcSheltered(n, nowMs)) continue; } catch {}
+            if (Math.hypot(n.x - e.x, n.y - e.y) > bladeHitDist(bladeCfg, n.x - e.x, n.y - e.y)) continue;
+            try {
+              const damage = npcShotDamage(e) * passes;
+              damageEnemyLayers(n, damage, { shieldPenetration: 0, shieldSpread: 0.8,
+                variance: 0, critChance: 0, critMultiplier: 1, random: Math.random });
+              n.lastHitAt = nowMs;
+              const key = `${n.uid}|${e.uid}`;
+              this.feed.set(key, { uid: n.uid, by: e.uid, total: Math.round((this.feed.get(key)?.total || 0) + damage) });
+            } catch {}
+            if (!(n.hp > 0)) { try { this.jpcKillBot(n, nowMs); } catch {} }
+          }
+        }
+      }
 
       // Tirs NPC autoritaires. Le client conserve les projectiles visuels,
       // mais seul cet impact serveur retire effectivement PV/bouclier.
@@ -3653,13 +3848,34 @@ drainPlayerHits() {
           else if (hadesEmp) e.shootCd = HADES_EMPEROR_SHOT_INTERVAL_S;
           else e.shootCd = e.jpc ? JPC_LASER.interval : (1 / Math.max(0.001, e.shootRate)) * (0.85 + Math.random() * 0.3);
           if (e.jpc) this.jpcStartVolley(e, chase.id, true, nowMs, nowMs < Number(e.jpcX6Until || 0) ? "x6" : "x4");
+          // Famille Nekr* (tir chargé) : dégâts à l'arrivée des sphères.
+          const nekroCfg = !e.jpc ? NPC_TYPES[e.type]?.nekroShot || null : null;
+          // Nekra Matriarche (Salve) : un tir sur `every`, chaque canon porte
+          // des dégâts, chacun sur une cible différente si possible.
+          const salveCfg = nekroCfg ? NPC_TYPES[e.type]?.nekroAbility?.salve || null : null;
+          let salveExtra = 0;
+          if (salveCfg) {
+            e.nekroShotN = (Number(e.nekroShotN) || 0) + 1;
+            if (e.nekroShotN % Math.max(2, Number(salveCfg.every) || 3) === 0) {
+              salveExtra = Math.max(1, Number(salveCfg.orbs) || 2) - 1;
+              e.nekroSalveUntil = nowMs + Math.max(0, Number(nekroCfg.charge) || 0.5) * 1000 + 400;
+            }
+          }
+          for (let extra = 0; extra < salveExtra; extra++) {
+            if (Math.random() < Math.min(1, Number(NPC_TYPES[e.type]?.missChance ?? 0.15) || 0)) continue;
+            const other = this.nekroSalveTarget(e, chase.id, nowMs) || chase;
+            const otherD = Math.hypot(other.x - e.x, other.y - e.y);
+            this.queueNekroHit(e, { playerId: String(other.id), npcUid: e.uid, damage: npcShotDamage(e), kind: "laser" }, otherD, nowMs);
+          }
           for (let shot = 0; shot < e.burst; shot++) {
             const accuracyPenalty = Math.max(nowMs < Number(e._ddolUntil || 0) ? DDOL_ACCURACY_PENALTY : 0,
               nowMs < Number(e.accuracyUntil || 0) ? Number(e.accuracyPenaltyPct) || 0 : 0);
             // Maladresse JPC (15 % en 1-8/BL, 30 % en 1-1) par-dessus les 15 % de base.
             const missBase = e.jpc ? jpcMissChance(e.jpcSkill) : (Number(NPC_TYPES[e.type]?.missChance ?? 0.15) || 0);
             // Boss QZ : jamais de MISS (ni malus de précision).
-            if (e.qzBoss !== true && Math.random() < Math.min(1, missBase + accuracyPenalty / 100)) continue;
+            // Nekrodon (Mortier) : jamais de MISS non plus (l'esquive = sortir de la zone).
+            if (e.qzBoss !== true && !(NPC_TYPES[e.type]?.nekroAbility?.mortar > 0)
+              && Math.random() < Math.min(1, missBase + accuracyPenalty / 100)) continue;
             // Riposte JPC : x2 en 1-1 … x4 en 1-8/BL (×1.5 en salve x6),
             // PLUS les dégâts des drones comme un vrai joueur équipé.
             // Les NPC gardent leurs dégâts natifs.
@@ -3669,7 +3885,9 @@ drainPlayerHits() {
             const damage = e.jpc
               ? Math.max(1, Math.round(e.bulletDmg * jpcMult * (0.95 + Math.random() * 0.1)))
               : npcShotDamage(e);
-            this.playerHits.push({ playerId: String(chase.id), npcUid: e.uid, damage, kind: e.qzBoss === true ? "qzboss" : "laser" });
+            const npcHit = { playerId: String(chase.id), npcUid: e.uid, damage, kind: e.qzBoss === true ? "qzboss" : "laser" };
+            if (nekroCfg) this.queueNekroHit(e, npcHit, distance, nowMs);
+            else this.playerHits.push(npcHit);
             if (e.jpc) e.jpcAttackAt = nowMs; // tirer retire la protection ZNA
           }
           // Boss QZ : le tir est diffusé à toute la room (même cible, même
@@ -3839,6 +4057,8 @@ drainPlayerHits() {
           // Ice Meteoroid attaqué : immobile. Le client coupe sa vitesse
           // estimée tout de suite (sinon il glisse encore sur l'ancienne).
           ...(isHoldingMinionMaster(e, nowMs) ? { hold: 1 } : null),
+          // Nekra Matriarche : salve en cours (tous les écrans la dessinent).
+          ...(nowMs < Number(e.nekroSalveUntil || 0) ? { nkS: 1 } : null),
         });
       } else if (e.killer != null) {
         list.push({ uid: e.uid, type: e.type, alive: false, killer: e.killer, cause: e.cause || "gun", seq: e.seq || 0 });

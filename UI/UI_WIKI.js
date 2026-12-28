@@ -506,7 +506,7 @@ function npcTableHtml(entries) {
 function pageMaps() {
   const own = [["X-1, X-2", 1], ["X-3", 2], ["X-4", 3], ["X-5", 10], ["X-6, X-7", 11], ["X-8", 12], ["BL", 17]];
   const enemy = [["X-3, X-4", 5], ["X-2", 13], ["X-5", 14], ["X-6, X-7", 15], ["X-1", 16], ["X-8", 17], ["BL", 24]];
-  const special = [["4-1, 4-2, 4-3", 8], ["4-4", 9], ["4-5", 12], ["5-2 (pirates)", 12], ["Maudite", 12], ["X-BL", 24], ["Galaxy Gates", "Pièces"],
+  const special = [["4-1, 4-2, 4-3", 8], ["4-4", 9], ["4-5", 12], ["4-0", 12], ["5-2 (pirates)", 12], ["Maudite", 12], ["X-BL", 24], ["Galaxy Gates", "Pièces"],
     ["Low (X-3)", "Groupe 3–10"], ["QZ (X-7)", "Groupe 3–10 + 30 alliages"]];
   return [
     card("Secteurs des firmes", list([

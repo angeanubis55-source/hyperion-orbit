@@ -192,6 +192,7 @@ import { COLLECTABLE_PICKUP_HOLD_SEC } from "./COLLECTION_TIMING.js";
 import { computeNpcCombatMove as computeNpcCombatMovement, computeNpcSteering, setNpcVelocity, NPC_DIRECT_SPEED_FACTOR } from "../../NPC/NPC_AI.js";
 import { DEFAULT_NPC_RADAR_FADE_START, getNpcSensorRanges, npcSensorOpacity, shouldDetectNpc } from "../../NPC/NPC_SENSORS.js";
 import { shouldRunNpcFrame } from "../../NPC/NPC_ACTIVITY.js";
+import { bladeStickDist, bladeHitDist } from "../../NPC/NPC_TYPES.js";
 import { NPC_SHOTS as NPC_SHOT_RULES } from "../../NPC/NPC_PROJECTILES.js";
 import { npcMapCreditMultiplier } from "../../NPC/NPC_BALANCE.js";
 import { applyNpcSeparation as separateNpcEntities } from "../../NPC/NPC_MOVEMENT.js";
@@ -200,6 +201,7 @@ import { selectNpcCombatTarget } from "../../NPC/NPC_COMBAT.js";
 import { resetJpcState, resetJpcFill, tickJpcSystem, ensureJpcTypes, findJpcPreyForNpc, isJpcBotSheltered } from "../../NPC/JPC_BOTS.js";
 import { JPC_LASER, jpcVolleyParts } from "../../NPC/JPC_BEHAVIOR.js";
 import { getNpcSpriteFrame, getNpcSpriteBrightness } from "../../NPC/NPC_RENDERER.js";
+import { nekroTipsAt, drawNekroCharge, drawNekroOrb } from "../../NPC/NPC_NEKRO_SHOT.js";
 import { pushBounded } from "./BOUNDED_COLLECTION.js";
 import { createRadiationSystem } from "./RADIATION_SYSTEM.js";
 import { renderSpeedGuard } from "./SPEED_GUARD_UI.js";
@@ -262,6 +264,7 @@ import { visibleTitleOf, getTitleById, sanitizeTitleColor } from "../DATA/TITLES
 import { appendGameLog, readGameLogs } from "./GAME_LOG_STORE.js";
 import { canUseFactionModule, getFaction, getFactionBaseSpawn, getFactionHomeMap, getFactionRespawnMap, getFactionUpperBaseMap, normalizeFactionId, resolveBaseCenter } from "./FACTIONS.js";
 import { checkMapAccess, getMapRequiredLevel } from "./MAP_ACCESS.js";
+import { pickRandomPortalTarget, randomMapArrival, RANDOM_PORTAL_TARGETS } from "./RANDOM_PORTALS.js";
 import {
   QUEST_DEFINITIONS,
   MAX_ACTIVE_QUESTS,
@@ -832,10 +835,9 @@ function tryReplayPendingDeath() {
     const playDeathSound = () => {
       if (deathSoundPlayed || !player.dead) return;
       deathSoundPlayed = true;
-      // Son de mort audible puis éteint progressivement, comme à la mort.
-      try { SFX.fadeTo(1, 0); } catch {}
+      // Comme à la mort : tout est coupé sauf le son de mort, joué en entier.
+      try { SFX.fadeTo(0, 0); } catch {}
       SFX.crossfade("deathPlayer", "deathPlayer2", { crossAt: 0.2 });
-      try { SFX.fadeTo(0, DEATH_FREEZE_SEC); } catch {}
     };
     const armOnResume = () => {
       const ctx = SFX.ctx;
@@ -1208,7 +1210,8 @@ function renderDeathCause(el) {
 
 // ============================================================
 // Mort : le monde ralentit jusqu'à l'arrêt (image figée derrière la fenêtre
-// de réparation) et tous les sons s'éteignent en même temps. La simulation
+// de réparation). Tous les sons sont coupés net, sauf le son de mort lui-même
+// (SFX.fadeExempt, joué en entier) ; la musique aussi. La simulation
 // continue en arrière-plan (réseau, serveur) : seule l'image est figée.
 // ============================================================
 const DEATH_FREEZE_SEC = 1.6;
@@ -1222,7 +1225,8 @@ function beginDeathFreeze() {
   deathFreeze.scale = 1;
   deathFreeze.frozen = false;
   deathFreeze.redraw = false;
-  try { SFX.fadeTo(0, DEATH_FREEZE_SEC); } catch {}
+  try { SFX.fadeTo(0, 0); } catch {}
+  try { applyMusicVolume(); } catch {}
 }
 
 function endDeathFreeze() {
@@ -1235,10 +1239,9 @@ function endDeathFreeze() {
   try { applyMusicVolume(); } catch {}
 }
 
-// Volume restant de la musique pendant le gel (1 -> 0).
+// Volume de la musique : coupée net pendant la mort.
 function deathAudioMul() {
-  if (!deathFreeze.active) return 1;
-  return Math.max(0, 1 - deathFreeze.t / DEATH_FREEZE_SEC);
+  return deathFreeze.active ? 0 : 1;
 }
 
 // Facteur de temps de la frame : ralenti (1 -> 0,05) puis 1 une fois figé
@@ -12794,7 +12797,7 @@ const BOT_MAPS = [
   "1-1", "1-2", "1-3", "1-4", "1-5", "1-6", "1-7", "1-8", "4-1",
   "2-1", "2-2", "2-3", "2-4", "2-5", "2-6", "2-7", "2-8", "4-2",
   "3-1", "3-2", "3-3", "3-4", "3-5", "3-6", "3-7", "3-8", "4-3",
-  "4-4", "4-5", "5-2", "MAUDITE", "1-BL", "2-BL", "3-BL", "X-BL", "winter", "low", "qz",
+  "4-0", "4-4", "4-5", "5-2", "MAUDITE", "1-BL", "2-BL", "3-BL", "X-BL", "winter", "low", "qz",
 ];
 // Libellé d'une map de travail du bot.
 function botMapLabel(id) {
@@ -15897,6 +15900,18 @@ function botBoxBan(box, ms = 30000) {
   } catch {}
 }
 
+// Portail aléatoire (4-0) le plus proche : seule sortie de la map.
+function botNearestRandomPortal() {
+  let best = null, bestD = Infinity;
+  for (const p of zonePortals || []) {
+    if (!p || p.hidden === true || p.randomDest !== true) continue;
+    try { if (typeof isZonePortalAvailable === "function" && !isZonePortalAvailable(p)) continue; } catch {}
+    const d = Math.hypot(p.x - player.x, p.y - player.y);
+    if (d < bestD) { bestD = d; best = p; }
+  }
+  return best;
+}
+
 // Itinéraire physique entre deux maps via le graphe des portails (BFS).
 // Retourne [from, ..., to] ou null (index pas prêt ou aucune route).
 function botFindRoute(from, to) {
@@ -17248,15 +17263,17 @@ function botTickGalaxyEnter(dt) {
       return true;
     }
     const route = botFindRoute(curMap, homeMap);
-    if (!route) {
+    // 4-0 : sortie par le portail aléatoire le plus proche.
+    const randomExit = route ? null : botNearestRandomPortal();
+    if (!route && !randomExit) {
       Bot.status = "Galaxy Gates";
       Bot.target = `Base ${homeMap.toUpperCase()} inaccessible`;
       botRefreshHudThrottled(dt);
       return true;
     }
-    const nextHop = route[1] || homeMap;
+    const nextHop = route ? route[1] || homeMap : "?";
     // ✅ jamais de départ via un portail caché (marqueur d'arrivée d'aller simple).
-    const portalStep = (zonePortals || []).find((p) => !p?.hidden && String(p.toMap || "").toLowerCase() === nextHop);
+    const portalStep = randomExit || (zonePortals || []).find((p) => !p?.hidden && p.randomDest !== true && String(p.toMap || "").toLowerCase() === nextHop);
     if (!portalStep) {
       Bot.status = "Galaxy Gates";
       Bot.target = `Portail vers ${nextHop.toUpperCase()} introuvable`;
@@ -17269,7 +17286,7 @@ function botTickGalaxyEnter(dt) {
     try { cancelCollectableTarget(); } catch {}
     if (botApproachPortal(portalStep) && mapPortalLock <= 0 && !portalStep.jumping && Bot.ggJumpCd <= 0) {
       Bot.ggJumpCd = 3;
-      try { if (startZonePortalJump(portalStep)) botLog(`Galaxy : transit vers ${nextHop.toUpperCase()}`); } catch {}
+      try { if (startZonePortalJump(portalStep)) botLog(randomExit ? "Galaxy : transit par un portail aléatoire" : `Galaxy : transit vers ${nextHop.toUpperCase()}`); } catch {}
     }
     botRefreshHudThrottled(dt);
     return true;
@@ -18465,7 +18482,10 @@ function tickBotCore(dt) {
       return;
     }
     const route = botFindRoute(curMap, wantMap);
-    if (!route) {
+    // Portails aléatoires (4-0) : aucune sortie fixe. Le bot prend le plus
+    // proche et reprend l'itinéraire depuis la map où il atterrit.
+    const randomExit = route ? null : botNearestRandomPortal();
+    if (!route && !randomExit) {
       Bot.status = `Voyage → ${botMapLabel(effRaw)}`;
       Bot.target = "Aucune route physique";
       if (Bot.travelCd <= 0) {
@@ -18475,16 +18495,16 @@ function tickBotCore(dt) {
       botRefreshHudThrottled(dt);
       return;
     }
-    const nextHop = route[1] || wantMap;
+    const nextHop = route ? route[1] || wantMap : "?";
     // ✅ jamais de départ via un portail caché (marqueur d'arrivée d'aller simple).
-    const portal = (zonePortals || []).find((p) => !p?.hidden && String(p.toMap || "").toLowerCase() === nextHop);
+    const portal = randomExit || (zonePortals || []).find((p) => !p?.hidden && p.randomDest !== true && String(p.toMap || "").toLowerCase() === nextHop);
     if (!portal) {
       Bot.status = `Voyage → ${botMapLabel(effRaw)}`;
       Bot.target = `Portail vers ${nextHop.toUpperCase()} introuvable ici`;
       botRefreshHudThrottled(dt);
       return;
     }
-    const step = route.length > 2 ? ` (via ${nextHop.toUpperCase()})` : "";
+    const step = !route ? " (portail aléatoire)" : route.length > 2 ? ` (via ${nextHop.toUpperCase()})` : "";
     Bot.status = `Voyage → ${botMapLabel(effRaw)}${step}`;
     Bot.target = `Portail (${Math.round(Math.hypot(portal.x - player.x, portal.y - player.y))}m)`;
     // GG d'hiver fermée : attente au portail jusqu'à l'ouverture.
@@ -18509,7 +18529,8 @@ function tickBotCore(dt) {
       try {
         // QZ : le bot accepte le coût d'entrée (alliages hybrides).
         if (startZonePortalJump(portal, nextHop === "qz")) {
-          botLog(route.length > 2 ? `Saut vers ${nextHop.toUpperCase()} (étape)` : `Arrivée sur ${botMapLabel(wantMap)}`);
+          botLog(!route ? "Saut par un portail aléatoire (étape)"
+            : route.length > 2 ? `Saut vers ${nextHop.toUpperCase()} (étape)` : `Arrivée sur ${botMapLabel(wantMap)}`);
         } else {
           Bot.target = "Portail : action requise (coût, niveau…)";
         }
@@ -21754,12 +21775,37 @@ for (const dir of Object.values(BASE_BUTTON.dirs)) {
 // Skin de portail par map de destination (ASSETS/PORTAL : NORMAUX / BATTLE / BL / QZ).
 // Les vieux PVP_PORTAL (rouge) et PORTAL_JUMP_RED sont supprimés : les battle
 // 4-1..4-4 utilisent BATTLE/4-x, comme chaque map utilise son propre skin.
+// Portails aléatoires (4-0) : la plaque change au hasard (skin NORMAUX de
+// 1-1..3-8) toutes les RANDOM_PORTAL_PLATE_MS, chaque portail à son rythme.
+// Pendant le saut, elle s'arrête sur la map réellement tirée. Une plaque pas
+// encore chargée n'est pas affichée : on garde la précédente (pas de clignotement).
+const RANDOM_PORTAL_PLATE_MS = 200;
+function randomPortalPlateMap(ptl) {
+  if (ptl.jumping && ptl.randomArrival?.map) return ptl.randomArrival.map;
+  const now = performance.now();
+  if (!(now < (ptl._plateNext || 0))) {
+    const pool = RANDOM_PORTAL_TARGETS;
+    let next = pool[Math.floor(Math.random() * pool.length)];
+    if (next === ptl._plateMap) next = pool[(pool.indexOf(next) + 1) % pool.length];
+    const skin = getPortalSkinForMap(next);
+    const ready = isImgReady(getCachedImage(skin?.idle?.src)) && isImgReady(getCachedImage(skin?.open?.src));
+    if (ready) {
+      ptl._plateMap = next;
+      ptl._plateNext = now + RANDOM_PORTAL_PLATE_MS * (ptl._plateNext ? 1 : Math.random());
+    } else {
+      ptl._plateNext = now + 60;
+    }
+  }
+  return ptl._plateMap || ptl.toMap;
+}
+
 function getPortalSpriteSet(ptl = null) {
   const gateId = String(window.__CURRENT_MAP_ID__ || rules?.mapLabel || "").toLowerCase();
   const isGalaxyGate = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "eternal"].includes(gateId);
   const destination = isGalaxyGate && ptl === portal ? gateId
     : isGalaxyGate && ptl === gateReturnPortal
       ? getFactionHomeMap((account.user || getCurrentUserFull())?.faction)
+      : ptl?.randomDest === true ? randomPortalPlateMap(ptl)
       : ptl?.toMap;
   const skin = getPortalSkinForMap(destination);
   return {
@@ -22269,7 +22315,7 @@ function startZonePortalJump(ptl, entryConfirmed = false) {
   } catch {}
 
   const mapId = String(window.__CURRENT_MAP_ID__ || rules?.mapLabel || "").trim().toLowerCase();
-  const combatRestrictedMap = /^4-[123]$/.test(mapId) || mapId === "4-4" || mapId === "4-5";
+  const combatRestrictedMap = /^4-[0-5]$/.test(mapId);
   // Battle 4-x : les NPC ne bloquent jamais le saut, seul un joueur qui nous
   // attaque verrouille (pvpAttackT, posé par hurtPlayer avec source.byPlayer).
   const pvpCooldown = Number(player.pvpAttackT) || 0;
@@ -22279,9 +22325,24 @@ function startZonePortalJump(ptl, entryConfirmed = false) {
     return false;
   }
 
+  // Portail aléatoire (4-0) : une x-1..x-8 de n'importe quelle firme, tirée
+  // au sort parmi celles que notre niveau autorise.
+  let randomTarget = null;
+  if (ptl.randomDest === true) {
+    const ru = account.user || getCurrentUserFull();
+    const rLevel = getLevelInfo(Number(ru?.stats?.exp || 0)).level;
+    const rSector = getFaction(ru?.faction).sector;
+    randomTarget = pickRandomPortalTarget((id) => checkMapAccess(id, rLevel, rSector).ok);
+    if (!randomTarget) {
+      SFX.play("swDeny");
+      showToast("Portail instable — aucune destination accessible", 2);
+      return false;
+    }
+  }
+
   // Niveau requis façon DarkOrbit officiel (voir SRC/CORE/MAP_ACCESS.js).
   // Vérifié avant les coûts : inutile de payer si le niveau bloque.
-  const targetMapId = String(ptl.toMap || "").toLowerCase();
+  const targetMapId = String(randomTarget || ptl.toMap || "").toLowerCase();
   // ✅ GG d'hiver : saison d'hiver, entrée de :00 à :05 (départ commun à :05).
   if (targetMapId === "winter") {
     if (!isWinterGateActive()) {
@@ -22463,6 +22524,18 @@ function startZonePortalJump(ptl, entryConfirmed = false) {
 
   ptl.jumpMap = ptl.toMap;
   ptl.jumpPortal = ptl.toPortal;
+  ptl.randomArrival = null;
+  // Portail aléatoire : destination tirée plus haut ; arrivée n'importe où
+  // dans la map (hors bords et bases), le serveur accepte toute la map.
+  // Entrée de la 4-0 (landAnywhere) : même arrivée aléatoire.
+  if (randomTarget) {
+    ptl.jumpMap = randomTarget;
+    ptl.jumpPortal = null;
+    ptl.randomArrival = { map: randomTarget, ...randomMapArrival(null, randomTarget) };
+  } else if (ptl.landAnywhere === true) {
+    ptl.jumpPortal = null;
+    ptl.randomArrival = { map: ptl.toMap, ...randomMapArrival(ptl.landWorld, ptl.toMap) };
+  }
   // Portail retour Low : renvoie chacun vers sa map d'origine (firme).
   if (ptl.factionReturn === true) {
     const ret = factionReturnTarget();
@@ -22523,8 +22596,10 @@ function finishZonePortalJump(ptl) {
   if (!ptl || ptl.jumpSwitchPending) return;
 
   const toMap = ptl.jumpMap ?? ptl.toMap;
-  const toPortal = ptl.jumpPortal ?? ptl.toPortal;
+  const toPortal = ptl.randomArrival ? null : (ptl.jumpPortal ?? ptl.toPortal);
   ptl.jumpSwitchPending = true;
+  // Portail aléatoire : position d'arrivée imposée (aucun portail en face).
+  if (ptl.randomArrival) setRespawnOverride({ ...ptl.randomArrival });
 
   if (typeof window.__SWITCH_MAP__ === "function") {
     window.__SWITCH_MAP__(toMap, toPortal).then(() => {
@@ -25695,26 +25770,37 @@ const EMP_FX = {
   flash: null, blitz: [], ring: null,
 };
 const EMP_FX_DURATION = (EMP_FX.rings - 1) * EMP_FX.ringGap + EMP_FX.ringLife;
+// Nekrodon (Mortier) : même effet que l'IEM, images passées en vert.
+const NEKRO_EMP_FX = {
+  ...EMP_FX,
+  flashPath: "ASSETS/EMP_GREEN/lensFlash.png",
+  blitzPath: "ASSETS/EMP_GREEN/BLITZ/",
+  ringPath: "ASSETS/EMP_GREEN/shockring0.png",
+  flash: null, blitz: [], ring: null,
+};
 
 let pulseReady = false;
 
-function ensurePulseFxLoaded() {
-  if (EMP_FX._promise) return EMP_FX._promise;
-  EMP_FX._promise = (async () => {
+function loadEmpPack(pack) {
+  if (pack._promise) return pack._promise;
+  pack._promise = (async () => {
     const jobs = [
-      loadImage(EMP_FX.flashPath, { priority: false }).then((img) => (EMP_FX.flash = img)).catch(() => {}),
-      loadImage(EMP_FX.ringPath, { priority: false }).then((img) => (EMP_FX.ring = img)).catch(() => {}),
+      loadImage(pack.flashPath, { priority: false }).then((img) => (pack.flash = img)).catch(() => {}),
+      loadImage(pack.ringPath, { priority: false }).then((img) => (pack.ring = img)).catch(() => {}),
     ];
-    EMP_FX.blitz = new Array(EMP_FX.blitzFrames).fill(null);
-    for (let i = 0; i < EMP_FX.blitzFrames; i++) {
-      jobs.push(loadImage(`${EMP_FX.blitzPath}${i + 1}.png`, { priority: false })
-        .then((img) => (EMP_FX.blitz[i] = img)).catch(() => {}));
+    pack.blitz = new Array(pack.blitzFrames).fill(null);
+    for (let i = 0; i < pack.blitzFrames; i++) {
+      jobs.push(loadImage(`${pack.blitzPath}${i + 1}.png`, { priority: false })
+        .then((img) => (pack.blitz[i] = img)).catch(() => {}));
     }
     await Promise.all(jobs);
-    pulseReady = true;
     return true;
   })();
-  return EMP_FX._promise;
+  return pack._promise;
+}
+
+function ensurePulseFxLoaded() {
+  return loadEmpPack(EMP_FX).then(() => (pulseReady = true));
 }
 
 const pulseFxs = [];
@@ -25743,7 +25829,8 @@ function tickPulseFx(dt) {
 
 function empEaseOut(k) { k = Math.min(1, Math.max(0, k)); return k * (2 - k); }
 
-function drawEmpAt(fx, x, y) {
+function drawEmpAt(fx, x, y, pack = EMP_FX) {
+  const EMP_FX = pack;
   const t = fx.t, s = fx.scale;
   ctx.save();
   ctx.imageSmoothingEnabled = true;
@@ -31241,6 +31328,12 @@ function nearestSpatialCollectable(x, y, predicate, maxRadius = 0) {
 }
 const sparks = [];
 const healerPulses = [];
+// Nekrodon (Mortier) : éclats d'impact { x, y, r, t, life }.
+const nekroBlasts = [];
+// Famille des lames : étincelles grises au contact (étincelles du robot
+// réparateur passées en gris), une par lame qui passe, plafonnées.
+const BLADE_SPARKS = Object.freeze({ path: "ASSETS/BLADE_SPARKS/", frames: 10, fps: 30, w: 96, h: 72, max: 24 });
+const bladeSparks = [];
 // Pulsations de halo génériques (pod Aegis, bouées pet) : même visuel que
 // le soigneur via drawHaloPulse, avec leurs propres couleurs.
 const haloPulses = [];
@@ -34971,9 +35064,9 @@ function sundayDamageMult(type) {
   return 1;
 }
 
-// Maps doublées (1-BL / 2-BL / 3-BL / 4-5 : 22000x14000 vs 11000x7000
-// standard) : distance d'aggro et de poursuite x2.
-const DOUBLE_RANGE_MAP_IDS = new Set(["1-bl", "2-bl", "3-bl", "x-bl", "4-5"]);
+// Maps doublées (1-BL / 2-BL / 3-BL / 4-5 : 22000x14000, 4-0 : 44000x28000,
+// vs 11000x7000 standard) : distance d'aggro et de poursuite x2.
+const DOUBLE_RANGE_MAP_IDS = new Set(["1-bl", "2-bl", "3-bl", "x-bl", "4-5", "4-0"]);
 function aggroRangeMult() {
   return DOUBLE_RANGE_MAP_IDS.has(String(currentMapId() || "").trim().toLowerCase()) ? 2 : 1;
 }
@@ -38395,6 +38488,74 @@ function checkInvokeRelease(e) {
 // Strokelight Barrage : 1 Barrage Seeker Rocket toutes les 5 s tant
 // qu'il a été attaqué. La roquette kamikaze poursuit le joueur jusqu'à
 // la mort (destruction à 35 000 PV ou explosion 300 000 dégâts au contact).
+function spawnBladeSpark(e, tx, ty, rad, followPlayer = false) {
+  const d = Math.hypot(e.x - tx, e.y - ty) || 1;
+  const jit = rad * 0.35;
+  const px = (e.x - tx) / d * rad * 0.7 + (Math.random() - 0.5) * jit;
+  const py = (e.y - ty) / d * rad * 0.7 + (Math.random() - 0.5) * jit;
+  if (bladeSparks.length >= BLADE_SPARKS.max) bladeSparks.shift();
+  bladeSparks.push({
+    x: tx + px, y: ty + py, ox: px, oy: py, follow: followPlayer ? "player" : null,
+    t: 0, f0: Math.floor(Math.random() * BLADE_SPARKS.frames), life: BLADE_SPARKS.frames / BLADE_SPARKS.fps,
+  });
+}
+
+// Étincelles grises des lames, dessinées par-dessus les vaisseaux
+// (celles sur notre vaisseau le suivent).
+function drawBladeSparks(ox, oy) {
+  if (!bladeSparks.length) return;
+  ctx.save();
+  ctx.globalAlpha = 1;
+  for (const s of bladeSparks) {
+    const sx = s.follow === "player" ? player.x + s.ox : s.x;
+    const sy = s.follow === "player" ? player.y + s.oy : s.y;
+    const frame = (s.f0 + Math.floor(s.t * BLADE_SPARKS.fps)) % BLADE_SPARKS.frames;
+    const img = getCachedImage(`${BLADE_SPARKS.path}${frame + 1}.png`);
+    if (!isImgReady(img)) continue;
+    ctx.drawImage(img, sx + ox - BLADE_SPARKS.w / 2, sy + oy - BLADE_SPARKS.h / 2, BLADE_SPARKS.w, BLADE_SPARKS.h);
+  }
+  ctx.restore();
+}
+
+// Famille des lames : blades × spin passages de lame par seconde sur ce qui
+// est à portée (bout des lames + slack). Solo : dégâts ; multi : étincelles seules
+// (le serveur applique les dégâts avec la même règle).
+function tickBladeSpinners(dt) {
+  if (!(dt > 0)) return;
+  const shared = isSharedZone();
+  let remotes = null;
+  for (const e of enemies) {
+    const cfg = NPC_TYPES[e?.type]?.bladeSpin;
+    if (!cfg || !(e.hp > 0) || (e.freezeT || 0) > 0) continue;
+    e._bladeAcc = (Number(e._bladeAcc) || 0) + dt * Math.max(0, Number(cfg.blades) || 0) * Math.max(0, Number(cfg.spin) || 0);
+    const passes = Math.min(8, Math.floor(e._bladeAcc));
+    e._bladeAcc -= Math.floor(e._bladeAcc);
+    if (!passes) continue;
+    const netShared = !!(e._netUid && shared);
+    const pdx = player.x - e.x, pdy = player.y - e.y;
+    if (!player.dead && Math.hypot(pdx, pdy) <= bladeHitDist(cfg, pdx, pdy)
+      && !(safeZoneActive && playerIsInSafeZone()) && !isPlayerUntargetable()) {
+      const rad = shipDamageBubbleRadius();
+      for (let k = 0; k < passes; k++) {
+        spawnBladeSpark(e, player.x, player.y, rad, true);
+        if (!netShared) hurtPlayer(Math.max(1, Math.round(vary(e.bulletDmg ?? 100, 0.05))), e);
+      }
+      if (!netShared) notePetAttacker(e);
+    }
+    if (netShared) {
+      try {
+        remotes ??= getNetplayRemotes();
+        for (const fr of remotes.values()) {
+          if (!fr || fr.dead) continue;
+          const fx = Number(fr.rx ?? fr.x), fy = Number(fr.ry ?? fr.y);
+          if (!Number.isFinite(fx) || !Number.isFinite(fy) || Math.hypot(fx - e.x, fy - e.y) > bladeHitDist(cfg, fx - e.x, fy - e.y)) continue;
+          spawnBladeSpark(e, fx, fy, 40);
+        }
+      } catch {}
+    }
+  }
+}
+
 function tickStrokelightBarrage(dt) {
   if (!(dt > 0) || player.dead) return;
   for (const e of enemies) {
@@ -39038,6 +39199,8 @@ e._pendingSpawn = Math.max(1, Math.floor(Number(e.cubikonMinions?.refill) || 20)
   // typeof = garde pour les harnais de test qui évaluent damageEnemy isolé.
   if ((shD + hpD) > 0 && typeof checkMindfireWaves === "function") checkMindfireWaves(e);
   if ((shD + hpD) > 0 && typeof checkInvokeRelease === "function") checkInvokeRelease(e);
+  // Famille Nekr* : Meute, Couvée, date du dernier coup (Régénération).
+  if ((shD + hpD) > 0 && typeof nekroOnDamaged === "function") nekroOnDamaged(e);
 
   // Multi : NPC partage — prediction locale deja appliquee ci-dessus,
   // le serveur tranche avec les memes entrees effectives (le snapshot corrige).
@@ -44778,7 +44941,7 @@ function portalZnaReady(portal) {
 
 function portalProvidesSafety(portal, forJpc = false) {
   const mapId = getCurrentZoneMapId();
-  if (/^4-[123]$/.test(mapId) || mapId === "4-4" || mapId === "4-5") return false;
+  if (/^4-[0-5]$/.test(mapId)) return false;
   const sectorMatch = mapId.match(/^([123])-/);
   const playerSector = getFaction((account.user || getCurrentUserFull())?.faction).sector;
   if (!forJpc && sectorMatch && sectorMatch[1] !== playerSector) return false;
@@ -45809,6 +45972,8 @@ function syncNetNpcs(dt) {
     }
     // Hitac Givré : bulle ISH tant que ses minions le protègent.
     e.npcIsh = Number(s.npcIsh) === 1;
+    // Nekra Matriarche : salve en cours côté serveur (charge + sphères).
+    e._netNekroSalve = Number(s.nkS) === 1;
     e._lowDiscNet = Number(s.lowDisc) === 1;
     e.rocketSlowPct = Number(s.rocketSlowPct) || 0;
     e.rocketSlowT = Number(s.rocketSlowT) || 0;
@@ -53589,6 +53754,233 @@ function enemyShootAtJpc(e, dt, jpc) {
   }
 }
 
+// ============================================================
+// Famille Nekr* (4-0) : tir chargé. Une sphère verte grossit au bout de
+// chaque canon pendant nekroShot.charge s, puis toutes partent sur la cible
+// avec une traînée. Une seule porte les dégâts (et le MISS), les autres sont
+// visuelles. Multi : dégâts serveur, retardés d'autant (NPC_ROOM).
+// ============================================================
+function startNekroCharge(e, target, cfg) {
+  if (e._nekroCharge) return;
+  // Nekra Matriarche (Salve) : 1 tir sur `every` en solo ; en multi, le
+  // serveur la signale (snapshot nkS) pendant la charge.
+  const salveCfg = NPC_TYPES[e.type]?.nekroAbility?.salve || null;
+  let salve = false;
+  if (salveCfg && !(e._netUid && isSharedZone())) {
+    e._nekroShotN = (Number(e._nekroShotN) || 0) + 1;
+    salve = e._nekroShotN % Math.max(2, Number(salveCfg.every) || 3) === 0;
+  }
+  e._nekroCharge = {
+    t: 0,
+    dur: Math.max(0.05, Number(cfg.charge) || 0.5),
+    target,
+    salve,
+    // Cible = un allié (multi) : visuels guidés vers lui, zéro dégât local.
+    friend: target?._netVisual ? String(e._netAggro || "") : null,
+  };
+}
+
+// Salve en multi : 2e cible visuelle (un autre joueur à portée, sinon rien).
+function nekroSalveAltTarget(e, ch) {
+  const range = Math.max(0, Number(e.shootRange) || 0);
+  if (ch.friend) {
+    if (!player.dead && Math.hypot(player.x - e.x, player.y - e.y) <= range) return { self: true };
+    return null;
+  }
+  if (!(e._netUid && isSharedZone())) return null;
+  const pool = [];
+  try {
+    for (const [id, fr] of getNetplayRemotes()) {
+      if (!fr || fr.dead) continue;
+      const fx = Number(fr.rx ?? fr.x), fy = Number(fr.ry ?? fr.y);
+      if (!Number.isFinite(fx) || !Number.isFinite(fy)) continue;
+      if (Math.hypot(fx - e.x, fy - e.y) <= range) pool.push({ friend: String(id), x: fx, y: fy });
+    }
+  } catch {}
+  return pool.length ? pool[(Math.random() * pool.length) | 0] : null;
+}
+
+// Famille Nekr* : un dégât reçu (Meute, Couvée ; date du dernier coup pour
+// la Régénération). Multi : le serveur s'en charge, seule la date compte.
+function nekroOnDamaged(e) {
+  const ab = NPC_TYPES[e?.type]?.nekroAbility;
+  if (!ab) return;
+  const now = performance.now();
+  e._nekroHitAt = now;
+  if (e._netUid && isSharedZone()) return;
+  if (!(e.hp > 0)) return;
+  if (Number(ab.pack) > 0 && !(now < Number(e._nekroPackAt || 0))) {
+    e._nekroPackAt = now + 1000;
+    const r2 = Number(ab.pack) * Number(ab.pack);
+    for (const o of enemies) {
+      if (!o || o === e || o.type !== e.type || !(o.hp > 0) || o._netUid) continue;
+      if (dist2(o.x, o.y, e.x, e.y) > r2) continue;
+      o._provoked = true;
+      o._aggro = true;
+      o._aggroT = Math.max(Number(o._aggroT) || 0, Number(o.aggroHold ?? 3.5));
+    }
+  }
+  if (ab.brood && !isEntityJammed(e)) {
+    const max = Math.max(0, Number(e.hpMax) || 0) + Math.max(0, Number(e.shMax) || 0);
+    if (!(max > 0)) return;
+    const frac = (Math.max(0, Number(e.hp) || 0) + Math.max(0, Number(e.sh) || 0)) / max;
+    e._nekroBrood ||= {};
+    for (const threshold of ab.brood.at || []) {
+      const key = String(threshold);
+      if (!(frac <= threshold) || e._nekroBrood[key]) continue;
+      e._nekroBrood[key] = true;
+      for (let i = 0; i < Math.max(1, Number(ab.brood.count) || 4); i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const dist = 120 + Math.random() * 300;
+        const m = makeEnemy(String(ab.brood.type || "npc_Nekril"),
+          clamp(e.x + Math.cos(ang) * dist, 80, WORLD.w - 80), clamp(e.y + Math.sin(ang) * dist, 80, WORLD.h - 80));
+        if (!m) continue;
+        m._provoked = true;
+        m._aggro = true;
+        m._aggroT = 8;
+        enemies.push(m);
+      }
+    }
+  }
+}
+
+// Nekran (Régénération) : solo uniquement (multi = serveur).
+function tickNekroRegen(e, dt) {
+  const rg = NPC_TYPES[e?.type]?.nekroAbility?.regen;
+  if (!rg || !(e.hp > 0) || !(e.sh < e.shMax) || isEntityJammed(e)) return;
+  if (performance.now() - Number(e._nekroHitAt || 0) < Math.max(0, Number(rg.delay) || 4) * 1000) return;
+  e.sh = Math.min(Number(e.shMax) || 0, Number(e.sh || 0) + Number(e.shMax || 0) * Math.max(0, Number(rg.pct) || 0.1) * dt);
+}
+
+// Nekrovor (Dévoreur), solo : récupère une part des dégâts infligés.
+function nekroDevour(e, dmg) {
+  const ratio = Number(NPC_TYPES[e?.type]?.nekroAbility?.devour) || 0;
+  if (!(ratio > 0) || !(e.hp > 0) || !(e.hp < e.hpMax)) return;
+  const before = e.hp;
+  e.hp = Math.min(e.hpMax, e.hp + Math.max(0, Number(dmg) || 0) * ratio);
+  const gained = Math.round(e.hp - before);
+  if (gained > 0) {
+    addFloatText(e.x + (Math.random() - 0.5) * 60, e.y - 90 - Math.random() * 20, gained, "rgba(80,255,125,0.98)",
+      { text: `+${DMG_FMT.format(gained)}`, size: 21, pop: 0.3, shake: 0.6, life: 1, glow: 1, weight: 900, impact: true });
+  }
+}
+
+// Nekrodon (Mortier) : la sphère est arrivée sur son point. Touche si la
+// cible est encore dans le rayon (solo : dégâts ; multi : visuel, le
+// serveur tranche avec la même règle).
+function nekroMortarImpact(b) {
+  const m = b.nekroMortar;
+  // Explosion IEM verte, anneaux jusqu'au rayon d'impact.
+  if (!b.visual) {
+    loadEmpPack(NEKRO_EMP_FX);
+    nekroBlasts.push({ x: m.x, y: m.y, r: m.r, t: 0, life: EMP_FX_DURATION, scale: m.r / EMP_FX.ringRange });
+  }
+  if (b.visual || !(b.dmg > 0)) return;
+  const ownerNpc = b.ownerId != null ? enemies.find((x) => x?.id === b.ownerId) || null : null;
+  const shared = !!(ownerNpc?._netUid && isSharedZone());
+  if (b.target === "player") {
+    if (player.dead || Math.hypot(player.x - m.x, player.y - m.y) > m.r) return;
+    spawnShipDamage(m.x, m.y);
+    if (b.miss) { addMissText(player.x, player.y - 85, player); return; }
+    if (!shared) hurtPlayer(b.dmg, ownerNpc || (b.ownerType ? { type: b.ownerType, name: b.ownerName } : null));
+    if (ownerNpc) notePetAttacker(ownerNpc);
+    return;
+  }
+  if (b.target === "escort" && !shared && !b.miss) {
+    const esc = getEscortById(b.targetId);
+    if (esc?.hp > 0 && Math.hypot(esc.x - m.x, esc.y - m.y) <= m.r + (esc.r || 0)) {
+      damagePlayerLayers(esc, redirectProtectionDamage(esc, b.dmg, ownerNpc));
+      if (esc.hp <= 0 && esc.holo) killHoloClone(esc);
+    }
+  }
+}
+
+function nekroTipsForEnemy(e, cfg, frame = null) {
+  const sp = cfg?.sprite;
+  const f = frame ?? (sp ? getEnemySpriteFrame(e, cfg, sp) : 0);
+  return nekroTipsAt(cfg?.nekroShot?.tips, f, e.isBoss ? 1.05 : 1);
+}
+
+function tickNekroCharge(e, dt) {
+  const ch = e._nekroCharge;
+  if (!ch) return;
+  if (!(e.hp > 0) || (e.empT || 0) > 0 || (e.redirectSilenceT || 0) > 0 || (e.freezeT || 0) > 0) {
+    e._nekroCharge = null;
+    return;
+  }
+  if (e._netNekroSalve === true) ch.salve = true;
+  ch.t += Math.max(0, Number(dt) || 0);
+  if (ch.t < ch.dur) return;
+  e._nekroCharge = null;
+  fireNekroOrbs(e, ch);
+}
+
+function fireNekroOrbs(e, ch) {
+  const cfg = NPC_TYPES[e.type];
+  const shot = cfg?.nekroShot;
+  const target = ch.target;
+  if (!shot || !target || !(target.hp > 0) || (target === player && player.dead)) return;
+  const tips = nekroTipsForEnemy(e, cfg);
+  if (!tips.length) tips.push({ x: 0, y: 0 });
+  const spd = Math.max(200, Number(shot.speed) || 1600);
+  // Mortier : jamais de MISS, l'explosion touche toujours qui est dedans.
+  const missChance = Number(cfg?.nekroAbility?.mortar) > 0 ? 0 : Math.min(1, npcBaseMissChance(e) + npcLaserAccuracyPenalty(e));
+  const willMiss = Math.random() < missChance;
+  const dmg = Math.max(1, Math.round(vary(e.bulletDmg ?? 10, 0.05) * (isEntityJammed(e) ? 0.9 : 1) * npcDroneDamageMult(e)));
+  const real = Math.floor(Math.random() * tips.length);
+  const ab = cfg?.nekroAbility || {};
+  // Mortier : toutes les sphères convergent sur le point visé au départ.
+  const mortarR = Math.max(0, Number(ab.mortar) || 0);
+  const aimX = target.x, aimY = target.y;
+  // Salve : chaque sphère porte des dégâts ; la 2e part sur une autre cible.
+  const salve = ch.salve === true && tips.length > 1;
+  const alt = salve ? nekroSalveAltTarget(e, ch) : null;
+  const orbSize = Math.max(6, Number(shot.orb) || 16) * (salve ? 1.35 : 1);
+  playNpcShotSound(e);
+  for (let i = 0; i < tips.length; i++) {
+    const sx = e.x + tips[i].x, sy = e.y + tips[i].y;
+    const useAlt = salve && i > 0 && alt;
+    const tx = useAlt ? (alt.self ? player.x : alt.x) : aimX;
+    const ty = useAlt ? (alt.self ? player.y : alt.y) : aimY;
+    const dx = tx - sx, dy = ty - sy;
+    const d = Math.hypot(dx, dy) || 1;
+    const isReal = salve ? !useAlt || alt.self === true : i === real;
+    const orbMiss = salve ? (i === 0 ? willMiss : Math.random() < missChance) : willMiss;
+    const orb = {
+      x: sx, y: sy,
+      vx: dx / d * spd, vy: dy / d * spd,
+      spd,
+      r: 9,
+      life: d / spd + 1.5,
+      dmg: isReal ? dmg : 0,
+      key: "nekro",
+      scale: 1,
+      sprite: null,
+      nekro: orbSize,
+      nekroX0: sx, nekroY0: sy,
+      target: target === player ? "player" : "escort",
+      targetId: target === player ? null : target.id,
+      homing: NPC_SHOT_RULES.homing,
+      ownerId: e.id,
+      miss: isReal ? orbMiss : false,
+      visual: !isReal,
+      hitRadiusBonus: NPC_SHOT_RULES.hitRadiusBonus,
+    };
+    if (mortarR > 0) {
+      orb.nekroMortar = { x: aimX, y: aimY, r: mortarR, dist: d };
+      orb.homing = false;
+    }
+    if (useAlt && alt.self) {
+      // Salve vers nous alors que la cible principale est un allié.
+      orb.target = "player"; orb.targetId = null;
+    } else if (useAlt && alt.friend) {
+      orb.target = "escort"; orb.targetId = "__nekro_none__"; orb.visual = false; orb.dmg = 0;
+      orb._netFriend = alt.friend;
+    } else if (ch.friend) orb._netFriend = ch.friend;
+    addCappedProjectile(enemyBullets, orb, ENTITY_LIMITS.enemyBullets);
+  }
+}
+
 function enemyShoot(e, dt, combatTarget = player) {
   if (!e || e.hp <= 0) return;
   // Bots JPC : pris pour cible comme un vrai joueur — visuels rouges +
@@ -53676,6 +54068,13 @@ function enemyShoot(e, dt, combatTarget = player) {
 
   const baseCd = 1 / Math.max(0.001, e.shootRate || 1);
   e.shootCd = e.isJpcBot === true ? 1 : qzBossShot ? 2 : ffCannon ? Math.max(0.25, Number(ffCannon.every) || 1) : baseCd * (0.85 + Math.random() * 0.3);
+  // Famille Nekr* : charge aux canons d'abord, tir au bout (tickNekroCharge).
+  const nekroShot = NPC_TYPES[e.type]?.nekroShot || null;
+  if (nekroShot && e.altShot !== true) {
+    startNekroCharge(e, combatTarget, nekroShot);
+    if (combatTarget === player) e._attackedPlayerRecently = true;
+    return;
+  }
   if (ffCannon) spawnFrostfatherCannonVisual(e, combatTarget.x, combatTarget.y, combatTarget);
   else playNpcShotSound(e);
 
@@ -55579,6 +55978,9 @@ if (movementLocked) {
   if (typeof tickStrokelightBarrage === "function") {
     try { tickStrokelightBarrage(dt); } catch (error) { console.warn("Strokelight barrage tick:", error); }
   }
+  if (typeof tickBladeSpinners === "function" && !player.dead) {
+    try { tickBladeSpinners(dt); } catch (error) { console.warn("Blade spinners tick:", error); }
+  }
   tickPetSessions();
   updatePet(dt);
   try { tickHangarSwap(dt); } catch (error) { console.warn("Hangar swap tick:", error); }
@@ -56224,6 +56626,17 @@ for (let i = bullets.length - 1; i >= 0; i--) {
 
 for (let i = enemyBullets.length - 1; i >= 0; i--) {
   const b = enemyBullets[i];
+  // Nekrodon (Mortier) : vol droit jusqu'au point visé, impact au sol.
+  if (b.nekroMortar) {
+    b._oldX = b.x; b._oldY = b.y;
+    b.x += b.vx * dt; b.y += b.vy * dt;
+    if (Math.hypot(b.x - b.nekroX0, b.y - b.nekroY0) >= b.nekroMortar.dist) {
+      b.x = b.nekroMortar.x; b.y = b.nekroMortar.y;
+      removeProjectile(enemyBullets, i);
+      try { nekroMortarImpact(b); } catch {}
+    }
+    continue;
+  }
   // Multi : tir NPC vers le copain — homing visuel, disparition silencieuse
   // a l'arrivee (zero degat, les vrais degats sont sur l'ecran de la cible).
   if (b._netFriend) {
@@ -56365,6 +56778,8 @@ for (let i = enemyBullets.length - 1; i >= 0; i--) {
           // Tireur déjà mort : son type (noté au tir) reste la cause.
           if (!(ownerNpc?._netUid && isSharedZone())) {
             hurtPlayer(b.dmg, ownerNpc || (b.ownerType ? { type: b.ownerType, name: b.ownerName } : null));
+            // Nekrovor (Dévoreur) : solo ; en multi le serveur soigne.
+            if (b.key === "nekro" && ownerNpc) nekroDevour(ownerNpc, b.dmg);
           }
           // Dégâts réellement reçus → le P.E.T pourra riposter sur ce NPC.
           if (b.ownerId != null) {
@@ -56438,6 +56853,8 @@ for (let i = enemyBullets.length - 1; i >= 0; i--) {
     }
   }
   tickLifetimeItems(healerPulses, dt, pulse => pulse.life);
+  tickLifetimeItems(nekroBlasts, dt, blast => blast.life);
+  tickLifetimeItems(bladeSparks, dt, spark => spark.life);
   tickLifetimeItems(haloPulses, dt, pulse => pulse.life);
   const lockedNpcForActivity = Target.get();
   for (let i = enemies.length - 1; i >= 0; i--) {
@@ -56755,6 +57172,9 @@ if ((e.type === "npc_Cubikon" || e.cubikonMinions) && e._animPhase) {
       }
     }
     else if (!frozen) enemyShoot(e, dt, combatTarget);
+    // Famille Nekr* : charge en cours -> tir au bout (NPC partagés compris).
+    if (e._nekroCharge) tickNekroCharge(e, dt);
+    if (!e._netUid) tickNekroRegen(e, dt);
 
     // Multi : NPC partage — position/angle/HPico du serveur, seul le tir reste local.
     if (e._netUid) continue;
@@ -57030,6 +57450,13 @@ if ((e.type === "npc_Cubikon" || e.cubikonMinions) && e._animPhase) {
                   if (isKamikaze) {
             mxv = nx;
             myv = ny;
+          } else if (cfgE.bladeSpin) {
+            // Famille des lames : fonce puis reste collée à la cible.
+            const stick = bladeStickDist(cfgE.bladeSpin, nx, ny);
+            const step = Math.max(1, npcEffectiveSpeed(e) * dt);
+            const k = d > stick ? Math.min(1, (d - stick) / step) : 0;
+            mxv = nx * k;
+            myv = ny * k;
           } else {
             const mv = computeNpcCombatMovement(e, d, nx, ny, e.aiZ, dt);
             mxv = mv.mxv;
@@ -57300,6 +57727,7 @@ const MAP_BACKGROUND_BY_MAP = {
   "4-2": "ASSETS/BACKGROUNDS/MAPS/4-2.webp",
   "4-3": "ASSETS/BACKGROUNDS/MAPS/4-3.webp",
   "4-4": "ASSETS/BACKGROUNDS/MAPS/4-4.webp",
+  "4-0": "ASSETS/BACKGROUNDS/MAPS/4-0.webp",
   "4-5": "ASSETS/BACKGROUNDS/MAPS/4-5.webp",
   "1-bl": "ASSETS/BACKGROUNDS/MAPS/1-bl.webp",
   "2-bl": "ASSETS/BACKGROUNDS/MAPS/2-bl.webp",
@@ -57820,7 +58248,7 @@ function scheduleNeighborBackgroundPrefetch() {
   if (!mapId || mapId === bgNeighborPrefetchMap) return;
   bgNeighborPrefetchMap = mapId;
   if (!isZoneMap) return;
-  const portals = (zonePortals || []).filter((p) => p && p.hidden !== true && p.toMap && p.factionReturn !== true);
+  const portals = (zonePortals || []).filter((p) => p && p.hidden !== true && p.toMap && p.factionReturn !== true && p.randomDest !== true);
   if (!portals.length) return;
   window.setTimeout(async () => {
     for (const p of portals) {
@@ -58706,6 +59134,14 @@ function draw() {
       }
     } else if (GAME_SETTINGS.npcEngineEffects) npcEngine.draw(ctx, e, enemyConfig, isImgReady, enemySpriteFrame, "over");
     drawRocketDebuffEffect(e);
+    // Famille Nekr* : sphères vertes qui grossissent aux canons (charge).
+    if (e._nekroCharge && e.hp > 0 && displayNpcShotsOn()) {
+      try {
+        const ch = e._nekroCharge;
+        drawNekroCharge(ctx, nekroTipsForEnemy(e, enemyConfig, enemySpriteFrame), ch.t / ch.dur,
+          Math.max(6, Number(enemyConfig.nekroShot.orb) || 16) * (ch.salve || e._netNekroSalve === true ? 1.35 : 1), performance.now() / 1000);
+      } catch {}
+    }
     // Affaiblissement (Diminisher) : sprite joué par-dessus le vaisseau
     // de la cible verrouillée, en boucle pendant l'effet.
     if ((player.diminishT || 0) > 0 && player.diminishTarget === e && e.hp > 0) {
@@ -59036,8 +59472,21 @@ function draw() {
     try { jpcTrailOn = GAME_SETTINGS.remoteRocketSmoke !== false; } catch {}
     if (jpcTrailOn && b.isRocket === true && b.trail?.length > 1) drawRocketExhaust(b, ox, oy);
     const ang = Number.isFinite(b.drawAng) ? b.drawAng : Math.atan2(b.vy, b.vx);
+    // Famille Nekr* : sphère verte + traînée (sprites générés, additif).
+    if (b.nekro) {
+      drawNekroOrb(ctx, b, ox, oy, performance.now() / 1000);
+      continue;
+    }
     const scale = (b.scale ?? 1.5) * (b.sabReverse ? sabShrinkScale(b) : 1);
     drawBulletSprite(x, y, ang, b.key || "x1", b._jpcShot === true ? "player" : "npc", b._jpcShot === true ? 1.6 * (b.sabReverse ? sabShrinkScale(b) : 1) : scale, b.sprite || null);
+  }
+  // Nekrodon (Mortier) : explosion IEM verte à l'impact.
+  // (typeof = harnais de test évaluant ce rendu isolé.)
+  if (typeof nekroBlasts !== "undefined" && nekroBlasts.length && displayNpcShotsOn()) {
+    for (const blast of nekroBlasts) {
+      if (isBeyondSensorRadius(blast.x, blast.y)) continue;
+      try { drawEmpAt(blast, blast.x + ox, blast.y + oy, NEKRO_EMP_FX); } catch {}
+    }
   }
 
   // ✅ impacts roquette/laser = sprites TOUCH_NPC / TOUCH_NPC2 :
@@ -59534,6 +59983,8 @@ function draw() {
   drawShipDamages(ox, oy);
   // Impacts laser par-dessus NPC, vaisseaux distants et notre vaisseau.
   drawLaserDamages(ox, oy);
+  // Famille des lames : étincelles grises par-dessus les vaisseaux touchés.
+  try { drawBladeSparks(ox, oy); } catch {}
 
   // Pod de réparation posé (Aegis) + halo vert.
   try { drawDeployedPod(ox, oy); } catch {}

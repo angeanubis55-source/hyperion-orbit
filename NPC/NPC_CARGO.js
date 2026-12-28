@@ -64,6 +64,15 @@ const BASE_CARGO = Object.freeze({
   // Blacklight.
   npc_Impulse_II: Object.freeze({ ...tri(350, 350, 350), prometid: 80, duranium: 80, promerium: 10 }),
   npc_Attend_IX: Object.freeze({ ...tri(500, 500, 500), prometid: 200, duranium: 200, promerium: 25 }),
+  // Famille Nekr* (4-0).
+  npc_Nekril: Object.freeze({ ...tri(80, 80, 80), prometid: 15, duranium: 15, promerium: 2 }),
+  npc_Nekran: Object.freeze({ ...tri(350, 350, 350), prometid: 90, duranium: 90, promerium: 12, seprom: 2 }),
+  npc_Nekrodon: Object.freeze({ ...tri(350, 350, 350), prometid: 90, duranium: 90, promerium: 12, seprom: 4 }),
+  npc_Nekrovor: Object.freeze({ ...tri(700, 700, 700), prometid: 250, duranium: 250, promerium: 40, seprom: 10 }),
+  npc_Nekra_Matriarche: Object.freeze({ ...tri(2500, 2500, 2500), prometid: 1000, duranium: 1000, promerium: 200, seprom: 80, xenomit: 50 }),
+  // Famille des lames (4-0).
+  npc_Ardent: Object.freeze({ ...tri(80, 80, 80), prometid: 15, duranium: 15, promerium: 2 }),
+  npc_Torride: Object.freeze({ ...tri(400, 400, 400), prometid: 120, duranium: 120, promerium: 16, seprom: 3 }),
   // Boss BL : seul le Strokelight drop une Cargo_Box (Invoke et Mindfire
   // donnent leurs Sun Box, pas de soute).
   npc_Strokelight_Barrage: Object.freeze({ ...tri(400, 400, 400), prometid: 160, duranium: 160, promerium: 20, xenomit: 8 }),

@@ -89,6 +89,8 @@ export function createSFX() {
     // Fondu global (mort : tous les sons s'éteignent), après le master.
     fade: null,
     fadeLevel: 1,
+    // Sons que fadeTo() ne coupe pas (branchés sur masterKeep).
+    fadeExempt: new Set(["deathPlayer", "deathPlayer2"]),
 buffers: Object.create(null),
     // Variantes officielles d'un même son : une est tirée au hasard à
     // chaque play() (comme AudioMultiPattern du client d'origine).
@@ -169,6 +171,11 @@ enabled: true,
       api.fade.gain.value = api.fadeLevel;
       api.master.connect(api.fade);
       api.fade.connect(api.ctx.destination);
+      // Sons hors coupure (mort du joueur) : même volume général, mais pas
+      // de nœud fade — fadeTo(0) les laisse jouer jusqu'au bout.
+      api.masterKeep = api.ctx.createGain();
+      api.masterKeep.gain.value = api.masterVolume;
+      api.masterKeep.connect(api.ctx.destination);
     },
 
     // Fondu de tous les sons vers `level` (0..1) en `seconds` (0 = aussitôt).
@@ -191,6 +198,7 @@ enabled: true,
       api.masterVolume = Math.max(0, Math.min(1, Number(value) || 0));
       if (!api.master || !api.ctx) return;
       api.master.gain.setTargetAtTime(api.masterVolume, api.ctx.currentTime, 0.015);
+      try { api.masterKeep?.gain.setTargetAtTime(api.masterVolume, api.ctx.currentTime, 0.015); } catch {}
     },
 
     // Nœud de gain dédié à un son (créé à la demande, branché sur le master).
@@ -201,7 +209,7 @@ enabled: true,
       if (!g) {
         g = api.ctx.createGain();
         g.gain.value = api.soundMuted[name] ? 0 : Math.max(0, Math.min(1, Number(api.soundVolumes[name] ?? 1)));
-        g.connect(api.master);
+        g.connect(api.fadeExempt.has(name) && api.masterKeep ? api.masterKeep : api.master);
         api.soundGains[name] = g;
       }
       return g;

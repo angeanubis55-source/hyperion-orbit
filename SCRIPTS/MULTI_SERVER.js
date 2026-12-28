@@ -352,13 +352,13 @@ const ZNA_COMBAT_LOCK_MS = 5000;
 function playerShelterKind(s, sim) {
   if (!s || s.safeClaim !== true || s.pvpDead === true || !(Number(s.hp) > 0)) return null;
   let kind = typeof sim?.safeKindAt === "function" ? sim.safeKindAt(s.x, s.y) : null;
-  // Portail sans protection : maps PvP 4-1 à 4-5, ou secteur d'une autre
+  // Portail sans protection : maps PvP 4-0 à 4-5, ou secteur d'une autre
   // firme (x-y ennemi). Même règle que le jeu (portalProvidesSafety).
   if (kind === "portal") {
     const map = String(sim?.mapId || s.serverMap || "").toLowerCase();
     const sector = map.match(/^([123])-/)?.[1];
     const own = { mmo: "1", eic: "2", vru: "3" }[String(s._account?.faction || "").toLowerCase()];
-    if (/^4-[1-5]$/.test(map) || (sector && own && sector !== own)) kind = null;
+    if (/^4-[0-5]$/.test(map) || (sector && own && sector !== own)) kind = null;
   }
   return kind || null;
 }
@@ -6551,7 +6551,8 @@ setInterval(() => {
             // JAMX Creed de NPC : impact de zone, jamais esquivé.
             // Bonhome Enneigée : boules de neige de salve et SMB, jamais esquivées.
             // Boss QZ / canon du Frostfather : jamais de MISS (pas d'esquive non plus).
-            if (hit?.kind !== "creed" && hit?.kind !== "snow" && hit?.kind !== "smb" && hit?.kind !== "qzboss" && hit?.kind !== "ffcannon" && Math.random() < Math.max(0, Math.min(0.9, (Number(s.evade) || 0) + (scramble ? 0.65 : 0)))) continue;
+            // Mortier du Nekrodon : explosion de zone, jamais esquivée non plus.
+            if (hit?.kind !== "creed" && hit?.kind !== "snow" && hit?.kind !== "smb" && hit?.kind !== "qzboss" && hit?.kind !== "ffcannon" && hit?.kind !== "mortar" && Math.random() < Math.max(0, Math.min(0.9, (Number(s.evade) || 0) + (scramble ? 0.65 : 0)))) continue;
             const hitNow = Date.now();
             const damage = Math.max(0, Math.min(1e8, Number(hit?.damage) || 0));
             if (!(damage > 0)) continue;

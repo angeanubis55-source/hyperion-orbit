@@ -3903,6 +3903,107 @@ export const NPC_TYPES = {
     shootRate: 0.25,
     r: 18, hp: 18080000, shield: 14560000, speed: 100, bulletDmg: 144000, bulletSpeed: 4500, shootRange: 700,
   },
+
+  // Famille Nekr* (4-0) : 72 images, nez à gauche. Tir chargé : une sphère
+  // verte grossit au bout de chaque canon (nekroShot.charge s), puis part
+  // sur la cible avec une traînée (NPC/NPC_NEKRO_SHOT.js). Une seule sphère
+  // porte les dégâts, les autres sont visuelles.
+  npc_Nekril: {
+    name: "-=[ Nekril ]=-",
+    sprite: { path: "NPC/NPC_SPRITES/NEKRIL/", frames: 72, firstNumber: 1, ext: ".png", w: 100, h: 90 },
+    playSprite: false,
+    passiveNative: false,
+    spriteSpeed: 0,
+    // Essaim : rapide, fragile, mitraille de petites sphères.
+    nekroShot: { tips: "Nekril", charge: 0.25, orb: 12, speed: 1800 },
+    shootRate: 2,
+    // Meute : touché, il entraîne les Nekril à moins de `pack` sur le tireur.
+    nekroAbility: { pack: 1500 },
+    r: 18, hp: 250000, shield: 100000, speed: 420, bulletDmg: 3500, bulletSpeed: 4500, shootRange: 450,
+  },
+  npc_Nekran: {
+    name: "-=[ Nekran ]=-",
+    sprite: { path: "NPC/NPC_SPRITES/NEKRAN/", frames: 72, firstNumber: 1, ext: ".png", w: 170, h: 150 },
+    playSprite: false,
+    passiveNative: false,
+    spriteSpeed: 0,
+    // Bouclier : 3× plus de bouclier que de PV.
+    nekroShot: { tips: "Nekran", charge: 0.5, orb: 17, speed: 1650 },
+    shootRate: 1,
+    // Régénération : 4 s sans dégât -> bouclier +10 %/s.
+    nekroAbility: { regen: { delay: 4, pct: 0.10 } },
+    r: 22, hp: 500000, shield: 1500000, speed: 280, bulletDmg: 10000, bulletSpeed: 4500, shootRange: 600,
+  },
+  npc_Nekrodon: {
+    name: "-=[ Nekrodon ]=-",
+    sprite: { path: "NPC/NPC_SPRITES/NEKRODON/", frames: 72, firstNumber: 1, ext: ".png", w: 240, h: 220 },
+    playSprite: false,
+    passiveNative: false,
+    spriteSpeed: 0,
+    // Artilleur : lent, tire de loin, rarement, très fort (longue charge).
+    nekroShot: { tips: "Nekrodon", charge: 1.2, orb: 24, speed: 1300 },
+    shootRate: 0.4,
+    // Mortier : vise le point où était la cible au départ (rayon d'impact).
+    nekroAbility: { mortar: 200 },
+    r: 28, hp: 1200000, shield: 800000, speed: 180, bulletDmg: 45000, bulletSpeed: 4500, shootRange: 900,
+  },
+  npc_Nekrovor: {
+    name: "-=[ Nekrovor ]=-",
+    sprite: { path: "NPC/NPC_SPRITES/NEKROVOR/", frames: 72, firstNumber: 1, ext: ".png", w: 320, h: 300 },
+    playSprite: false,
+    passiveNative: false,
+    spriteSpeed: 0,
+    // Colosse : énorme réserve de PV, lent (plus gros que le Nekrodon),
+    // tire peu mais très fort.
+    nekroShot: { tips: "Nekrovor", charge: 0.8, orb: 28, speed: 1500 },
+    shootRate: 0.6,
+    // Dévoreur : récupère 30 % des dégâts infligés en PV.
+    nekroAbility: { devour: 0.3 },
+    r: 32, hp: 5000000, shield: 1000000, speed: 160, bulletDmg: 50000, bulletSpeed: 4500, shootRange: 450,
+  },
+  npc_Nekra_Matriarche: {
+    name: "..::{ Nekra Matriarche }::..",
+    sprite: { path: "NPC/NPC_SPRITES/NEKRA_MATRIARCHE/", frames: 72, firstNumber: 1, ext: ".png", w: 420, h: 390 },
+    playSprite: false,
+    passiveNative: false,
+    spriteSpeed: 0,
+    // Reine : longue charge puis énorme sphère, touche de très loin.
+    nekroShot: { tips: "NekraMatriarche", charge: 1.5, orb: 42, speed: 1400 },
+    shootRate: 0.5,
+    // Couvée : 4 Nekril à 75 / 50 / 25 % de durabilité.
+    // Salve : 1 tir sur 3, chaque canon porte des dégâts (cibles différentes).
+    nekroAbility: { brood: { type: "npc_Nekril", count: 4, at: [0.75, 0.5, 0.25] }, salve: { every: 3, orbs: 2 } },
+    r: 40, hp: 40000000, shield: 40000000, speed: 120, bulletDmg: 120000, bulletSpeed: 4500, shootRange: 1000,
+  },
+
+  // Famille des lames (4-0) : toupies à lames courbes, 32 images = 1 tour
+  // (loopFps = tours/s × 32), sens tiré au hasard par NPC. Plus elles sont
+  // grosses, plus elles tournent vite et moins elles avancent. Aucun tir :
+  // elles foncent et s'arrêtent quand le bout des lames (bladeSpin.tip,
+  // ellipse aplatie à flat) mord la cible de bite px ; chaque lame qui passe
+  // inflige bulletDmg (blades × spin coups par seconde) tant que la cible
+  // est à moins de tip + slack. Étincelles grises au contact
+  // (ASSETS/BLADE_SPARKS).
+  npc_Ardent: {
+    name: "-=[ Ardent ]=-",
+    sprite: { path: "NPC/NPC_SPRITES/ARDENT/", frames: 32, firstNumber: 1, ext: ".png", w: 154, h: 154, loopFps: 160, loopRandomDir: true },
+    playSprite: true,
+    passiveNative: false,
+    spriteSpeed: 0,
+    canShoot: false, shootRate: 0,
+    bladeSpin: { blades: 3, spin: 5, tip: 68, flat: 0.65, bite: 20, slack: 30 },
+    r: 14, hp: 200000, shield: 150000, speed: 320, bulletDmg: 450, bulletSpeed: 4500, shootRange: 68,
+  },
+  npc_Torride: {
+    name: "-=[ Torride ]=-",
+    sprite: { path: "NPC/NPC_SPRITES/TORRIDE/", frames: 32, firstNumber: 1, ext: ".png", w: 480, h: 480, loopFps: 96, loopRandomDir: true },
+    playSprite: true,
+    passiveNative: false,
+    spriteSpeed: 0,
+    canShoot: false, shootRate: 0,
+    bladeSpin: { blades: 6, spin: 3, tip: 225, flat: 0.65, bite: 20, slack: 30 },
+    r: 36, hp: 1500000, shield: 1000000, speed: 210, bulletDmg: 1100, bulletSpeed: 4500, shootRange: 225,
+  },
 };
 
 
@@ -3936,6 +4037,27 @@ for (const spec of HALLOWEEN_VARIANT_SPECS) {
 // stats, sprites et récompenses de la base (soute : famille de base,
 // NPC_CARGO). L'Ice Meteoroid ne libère pas d'Icy (minions gérés côté
 // serveur pour le type de base) mais tire à 25 000.
+// Famille des lames : rayon des pointes dans la direction (dx, dy) depuis le
+// centre du NPC. Vue aplatie : les pointes dessinent une ellipse.
+export function bladeTipRadius(cfg, dx, dy) {
+  const tip = Math.max(1, Number(cfg?.tip) || 100);
+  const flat = Math.min(1, Math.max(0.2, Number(cfg?.flat) || 0.65));
+  const d = Math.hypot(Number(dx) || 0, Number(dy) || 0);
+  if (!(d > 0)) return tip * flat;
+  const c = dx / d, s = dy / d;
+  return tip * flat / Math.sqrt(flat * flat * c * c + s * s);
+}
+
+// Distance d'arrêt : seul le bout des lames mord la cible (bite px).
+export function bladeStickDist(cfg, dx, dy) {
+  return Math.max(0, bladeTipRadius(cfg, dx, dy) - Math.max(0, Number(cfg?.bite) || 0));
+}
+
+// Portée des coups : bout des lames + marge (slack px).
+export function bladeHitDist(cfg, dx, dy) {
+  return bladeTipRadius(cfg, dx, dy) + Math.max(0, Number(cfg?.slack) || 0);
+}
+
 export const WINTER_CONVOY_NPC_BASES = Object.freeze({
   npc_Convoy_Kristallin: "npc_Kristallin",
   npc_Convoy_Boss_Kristallin: "npc_Boss_Kristallin",

@@ -448,6 +448,32 @@ const PIRATE_52_OPERATIONS = [
   Q("pirate52_16", "5-2 — Le seigneur tombe", "Termine les opérations pirates.", [C("palladium", "Palladium_Ore", 1500, "Collecter du Palladium", "5-2"), K("annihilator", "npc_Annihilator", 100, "Éliminer des Annihilators", "5-2"), K("uber_annihilator", "npc_Uber_Annihilator", 5, "Éliminer des Uber Annihilators", "5-2")], 50000000, 25000000, 100000, "pirate52_15"),
 ];
 
+// ---------------------------------------------------------------------------
+// Opérations 4-0 (15 quêtes chaînées) : familles Nekr et lames.
+// Récompenses calculées (KQ) d'après les gains des NPC demandés.
+// ---------------------------------------------------------------------------
+const M40 = "4-0";
+const k40 = (id, type, amount, name) => K(id, `npc_${type}`, amount, `Éliminer des ${name}s`, M40);
+const MATRIARCH_40 = amount => amount === 1
+  ? K("matriarche", "npc_Nekra_Matriarche", 1, "Abattre la Nekra Matriarche", M40)
+  : k40("matriarche", "Nekra_Matriarche", amount, "Nekra Matriarche");
+const NEKR_40_OPERATIONS = [
+  KQ("nekr40_01", "4-0 — Terre brûlée", "Pose le pied dans la 4-0 et repousse les premiers Nekril.", [V("4-0"), k40("nekril", "Nekril", 30, "Nekril")]),
+  KQ("nekr40_02", "4-0 — Lames nues", "Les Ardent tournoient partout : brise leurs lames.", [k40("ardent", "Ardent", 30, "Ardent")], "nekr40_01"),
+  KQ("nekr40_03", "4-0 — Essaim vert", "Réduis l'essaim de Nekril et d'Ardent qui couvre le secteur.", [k40("nekril", "Nekril", 60, "Nekril"), k40("ardent", "Ardent", 40, "Ardent")], "nekr40_02"),
+  KQ("nekr40_04", "4-0 — Sang neuf", "Les Nekran se régénèrent : frappe fort et sans répit.", [k40("nekran", "Nekran", 15, "Nekran")], "nekr40_03"),
+  KQ("nekr40_05", "4-0 — Tourbillon", "Approche les Torride sans te faire hacher.", [k40("torride", "Torride", 15, "Torride")], "nekr40_04"),
+  KQ("nekr40_06", "4-0 — Pluie d'obus", "Les Nekrodon pilonnent la zone : esquive leurs tirs et abats-les.", [k40("nekrodon", "Nekrodon", 10, "Nekrodon")], "nekr40_05"),
+  KQ("nekr40_07", "4-0 — Le dévoreur", "Les Nekrovor se nourrissent de leurs victimes : affame-les.", [k40("nekrovor", "Nekrovor", 6, "Nekrovor")], "nekr40_06"),
+  KQ("nekr40_08", "4-0 — Deux familles", "Brise une offensive qui mêle les Nekr et les lames.", [k40("nekril", "Nekril", 80, "Nekril"), k40("nekran", "Nekran", 25, "Nekran"), k40("ardent", "Ardent", 60, "Ardent"), k40("torride", "Torride", 20, "Torride")], "nekr40_07"),
+  KQ("nekr40_09", "4-0 — Mère de la meute", "Abats la Nekra Matriarche et sa couvée.", [MATRIARCH_40(1), k40("nekril", "Nekril", 40, "Nekril")], "nekr40_08"),
+  KQ("nekr40_10", "4-0 — Lames ébréchées", "Brise une vague entière de lames.", [k40("ardent", "Ardent", 150, "Ardent"), k40("torride", "Torride", 40, "Torride")], "nekr40_09"),
+  KQ("nekr40_11", "4-0 — Canons verts", "Fais taire les plus gros canons Nekr.", [k40("nekrodon", "Nekrodon", 25, "Nekrodon"), k40("nekrovor", "Nekrovor", 15, "Nekrovor")], "nekr40_10"),
+  KQ("nekr40_12", "4-0 — Longue traque", "Une traque sans fin contre la famille Nekr.", [k40("nekril", "Nekril", 150, "Nekril"), k40("nekran", "Nekran", 50, "Nekran")], "nekr40_11"),
+  KQ("nekr40_13", "4-0 — Trois couronnes", "Abats la Nekra Matriarche trois fois.", [MATRIARCH_40(3)], "nekr40_12"),
+  KQ("nekr40_14", "4-0 — Purge totale", "Purge la 4-0 de ses deux familles.", [k40("nekril", "Nekril", 300, "Nekril"), k40("ardent", "Ardent", 300, "Ardent"), k40("nekran", "Nekran", 80, "Nekran"), k40("torride", "Torride", 80, "Torride")], "nekr40_13"),
+  KQ("nekr40_15", "4-0 — Seigneur des cendres", "L'épreuve finale de la 4-0 : rien ne doit rester debout.", [MATRIARCH_40(5), k40("nekrovor", "Nekrovor", 40, "Nekrovor"), k40("nekrodon", "Nekrodon", 60, "Nekrodon"), k40("torride", "Torride", 150, "Torride")], "nekr40_14"),
+];
 const SALVAGE_GATE_OPERATIONS = [
   Q("salvage_gate_01", "Charogne — Boîtes bonus", "Lance les opérations de récupération.", [C("bonus", "Bonus_Box", 30, "Collecter des Bonus Boxes"), K("streuner", "npc_Streuner", 20, "Éliminer des Streuners")], 500000, 250000, 1000, "collector_route"),
   Q("salvage_gate_02", "Charogne — Cargaisons", "Récupère les cargaisons des NPC détruits.", [C("cargo", "Cargo_Box", 30, "Collecter des Cargo Boxes"), K("lordakia", "npc_Lordakia", 30, "Éliminer des Lordakias")], 1000000, 500000, 2000, "salvage_gate_01"),
@@ -904,6 +930,7 @@ const QUEST_CATALOG = [
   ...UBER_45_CAMPAIGN,
   ...CRYSTAL_R8_EXPEDITION,
   ...PIRATE_52_OPERATIONS,
+  ...NEKR_40_OPERATIONS,
   ...SALVAGE_GATE_OPERATIONS,
   ...ANCIENT_CURSED_EXTENSION,
   ...EXTERMINATION_1000,

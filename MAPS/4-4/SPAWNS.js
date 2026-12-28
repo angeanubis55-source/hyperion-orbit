@@ -1,3 +1,5 @@
+import { WORLD as WORLD_40 } from "../4-0/WORLD.js";
+
 const rand = (a,b)=>a+Math.random()*(b-a);
 const dist2 = (ax,ay,bx,by)=>{ const dx=ax-bx, dy=ay-by; return dx*dx+dy*dy; };
 
@@ -125,6 +127,19 @@ export function getZonePortals(WORLD) {
       r: 520,
       toMap: "3-5",
       toPortal: "p_35_to_4-4",
+    },
+    {
+      // 4-0 : seule entrée, à droite (miroir du portail 1-5), centrée en hauteur.
+      // Aller simple : la 4-0 n'en sort que par ses portails aléatoires.
+      id: "p_4-4_to_4-0",
+      x: 21000,
+      y: 7000,
+      r: 520,
+      toMap: "4-0",
+      toPortal: "p_40_from_44",
+      // Arrivée n'importe où dans la 4-0 (pas au centre).
+      landAnywhere: true,
+      landWorld: { w: WORLD_40.w, h: WORLD_40.h },
     },
     {
       // Aller simple depuis 5-2 : point d'arrivée uniquement (près du centre).

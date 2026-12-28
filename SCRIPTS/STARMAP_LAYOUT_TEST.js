@@ -32,13 +32,13 @@ test('la carte ??? est visible, sans saut ni liaison', () => {
 });
 
 test('les cartes annexes sont visibles sans autoriser Jump', () => {
-  assert.equal(nodes.length, 37);
+  assert.equal(nodes.length, 38);
   for (const id of ['1-BL', '2-BL', '3-BL', 'X-BL', '5-2', 'low', 'qz', 'MAUDITE']) assert.equal(nodes.find(n => n.id === id)?.jumpable, false, id);
-  assert.equal(nodes.filter(n => n.jumpable).length, 29);
+  assert.equal(nodes.filter(n => n.jumpable).length, 30);
 });
 
 test('chaque portail du jeu vers une carte visible possede sa vraie liaison', () => {
-  assert.equal(layout.routes.length, 62);
+  assert.equal(layout.routes.length, 63);
   for (const node of nodes) for (const portal of maps.get(node.id).portals) {
     // ??? : aucune liaison affichée, à trouver soi-même.
     if (portal.hidden || portal.factionReturn || String(portal.toMap).toLowerCase() === 'maudite' || !nodes.some(n => n.id.toLowerCase() === String(portal.toMap).toLowerCase())) continue;

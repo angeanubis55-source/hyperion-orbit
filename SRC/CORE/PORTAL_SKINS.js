@@ -23,7 +23,7 @@ const SKIN_DIR_BY_MAP = (() => {
     "2-1", "2-2", "2-3", "2-4", "2-5", "2-6", "2-7", "2-8",
     "3-1", "3-2", "3-3", "3-4", "3-5", "3-6", "3-7", "3-8",
   ]) m.set(id, `NORMAUX/${id}`);
-  for (const id of ["4-1", "4-2", "4-3", "4-4", "4-5"]) m.set(id, `BATTLE/${id}`);
+  for (const id of ["4-0", "4-1", "4-2", "4-3", "4-4", "4-5"]) m.set(id, `BATTLE/${id}`);
   m.set("1-BL", "BL/1BL");
   m.set("2-BL", "BL/2BL");
   m.set("3-BL", "BL/3BL");
@@ -245,6 +245,11 @@ export function getPortalSkinForMap(toMap) {
   if (String(toMap || "").trim().toLowerCase() === "fireworks") return WINTER_GATE_SKIN;
   // X-BL : portail central de 1-BL / 2-BL / 3-BL.
   if (String(toMap || "").trim().toLowerCase() === "x-bl") return XBL_PORTAL_SKIN;
+  // Portails aléatoires de la 4-0 : pas de skin propre, le moteur fait
+  // défiler les skins NORMAUX 1-1..3-8 (voir randomPortalPlateMap dans
+  // ORBIT_ENGINE.js). null = repli standard avant le 1er chargement
+  // (normalizeMapId ramènerait « random » en 1-1).
+  if (String(toMap || "").trim().toLowerCase() === "random") return null;
   const id = normalizeMapId(toMap);
   const lower = String(id || "").toLowerCase();
   // Portails spéciaux d'abord (galaxy gates + pirates).
