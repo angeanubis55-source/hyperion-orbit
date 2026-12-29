@@ -20,95 +20,13 @@ import { formatInteger } from "../SRC/CORE/NUMBER_FORMAT.js";
 import { STATION_WEAPON_STATS, STATION_DEFLECT_COST } from "../SRC/DATA/BATTLESTATION.js";
 import { getFaction } from "../SRC/CORE/FACTIONS.js";
 import { escapeHtml } from "./UI_DOM.js";
+import { confirmDialog, promptDialog } from "./UI_DIALOG.js";
 
 let started = false;
-let clanDialogPending = false;
 
-// Confirmation intégrée au panneau (même style que la déclaration de
-// guerre) : remplace les confirm() natifs du navigateur.
-async function confirmClanDialog(title, message) {
-  if (clanDialogPending) return false;
-  const clanWindow = document.getElementById("clanWindow");
-  if (!clanWindow) return false;
-  clanDialogPending = true;
-  const overlay = document.createElement("div");
-  overlay.className = "tdmSellDialog";
-  overlay.dataset.noDrag = "1";
-  overlay.innerHTML = `<div class="tdmSellCard" role="dialog" aria-labelledby="clanDlgTitle">
-    <div id="clanDlgTitle" class="tdmSellTitle"></div>
-    <div class="tdmSellItem"></div>
-    <div class="tdmSellActions"><button type="button" data-dlg-cancel>Annuler</button><button type="button" data-dlg-confirm>Confirmer</button></div>
-  </div>`;
-  const titleEl = overlay.querySelector(".tdmSellTitle");
-  const messageEl = overlay.querySelector(".tdmSellItem");
-  const cancel = overlay.querySelector("[data-dlg-cancel]");
-  const ok = overlay.querySelector("[data-dlg-confirm]");
-  titleEl.textContent = title;
-  messageEl.textContent = message;
-  const previousFocus = document.activeElement;
-  clanWindow.appendChild(overlay);
-  cancel.focus();
-  return new Promise(resolve => {
-    const finish = accepted => {
-      overlay.remove();
-      clanDialogPending = false;
-      previousFocus?.focus();
-      resolve(accepted);
-    };
-    cancel.onclick = () => finish(false);
-    ok.onclick = () => finish(true);
-    overlay.onclick = event => { if (event.target === overlay) finish(false); };
-    overlay.onkeydown = event => {
-      event.stopPropagation();
-      if (event.key === "Escape") { event.preventDefault(); finish(false); }
-    };
-  });
-}
-
-// Saisie intégrée au panneau (même style que confirmClanDialog) :
-// renvoie le texte validé, ou null si annulé.
-async function promptClanDialog(title, message, initial = "", maxLength = 64) {
-  if (clanDialogPending) return null;
-  const clanWindow = document.getElementById("clanWindow");
-  if (!clanWindow) return null;
-  clanDialogPending = true;
-  const overlay = document.createElement("div");
-  overlay.className = "tdmSellDialog";
-  overlay.dataset.noDrag = "1";
-  overlay.innerHTML = `<div class="tdmSellCard" role="dialog" aria-labelledby="clanDlgTitle">
-    <div id="clanDlgTitle" class="tdmSellTitle"></div>
-    <div class="tdmSellItem"></div>
-    <input type="text" class="clanRenameInput" autocomplete="off" spellcheck="false">
-    <div class="tdmSellActions"><button type="button" data-dlg-cancel>Annuler</button><button type="button" data-dlg-confirm>Valider</button></div>
-  </div>`;
-  overlay.querySelector(".tdmSellTitle").textContent = title;
-  overlay.querySelector(".tdmSellItem").textContent = message;
-  const input = overlay.querySelector("input");
-  input.maxLength = maxLength;
-  input.value = initial;
-  const cancel = overlay.querySelector("[data-dlg-cancel]");
-  const ok = overlay.querySelector("[data-dlg-confirm]");
-  const previousFocus = document.activeElement;
-  clanWindow.appendChild(overlay);
-  input.focus();
-  input.select();
-  return new Promise(resolve => {
-    const finish = value => {
-      overlay.remove();
-      clanDialogPending = false;
-      previousFocus?.focus();
-      resolve(value);
-    };
-    cancel.onclick = () => finish(null);
-    ok.onclick = () => finish(input.value.trim());
-    overlay.onclick = event => { if (event.target === overlay) finish(null); };
-    overlay.onkeydown = event => {
-      event.stopPropagation();
-      if (event.key === "Escape") { event.preventDefault(); finish(null); }
-      else if (event.key === "Enter") { event.preventDefault(); finish(input.value.trim()); }
-    };
-  });
-}
+const confirmClanDialog = (title, text) => confirmDialog({ hostId: "clanWindow", title, text });
+const promptClanDialog = (title, text, value = "", maxLength = 64) =>
+  promptDialog({ hostId: "clanWindow", title, text, icon: "edit", okLabel: "Valider", input: { value, maxLength } });
 
 // Délai restant avant le prochain renommage ("5 h 12 min"), "" si possible.
 function renameWaitText(until) {

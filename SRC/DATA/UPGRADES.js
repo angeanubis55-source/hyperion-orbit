@@ -1,4 +1,5 @@
 "use strict";
+import { carryItemLock, itemLockKey } from "./ITEM_LOCKS.js";
 
 // Amélioration des équipements (fenêtre "Amélioration").
 // Lasers, générateurs de bouclier et générateurs de vitesse : niveaux 1 à 16,
@@ -213,6 +214,7 @@ export function applyItemUpgrade(data, itemId, quantity, findItem, options = {})
     if (Array.isArray(data.inventory.modules)) data.inventory.modules = data.inventory.modules.filter(value => value !== id);
   }
   data.inventory.counts[next] = Math.max(0, Math.floor(Number(data.inventory.counts[next]) || 0)) + qty;
+  carryItemLock(data, itemLockKey("equipment", id), itemLockKey("equipment", next), owned > qty);
   const reserved = reservedEquippedCopies(data, id);
   const threshold = options?.equipped === true && reserved > 0
     ? Math.max(0, Math.min(owned - qty, reserved - qty))

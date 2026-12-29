@@ -308,6 +308,7 @@ import { isMindfireType, isUltraNpcType, mindfireSunType, mindfireWaveFor, MINDF
 import { LOCK_GOLD_SPR, LOCK_VIOLET_SPR } from "../../UI/UI_SPRITES.js";
 import { ROCKET_IDS, ROCKET_TYPES, getRocketType, rocketDockIcon, rocketFlightLife, rocketLaunchSpeed, rocketShopIcon } from "../../COMBAT/ROCKET_TYPES.js";
 import { SFX_SOUND_NAMES } from "./SFX.js";
+import { followWindow, openDialog, wireDialogClose } from "../../UI/UI_DIALOG.js";
 import { createWorldClock } from "../SIM/WORLD_CLOCK.js";
 import { reliableTimeout, safeReload } from "./SAFE_RELOAD.js";
 import {
@@ -1510,7 +1511,6 @@ const ui = {
   upgAmountTitle: document.getElementById("upgAmountTitle"),
   upgAmountBtns: document.getElementById("upgAmountBtns"),
   upgAmountPreview: document.getElementById("upgAmountPreview"),
-  upgAmountCancel: document.getElementById("upgAmountCancel"),
   upgAmountOk: document.getElementById("upgAmountOk"),
   skylabWindow: document.getElementById("skylabWindow"),
   skylabTopBar: document.getElementById("skylabTopBar"),
@@ -10655,18 +10655,23 @@ function initializeCustomActionBar() {
   phoneActionAddOverlay.className = "phoneActionAddOverlay";
   phoneActionAddOverlay.hidden = true;
   phoneActionAddOverlay.innerHTML = `
-    <div class="phoneActionAddModal" role="dialog" aria-modal="true" aria-label="Ajouter un bouton d'action">
-      <div class="phoneActionAddHead"><img src="ASSETS/UI/MENU/settings.png" alt=""><span>Ajouter un bouton</span></div>
+    <div class="cfmWin phoneActionAddModal" role="dialog" aria-modal="true" aria-label="Ajouter un bouton d'action">
+      <div class="cfmBar">
+        <span class="cfmIcon" title="Fermer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>
+        <span class="cfmTitle">Ajouter un bouton</span>
+        <button class="gameWinMinBtn cfmClose" type="button" title="Réduire" aria-label="Réduire"></button>
+      </div>
+      <div class="cfmBody">
       <p>Rajouter un bouton ? Pour quelle catégorie ?</p>
       <label class="phoneActionAddField">Catégorie <select></select></label>
       <div class="phoneActionAutoSwitches">
         <label class="botSwitch"><input type="checkbox" data-phone-auto="rocket" /><i></i><span>Roquettes automatiques</span></label>
         <label class="botSwitch"><input type="checkbox" data-phone-auto="launcher" /><i></i><span>Lance-roquettes automatique</span></label>
       </div>
-      <div class="phoneActionAddActions">
+      </div>
+      <div class="cfmFoot phoneActionAddActions">
         <button type="button" data-add-save>Sauvegarder</button>
         <button type="button" data-add-confirm>Ajouter</button>
-        <button type="button" data-add-cancel>Annuler</button>
       </div>
     </div>`;
   document.body.appendChild(phoneActionAddOverlay);
@@ -10675,10 +10680,7 @@ function initializeCustomActionBar() {
   const phoneAutoKind = input => input.dataset.phoneAuto === "launcher" ? "launcher" : "rocket";
   const phoneAutoOn = kind => (kind === "launcher" ? player.launcherAuto : player.rocketAuto) === true;
   const closePhoneActionAdd = () => { phoneActionAddOverlay.hidden = true; };
-  phoneActionAddOverlay.addEventListener("pointerdown", event => {
-    if (event.target === phoneActionAddOverlay) closePhoneActionAdd();
-  });
-  phoneActionAddOverlay.querySelector("[data-add-cancel]")?.addEventListener("click", closePhoneActionAdd);
+  wireDialogClose(phoneActionAddOverlay, closePhoneActionAdd);
   // Interrupteurs : appliqués seulement par « Sauvegarder » (la fenêtre
   // relit l'état réel à chaque ouverture).
   phoneActionAddOverlay.querySelector("[data-add-save]")?.addEventListener("click", () => {
@@ -20760,7 +20762,7 @@ function openUpgradeAmountDialog(slotId, oreId) {
   if (ui.upgAmountIcon) ui.upgAmountIcon.src = getResourceIcon(oreId);
   if (ui.upgAmountTitle) ui.upgAmountTitle.textContent = `${slot.name} — ${getResourceName(oreId)}`;
   renderUpgradeAmountDialog();
-  if (ui.upgAmountDialog) ui.upgAmountDialog.hidden = false;
+  if (ui.upgAmountDialog) followWindow(ui.upgAmountDialog, "refineryWindow", closeUpgradeAmountDialog);
 }
 
 function renderUpgradeAmountDialog() {
@@ -20822,7 +20824,10 @@ ui.upgAmountBtns?.addEventListener("click", event => {
   renderUpgradeAmountDialog();
 });
 
-ui.upgAmountCancel?.addEventListener("click", closeUpgradeAmountDialog);
+if (ui.upgAmountDialog) wireDialogClose(ui.upgAmountDialog, closeUpgradeAmountDialog, "refineryWindow");
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && pendingUpgrade) closeUpgradeAmountDialog();
+});
 
 ui.upgAmountOk?.addEventListener("click", () => {
   if (!pendingUpgrade) return closeUpgradeAmountDialog();
@@ -22063,154 +22068,69 @@ function hideShortcutTaxConfirmation() {
   } catch {}
 }
 
-function requestShortcutTaxConfirmation(ptl, shortcutCost) {
+// Confirmation d'un portail : une seule à la fois par portail.
+function openPortalConfirmation(ptl, options) {
   if (!ptl || ptl.entryConfirmationOpen) return false;
-  const overlay = document.getElementById("confirmOverlay");
-  const title = document.getElementById("confirmTitle");
-  const message = document.getElementById("confirmMessage");
-  const cancel = document.getElementById("confirmCancel");
-  const confirm = document.getElementById("confirmOk");
-  if (!overlay || !title || !message || !cancel || !confirm) return false;
-
-  const destination = String(ptl.toMap || "secteur inconnu").toUpperCase();
-  const enough = player.credits >= shortcutCost;
-  const remainingCredits = Math.max(0, player.credits - shortcutCost);
-
   ptl.entryConfirmationOpen = true;
-  title.textContent = `Raccourci vers ${destination}`;
-  message.innerHTML = `Ce portail est un raccourci intersectoriel.<br><strong>${formatInteger(shortcutCost)} crédits</strong> seront débités à chaque passage.<br><br>Tu possèdes <strong>${formatInteger(player.credits)}</strong> crédits.<br>Après le passage : <strong>${formatInteger(remainingCredits)}</strong> crédits.<label style="display:flex;align-items:center;gap:9px;margin-top:16px;color:#b9dce8;font-weight:800;cursor:pointer"><input id="shortcutTaxDontAskAgain" type="checkbox" style="width:17px;height:17px;accent-color:#26c3e4"> Ne plus afficher cette confirmation</label>`;
-  cancel.style.display = "";
-  cancel.textContent = "Annuler";
-  confirm.disabled = !enough;
-  confirm.textContent = enough ? "Payer et utiliser" : "Crédits insuffisants";
-  overlay.style.display = "grid";
-
-  const cleanup = () => {
-    ptl.entryConfirmationOpen = false;
-    overlay.style.display = "none";
-    overlay.onclick = null;
-    cancel.onclick = null;
-    confirm.onclick = null;
-    confirm.disabled = false;
-  };
-
-  cancel.onclick = cleanup;
-  overlay.onclick = event => { if (event.target === overlay) cleanup(); };
-  confirm.onclick = () => {
-    if (player.credits < shortcutCost) return;
-    if (document.getElementById("shortcutTaxDontAskAgain")?.checked) {
-      hideShortcutTaxConfirmation();
-    }
-    cleanup();
-    startZonePortalJump(ptl, true);
-  };
+  openDialog({ icon: "portal", ...options, onClose: () => { ptl.entryConfirmationOpen = false; } });
   return true;
 }
 
+function requestShortcutTaxConfirmation(ptl, shortcutCost) {
+  const destination = String(ptl?.toMap || "secteur inconnu").toUpperCase();
+  const enough = player.credits >= shortcutCost;
+  const remainingCredits = Math.max(0, player.credits - shortcutCost);
+  return openPortalConfirmation(ptl, {
+    title: `Raccourci vers ${destination}`,
+    html: `Ce portail est un raccourci intersectoriel.<br><strong>${formatInteger(shortcutCost)} crédits</strong> seront débités à chaque passage.<br><br>Tu possèdes <strong>${formatInteger(player.credits)}</strong> crédits.<br>Après le passage : <strong>${formatInteger(remainingCredits)}</strong> crédits.<label class="cfmCheck"><input id="shortcutTaxDontAskAgain" type="checkbox"> Ne plus afficher cette confirmation</label>`,
+    okLabel: enough ? "Payer et utiliser" : "Crédits insuffisants",
+    okDisabled: !enough,
+    onOk: (dialog) => {
+      if (player.credits < shortcutCost) return false;
+      if (dialog.overlay.querySelector("#shortcutTaxDontAskAgain")?.checked) hideShortcutTaxConfirmation();
+      dialog.close();
+      startZonePortalJump(ptl, true);
+    },
+  });
+}
+
 function requestPortalEntryConfirmation(ptl, entryCost) {
-  if (!ptl || ptl.entryConfirmationOpen) return false;
-  const overlay = document.getElementById("confirmOverlay");
-  const title = document.getElementById("confirmTitle");
-  const message = document.getElementById("confirmMessage");
-  const cancel = document.getElementById("confirmCancel");
-  const confirm = document.getElementById("confirmOk");
-  if (!overlay || !title || !message || !cancel || !confirm) return false;
-
-  ptl.entryConfirmationOpen = true;
-  title.textContent = "Entrer dans la gate LOW";
-  message.innerHTML = `<span id="creditGateEntrySummary"></span>`;
-  cancel.textContent = "Annuler";
-  confirm.textContent = "Confirmer";
-  overlay.style.display = "grid";
-
-  const summary = document.getElementById("creditGateEntrySummary");
-  const refresh = () => {
-    const total = entryCost;
-    const enough = player.credits >= total;
-    if (summary) summary.innerHTML = `Tu possèdes <strong>${formatInteger(player.credits)}</strong> crédits.<br><strong>${formatInteger(total)}</strong> nécessaires (${formatInteger(entryCost)} d'entrée).<br>Après paiement : <strong>${formatInteger(Math.max(0, player.credits - total))}</strong> crédits.`;
-    confirm.disabled = !enough;
-    confirm.textContent = enough ? "Confirmer l'entrée" : "Crédits insuffisants";
-  };
-  refresh();
-
-  const cleanup = () => {
-    ptl.entryConfirmationOpen = false;
-    overlay.style.display = "none";
-    overlay.onclick = null;
-    cancel.onclick = null;
-    confirm.onclick = null;
-    confirm.disabled = false;
-  };
-  cancel.onclick = cleanup;
-  overlay.onclick = event => {
-    if (event.target === overlay) cleanup();
-  };
-  confirm.onclick = () => {
-    const total = entryCost;
-    if (player.credits < total) return;
-    ptl.pendingEntryCost = total;
-    cleanup();
-    startZonePortalJump(ptl, true);
-  };
-  return true;
+  const enough = player.credits >= entryCost;
+  return openPortalConfirmation(ptl, {
+    title: "Entrer dans la gate LOW",
+    html: `Tu possèdes <strong>${formatInteger(player.credits)}</strong> crédits.<br><strong>${formatInteger(entryCost)}</strong> nécessaires (${formatInteger(entryCost)} d'entrée).<br>Après paiement : <strong>${formatInteger(Math.max(0, player.credits - entryCost))}</strong> crédits.`,
+    okLabel: enough ? "Confirmer l'entrée" : "Crédits insuffisants",
+    okDisabled: !enough,
+    onOk: (dialog) => {
+      if (player.credits < entryCost) return false;
+      ptl.pendingEntryCost = entryCost;
+      dialog.close();
+      startZonePortalJump(ptl, true);
+    },
+  });
 }
 
 function requestResourceGateConfirmation(ptl) {
   if (!ptl || ptl.entryConfirmationOpen) return false;
-  const overlay = document.getElementById("confirmOverlay");
-  const title = document.getElementById("confirmTitle");
-  const message = document.getElementById("confirmMessage");
-  const cancel = document.getElementById("confirmCancel");
-  const confirm = document.getElementById("confirmOk");
-  if (!overlay || !title || !message || !cancel || !confirm) return false;
-
   if (!account.user) loadAccountUser();
   const resourceId = String(ptl.entryResource || "hybrid_alloy");
   const owned = Math.max(0, Math.floor(Number(account.user?.inventory?.resources?.[resourceId]) || 0));
   const baseCost = Math.max(0, Math.floor(Number(ptl.entryResourceCost) || 0));
   const resourceName = getResourceName(resourceId, owned);
-  ptl.entryConfirmationOpen = true;
-  title.textContent = "Entrer dans la gate QZ";
-  cancel.textContent = "Annuler";
-  confirm.textContent = owned >= baseCost ? "Confirmer l'entrée" : "Fermer";
-
-  if (owned < baseCost) {
-    message.innerHTML = `Accès impossible : tu possèdes <strong>${formatInteger(owned)}</strong> ${escapeHtml(resourceName)}, mais <strong>${formatInteger(baseCost)}</strong> sont nécessaires.<br><br>Élimine des <strong>Blighted Kristallon</strong> : ils font apparaître des <strong>Blighted Gygerthrall</strong>, dont les cargaisons contiennent les Alliages hybrides.`;
-    cancel.style.display = "none";
-  } else {
-    message.innerHTML = `<span id="qzEntrySummary"></span>`;
-    const summary = document.getElementById("qzEntrySummary");
-    const refresh = () => {
-      const total = baseCost;
-      const enough = owned >= total;
-      if (summary) summary.innerHTML = `Tu possèdes <strong>${formatInteger(owned)}</strong> Alliages hybrides.<br><strong>${formatInteger(total)}</strong> nécessaires (${formatInteger(baseCost)} d'entrée).<br>Après paiement : <strong>${formatInteger(Math.max(0, owned - total))}</strong> restants.`;
-      confirm.disabled = !enough;
-      confirm.textContent = enough ? "Confirmer l'entrée" : "Alliages insuffisants";
-    };
-    refresh();
-  }
-  overlay.style.display = "grid";
-
-  const cleanup = () => {
-    ptl.entryConfirmationOpen = false;
-    overlay.style.display = "none";
-    overlay.onclick = null;
-    cancel.onclick = null;
-    confirm.onclick = null;
-    cancel.style.display = "";
-    confirm.disabled = false;
-  };
-  cancel.onclick = cleanup;
-  overlay.onclick = event => { if (event.target === overlay) cleanup(); };
-  confirm.onclick = () => {
-    if (owned < baseCost) return cleanup();
-    const total = baseCost;
-    if (owned < total) return;
-    ptl.pendingResourceCost = total;
-    cleanup();
-    startZonePortalJump(ptl, true);
-  };
-  return true;
+  const enough = owned >= baseCost;
+  return openPortalConfirmation(ptl, {
+    title: "Entrer dans la gate QZ",
+    html: enough
+      ? `Tu possèdes <strong>${formatInteger(owned)}</strong> Alliages hybrides.<br><strong>${formatInteger(baseCost)}</strong> nécessaires (${formatInteger(baseCost)} d'entrée).<br>Après paiement : <strong>${formatInteger(Math.max(0, owned - baseCost))}</strong> restants.`
+      : `Accès impossible : tu possèdes <strong>${formatInteger(owned)}</strong> ${escapeHtml(resourceName)}, mais <strong>${formatInteger(baseCost)}</strong> sont nécessaires.<br><br>Élimine des <strong>Blighted Kristallon</strong> : ils font apparaître des <strong>Blighted Gygerthrall</strong>, dont les cargaisons contiennent les Alliages hybrides.`,
+    okLabel: enough ? "Confirmer l'entrée" : "Fermer",
+    onOk: (dialog) => {
+      if (!enough) return;
+      ptl.pendingResourceCost = baseCost;
+      dialog.close();
+      startZonePortalJump(ptl, true);
+    },
+  });
 }
 
 // Purge d'avant-saut : les NPC de l'ancienne carte sont retirés dès le

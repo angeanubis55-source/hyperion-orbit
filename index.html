@@ -242,13 +242,18 @@
     </div>
     <hr class="refinerySeparator">
     <div id="refineryUpgrades" class="refineryUpgrades"></div>
-    <div id="upgAmountDialog" class="upgAmountDialog" hidden>
-      <div class="upgAmountHead"><img id="upgAmountIcon" alt=""><b id="upgAmountTitle">Charger</b></div>
-      <div id="upgAmountBtns" class="upgAmountBtns"></div>
-      <div class="upgAmountPreview" id="upgAmountPreview"></div>
-      <div class="upgAmountActions">
-        <button id="upgAmountCancel" type="button">ANNULER</button>
-        <button id="upgAmountOk" type="button">VALIDER</button>
+    <div id="upgAmountDialog" class="cfmOverlay" data-no-drag="1" hidden>
+      <div class="cfmWin" role="dialog" aria-labelledby="upgAmountTitle">
+        <div class="cfmBar">
+              <span class="cfmIcon" title="Fermer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></span>
+              <span id="upgAmountTitle" class="cfmTitle">Charger</span>
+              <button class="gameWinMinBtn cfmClose" type="button" title="Réduire" aria-label="Réduire"></button>
+            </div>
+        <div class="cfmBody">
+          <div class="upgAmountRow"><img id="upgAmountIcon" alt=""><div id="upgAmountPreview" class="upgAmountPreview"></div></div>
+          <div id="upgAmountBtns" class="upgAmountBtns"></div>
+        </div>
+        <div class="cfmFoot"><button id="upgAmountOk" class="cfmGo" type="button">Charger</button></div>
       </div>
     </div>
   </div>
@@ -852,18 +857,20 @@
           <button class="tdmTab" data-tdm-tab="drones" type="button">Drones &amp; P.E.T</button>
           <button class="tdmTab" data-tdm-tab="resources" type="button">Ressources</button>
           <span class="tdmTabsSep" aria-hidden="true"></span>
+          <button id="tdmLockBtn" class="tdmTab" type="button" title="Un objet verrouillé ne peut pas être vendu" disabled>Verrouiller</button>
           <button id="tdmSellBtn" class="tdmTab tdmSellBtn" type="button" disabled>Vendre</button>
         </nav>
         <div id="tdmInventorySections" class="tdmSections"></div>
         <div id="tdmInventoryTooltip" class="inventoryTooltip tdmTooltip" role="tooltip"></div>
-        <div id="tdmSellDialog" class="sellOverlay" data-no-drag="1" hidden>
-          <div class="sellWin" role="dialog" aria-modal="true" aria-labelledby="tdmSellTitle">
-            <div class="sellBar">
-              <span id="tdmSellBarIcon" class="sellBarIcon" title="Fermer"><svg viewBox="0 0 24 24"><path d="M20.6 13.4 12 22l-9-9V4h9z"/><circle cx="7.5" cy="8.5" r="1.2"/></svg></span>
-              <span id="tdmSellTitle" class="sellBarTitle">Vendre</span>
-              <button id="tdmSellCancel" class="gameWinMinBtn" type="button" title="Réduire" aria-label="Réduire"></button>
+        <div id="tdmSellDialog" class="cfmOverlay" data-no-drag="1" hidden>
+          <div class="cfmWin sellWin" role="dialog" aria-labelledby="tdmSellTitle">
+            <div class="cfmBar">
+              <span class="cfmIcon" title="Fermer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.6 13.4 12 22l-9-9V4h9z"/><circle cx="7.5" cy="8.5" r="1.2"/></svg></span>
+              <span id="tdmSellTitle" class="cfmTitle">Vendre</span>
+              <button class="gameWinMinBtn cfmClose" type="button" title="Réduire" aria-label="Réduire"></button>
             </div>
-            <div class="sellBody">
+            <div class="cfmBody sellBody">
+              <div id="tdmSellList" class="sellList" hidden></div>
               <div class="sellItem">
                 <span class="sellIcon"><img id="tdmSellIcon" alt="" /></span>
                 <div class="sellInfo">
@@ -878,14 +885,14 @@
                 <select id="tdmSellPreset" aria-label="Quantités prédéfinies"></select>
               </div>
               <dl class="sellRecap">
-                <div><dt>Prix à l'unité :</dt><dd id="tdmSellUnit"></dd></div>
+                <div class="sellUnitRow"><dt>Prix à l'unité :</dt><dd id="tdmSellUnit"></dd></div>
                 <div><dt>Crédits après la vente :</dt><dd id="tdmSellAfter"></dd></div>
               </dl>
               <div id="tdmSellError" class="sellError" role="alert" hidden></div>
             </div>
-            <div class="sellFoot">
+            <div class="cfmFoot">
               <span class="sellTotal"><span>Total de la vente :</span> <b id="tdmSellTotal"></b></span>
-              <button id="tdmSellConfirm" class="sellGo" type="button">Vendre</button>
+              <button id="tdmSellConfirm" class="cfmGo danger" type="button">Vendre</button>
             </div>
           </div>
         </div>
@@ -1906,33 +1913,6 @@
 </div>
 
 <div id="toastContainer" class="toastContainer"></div>
-
-<div id="confirmOverlay" style="
-  position: fixed;
-  inset: 0;
-  background: rgba(0,0,0,0.75);
-  backdrop-filter: blur(8px);
-  display: none;
-  place-items: center;
-  z-index: 99998;
-">
-  <div style="
-    width: min(480px, 94vw);
-    background: linear-gradient(135deg, rgba(10,12,28,0.98), rgba(5,8,20,0.98));
-    border: 1px solid rgba(0,217,255,0.3);
-    border-radius: 18px;
-    box-shadow: 0 20px 60px rgba(0,0,0,0.7), 0 0 100px rgba(0,217,255,0.2);
-    padding: 24px;
-  ">
-    <h3 id="confirmTitle" style="font-size: 20px; font-weight: 900; margin-bottom: 12px; color: #00d9ff;"></h3>
-    <p id="confirmMessage" style="font-size: 14px; color: rgba(232,244,255,0.8); margin-bottom: 20px; line-height: 1.6;"></p>
-
-    <div style="display: flex; gap: 12px; justify-content: flex-end;">
-      <button id="confirmCancel" class="secondary">❌ Annuler</button>
-      <button id="confirmOk" class="primary">✅ Confirmer</button>
-    </div>
-  </div>
-</div>
 
 <!-- ✅ Gestionnaire de fenêtres en jeu -->
 <script src="./UI/UI_WINDOW_MANAGER.js?v=css-width-2"></script>

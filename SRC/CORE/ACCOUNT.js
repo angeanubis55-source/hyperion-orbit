@@ -1,13 +1,14 @@
 // SRC/CORE/ACCOUNT.js
 "use strict";
 
-import { apiItemUpgrade, apiGalaxyGateOperation, apiModuleOperation, apiProduction, apiRefineChain, apiShopBuyItem, apiShopSell, apiSkylabOperation, bootNetFromCache, flushNetUser, netActive, netCurrent, netHasPendingSave, netList, netModuleQuota, netSetCurrent, netStore, noteNetConsumption, noteNetCreditGain, noteNetEquipmentSold, noteNetGateEnergy, noteNetPurchase, noteNetResourceGain, noteNetSelection, noteNetSkylabMoved, noteNetUpgradeCharge } from "./ACCOUNT_NET.js";
+import { apiItemUpgrade, apiGalaxyGateOperation, apiModuleOperation, apiProduction, apiRefineChain, apiShopBuyItem, apiItemLock, apiShopSell, apiShopSellMany, apiSkylabOperation, bootNetFromCache, flushNetUser, netActive, netCurrent, netHasPendingSave, netList, netModuleQuota, netSetCurrent, netStore, noteNetConsumption, noteNetCreditGain, noteNetEquipmentSold, noteNetGateEnergy, noteNetPurchase, noteNetResourceGain, noteNetSelection, noteNetSkylabMoved, noteNetUpgradeCharge } from "./ACCOUNT_NET.js";
 // Multi : session serveur restauree au chargement (token + cache local),
 // puis refresh async via /api/me (revision canonique).
 try { bootNetFromCache(); } catch {}
 import { findCatalogItem } from "./CATALOG.js";
 import { normalizeGamepadSettings } from "./GAMEPAD.js";
 import { applyItemUpgrade, parseUpgradeId, upgradeMult } from "../DATA/UPGRADES.js";
+import { ITEM_LOCKED_ERROR, carryItemLock, isItemLocked, itemLockKey, setItemLocks } from "../DATA/ITEM_LOCKS.js";
 import { SHIP_PACKS, getShipDesignBaseId, getShipPackById, getShipFamilyId, getShipModuleFamilyId } from "../../SHIP/SHIP_PACKS.js";
 import { normalizeQuestState, QUEST_DEFINITIONS } from "../../QUEST/QUEST_TYPES.js";
 import { getBattlepassObjective, isBattlepassComplete, normalizeBattlepassState, mergeBattlepassProgress } from "../../QUEST/BATTLEPASS.js";
@@ -3587,6 +3588,7 @@ export function sellItem(itemId, qty = 1, options = {}) {
   // Munitions lasers / roquettes : stock réel (u.ammo / u.rockets),
   // prix au prorata du pack catalogue (50 %, comme les équipements).
   const ammoPack = ammoPackUnitPrice(itemId);
+  if (isItemLocked(u, itemLockKey(ammoPack ? "ammo" : "equipment", itemId))) return { ok: false, error: ITEM_LOCKED_ERROR };
   if (ammoPack && itemId !== "x1") {
     const store = ammoPack.field === "rockets"
       ? (u.rockets && typeof u.rockets === "object" ? u.rockets : null)
@@ -3672,9 +3674,30 @@ export function sellItem(itemId, qty = 1, options = {}) {
   return { ok: true, user: u, gain, gainEach, stripped };
 }
 
-export async function sellInventoryItem(itemId, qty = 1, options = {}) {
-  if (netActive()) return apiShopSell(ammoPackUnitPrice(itemId) ? "ammo" : "equipment", itemId, qty, options);
-  return sellItem(itemId, qty, options);
+// Vente depuis l'Inventaire : items = [{ kind, id, quantity }] (module : id =
+// clé de groupe). Les copies montées sont retirées des équipements.
+export async function sellInventoryItems(items) {
+  if (netActive()) return apiShopSellMany(items);
+  const total = { ok: true, gain: 0, stripped: 0, ammoSold: null };
+  for (const [index, { kind, id, quantity }] of items.entries()) {
+    const out = kind === "module" ? sellShipModules(id, quantity, { force: true }) : sellItem(id, quantity, { force: true });
+    if (!out.ok) return { ...out, failedIndex: index };
+    total.gain += out.gain;
+    total.stripped += Number(out.stripped) || 0;
+    total.ammoSold = out.ammoSold || total.ammoSold;
+  }
+  return { ...total, user: getCurrentUserFull() };
+}
+
+// Pose ou retire le cadenas d'objets de l'inventaire.
+export async function setInventoryLocks(keys, locked) {
+  if (netActive()) return apiItemLock(keys, locked);
+  const u = getCurrentUserForMutation();
+  if (!u) return { ok: false, error: "Non connecté." };
+  const error = setItemLocks(u, keys, locked);
+  if (error) return { ok: false, error };
+  saveUser(u);
+  return { ok: true, user: u };
 }
 
 // ---------------------------
@@ -3955,7 +3978,10 @@ export function sellUnitPrice(kind, id, module = null) {
   const key = String(id || "");
   if (!key) return 0;
   if (kind === "equipment") {
-    const price = Number(findCatalogItem(key)?.price) || 0;
+    const item = findCatalogItem(key);
+    // Consommés dès l'achat ou stock à part : pas de revente (comme le serveur).
+    if (item?.petFuel || item?.give?.bootyKeys) return 0;
+    const price = Number(item?.price) || 0;
     return price > 0 ? Math.floor(price * 0.5) : 0;
   }
   if (kind === "ammo") {
@@ -3974,6 +4000,7 @@ export function sellShipModules(groupKey, qty = 1, options = {}) {
   const key = String(groupKey || "");
   qty = Math.max(1, Math.floor(Number(qty) || 0));
   if (!u || !key) return { ok: false, error: "Non connecté." };
+  if (isItemLocked(u, itemLockKey("module", key))) return { ok: false, error: ITEM_LOCKED_ERROR };
   const all = Array.isArray(u.inventory?.shipModules) ? u.inventory.shipModules : [];
   const owned = all.filter((m) => shipModuleGroupKey(m) === key);
   if (owned.length < qty) return { ok: false, error: "Pas assez d'exemplaires." };
@@ -4143,9 +4170,11 @@ export function replaceShipModule(oldId, newModule) {
 
   let carriedCredits = 0;
   let carriedRerolls = 0;
+  let oldKey = "";
   if (oldId) {
     const old = (u.inventory?.shipModules || []).find((m) => String(m?.id) === String(oldId));
     if (old) {
+      oldKey = shipModuleGroupKey(old);
       carriedCredits = moduleRerollInvested(old);
       carriedRerolls = Math.max(0, Math.floor(Number(old?.rerolls) || 0));
     }
@@ -4154,6 +4183,8 @@ export function replaceShipModule(oldId, newModule) {
   if (!Number.isFinite(Number(newModule.rerolls))) newModule.rerolls = carriedRerolls;
   if (!Number.isFinite(Number(newModule.rerollCredits))) newModule.rerollCredits = carriedCredits;
 
+  if (oldKey) carryItemLock(u, itemLockKey("module", oldKey), itemLockKey("module", shipModuleGroupKey(newModule)),
+    u.inventory.shipModules.some((m) => shipModuleGroupKey(m) === oldKey));
   u.inventory.shipModules.push(newModule);
   u.inventory.moduleRollHistory.push({ ...newModule });
 

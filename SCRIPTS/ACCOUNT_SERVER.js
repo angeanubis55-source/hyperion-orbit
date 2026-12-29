@@ -29,6 +29,7 @@ import { CATALOG, findCatalogItem } from "../SRC/CORE/CATALOG.js";
 import { dailyRewardState } from "../SRC/DATA/DAILY_REWARD.js";
 import { findPeriodicMission, isPeriodicMissionId, normalizePeriodicClaims, periodicQuestById, periodicQuestPeriods } from "../SRC/DATA/PERIODIC_QUESTS.js";
 import { applyItemUpgrade, parseUpgradeId } from "../SRC/DATA/UPGRADES.js";
+import { ITEM_LOCKED_ERROR, carryItemLock, isItemLocked, itemLockKey, setItemLocks } from "../SRC/DATA/ITEM_LOCKS.js";
 import { createDrone, DRONE_FORMATIONS, DRONE_TYPES, getIrisPrice, SPECIAL_DRONE_PRICE } from "../DRONE/DRONE_TYPES.js";
 import { getFaction, getFactionBaseSpawn } from "../SRC/CORE/FACTIONS.js";
 import { CARGO_CAPACITY, RESOURCE_TYPES, cargoAdd, getRefineryRecipe, ORE_SELL_PRICES, planAutoUpgradeCharges, REFINERY_RECIPES, refineOreOutput, upgradeOreCapacity } from "../SRC/DATA/RESOURCES.js";
@@ -1479,6 +1480,118 @@ function removeShipModule(uid, id, changes) {
   }
 }
 
+const SELL_MAX_ITEMS = 200;
+const SELL_MAX_QUANTITY = 1_000_000;
+
+// Modules identiques d'un compte (clé serverModuleGroupKey). SQLite
+// présélectionne (type, tier, vaisseau) parmi les milliers de modules ; la
+// clé complète est vérifiée ensuite.
+function modulesOfGroup(uid, groupKey) {
+  let wanted = null;
+  try { wanted = JSON.parse(groupKey); } catch {}
+  if (!wanted || typeof wanted !== "object") return [];
+  const primitive = (value) => (typeof value === "string" || typeof value === "number" ? value : "");
+  const owned = [];
+  for (const row of rawDb.prepare(`SELECT data FROM ship_modules WHERE user_id = ?
+      AND COALESCE(json_extract(data, '$.type'), '') = ? AND COALESCE(json_extract(data, '$.tier'), '') = ?
+      AND COALESCE(json_extract(data, '$.shipId'), '') = ? ORDER BY pos`)
+    .all(String(uid), primitive(wanted.t), primitive(wanted.tier), primitive(wanted.ship))) {
+    try { const module = JSON.parse(row.data); if (serverModuleGroupKey(module) === groupKey) owned.push(module); } catch {}
+  }
+  return owned;
+}
+
+// Stock réel d'un consommable tenu hors de inventory.counts (null sinon).
+function realStockOf(data, item) {
+  for (const field of ["extras", "mines"]) {
+    const key = Object.keys(item.give?.[field] || {})[0];
+    if (key) return { store: data[field] ||= {}, key };
+  }
+  return null;
+}
+
+// Vend un objet du compte : retire le stock et renvoie le gain (crédité par
+// l'appelant). Lève une erreur { client: true } si la vente est refusée.
+function sellAccountItem(data, uid, { kind, id, quantity, force, trader }, sellChanges) {
+  if (isItemLocked(data, itemLockKey(kind, id))) throw Object.assign(new Error(ITEM_LOCKED_ERROR), { client: true });
+  let soldQuantity = quantity, gainEach = 0, gain = 0, stripped = 0;
+  if (kind === "ammo") {
+    const info = ammoSellInfo(id);
+    const store = info?.field === "rockets" ? data.rockets : data.ammo;
+    const stock = Math.max(0, Math.floor(Number(store?.[id]) || 0));
+    if (!info || stock < quantity) throw Object.assign(new Error("Pas assez de munitions."), { client: true });
+    gainEach = info.unit; gain = gainEach * quantity; store[id] = stock - quantity;
+    if (info.field === "ammo" && data.ammoActive !== "x1" && !(Number(data.ammo?.[data.ammoActive]) > 0)) {
+      data.ammoActive = "x1"; data.ammo.active = "x1";
+    }
+  } else if (kind === "module") {
+    const owned = modulesOfGroup(uid, id);
+    if (owned.length < quantity) throw Object.assign(new Error("Pas assez d'exemplaires."), { client: true });
+    gainEach = serverModuleSellPrice(owned[0]);
+    if (!(gainEach > 0)) throw Object.assign(new Error("Ce module ne se vend pas ici."), { client: true });
+    const mounted = new Set();
+    for (const hangar of data.hangars || []) for (const config of ["1", "2"]) {
+      for (const moduleId of hangar?.fits?.[config]?.shipMods || []) if (moduleId) mounted.add(String(moduleId));
+    }
+    const free = owned.filter(module => !mounted.has(String(module?.id)));
+    const selected = free.slice(0, quantity);
+    if (selected.length < quantity) {
+      if (!force) throw Object.assign(new Error("Module equipe : retire-le avant de le vendre."), { client: true });
+      selected.push(...owned.filter(module => mounted.has(String(module?.id))).slice(0, quantity - selected.length));
+    }
+    const soldIds = new Set(selected.map(module => String(module?.id)));
+    visitEquipmentFits(data, (fit, groups) => {
+      if (!fit || !groups.includes("shipMods") || !Array.isArray(fit.shipMods)) return;
+      fit.shipMods = fit.shipMods.map(value => {
+        if (!soldIds.has(String(value || ""))) return value;
+        stripped++; return null;
+      });
+    });
+    for (const soldId of soldIds) removeShipModule(uid, soldId, sellChanges);
+    gain = gainEach * quantity;
+  } else if (kind === "ore") {
+    const unit = Math.max(0, Math.floor(Number(ORE_SELL_PRICES[id]) || 0));
+    const owned = Math.max(0, Math.floor(Number(data.inventory.resources[id]) || 0));
+    if (!(unit > 0)) throw Object.assign(new Error("Ce minerai ne se vend pas ici."), { client: true });
+    if (owned <= 0) throw Object.assign(new Error("Stock vide."), { client: true });
+    soldQuantity = owned;
+    const traderLevel = trader ? equippedTraderLevel(data) : 0;
+    const bonusPct = traderLevel > 0 ? getPetTradeBonusPct(traderLevel) : 0;
+    gainEach = unit;
+    gain = Math.floor(owned * unit * (1 + bonusPct / 100));
+    data.inventory.resources[id] = 0;
+  } else {
+    const item = findCatalogItem(id);
+    if (!item) throw Object.assign(new Error("Item introuvable."), { client: true });
+    // Munitions : seulement par kind "ammo". Essence et clés : pas de revente
+    // (inventory.counts n'en est pas le stock restant).
+    if (item.ship || item.design || item.petDesign || item.pet || item.ticket || item.petFuel || !(Number(item.price) > 0)
+      || ["logDisks", "ammo", "rockets", "bootyKeys"].some(field => item.give?.[field])) {
+      throw Object.assign(new Error("Cet article ne peut pas etre vendu."), { client: true });
+    }
+    // IEM / ISH / SMB / CL04K et mines : le stock réel est à part (counts =
+    // total acheté), c'est lui qui est vendu.
+    const real = realStockOf(data, item);
+    const owned = Math.max(0, Math.floor(Number(real ? real.store[real.key] : data.inventory.counts[id]) || 0));
+    if (owned < quantity) throw Object.assign(new Error("Pas assez d'exemplaires."), { client: true });
+    const reserved = reservedCatalogCopies(data, id);
+    if (owned - quantity < reserved) {
+      if (!force) throw Object.assign(new Error("Objet equipe : retire-le avant de le vendre."), { client: true });
+      stripped = stripCatalogItem(data, id);
+    }
+    if (owned - quantity < reservedCatalogCopies(data, id)) throw Object.assign(new Error("Objet encore equipe."), { client: true });
+    if (real) real.store[real.key] = owned - quantity;
+    data.inventory.counts[id] = Math.max(0, Math.floor(Number(data.inventory.counts[id]) || 0) - quantity);
+    if (data.inventory.counts[id] <= 0) {
+      delete data.inventory.counts[id];
+      if (Array.isArray(data.inventory.modules)) data.inventory.modules = data.inventory.modules.filter(value => value !== id);
+    }
+    gainEach = Math.floor(Number(item.price) * 0.5); gain = gainEach * quantity;
+  }
+  if (!Number.isSafeInteger(gain) || gain < 0) throw new Error("Gain invalide");
+  return { quantity: soldQuantity, gain, gainEach, stripped };
+}
+
 // Journal des tirages : tenu par le serveur (tirages /api/modules, dimanche),
 // le client ne l'envoie plus. Borne comme cote client (plafond historique 500).
 function capServerHistory(data) {
@@ -1561,6 +1674,8 @@ function applyServerModuleOperation(data, body, uid, changes) {
     module.rerollCredits = moduleRerollCredits(old) + (payment.type === "credits" ? cost : 0);
     removeShipModule(uid, oldId, changes);
     addShipModule(uid, module, changes);
+    const oldKey = serverModuleGroupKey(old);
+    carryItemLock(data, itemLockKey("module", oldKey), itemLockKey("module", serverModuleGroupKey(module)), modulesOfGroup(uid, oldKey).length > 0);
     data.inventory.moduleRollHistory.push({ ...module, rollPayment: payment });
     capServerHistory(data);
     return { module, payment };
@@ -5040,6 +5155,9 @@ async function handleSave(req, body, res) {
   // Quêtes journalières / hebdomadaires : réclamations tenues par le serveur.
   if (serverData.periodicQuestClaims && typeof serverData.periodicQuestClaims === "object") data.periodicQuestClaims = serverData.periodicQuestClaims;
   else delete data.periodicQuestClaims;
+  // Cadenas de l'inventaire : seul /api/item-lock les pose ou les retire.
+  if (Array.isArray(serverData.itemLocks)) data.itemLocks = serverData.itemLocks;
+  else delete data.itemLocks;
   // Clés vertes de fin de Galaxy Gate (completion.greenKeys) : versées ici
   // quand le compteur de complétions d'une gate monte (stock serveur, la
   // sauvegarde ne peut pas les écrire elle-même). Au plus 2 complétions
@@ -5548,10 +5666,14 @@ export function handleAccountApi(req, res) {
     readBody(req, res, (body) => {
       const me = authUser(req);
       if (!me) return json(res, 401, { ok: false, error: "Session invalide." });
-      const kind = String(body?.kind || "equipment");
-      const id = String(body?.id || "");
-      const quantity = Math.floor(Number(body?.quantity ?? 1));
-      if (!id || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 1_000_000) {
+      // Une vente, ou plusieurs d'un coup (items) : tout passe ou rien.
+      const many = Array.isArray(body?.items);
+      const sales = (many ? body.items : [body]).map(sale => ({
+        kind: ["ammo", "module", "ore"].includes(sale?.kind) ? sale.kind : "equipment",
+        id: String(sale?.id || ""), quantity: Math.floor(Number(sale?.quantity ?? 1)),
+      }));
+      if (!sales.length || sales.length > SELL_MAX_ITEMS || (many && sales.some(sale => sale.kind === "ore"))
+        || sales.some(({ id, quantity }) => !id || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > SELL_MAX_QUANTITY)) {
         return json(res, 400, { ok: false, error: "Vente invalide." });
       }
       let inTx = false;
@@ -5561,87 +5683,13 @@ export function handleAccountApi(req, res) {
         if (!row) throw new Error("Compte introuvable");
         const data = rowToPublic(row);
         data.inventory ||= {}; data.inventory.counts ||= {}; data.inventory.resources ||= {};
-        let soldQuantity = quantity, gainEach = 0, gain = 0, stripped = 0;
         const sellChanges = newShipModuleChanges();
-        if (kind === "ammo") {
-          const info = ammoSellInfo(id);
-          const store = info?.field === "rockets" ? data.rockets : data.ammo;
-          const stock = Math.max(0, Math.floor(Number(store?.[id]) || 0));
-          if (!info || stock < quantity) throw Object.assign(new Error("Pas assez de munitions."), { client: true });
-          gainEach = info.unit; gain = gainEach * quantity; store[id] = stock - quantity;
-          if (info.field === "ammo" && data.ammoActive !== "x1" && !(Number(data.ammo?.[data.ammoActive]) > 0)) {
-            data.ammoActive = "x1"; data.ammo.active = "x1";
-          }
-        } else if (kind === "module") {
-          // SQLite présélectionne (type, tier, vaisseau) parmi les milliers de
-          // modules du compte ; la clé complète est vérifiée comme avant.
-          let wanted = null;
-          try { wanted = JSON.parse(id); } catch {}
-          const primitive = (value) => (typeof value === "string" || typeof value === "number" ? value : "");
-          const candidates = wanted && typeof wanted === "object" ? rawDb.prepare(`SELECT data FROM ship_modules WHERE user_id = ?
-              AND COALESCE(json_extract(data, '$.type'), '') = ? AND COALESCE(json_extract(data, '$.tier'), '') = ?
-              AND COALESCE(json_extract(data, '$.shipId'), '') = ? ORDER BY pos`)
-            .all(String(row.id), primitive(wanted.t), primitive(wanted.tier), primitive(wanted.ship)) : [];
-          const owned = [];
-          for (const candidate of candidates) {
-            try { const module = JSON.parse(candidate.data); if (serverModuleGroupKey(module) === id) owned.push(module); } catch {}
-          }
-          if (owned.length < quantity) throw Object.assign(new Error("Pas assez d'exemplaires."), { client: true });
-          gainEach = serverModuleSellPrice(owned[0]);
-          if (!(gainEach > 0)) throw Object.assign(new Error("Ce module ne se vend pas ici."), { client: true });
-          const mounted = new Set();
-          for (const hangar of data.hangars || []) for (const config of ["1", "2"]) {
-            for (const moduleId of hangar?.fits?.[config]?.shipMods || []) if (moduleId) mounted.add(String(moduleId));
-          }
-          const free = owned.filter(module => !mounted.has(String(module?.id)));
-          const selected = free.slice(0, quantity);
-          if (selected.length < quantity) {
-            if (body?.force !== true) throw Object.assign(new Error("Module equipe : retire-le avant de le vendre."), { client: true });
-            selected.push(...owned.filter(module => mounted.has(String(module?.id))).slice(0, quantity - selected.length));
-          }
-          const soldIds = new Set(selected.map(module => String(module?.id)));
-          visitEquipmentFits(data, (fit, groups) => {
-            if (!fit || !groups.includes("shipMods") || !Array.isArray(fit.shipMods)) return;
-            fit.shipMods = fit.shipMods.map(value => {
-              if (!soldIds.has(String(value || ""))) return value;
-              stripped++; return null;
-            });
-          });
-          for (const soldId of soldIds) removeShipModule(row.id, soldId, sellChanges);
-          gain = gainEach * quantity;
-        } else if (kind === "ore") {
-          const unit = Math.max(0, Math.floor(Number(ORE_SELL_PRICES[id]) || 0));
-          const owned = Math.max(0, Math.floor(Number(data.inventory.resources[id]) || 0));
-          if (!(unit > 0)) throw Object.assign(new Error("Ce minerai ne se vend pas ici."), { client: true });
-          if (owned <= 0) throw Object.assign(new Error("Stock vide."), { client: true });
-          soldQuantity = owned;
-          const traderLevel = body?.trader === true ? equippedTraderLevel(data) : 0;
-          const bonusPct = traderLevel > 0 ? getPetTradeBonusPct(traderLevel) : 0;
-          gainEach = unit;
-          gain = Math.floor(owned * unit * (1 + bonusPct / 100));
-          data.inventory.resources[id] = 0;
-        } else {
-          const item = findCatalogItem(id);
-          if (!item) throw Object.assign(new Error("Item introuvable."), { client: true });
-          if (item.ship || item.design || item.petDesign || item.pet || item.ticket || item.give?.logDisks || !(Number(item.price) > 0)) {
-            throw Object.assign(new Error("Cet article ne peut pas etre vendu."), { client: true });
-          }
-          const owned = Math.max(0, Math.floor(Number(data.inventory.counts[id]) || 0));
-          if (owned < quantity) throw Object.assign(new Error("Pas assez d'exemplaires."), { client: true });
-          const reserved = reservedCatalogCopies(data, id);
-          if (owned - quantity < reserved) {
-            if (body?.force !== true) throw Object.assign(new Error("Objet equipe : retire-le avant de le vendre."), { client: true });
-            stripped = stripCatalogItem(data, id);
-          }
-          if (owned - quantity < reservedCatalogCopies(data, id)) throw Object.assign(new Error("Objet encore equipe."), { client: true });
-          data.inventory.counts[id] = owned - quantity;
-          if (data.inventory.counts[id] <= 0) {
-            delete data.inventory.counts[id];
-            if (Array.isArray(data.inventory.modules)) data.inventory.modules = data.inventory.modules.filter(value => value !== id);
-          }
-          gainEach = Math.floor(Number(item.price) * 0.5); gain = gainEach * quantity;
-        }
-        if (!Number.isSafeInteger(gain) || gain < 0) throw new Error("Gain invalide");
+        const sold = sales.map((sale, index) => {
+          try { return sellAccountItem(data, row.id, { ...sale, force: body?.force === true, trader: body?.trader === true }, sellChanges); }
+          catch (error) { error.failedIndex = index; throw error; }
+        });
+        const gain = sold.reduce((sum, sale) => sum + sale.gain, 0);
+        const stripped = sold.reduce((sum, sale) => sum + sale.stripped, 0);
         data.credits = Math.max(0, Math.floor(Number(data.credits) || 0)) + gain;
         bumpShipModulesRev(data, row.id, sellChanges);
         const now = Date.now();
@@ -5650,7 +5698,34 @@ export function handleAccountApi(req, res) {
         db.prepare("UPDATE users SET data = ?, revision = ?, updated_at = ? WHERE id = ?")
           .run(accountDataJson(data, row.id), revision, now, row.id);
         db.exec("COMMIT"); inTx = false;
-        return json(res, 200, { ok: true, user: data, quantity: soldQuantity, gain, gained: gain, gainEach, stripped });
+        return json(res, 200, { ok: true, user: data, quantity: sold[0].quantity, gain, gained: gain, gainEach: sold[0].gainEach, stripped });
+      } catch (error) {
+        if (inTx) { try { db.exec("ROLLBACK"); } catch {} }
+        return json(res, error?.client ? 409 : 500, { ok: false, error: error?.client ? error.message : "Erreur serveur.", failedIndex: error?.failedIndex });
+      }
+    });
+    return true;
+  }
+  if (pathname === "/api/item-lock" && req.method === "POST") {
+    if (rateLimited(`${ip}:/api/item-lock`, 120)) return json(res, 429, { ok: false, error: "Trop d'operations, reessaie dans un instant." });
+    readBody(req, res, (body) => {
+      const me = authUser(req);
+      if (!me) return json(res, 401, { ok: false, error: "Session invalide." });
+      let inTx = false;
+      try {
+        db.exec("BEGIN IMMEDIATE"); inTx = true;
+        const row = db.prepare("SELECT * FROM users WHERE id = ?").get(me.id);
+        if (!row) throw new Error("Compte introuvable");
+        const data = rowToPublic(row);
+        const refused = setItemLocks(data, body?.keys, body?.locked === true);
+        if (refused) throw Object.assign(new Error(refused), { client: true });
+        const now = Date.now();
+        const revision = Math.max(Math.floor(Number(data.revision) || 0), Number(row.revision) || 0) + 1;
+        data.revision = revision; data.updatedAt = now;
+        db.prepare("UPDATE users SET data = ?, revision = ?, updated_at = ? WHERE id = ?")
+          .run(accountDataJson(data, row.id), revision, now, row.id);
+        db.exec("COMMIT"); inTx = false;
+        return json(res, 200, { ok: true, user: data });
       } catch (error) {
         if (inTx) { try { db.exec("ROLLBACK"); } catch {} }
         return json(res, error?.client ? 409 : 500, { ok: false, error: error?.client ? error.message : "Erreur serveur." });

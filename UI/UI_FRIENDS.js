@@ -15,9 +15,9 @@ import { getRankInfo } from "../SRC/CORE/PROGRESSION.js";
 import { getFaction } from "../SRC/CORE/FACTIONS.js";
 import { formatInteger } from "../SRC/CORE/NUMBER_FORMAT.js";
 import { escapeHtml } from "./UI_DOM.js";
+import { confirmDialog } from "./UI_DIALOG.js";
 
 let started = false;
-let dialogPending = false;
 const ICON_MESSAGE = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4V5Z"/><path d="M8 9h8M8 12h5"/></svg>`;
 const ICON_GROUP = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3.5 18c.5-3 2.3-4.5 5.5-4.5s5 1.5 5.5 4.5M18 7v6M15 10h6"/></svg>`;
 const ICON_REMOVE = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg>`;
@@ -57,32 +57,7 @@ function dateFr(at) {
   try { return Number(at) > 0 ? new Date(Number(at)).toLocaleDateString("fr-FR", { day: "2-digit", month: "short", year: "numeric" }) : "—"; } catch { return "—"; }
 }
 
-// Confirmation intégrée (même style que le clan), pas de confirm() natif.
-async function confirmDialog(title, message, okLabel = "Confirmer") {
-  if (dialogPending) return false;
-  const win = document.getElementById("friendsWindow");
-  if (!win) return false;
-  dialogPending = true;
-  const overlay = document.createElement("div");
-  overlay.className = "tdmSellDialog";
-  overlay.dataset.noDrag = "1";
-  overlay.innerHTML = `<div class="tdmSellCard" role="dialog"><div class="tdmSellTitle"></div><div class="tdmSellItem"></div>
-    <div class="tdmSellActions"><button type="button" data-dlg-cancel>Annuler</button><button type="button" data-dlg-confirm></button></div></div>`;
-  overlay.querySelector(".tdmSellTitle").textContent = title;
-  overlay.querySelector(".tdmSellItem").textContent = message;
-  const ok = overlay.querySelector("[data-dlg-confirm]");
-  ok.textContent = okLabel;
-  const cancel = overlay.querySelector("[data-dlg-cancel]");
-  win.appendChild(overlay);
-  cancel.focus();
-  return new Promise(resolve => {
-    const finish = accepted => { overlay.remove(); dialogPending = false; resolve(accepted); };
-    cancel.onclick = () => finish(false);
-    ok.onclick = () => finish(true);
-    overlay.onclick = event => { if (event.target === overlay) finish(false); };
-    overlay.onkeydown = event => { event.stopPropagation(); if (event.key === "Escape") { event.preventDefault(); finish(false); } };
-  });
-}
+const confirmFriend = (title, text, okLabel) => confirmDialog({ hostId: "friendsWindow", title, text, okLabel });
 
 // Tableau façon wiki : rows = [{ cells, attrs, cls }].
 function table(headers, rows, { cls = "", empty = "Rien à afficher." } = {}) {
@@ -231,7 +206,7 @@ export function initFriendsUI() {
 
   async function block(pseudo) {
     if (!pseudo) return;
-    if (!await confirmDialog("Bloquer un pilote", `Bloquer ${pseudo} ? Il ne pourra plus t'envoyer de demande d'ami, de message privé ni d'invitation de groupe, et sera retiré de tes amis.`, "Bloquer")) return;
+    if (!await confirmFriend("Bloquer un pilote", `Bloquer ${pseudo} ? Il ne pourra plus t'envoyer de demande d'ami, de message privé ni d'invitation de groupe, et sera retiré de tes amis.`, "Bloquer")) return;
     try {
       const data = await apiFriends("/api/friends/blocks", "POST", { pseudo });
       try { if (data.wasFriend) sendFriendResponded(data.pseudo || pseudo); } catch {}
@@ -318,7 +293,7 @@ export function initFriendsUI() {
     const act = button.dataset.act;
     try {
       if (act === "remove") {
-        if (!await confirmDialog("Retirer un ami", `Retirer ${pseudo} de tes amis ?`, "Retirer")) return;
+        if (!await confirmFriend("Retirer un ami", `Retirer ${pseudo} de tes amis ?`, "Retirer")) return;
         await apiFriends("/api/friends", "DELETE", { pseudo });
         await load(`${pseudo} a été retiré de tes amis.`);
       } else if (act === "invite") {

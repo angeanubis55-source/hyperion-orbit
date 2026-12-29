@@ -1,4 +1,6 @@
 import { inventoryPage } from "../UI/UI_INVENTORY.js";
+import { openDialog } from "../UI/UI_DIALOG.js";
+import { ITEM_LOCKED_ERROR, isItemLocked, itemLockKey } from "../SRC/DATA/ITEM_LOCKS.js";
 // PUBLIC/PROFILE.js
 "use strict";
 
@@ -644,108 +646,28 @@ function showToast(message, type = "info") {
   }, 3000);
 }
 
-function showConfirm(title, message, onConfirm) {
-  const overlay = document.getElementById('confirmOverlay');
-  const titleEl = document.getElementById('confirmTitle');
-  const messageEl = document.getElementById('confirmMessage');
-  const cancelBtn = document.getElementById('confirmCancel');
-  const okBtn = document.getElementById('confirmOk');
-
-  if (!overlay || !titleEl || !messageEl || !cancelBtn || !okBtn) return;
-
-  titleEl.textContent = title;
-  messageEl.textContent = message;
-  overlay.style.display = 'grid';
-
-  const cleanup = () => {
-    overlay.style.display = 'none';
-    cancelBtn.onclick = null;
-    okBtn.onclick = null;
-  };
-
-  cancelBtn.onclick = cleanup;
-
-  overlay.onclick = (e) => {
-    if (e.target === overlay) cleanup();
-  };
-
-  okBtn.onclick = () => {
-    cleanup();
-    if (onConfirm) onConfirm();
-  };
+function showConfirm(title, message, onConfirm, hostId = "", icon = "question") {
+  openDialog({ hostId, title, text: message, icon, onOk: (dialog) => { dialog.close(); onConfirm?.(); } });
 }
 
-// Confirmation cantonnée à la fenêtre Modules (même carte que le dialogue
-// de vente de l'inventaire) : n'assombrit pas tout l'écran, Échap/clic
-// à côté pour annuler.
 function showModuleConfirm(title, message, onConfirm) {
-  const host = document.getElementById("moduleWindow");
-  if (!host) return;
-  document.getElementById("moduleConfirmDialog")?.remove();
-  const dlg = document.createElement("div");
-  dlg.id = "moduleConfirmDialog";
-  dlg.innerHTML = `
-    <div class="tdmSellCard" role="dialog" aria-modal="false">
-      <div class="tdmSellTitle">${escapeHtml(title)}</div>
-      <div class="tdmSellItem">${escapeHtml(message)}</div>
-      <div class="tdmSellActions">
-        <button id="moduleConfirmCancel" type="button">Annuler</button>
-        <button id="moduleConfirmOk" type="button">Confirmer</button>
-      </div>
-    </div>`;
-  host.appendChild(dlg);
-  const onKey = (event) => {
-    if (event?.key === "Escape") cleanup();
-  };
-  const cleanup = () => {
-    document.removeEventListener("keydown", onKey);
-    dlg.remove();
-  };
-  document.addEventListener("keydown", onKey);
-  dlg.addEventListener("pointerdown", (event) => { if (event.target === dlg) cleanup(); });
-  dlg.querySelector("#moduleConfirmCancel")?.addEventListener("click", cleanup);
-  dlg.querySelector("#moduleConfirmOk")?.addEventListener("click", () => {
-    cleanup();
-    if (onConfirm) onConfirm();
-  });
+  showConfirm(title, message, onConfirm, "moduleWindow");
 }
 
-// Fenêtre temporaire à l'achat du REX : choisir son pseudo.
-// (La firme est native : celle du vaisseau, pas besoin de l'afficher.)
-// Fenêtre construite en JS (Espace pilote + boutique partagent ce fichier).
+// À l'achat du REX : choisir son pseudo (la firme est celle du vaisseau).
 function showPetNamingModal({ itemName, totalPrice, onConfirm }) {
-  document.getElementById("petNamingOverlay")?.remove();
-  const overlay = document.createElement("div");
-  overlay.id = "petNamingOverlay";
-  overlay.style.cssText = "position:fixed;inset:0;z-index:2000000;display:grid;place-items:center;background:rgba(3,8,18,.72);backdrop-filter:blur(3px);";
-  overlay.innerHTML = `
-    <div style="width:min(420px,92vw);background:#081826;border:1px solid rgba(0,217,255,.35);border-radius:12px;padding:20px;box-shadow:0 20px 60px rgba(0,0,0,.6);color:#e8f4ff;font-family:inherit;">
-      <h3 style="margin:0 0 4px;font-size:17px;">Nommer ton REX</h3>
-      <p style="margin:0 0 14px;font-size:12px;opacity:.7;">Achat "${escapeHtml(itemName)}" pour ${formatNumber(totalPrice)} crédits — choisis le pseudo de ton P.E.T.</p>
-      <label style="display:block;font-size:11px;font-weight:800;letter-spacing:1px;opacity:.7;margin-bottom:6px;">PSEUDO DU REX</label>
-      <input id="petNamingInput" maxlength="32" value="REX" style="width:100%;box-sizing:border-box;background:#04121f;border:1px solid rgba(0,217,255,.35);border-radius:8px;color:#e8f4ff;padding:10px 12px;font-size:15px;font-weight:800;" />
-      <p id="petNamingError" style="display:none;margin:8px 0 0;font-size:12px;color:#ff7b8a;"></p>
-      <div style="display:flex;gap:10px;margin-top:16px;">
-        <button id="petNamingCancel" type="button" style="flex:1;background:transparent;border:1px solid rgba(255,255,255,.25);border-radius:8px;color:#e8f4ff;padding:10px;cursor:pointer;">Annuler</button>
-        <button id="petNamingOk" type="button" style="flex:1;background:#00d9ff;border:none;border-radius:8px;color:#04222e;padding:10px;font-weight:900;cursor:pointer;">Acheter</button>
-      </div>
-    </div>`;
-  document.body.appendChild(overlay);
-  const input = overlay.querySelector("#petNamingInput");
-  const err = overlay.querySelector("#petNamingError");
-  const cleanup = () => overlay.remove();
-  const fail = (text) => { if (err) { err.style.display = "block"; err.textContent = text; } };
-  overlay.addEventListener("click", (e) => { if (e.target === overlay) cleanup(); });
-  overlay.querySelector("#petNamingCancel")?.addEventListener("click", cleanup);
-  overlay.querySelector("#petNamingOk")?.addEventListener("click", () => {
-    const pseudo = String(input?.value || "").trim();
-    if (pseudo.length < 3 || pseudo.length > 32) return fail("Le pseudo du REX doit contenir entre 3 et 32 caractères.");
-    if (!/^[\p{L}\p{N}_ -]+$/u.test(pseudo)) return fail("Le pseudo du REX contient des caractères non autorisés.");
-    cleanup();
-    if (onConfirm) onConfirm(pseudo);
+  openDialog({
+    hostId: "shopWindow", title: "Nommer ton REX", icon: "edit", okLabel: "Acheter",
+    text: `Achat "${itemName}" pour ${formatNumber(totalPrice)} crédits — choisis le pseudo de ton P.E.T.`,
+    input: { label: "Pseudo du REX", value: "REX", maxLength: 32 },
+    onOk: (dialog) => {
+      const pseudo = dialog.value;
+      if (pseudo.length < 3 || pseudo.length > 32) return dialog.fail("Le pseudo du REX doit contenir entre 3 et 32 caractères.");
+      if (!/^[\p{L}\p{N}_ -]+$/u.test(pseudo)) return dialog.fail("Le pseudo du REX contient des caractères non autorisés.");
+      dialog.close();
+      onConfirm?.(pseudo);
+    },
   });
-  input?.focus();
-  input?.select();
 }
 
 function ownedCount(u, itemId) {
@@ -2272,6 +2194,8 @@ function wireAccountSettingsOnce() {
         syncGameCredits();
         setMsg(`REX renommé en "${user?.pet?.pseudo}". Coût : 1 000 000 crédits.`, true);
       },
+      "settingsWindow",
+      "edit",
     );
   });
 
@@ -2312,6 +2236,7 @@ function wireAccountSettingsOnce() {
           btnChangeFaction.click();
           delete btnChangeFaction.dataset.confirmed;
         },
+        "settingsWindow",
       );
       return;
     }
@@ -3053,7 +2978,9 @@ card.className = "shipCard" + (owned ? " owned" : "");
             renderHangars(user);
             renderShop(user);
             syncGameCredits();
-          }
+          },
+          "shopWindow",
+          "cart",
         );
       });
     }
@@ -3292,6 +3219,7 @@ function renderExtrasRoulette(user, host = null) {
       const canReroll = !!ownedModule && moduleCanPay(currentUser, nextCost);
       let sellPrice = 0;
       try { sellPrice = Number(moduleSellUnitPrice(ownedModule || module)) || 0; } catch { sellPrice = 0; }
+      const locked = !!ownedModule && isItemLocked(currentUser, itemLockKey("module", shipModuleGroupKey(ownedModule)));
       return `
         <div class="moduleHistoryRow">
           <span class="moduleHistoryIndex">${formatNumber(number)}</span>
@@ -3304,7 +3232,7 @@ function renderExtrasRoulette(user, host = null) {
           </div>
           ${module?.id ? `<div class="moduleHistoryActions">${showTicketBtn
             ? `<button type="button" class="moduleHistoryRerollBtn" style="width:42px;height:42px;" data-reroll-module="${escapeHtml(String(module.id))}" data-pay="credits" title="Relancer avec ${escapeHtml(formatNumber(nextCost))} crédits" ${canPayCredits ? "" : "disabled"}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7cf0ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg></button><button type="button" class="moduleHistoryRerollBtn moduleHistoryTicketBtn" style="width:42px;height:42px;" data-reroll-module="${escapeHtml(String(module.id))}" data-pay="ticket" title="Relancer avec 1 ticket"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ffd15c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg></button>`
-            : `<button type="button" class="moduleHistoryRerollBtn" style="width:42px;height:42px;" data-reroll-module="${escapeHtml(String(module.id))}" title="Relancer ce module avec ${escapeHtml(moduleRollCostText(currentUser, nextCost))}" ${canReroll ? "" : "disabled"}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7cf0ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg></button>`}<button type="button" class="moduleHistorySellBtn" data-sell-module="${escapeHtml(String(module.id))}" title="Revendre ce module (+${escapeHtml(formatNumber(sellPrice))} crédits)" ${sellPrice > 0 ? "" : "disabled"}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ffdfe4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button></div>` : ""}
+            : `<button type="button" class="moduleHistoryRerollBtn" style="width:42px;height:42px;" data-reroll-module="${escapeHtml(String(module.id))}" title="Relancer ce module avec ${escapeHtml(moduleRollCostText(currentUser, nextCost))}" ${canReroll ? "" : "disabled"}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7cf0ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg></button>`}<button type="button" class="moduleHistorySellBtn" data-sell-module="${escapeHtml(String(module.id))}" title="${locked ? "Module verrouillé" : `Revendre ce module (+${escapeHtml(formatNumber(sellPrice))} crédits)`}" ${sellPrice > 0 && !locked ? "" : "disabled"}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ffdfe4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button></div>` : ""}
         </div>
       `;
   }
@@ -3601,6 +3529,7 @@ function renderExtrasRoulette(user, host = null) {
     let groupKey = "";
     try { groupKey = shipModuleGroupKey(live); } catch { groupKey = ""; }
     if (!groupKey) { setMsg("Revente impossible.", false); return; }
+    if (isItemLocked(getCurrentUserFull(), itemLockKey("module", groupKey))) { setMsg(ITEM_LOCKED_ERROR, false); return; }
     let estimate = 0;
     try { estimate = Number(moduleSellUnitPrice(live)) || 0; } catch { estimate = 0; }
     if (!(estimate > 0)) { setMsg("Ce module ne se vend pas ici.", false); return; }
@@ -4169,6 +4098,7 @@ function renderExtrasRoulette(user, host = null) {
     let groupKey = "";
     try { groupKey = shipModuleGroupKey(live); } catch { groupKey = ""; }
     if (!groupKey) { setMsg("Revente impossible.", false); return; }
+    if (isItemLocked(getCurrentUserFull(), itemLockKey("module", groupKey))) { setMsg(ITEM_LOCKED_ERROR, false); return; }
     let estimate = 0;
     try { estimate = Number(moduleSellUnitPrice(live)) || 0; } catch { estimate = 0; }
     const label = `${String(live?.type || "module").toUpperCase()}-${String(live?.tier || "x1").toUpperCase()}`;
@@ -5014,7 +4944,9 @@ if (isDrone) {
         renderHangars(user);
         renderShop(user);
         syncGameCredits();
-      }
+      },
+      "shopWindow",
+      "cart",
     );
   });
 }
@@ -5129,11 +5061,14 @@ function buildFitWindow() {
       </div>
     </div>
     <div id="presetOverlay" class="fitPresetOverlay">
-      <div class="fitPresetWindow">
-        <header>
-          <div><strong>Presets d'équipement</strong><span>Sauvegarde les configs 1 et 2 complètes : vaisseau, drones, P.E.T, effets et cosmétiques.</span></div>
-          <button id="presetClose" class="secondary" type="button">Fermer</button>
-        </header>
+      <div class="fitCopyWindow" role="dialog" aria-labelledby="presetTitle">
+        <div class="fitCopyBar">
+          <span class="fitCopyBarIcon" title="Fermer"><svg viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v6h7V3M8 21v-7h8v7"/></svg></span>
+          <span id="presetTitle" class="fitCopyBarTitle">Presets d'équipement</span>
+          <button id="presetClose" class="fitCopyClose" type="button" title="Réduire" aria-label="Réduire"></button>
+        </div>
+        <div class="fitCopyBody">
+        <p class="fitCopyInfo">Sauvegarde les configs 1 et 2 complètes : vaisseau, drones, P.E.T, effets et cosmétiques.</p>
         <label class="fitPresetField"><span>Nouveau preset</span><input id="fitPresetName" class="fitInput" placeholder="Nom de la configuration" /></label>
         <button id="fitBtnSavePreset" class="primary" type="button">Sauvegarder les configs 1 et 2</button>
         <div class="fitPresetDivider"></div>
@@ -5141,6 +5076,7 @@ function buildFitWindow() {
         <div class="fitPresetActions">
           <button id="fitBtnLoadPreset" class="primary" type="button">Appliquer</button>
           <button id="fitBtnDeletePreset" class="secondary" type="button">Supprimer</button>
+        </div>
         </div>
       </div>
     </div>
@@ -8253,6 +8189,7 @@ cfgBar.querySelectorAll(".fitCfgBtn").forEach((b) => {
     };
   }
   if (presetOverlay) {
+    presetOverlay.querySelector(".fitCopyBarIcon").onclick = () => { presetOverlay.style.display = "none"; };
     presetOverlay.onclick = (e) => {
       if (e.target === presetOverlay) presetOverlay.style.display = "none";
     };

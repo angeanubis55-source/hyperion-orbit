@@ -1060,10 +1060,24 @@ export async function apiItemUpgrade(itemId, quantity = 1, options = {}) {
   }
 }
 
-export async function apiShopSell(kind, id, quantity = 1, options = {}) {
+export function apiShopSell(kind, id, quantity = 1, options = {}) {
+  return shopRequest(`sell:${String(kind)}:${String(id)}:${Math.max(1, Math.floor(Number(quantity) || 1))}`, "/api/shop/sell",
+    { kind, id, quantity, force: options?.force === true, trader: options?.trader === true });
+}
+
+// Vente groupée : items = [{ kind, id, quantity }], tout passe ou rien.
+export function apiShopSellMany(items) {
+  return shopRequest(`sell-many:${JSON.stringify(items)}`, "/api/shop/sell", { items, force: true });
+}
+
+// Cadenas de l'inventaire (voir SRC/DATA/ITEM_LOCKS.js).
+export function apiItemLock(keys, locked) {
+  return shopRequest(`lock:${locked}:${JSON.stringify(keys)}`, "/api/item-lock", { keys, locked: locked === true });
+}
+
+async function shopRequest(operationKey, path, body) {
   if (!netActive()) return { ok: false, error: "Session serveur inactive." };
   const busy = accountWriteNotice();
-  const operationKey = `sell:${String(kind)}:${String(id)}:${Math.max(1, Math.floor(Number(quantity) || 1))}`;
   if (!beginAuthoritativeOperation(operationKey)) return busy;
   const token = memToken;
   const userId = memUser.id;
@@ -1078,9 +1092,7 @@ export async function apiShopSell(kind, id, quantity = 1, options = {}) {
     writer = authoritativeWriter ? await waitForAuthoritativeWriter() : createAuthoritativeWriter();
     if (!netActive() || memToken !== token || memUser.id !== userId) return { ok: false, ignored: true };
     clearTimeout(saveTimer); saveTimer = null;
-    const out = await api("/api/shop/sell", {
-      method: "POST", body: { kind, id, quantity, force: options?.force === true, trader: options?.trader === true }, token,
-    });
+    const out = await api(path, { method: "POST", body, token });
     if (!netActive() || memToken !== token || memUser.id !== userId) return { ok: false, ignored: true };
     if (out?.ok && out.user) {
       adoptServerUser(out.user, { reason: "shop" });
@@ -1452,6 +1464,9 @@ function rebaseUser(local, remote, base = serverBase) {
   delete result.periodicQuests;
   if (remote.periodicQuestClaims) result.periodicQuestClaims = remote.periodicQuestClaims;
   else delete result.periodicQuestClaims;
+  // Cadenas de l'inventaire : liste du serveur.
+  if (remote.itemLocks) result.itemLocks = remote.itemLocks;
+  else delete result.itemLocks;
   for (const key of ["id", "pseudo", "email", "password", "_adminWriteToken"]) {
     if (remote[key] !== undefined) result[key] = remote[key];
   }
