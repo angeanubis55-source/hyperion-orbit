@@ -60,6 +60,8 @@ export function dailyRewardDayKey(ms = Date.now()) {
 }
 
 // Jour de la semaine (1 = lundi … 7 = dimanche) et lundi de la semaine.
+// Aussi utilisé par les quêtes journalières / hebdomadaires.
+export function dailyRewardWeekOf(dayKey) { return weekOf(dayKey); }
 function weekOf(dayKey) {
   const [y, m, d] = String(dayKey).split("-").map(Number);
   const utc = Date.UTC(y, (m || 1) - 1, d || 1);
@@ -77,7 +79,7 @@ export function dailyRewardMsToNext(ms = Date.now()) {
 
 // Tirage déterministe depuis la date du lundi : identique sur le serveur,
 // le client et le wiki, et pour tous les joueurs.
-function seededRandom(text) {
+export function seededRandom(text) {
   let h = 2166136261;
   for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
   return () => {

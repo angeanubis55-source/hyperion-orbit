@@ -48,13 +48,19 @@
 // outils de l'équipement (Remplir au mieux, Copier en config / sur un
 // vaisseau, Tout retirer avec confirmation), guide du pilote en 9 étapes,
 // signalement (Amis, chat, fenêtre Cible), récompense quotidienne (calendrier
-// lundi → dimanche tiré au sort chaque semaine), 250 M de crédits au départ. Le reste (chargement compressé,
-// sauvegardes, envoi réseau des tirs, sons à la mort, style des boutons,
-// notifications de l'équipement) est technique ou visuel.
-// Prochaine grosse mise à jour : repartir des changements APRÈS 0.863
+// lundi → dimanche tiré au sort chaque semaine), 250 M de crédits au départ.
+// Le reste (chargement compressé, sauvegardes, envoi réseau des tirs, sons à
+// la mort, style des boutons, notifications de l'équipement) est technique
+// ou visuel.
+// 864 (29/12/2026) : quêtes journalières et hebdomadaires (onglets du
+// terminal de quêtes), guide avancé, récompense quotidienne affichée à chaque
+// lancement avec « Ne plus afficher aujourd'hui », menu des pseudos du chat
+// et mentions. Aggro normale en 4-0 (rien à écrire : le wiki ne parlait pas
+// d'aggro doublée pour la 4-0).
+// Prochaine grosse mise à jour : repartir des changements APRÈS 0.864
 // (git log / diff depuis le commit qui contient ce marqueur), puis
 // remonter ce numéro. Les textes ajoutés sont aussi à traduire (SRC/I18N).
-export const WIKI_SYNC_VERSION = "0.863";
+export const WIKI_SYNC_VERSION = "0.864";
 
 import { CATALOG } from "../SRC/CORE/CATALOG.js";
 import { SHIP_PACKS, MODULE_V2_SHIPS, getHullModuleMult, getShipDesignBaseId, getShipDesignIds, isRemovedShipPack } from "../SHIP/SHIP_PACKS.js";
@@ -95,6 +101,7 @@ import { SKYLAB_MODULES, SKYLAB_MAX_LEVEL } from "../SRC/DATA/SKYLAB.js";
 import { MODULE_ROLL_COST, MODULE_DAILY_ROLL_LIMIT } from "../SRC/DATA/MODULE_DROPS.js";
 import { DRONE_FORMATIONS, IRIS_BASE_PRICE, MAX_IRIS_DRONES, SPECIAL_DRONE_PRICE, DRONE_MAX_LEVEL } from "../DRONE/DRONE_TYPES.js";
 import { MAX_ACTIVE_QUESTS } from "../QUEST/QUEST_TYPES.js";
+import { DAILY_QUEST_POOL, PERIODIC_QUESTS_PER_PERIOD, WEEKLY_QUEST_POOL } from "../SRC/DATA/PERIODIC_QUESTS.js";
 import { GATE_WAVE_DIRS, loadNpcLocationIndex } from "../QUEST/QUEST_LOCATIONS.js";
 import { botMapGroupKey, botMapGroupLabel, compareBotMapGroups, botMapsLabel } from "../SRC/CORE/BOT_NPC_CATALOG.js";
 import { watchSelects } from "./UI_SELECT_COMBO.js";
@@ -169,6 +176,25 @@ function dailyRewardRows() {
   }).join("<br />")]);
 }
 
+// Quêtes journalières / hebdomadaires : une ligne par quête possible, avec
+// sa récompense (SRC/DATA/PERIODIC_QUESTS.js).
+function periodicQuestRows(pool) {
+  return pool.map((q) => [`<b>${esc(q.label)}</b>`, [
+    gold(`${num(q.reward.credits)} crédits`),
+    gold(`${num(q.reward.exp)} XP`),
+    gold(`${num(q.reward.honor)} honneur`),
+    ...q.reward.items.map((r) => {
+      const item = findCatalogItem(r.itemId);
+      const ammo = Object.entries(item?.give?.ammo || {})[0];
+      const rocket = Object.entries(item?.give?.rockets || {})[0];
+      const icon = ammo ? `/ASSETS/ITEMS/AMMO_${String(ammo[0]).toUpperCase()}.png` : item?.icon;
+      const pack = ammo || rocket;
+      const qty = pack ? (Number(pack[1]) || 0) * r.quantity : r.quantity;
+      return `${img(icon)} ${gold(num(qty))} ${esc(item?.fullName || item?.name || r.itemId)}`;
+    }),
+  ].join("<br />")]);
+}
+
 // ---------- Pages ----------
 function pageDemarrage() {
   return [
@@ -185,13 +211,15 @@ function pageDemarrage() {
       "<b>Partie 2 :</b> accepter une mission au bâtiment de quêtes, s'équiper (Hangars → Équiper → « Remplir au mieux »), acheter un objet à la Boutique.",
       "Chaque étape se valide dès que tu fais l'action. Le guide peut être passé à tout moment.",
       "Paramètres → Général → « Revoir le guide du débutant » le relance depuis le début.",
+      "<b>Guide avancé :</b> Paramètres → Général → « Lancer le guide avancé » présente les quêtes du jour, les Galaxy Gates, le Skylab, l'arbre des compétences, le clan et les enchères. Chaque étape se valide en ouvrant la fenêtre demandée.",
     ])),
     card("Récompense quotidienne", list([
       "Connecte-toi chaque jour : une fenêtre s'ouvre au centre de l'écran avec la récompense du jour, à prendre avec « Réclamer ».",
       "Chaque lundi à minuit (heure de Paris), 7 nouvelles récompenses sont tirées au sort, une par jour du lundi au dimanche. Le tirage est le même pour tous les pilotes.",
       "Chaque jour donne sa propre récompense. Un jour manqué est perdu : le lendemain, tu prends celle du lendemain.",
       "Le dimanche donne la grande récompense (deux objets). Le contour du jour à prendre clignote, les jours manqués sont en rouge.",
-      "La fenêtre se ferme aussi avec Réduire ou son icône : elle revient au prochain lancement tant que la récompense du jour n'est pas prise.",
+      "La fenêtre s'ouvre à chaque lancement, même si la récompense est déjà prise. Coche « Ne plus afficher aujourd'hui » pour ne plus la voir jusqu'au lendemain.",
+      "Elle se ferme avec « Réclamer », Réduire ou son icône.",
     ]) + `<p>${gold("Cette semaine :")}</p>` + table(["Jour", "Récompense"], dailyRewardRows())),
     card("Premier vol en 6 étapes", `<ol>
       <li>Choisis ta firme et ton pseudo dans le profil.</li>
@@ -780,6 +808,14 @@ function pageQuetes() {
       "Les récompenses donnent crédits, XP, honneur, et parfois des objets ou des titres.",
       "<b>Opérations 4-0 :</b> 15 quêtes qui s'enchaînent contre la famille Nekr, de « Terre brûlée » à « Seigneur des cendres ». Elles se font uniquement en 4-0.",
     ])),
+    card("Quêtes journalières et hebdomadaires", list([
+      `Terminal de quêtes, onglets « Journalières » et « Hebdomadaires » : ${PERIODIC_QUESTS_PER_PERIOD} quêtes par jour et ${PERIODIC_QUESTS_PER_PERIOD} par semaine, chacune d'un type différent.`,
+      "Les quêtes du jour changent à minuit (heure de Paris), celles de la semaine chaque lundi. Le tirage est le même pour tous les pilotes.",
+      `Elles s'acceptent au terminal comme les autres missions (elles comptent dans les ${MAX_ACTIVE_QUESTS} quêtes actives) et avancent avec les NPC détruits, bonus box, minerais ramassés, pilotes détruits ou Galaxy Gates terminées, même avec le bot.`,
+      "La récompense est versée dès que la quête est remplie.",
+      "Une quête non terminée à la fin de sa période est perdue.",
+    ]) + `<p>${gold("Quêtes journalières possibles :")}</p>` + table(["Quête", "Récompense"], periodicQuestRows(DAILY_QUEST_POOL))
+      + `<p>${gold("Quêtes hebdomadaires possibles :")}</p>` + table(["Quête", "Récompense"], periodicQuestRows(WEEKLY_QUEST_POOL)), { span: true }),
     card("Missions", list([
       "La fenêtre Missions liste tes quêtes actives et l'avancement de chaque objectif.",
       "Les kills NPC en groupe font avancer les quêtes des membres présents sur la map.",
@@ -1205,6 +1241,8 @@ function pageSocial() {
       "Être ami ne partage jamais les récompenses.",
       "Le clan affiche son tag à côté de ton pseudo.",
       "Le chat permet de discuter avec les autres pilotes connectés.",
+      "Clique sur le pseudo d'un pilote dans le chat : Chuchoter, Ajouter en ami, Inviter dans le groupe, Bloquer ou Signaler.",
+      "Quand un pilote écrit ton pseudo, la ligne est surlignée en jaune. Chat fermé, une notification te prévient.",
     ])),
     card("Signaler un joueur", list([
       "Onglet Signaler de la fenêtre Amis, bouton drapeau sur chaque ami, drapeau au survol d'un message du chat, ou bouton Signaler de la fenêtre Cible quand tu cibles un joueur.",

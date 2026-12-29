@@ -7,8 +7,12 @@
 // Partie 1 (étapes 1-6) puis partie 2 (7-9) : la progression est mémorisée
 // par compte sur cet appareil ("1" = partie 1 finie, "2" = tout fini ou
 // passé) ; « Revoir le guide du débutant » (Paramètres > Général) le relance.
+// Guide avancé (bouton « Lancer le guide avancé », juste en dessous) :
+// présente les fenêtres de fin de jeu, chaque étape validée à l'ouverture
+// de la fenêtre demandée. Jamais lancé tout seul, rien n'est mémorisé.
 
 import { getCurrentUserFull } from "../SRC/CORE/ACCOUNT.js";
+import { isWindowShown } from "../SRC/CORE/BACKGROUND_REFRESH.js";
 
 const DONE_PREFIX = "orbit_tutorial_done_";
 // Nouveau compte : moins de 20 000 EXP au premier lancement.
@@ -84,6 +88,27 @@ const STEPS = [
   },
 ];
 
+// Guide avancé : une fenêtre à ouvrir par étape.
+const opened = {};
+window.addEventListener("orbit:window-restored", (e) => {
+  const id = String(e?.detail?.id || "");
+  if (id) opened[id] = (opened[id] || 0) + 1;
+});
+const openStep = (title, text, windowId) => ({
+  title,
+  text,
+  start: () => ({ n: opened[windowId] || 0 }),
+  done: (s, from) => (opened[windowId] || 0) > from.n || isWindowShown(windowId),
+});
+const ADVANCED_STEPS = [
+  openStep("Quêtes du jour", "Va au bâtiment de quêtes de ta base et ouvre le terminal : les onglets « Journalières » et « Hebdomadaires » proposent 3 quêtes par jour et 3 par semaine, à accepter comme les autres missions.", "questOfferWindow"),
+  openStep("Galaxy Gates", "Ouvre Galaxy Gates : lance des spins avec l'énergie des bonus box pour gagner les pièces d'une gate, puis entre dans la gate construite et détruis ses vagues.", "galaxyGateWindow"),
+  openStep("Skylab", "Ouvre le Skylab : ses modules produisent des minerais tout seuls. Améliore-les avec des crédits et des ressources.", "skylabWindow"),
+  openStep("Arbre des compétences", "Ouvre l'Arbre des compétences : échange des Logfiles contre des points de pilote pour des bonus permanents.", "pilotWindow"),
+  openStep("Clan", "Ouvre Clan : rejoins un clan ou crée le tien pour jouer avec d'autres pilotes.", "clanWindow"),
+  openStep("Enchères", "Ouvre Enchères : des lots tournent régulièrement et le meilleur enchérisseur gagne à la clôture.", "auctionWindow"),
+];
+
 let started = false;
 
 function accountKey() {
@@ -122,6 +147,8 @@ export function initTutorialUI() {
   started = true;
 
   let panel = null, step = -1, from = null, timer = 0, finishedAt = 0;
+  // Guide en cours : débutant (STEPS) ou avancé (ADVANCED_STEPS).
+  let steps = STEPS, advanced = false;
 
   function build() {
     if (panel) return panel;
@@ -162,12 +189,14 @@ export function initTutorialUI() {
 
   function render(s) {
     const p = build();
-    const def = STEPS[step];
+    const def = steps[step];
     p.classList.remove("tutorialDoneStep", "tutorialFinished");
-    p.querySelector(".tutorialCount").textContent = `Étape ${step + 1}/${STEPS.length}`;
+    p.querySelector(".tutorialKicker").textContent = advanced ? "Guide avancé" : "Guide du pilote";
+    p.querySelector(".tutorialCount").textContent = `Étape ${step + 1}/${steps.length}`;
     p.querySelector(".tutorialTitle").textContent = def.title;
     p.querySelector(".tutorialText").textContent = s?.phone && def.phone ? def.phone : def.text;
-    p.querySelector(".tutorialDots").innerHTML = STEPS.map((_, i) => `<i class="${i < step ? "done" : i === step ? "now" : ""}"></i>`).join("");
+    p.querySelector(".tutorialDots").innerHTML = steps.map((_, i) => `<i class="${i < step ? "done" : i === step ? "now" : ""}"></i>`).join("");
+    p.querySelector(".tutorialSkip").textContent = advanced ? "Fermer le guide" : "Passer le guide";
     p.querySelector(".tutorialSkip").hidden = false;
     p.querySelector(".tutorialClose").hidden = true;
     p.hidden = false;
@@ -183,21 +212,23 @@ export function initTutorialUI() {
 
   function goTo(index, s) {
     step = index;
-    from = STEPS[step].start ? STEPS[step].start(s) : null;
+    from = steps[step].start ? steps[step].start(s) : null;
     render(s);
     setHint("");
   }
 
   function finish() {
-    markDone();
-    step = STEPS.length;
+    if (!advanced) markDone();
+    step = steps.length;
     finishedAt = Date.now();
     const p = build();
     p.classList.add("tutorialFinished");
     p.querySelector(".tutorialCount").textContent = "";
     p.querySelector(".tutorialTitle").textContent = "Bravo, pilote !";
-    p.querySelector(".tutorialText").textContent = "Tu connais les bases : missions, équipement et boutique. Bonne chasse !";
-    p.querySelector(".tutorialDots").innerHTML = STEPS.map(() => `<i class="done"></i>`).join("");
+    p.querySelector(".tutorialText").textContent = advanced
+      ? "Tu connais maintenant les quêtes du jour, les Galaxy Gates, le Skylab, l'arbre des compétences, le clan et les enchères. Bonne chasse !"
+      : "Tu connais les bases : missions, équipement et boutique. Bonne chasse !";
+    p.querySelector(".tutorialDots").innerHTML = steps.map(() => `<i class="done"></i>`).join("");
     p.querySelector(".tutorialSkip").hidden = true;
     p.querySelector(".tutorialClose").hidden = false;
     setHint("");
@@ -205,7 +236,7 @@ export function initTutorialUI() {
   }
 
   function stop(remember) {
-    if (remember) markDone();
+    if (remember && !advanced) markDone();
     clearInterval(timer);
     timer = 0;
     step = -1;
@@ -216,23 +247,23 @@ export function initTutorialUI() {
     const s = engineState();
     if (!s || !s.started) return;
     place();
-    if (step >= STEPS.length) {
+    if (step >= steps.length) {
       if (Date.now() - finishedAt > 12000) stop(true);
       return;
     }
     if (step < 0) { goTo(startAt, s); return; }
     if (s.dead || s.bot) return;
-    const def = STEPS[step];
+    const def = steps[step];
     if (def.done(s, from)) {
       // Petite pause sur l'étape réussie avant la suivante.
       panel?.classList.add("tutorialDoneStep");
       const next = step + 1;
       // Partie 1 finie : la reprise se fera à la 2e partie.
-      if (next === PART2_START) markDone("1");
+      if (!advanced && next === PART2_START) markDone("1");
       step = -2;
       setTimeout(() => {
         const fresh = engineState() || s;
-        if (next >= STEPS.length) finish();
+        if (next >= steps.length) finish();
         else goTo(next, fresh);
       }, 900);
       return;
@@ -241,8 +272,10 @@ export function initTutorialUI() {
   }
 
   let startAt = 0;
-  function start(at = 0) {
+  function start(at = 0, kind = "basic") {
     if (timer) return;
+    advanced = kind === "advanced";
+    steps = advanced ? ADVANCED_STEPS : STEPS;
     startAt = at;
     step = -1;
     timer = setInterval(() => { if (step !== -2) tick(); }, 400);
@@ -256,8 +289,13 @@ export function initTutorialUI() {
       stop(false);
       start();
     },
+    advanced() {
+      stop(false);
+      start(0, "advanced");
+    },
   };
   document.getElementById("btnRestartTutorial")?.addEventListener("click", () => window.OrbitTutorial.restart());
+  document.getElementById("btnAdvancedTutorial")?.addEventListener("click", () => window.OrbitTutorial.advanced());
 
   // Premier lancement d'un nouveau compte : attend que la partie démarre.
   const boot = setInterval(() => {

@@ -76,9 +76,10 @@ function minionWaveStart(spec, nowMs) {
     : { phase: "delay", until: nowMs + 2000, spawnAt: nowMs + 4600 };
 }
 
-// Maps doublées (1-BL / 2-BL / 3-BL / 4-5 : 22000x14000, 4-0 : 44000x28000,
-// vs 11000x7000 standard) : distance d'aggro et de poursuite x2.
-const DOUBLE_RANGE_MAP_IDS = new Set(["1-bl", "2-bl", "3-bl", "x-bl", "4-5", "4-0"]);
+// Maps doublées (1-BL / 2-BL / 3-BL / 4-5 : 22000x14000 vs 11000x7000
+// standard) : distance d'aggro et de poursuite x2. La 4-0 est revenue à la
+// taille standard : aggro normale.
+const DOUBLE_RANGE_MAP_IDS = new Set(["1-bl", "2-bl", "3-bl", "x-bl", "4-5"]);
 function aggroRangeMultFor(mapId) {
   return DOUBLE_RANGE_MAP_IDS.has(String(mapId || "").trim().toLowerCase()) ? 2 : 1;
 }

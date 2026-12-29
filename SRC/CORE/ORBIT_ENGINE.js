@@ -121,7 +121,7 @@ import {
 } from "./ACCOUNT.js";
 import { extrasCapacity, fitSlotsWithExtras, shipExtraKeys, EXTRA_RADAR_BONUS, EXTRA_PET_FUEL_THRESHOLD, EXTRA_PET_FUEL_BUY, EXTRA_REPAIR_SEC, EXTRA_AIM_MISS_CUT, EXTRA_SHIELD_REGEN_PCT, RAYGUN_DAMAGE, RAYGUN_VARIANCE, RAYGUN_PROC_CHANCE, RAYGUN_ABILITY, PARTICLE_CANNON_DEFS, PCANNON_SHOT_ORDER, AURUM_BURN_ABILITY, AURUM_BURN_SEC, AURUM_BURN_TICK_DMG, AURUM_BURN_TICKS_PER_SEC, AURUM_BURN_CHUNK_SEC, AURUM_BURN_CHUNK_DMG, AURUM_BURN_CHUNKS, AURUM_SKILL_FRAMES, AURUM_SKILL_FPS, CORROSIVE_SKILL_FRAMES, CORROSIVE_SKILL_FPS, CORROSIVE_PEN_SEC, CORROSIVE_PEN_BONUS, THERMAL_BURST_ABILITY, THERMAL_SKILL_FRAMES, THERMAL_SKILL_FPS, THERMAL_BURST_SEC, THERMAL_BURST_DMG, ELECTRO_ARC_ABILITY, ELECTRO_SKILL_FRAMES, ELECTRO_SKILL_FPS, ELECTRO_ARC_SEC, ELECTRO_ARC_TARGETS, ELECTRO_ARC_RADIUS, ELECTRO_ARC_DMG } from "../DATA/SHIP_EXTRAS.js";
 import { pumpSharedAuction } from "./AUCTION_NET.js";
-import { apiWinterRankingClaim, flushNetUser, netActive, netList, noteNetConsumption, noteNetCreditGain, noteNetPetFuelConsumed, noteNetPurchase, noteNetResourceGain, noteNetServerReward, noteNetUpgradeConsumed } from "./ACCOUNT_NET.js";
+import { apiPeriodicQuestClaim, apiWinterRankingClaim, flushNetUser, netActive, netList, noteNetConsumption, noteNetCreditGain, noteNetPetFuelConsumed, noteNetPurchase, noteNetResourceGain, noteNetServerReward, noteNetUpgradeConsumed } from "./ACCOUNT_NET.js";
 import {
   GALAXY_GATE_BUILD_LIMIT,
   normalizeGalaxyGateWave, GALAXY_GATE_DEFINITIONS,
@@ -23475,6 +23475,62 @@ function advanceBattlepassProgress(kind, type, amount = 1) {
   try { window.dispatchEvent(new CustomEvent("orbit:battlepass-updated")); } catch {}
 }
 
+// Quêtes journalières / hebdomadaires (SRC/DATA/PERIODIC_QUESTS.js) :
+// acceptées au terminal comme les autres missions, mais la récompense est
+// donnée par le serveur seul (/api/periodic-quests/claim). La mission n'est
+// rendue (completed) qu'après sa réponse ; nouvel essai 15 s plus tard.
+const periodicClaimPending = new Map();
+function claimPeriodicQuestReward(quest) {
+  const id = quest.id;
+  if (!isQuestComplete(questState, quest) || questState.completed.includes(id)) return false;
+  if (Date.now() - (periodicClaimPending.get(id) || 0) < 15000) return false;
+  try { if (!netActive()) return false; } catch { return false; }
+  periodicClaimPending.set(id, Date.now());
+  const progress = Math.max(0, Math.floor(Number(questState.active?.[id]?.o1) || 0));
+  (async () => {
+    let out = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try { out = await apiPeriodicQuestClaim(id, progress); } catch { out = null; }
+      if (out?.ok || out?.ignored || (out?.error && !/occup|en cours|busy/i.test(out.error))) break;
+      await new Promise(resolve => setTimeout(resolve, 1500));
+    }
+    const already = /déjà réclamée/i.test(String(out?.error || ""));
+    if (!out?.ok && !already) {
+      if (out && !out.ignored) showToast(out.error || "Réclamation impossible, réessaie.", 2.5);
+      return;
+    }
+    periodicClaimPending.delete(id);
+    claimQuest(questState, id);
+    if (account.user) account.user.quests = normalizeQuestState(questState);
+    if (out?.ok) {
+      const reward = quest.reward || {};
+      // Mêmes messages que les autres missions (textes déjà traduits).
+      const lines = [
+        `Vous avez reçu ${formatInteger(reward.credits || 0)} crédits`,
+        `Vous avez gagné ${formatInteger(reward.exp || 0)} XP`,
+        `Vous avez gagné ${formatInteger(reward.honor || 0)} honneur`,
+      ];
+      for (const entry of reward.items || []) {
+        let item = null;
+        try { item = findCatalogItem(entry.itemId); } catch {}
+        const qty = Math.max(1, Math.floor(Number(entry.quantity) || 1));
+        const ammo = Object.entries(item?.give?.ammo || {})[0];
+        const rocket = Object.entries(item?.give?.rockets || {})[0];
+        if (ammo) lines.push(`Vous avez reçu ${formatInteger((Number(ammo[1]) || 0) * qty)} munitions ${item.name}`);
+        else if (rocket) lines.push(`Vous avez reçu ${formatInteger((Number(rocket[1]) || 0) * qty)} roquettes ${String(item.name).replace(/^Roquette /, "")}`);
+        else lines.push(`Vous avez reçu ${formatInteger(qty)} ${item?.fullName || item?.name || entry.itemId}`);
+      }
+      addGameLog(`Mission ${quest.title} · ${lines.join(" · ")}`, "reward");
+      showNotificationGroup(lines);
+    }
+    markProgressDirty();
+    questJournalRenderPending = true;
+    questTerminalRenderPending = true;
+    refreshPendingQuestViews();
+  })();
+  return true;
+}
+
 // Suivi des ressources collectées pour les quêtes (Rinusk, Traceurs...).
 function trackResourceGain(resourceId, qty) {
   const amount = Math.max(0, Math.floor(Number(qty) || 0));
@@ -23494,6 +23550,7 @@ ui.questTabs?.addEventListener("click", event => {
 // le BOT (quêtes auto). Retourne true si rendue.
 function claimQuestReward(questId) {
   const quest = findQuestDefinition(questId, questState);
+  if (quest?.periodic) return claimPeriodicQuestReward(quest);
   const reward = claimQuest(questState, questId);
   if (!reward || !quest) return false;
   // Booster QR-01 : récompenses de quêtes doublées (la mise d'un contrat
@@ -35077,9 +35134,10 @@ function sundayDamageMult(type) {
   return 1;
 }
 
-// Maps doublées (1-BL / 2-BL / 3-BL / 4-5 : 22000x14000, 4-0 : 44000x28000,
-// vs 11000x7000 standard) : distance d'aggro et de poursuite x2.
-const DOUBLE_RANGE_MAP_IDS = new Set(["1-bl", "2-bl", "3-bl", "x-bl", "4-5", "4-0"]);
+// Maps doublées (1-BL / 2-BL / 3-BL / 4-5 : 22000x14000 vs 11000x7000
+// standard) : distance d'aggro et de poursuite x2. La 4-0 est revenue à la
+// taille standard : aggro normale.
+const DOUBLE_RANGE_MAP_IDS = new Set(["1-bl", "2-bl", "3-bl", "x-bl", "4-5"]);
 function aggroRangeMult() {
   return DOUBLE_RANGE_MAP_IDS.has(String(currentMapId() || "").trim().toLowerCase()) ? 2 : 1;
 }
@@ -62668,6 +62726,7 @@ window.__ORBIT_ENGINE__ = {
   activateHangarAtSavedLocation,
   showToast,
   showNotification,
+  showNotificationGroup,
   syncPlayerFromAccount,
   applyAccountAmmoToPlayer,
   // ✅ DEBUG : construit + pose toutes les Galaxy Gates (pièces max).

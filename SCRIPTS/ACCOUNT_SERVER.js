@@ -27,6 +27,7 @@ import { generateShipModule } from "../SRC/DATA/MODULE_GEN.js";
 import { RETIRED_LIKE_PATTERNS, accountHasRetiredShip, retireShipModule, retireShipsInAccount } from "./RETIRED_SHIPS.js";
 import { CATALOG, findCatalogItem } from "../SRC/CORE/CATALOG.js";
 import { dailyRewardState } from "../SRC/DATA/DAILY_REWARD.js";
+import { findPeriodicMission, isPeriodicMissionId, normalizePeriodicClaims, periodicQuestById, periodicQuestPeriods } from "../SRC/DATA/PERIODIC_QUESTS.js";
 import { applyItemUpgrade, parseUpgradeId } from "../SRC/DATA/UPGRADES.js";
 import { createDrone, DRONE_FORMATIONS, DRONE_TYPES, getIrisPrice, SPECIAL_DRONE_PRICE } from "../DRONE/DRONE_TYPES.js";
 import { getFaction, getFactionBaseSpawn } from "../SRC/CORE/FACTIONS.js";
@@ -4923,6 +4924,8 @@ function protectServerCompletedQuests(serverData, incomingData) {
   for (const raw of kept) {
     const id = String(raw);
     if (have.has(id)) continue;
+    // Journalières / hebdomadaires des périodes passées : oubliées.
+    if (isPeriodicMissionId(id) && !findPeriodicMission(id)) continue;
     have.add(id);
     quests.completed.push(id);
     if (quests.active && typeof quests.active === "object") delete quests.active[id];
@@ -5034,6 +5037,9 @@ async function handleSave(req, body, res) {
   // Calendrier de la récompense quotidienne : tenu par le serveur uniquement.
   if (serverData.dailyReward && typeof serverData.dailyReward === "object") data.dailyReward = serverData.dailyReward;
   else delete data.dailyReward;
+  // Quêtes journalières / hebdomadaires : réclamations tenues par le serveur.
+  if (serverData.periodicQuestClaims && typeof serverData.periodicQuestClaims === "object") data.periodicQuestClaims = serverData.periodicQuestClaims;
+  else delete data.periodicQuestClaims;
   // Clés vertes de fin de Galaxy Gate (completion.greenKeys) : versées ici
   // quand le compteur de complétions d'une gate monte (stock serveur, la
   // sauvegarde ne peut pas les écrire elle-même). Au plus 2 complétions
@@ -5730,6 +5736,74 @@ export function handleAccountApi(req, res) {
           .run(accountDataJson(data, row.id), revision, now, row.id);
         db.exec("COMMIT"); inTx = false;
         return json(res, 200, { ok: true, user: data, day: state.day, rewards, state: dailyRewardState(data.dailyReward) });
+      } catch {
+        if (inTx) { try { db.exec("ROLLBACK"); } catch {} }
+        return json(res, 500, { ok: false, error: "Erreur serveur." });
+      }
+    });
+    return true;
+  }
+  // Quêtes journalières / hebdomadaires (SRC/DATA/PERIODIC_QUESTS.js) :
+  // missions du terminal (id pq_<quête>_<période>) suivies par le jeu dans
+  // quests.active ; le serveur vérifie que la mission est de la période en
+  // cours, remplie et pas encore réclamée, donne la récompense (crédits,
+  // EXP, honneur, objets) et la range dans quests.completed.
+  if (pathname === "/api/periodic-quests/claim" && req.method === "POST") {
+    if (rateLimited(`${ip}:/api/periodic-quests`, 60)) return json(res, 429, { ok: false, error: "Trop de tentatives, reessaie dans un instant." });
+    readBody(req, res, (body) => {
+      const me = authUser(req);
+      if (!me) return json(res, 401, { ok: false, error: "Session invalide." });
+      const id = String(body?.id || "").slice(0, 60);
+      const mission = findPeriodicMission(id);
+      const quest = mission ? periodicQuestById(mission.poolId) : null;
+      const periods = periodicQuestPeriods();
+      if (!mission || !quest) return json(res, 400, { ok: false, error: "Quête terminée ou inconnue." });
+      let inTx = false;
+      try {
+        db.exec("BEGIN IMMEDIATE"); inTx = true;
+        const row = db.prepare("SELECT * FROM users WHERE id = ?").get(me.id);
+        if (!row) throw new Error("Compte introuvable");
+        const data = rowToPublic(row);
+        const claims = normalizePeriodicClaims(data.periodicQuestClaims, periods);
+        if (claims.claimed.includes(quest.id)) {
+          db.exec("ROLLBACK"); inTx = false;
+          return json(res, 409, { ok: false, error: "Récompense de quête déjà réclamée.", claims });
+        }
+        // Progression : celle sauvegardée, ou celle envoyée avec la demande
+        // (sauvegarde du jeu pas encore arrivée).
+        const saved = Math.floor(Number(data.quests?.active?.[id]?.o1) || 0);
+        const sent = Math.floor(Number(body?.progress) || 0);
+        if (Math.max(saved, sent) < quest.amount) {
+          db.exec("ROLLBACK"); inTx = false;
+          return json(res, 409, { ok: false, error: "Quête pas encore remplie.", claims });
+        }
+        const amount = (v) => Math.max(0, Math.floor(Number(v) || 0));
+        data.credits = amount(data.credits) + amount(quest.reward.credits);
+        data.stats ||= { honor: 0, exp: 0, rankPoints: 0, lifetimeKills: 0 };
+        data.stats.exp = amount(data.stats.exp) + amount(quest.reward.exp);
+        data.stats.honor = Math.floor(Number(data.stats.honor) || 0) + amount(quest.reward.honor);
+        data.stats.rankPoints = calculateRankPoints(data.stats);
+        for (const reward of quest.reward.items) {
+          const item = findCatalogItem(reward.itemId);
+          const out = item ? applyCatalogPurchase(data, item, reward.quantity, { free: true }) : { error: "Objet introuvable." };
+          if (out?.error) throw new Error(out.error);
+        }
+        // Mission rendue : terminée, plus en cours.
+        if (!data.quests || typeof data.quests !== "object" || Array.isArray(data.quests)) data.quests = {};
+        if (!Array.isArray(data.quests.completed)) data.quests.completed = [];
+        data.quests.completed = data.quests.completed.filter((qid) => !isPeriodicMissionId(qid) || findPeriodicMission(String(qid)));
+        if (!data.quests.completed.includes(id)) data.quests.completed.push(id);
+        if (data.quests.active && typeof data.quests.active === "object") delete data.quests.active[id];
+        if (data.quests.abandoned && typeof data.quests.abandoned === "object") delete data.quests.abandoned[id];
+        delete data.periodicQuests;
+        data.periodicQuestClaims = { day: periods.day, week: periods.week, claimed: [...claims.claimed, quest.id] };
+        const now = Date.now();
+        const revision = Math.max(Math.floor(Number(data.revision) || 0), Number(row.revision) || 0) + 1;
+        data.revision = revision; data.updatedAt = now;
+        db.prepare("UPDATE users SET data = ?, revision = ?, updated_at = ? WHERE id = ?")
+          .run(accountDataJson(data, row.id), revision, now, row.id);
+        db.exec("COMMIT"); inTx = false;
+        return json(res, 200, { ok: true, user: data, id, daily: mission.periodic === "daily", reward: quest.reward });
       } catch {
         if (inTx) { try { db.exec("ROLLBACK"); } catch {} }
         return json(res, 500, { ok: false, error: "Erreur serveur." });

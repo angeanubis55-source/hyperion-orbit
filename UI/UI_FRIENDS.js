@@ -263,6 +263,28 @@ export function initFriendsUI() {
     window.GameWindowManager?.restore?.("friendsWindow");
     openReport(pseudo);
   };
+  // Menu d'un pseudo du chat : demande d'ami (résultat en notification) et
+  // blocage (confirmation dans la fenêtre Amis, ouverte pour l'occasion).
+  const notify = (text, type = "info") => {
+    try { window.__ORBIT_ENGINE__?.showNotification?.(text, 3, type); } catch {}
+  };
+  window.OrbitAddFriend = async (pseudo) => {
+    const value = String(pseudo || "").trim();
+    if (!value) return;
+    try {
+      const data = await apiFriends("/api/friends", "POST", { pseudo: value });
+      if (!data.mutual) try { sendFriendPing(data.to?.pseudo || value); } catch {}
+      const message = data.mutual ? `${data.to?.pseudo || value} est maintenant ton ami.` : `Demande envoyée à ${data.to?.pseudo || value}.`;
+      notify(message, "success");
+      load(message);
+    } catch (error) { notify(String(error?.message || "Demande impossible."), "error"); }
+  };
+  window.OrbitBlockPlayer = (pseudo) => {
+    const value = String(pseudo || "").trim();
+    if (!value) return;
+    window.GameWindowManager?.restore?.("friendsWindow");
+    block(value);
+  };
   $("friendReportForm")?.addEventListener("submit", async event => {
     event.preventDefault(); event.stopPropagation();
     const pseudoInput = $("friendReportPseudo"), reasonInput = $("friendReportReason"), noteInput = $("friendReportNote");

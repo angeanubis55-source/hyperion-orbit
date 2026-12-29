@@ -1,7 +1,7 @@
 "use strict";
 import { shouldRefreshWindow, isWindowShown } from "../SRC/CORE/BACKGROUND_REFRESH.js";
 
-import { drainNetChatInbox, sendChat, sendWhisper, sendClanChat, netMyId, netMyPseudo, netMyFirmId, netplayStatus, getMyClanTag, getClanRelation } from "../SRC/CORE/NETPLAY.js";
+import { drainNetChatInbox, sendChat, sendWhisper, sendClanChat, sendGroupInvite, netMyId, netMyPseudo, netMyFirmId, netplayStatus, getMyClanTag, getClanRelation } from "../SRC/CORE/NETPLAY.js";
 import { normalizeFactionId } from "../SRC/CORE/FACTIONS.js";
 import { escapeHtml } from "./UI_DOM.js";
 import { t } from "../SRC/I18N/I18N.js";
@@ -11,6 +11,83 @@ import { t } from "../SRC/I18N/I18N.js";
 const ICON_REPORT = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4M6 4h11l-2 4 2 4H6"/></svg>`;
 
 const MAX_SHOWN = 60;
+
+// Mentions : ton pseudo écrit par un autre joueur (mot entier, sans tenir
+// compte des majuscules). La ligne est surlignée, sans son.
+function mentionPattern() {
+  const me = String(netMyPseudo() || "").trim();
+  if (!me) return null;
+  const escaped = me.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  try { return new RegExp(`(^|[^\\p{L}\\p{N}_])(${escaped})(?=$|[^\\p{L}\\p{N}_])`, "giu"); } catch { return null; }
+}
+function mentionsMe(text) {
+  const re = mentionPattern();
+  return !!re && re.test(String(text || ""));
+}
+function mentionHtml(text) {
+  const re = mentionPattern();
+  const raw = String(text || "");
+  if (!re) return escapeHtml(raw);
+  let out = "", last = 0;
+  for (const m of raw.matchAll(re)) {
+    const start = m.index + m[1].length;
+    out += escapeHtml(raw.slice(last, start)) + `<span class="chatMentionName">${escapeHtml(m[2])}</span>`;
+    last = start + m[2].length;
+  }
+  return out + escapeHtml(raw.slice(last));
+}
+
+// Menu d'un pseudo du chat : Chuchoter, Ajouter en ami, Inviter dans le
+// groupe, Bloquer, Signaler.
+let pseudoMenu = null;
+function closePseudoMenu() {
+  pseudoMenu?.remove();
+  pseudoMenu = null;
+}
+function chatNotify(text, type = "info") {
+  try { window.__ORBIT_ENGINE__?.showNotification?.(text, 3, type); } catch {}
+}
+function openPseudoMenu(pseudo, x, y, input) {
+  closePseudoMenu();
+  const menu = document.createElement("div");
+  menu.className = "chatPseudoMenu";
+  menu.setAttribute("translate", "no");
+  menu.dataset.noDrag = "1";
+  const items = [
+    ["whisper", "Chuchoter"],
+    ["friend", "Ajouter en ami"],
+    ["group", "Inviter dans le groupe"],
+    ["block", "Bloquer"],
+    ["report", "Signaler"],
+  ];
+  menu.innerHTML = `<div class="chatPseudoMenuName">${escapeHtml(pseudo)}</div>`
+    + items.map(([act, label]) => `<button type="button" data-act="${act}"${act === "block" || act === "report" ? ` class="danger"` : ""}>${escapeHtml(t(label))}</button>`).join("");
+  document.body.appendChild(menu);
+  const w = menu.offsetWidth, h = menu.offsetHeight;
+  menu.style.left = `${Math.max(4, Math.min(innerWidth - w - 4, x))}px`;
+  menu.style.top = `${Math.max(4, Math.min(innerHeight - h - 4, y))}px`;
+  menu.addEventListener("click", (e) => {
+    const act = e.target.closest("[data-act]")?.dataset.act;
+    if (!act) return;
+    e.stopPropagation();
+    closePseudoMenu();
+    if (act === "whisper") {
+      window.GameWindowManager?.restore?.("chatWindow");
+      input.value = `/w ${pseudo} `;
+      input.focus();
+    } else if (act === "friend") {
+      window.OrbitAddFriend?.(pseudo);
+    } else if (act === "group") {
+      if (sendGroupInvite(pseudo)) chatNotify(`Invitation de groupe envoyée à ${pseudo}.`, "success");
+      else chatNotify("Hors ligne : invitation non envoyée", "error");
+    } else if (act === "block") {
+      window.OrbitBlockPlayer?.(pseudo);
+    } else if (act === "report") {
+      window.OrbitReportPlayer?.(pseudo);
+    }
+  });
+  pseudoMenu = menu;
+}
 // Sélecteur d'emojis du chat (insérés à la position du curseur).
 const CHAT_EMOJIS = [
   "😀","😁","😂","🤣","😊","😉","😍","😘","😎","🤩","😇","🥳",
@@ -134,6 +211,7 @@ export function initChatUI() {
   // ne l'allume pas.
   const loadedAt = Date.now();
   let unread = false;
+  let lastMentionNotice = 0;
   function setUnread(v) {
     if (v === unread) return;
     unread = v;
@@ -146,7 +224,17 @@ export function initChatUI() {
     return (m.by && m.by === netMyId()) || (m.from && netMyPseudo() && m.from === netMyPseudo());
   }
   entries.addEventListener("scroll", () => { if (unread && chatReadToBottom()) setUnread(false); }, { passive: true });
+  entries.addEventListener("scroll", closePseudoMenu, { passive: true });
+  // Menu des pseudos : fermé par un clic ailleurs ou Échap.
+  document.addEventListener?.("pointerdown", (e) => { if (pseudoMenu && !pseudoMenu.contains(e.target)) closePseudoMenu(); }, true);
+  document.addEventListener?.("keydown", (e) => { if (e.key === "Escape") closePseudoMenu(); });
   entries.addEventListener("click", (event) => {
+    const name = event.target.closest(".chatFromLink");
+    if (name?.dataset.pseudo) {
+      event.stopPropagation();
+      openPseudoMenu(name.dataset.pseudo, event.clientX + 4, event.clientY + 4, input);
+      return;
+    }
     const report = event.target.closest(".chatReportBtn");
     if (report) {
       event.stopPropagation();
@@ -177,7 +265,8 @@ export function initChatUI() {
     // reconnait aussi par le pseudo (stable).
     const mine = isMine(m);
     const row = document.createElement("div");
-    row.className = "chatRow" + (mine ? " chatMine" : "") + (m.from === "[ADMIN]" ? " chatAdmin" : "");
+    const mention = !mine && mentionsMe(m.text);
+    row.className = "chatRow" + (mine ? " chatMine" : "") + (m.from === "[ADMIN]" ? " chatAdmin" : "") + (mention ? " chatMention" : "");
     row.setAttribute("translate", "no");
     // Messages joueurs du tchat global : [TAG] + pseudo aux couleurs du jeu.
     // Lignes système ([ADMIN], [MP], [Groupe], [Clan], [Amis]) inchangées.
@@ -191,7 +280,8 @@ export function initChatUI() {
     const reportHtml = isPlayerLine && !mine && m.from
       ? `<button class="chatReportBtn" type="button" data-report="${escapeHtml(m.from)}" title="${escapeHtml(t("Signaler"))}" aria-label="${escapeHtml(t("Signaler"))}">${ICON_REPORT}</button>`
       : "";
-    row.innerHTML = `<span class="chatTime">${escapeHtml(fmtTime(m.at))}</span> <span class="chatFrom">${fromHtml}</span><span class="chatSep"> : </span><span class="chatText">${escapeHtml(m.text)}</span>${reportHtml}`;
+    const fromAttrs = isPlayerLine && !mine && m.from ? ` chatFromLink" data-pseudo="${escapeHtml(m.from)}" title="${escapeHtml(m.from)}` : "";
+    row.innerHTML = `<span class="chatTime">${escapeHtml(fmtTime(m.at))}</span> <span class="chatFrom${fromAttrs}">${fromHtml}</span><span class="chatSep"> : </span><span class="chatText">${mention ? mentionHtml(m.text) : escapeHtml(m.text)}</span>${reportHtml}`;
     entries.appendChild(row);
     while (entries.children.length > MAX_SHOWN) entries.removeChild(entries.firstChild);
   }
@@ -214,6 +304,11 @@ export function initChatUI() {
         setUnread(true);
         // Bip officiel (variante au hasard) côté moteur.
         try { window.dispatchEvent(new CustomEvent("orbit:chat-new")); } catch {}
+      }
+      // Mention fenêtre fermée : notification en jeu (pas de son en plus).
+      if (!isWindowShown("chatWindow") && Date.now() - lastMentionNotice > 10000) {
+        const hit = received.find((m) => !isMine(m) && Number(m.at || Date.now()) >= loadedAt - 60000 && m.from && !String(m.from).startsWith("[") && mentionsMe(m.text));
+        if (hit) { lastMentionNotice = Date.now(); chatNotify(`${hit.from} t'a mentionné dans le chat`); }
       }
       pendingMessages = pendingMessages.concat(received).slice(-MAX_SHOWN);
       if (shouldRefreshWindow("chatWindow") && pendingMessages.length) {

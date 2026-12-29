@@ -25,6 +25,8 @@ import { getQuestExperienceReward, getQuestHonorReward } from "../SRC/CORE/PROGR
 import { formatInteger } from "../SRC/CORE/NUMBER_FORMAT.js";
 import { getResourceName } from "../SRC/DATA/RESOURCES.js";
 import { SPRITE_TRIM } from "./SPRITE_TRIM.js";
+import { findCatalogItem } from "../SRC/CORE/CATALOG.js";
+import { periodicMissions } from "../SRC/DATA/PERIODIC_QUESTS.js";
 
 // Dimensions du contenu visible (sans les marges transparentes du PNG).
 // Ex : Streuner = 73x49 visibles sur 109x96 de canvas.
@@ -111,6 +113,15 @@ function rewardRows(quest) {
   if (galaxyEnergy > 0) rows.push(["Énergies Galaxy Gate", formatInteger(galaxyEnergy)]);
   const stakeBack = Math.max(0, Math.floor(Number(r.forgeStake) || 0));
   if (stakeBack > 0) rows.push(["Mise rendue", formatInteger(stakeBack)]);
+  // Objets du catalogue (quêtes journalières / hebdomadaires).
+  for (const entry of Array.isArray(r.items) ? r.items : []) {
+    const qty = Math.max(1, Math.floor(Number(entry?.quantity) || 1));
+    let item = null;
+    try { item = findCatalogItem(entry?.itemId); } catch {}
+    const ammo = Object.entries(item?.give?.ammo || {})[0];
+    if (ammo) rows.push([`Munitions ${item.name}`, formatInteger((Number(ammo[1]) || 0) * qty)]);
+    else rows.push([item?.fullName || item?.name || String(entry?.itemId || ""), `${formatInteger(qty)}x`]);
+  }
   return rows;
 }
 
@@ -175,6 +186,8 @@ const challengeChips = (objective, cls) => {
 function objectiveWhere(objective, npcLocations, collectables) {
   if (objective.kind === "visit") return `Destination : carte ${objective.type}`;
   if (objective.kind === "gate") return `À construire dans le Galaxy Spinner de ta base`;
+  if (objective.kind === "collect" && objective.type === "*ore") return "N'importe quel minerai, sur toutes les cartes";
+  if (objective.kind === "pvp" && !objective.map) return "Joueurs ou JPC, sur toutes les cartes";
   if (objective.map) {
     const maps = [].concat(objective.map);
     return `${maps.length > 1 ? "Cartes" : "Carte"} ${maps.join(", ")} uniquement`;
@@ -205,10 +218,12 @@ const GATE_PORTAL_SPRITES = {
   kronos: { src: "ASSETS/KRONOS_PORTAL/ACTIVE.png", w: 410, h: 353 },
 };
 const VISIT_PORTAL_SPRITE = { src: "ASSETS/STANDARD_PORTAL/ACTIVE.png", w: 320, h: 320 };
+// N'importe quel minerai (quêtes journalières / hebdomadaires).
+const ORE_OBJECTIVE_SPRITE = { src: "ASSETS/ORES/PROMETIUM.png", w: 66, h: 56 };
 const PIRATE_PORTAL_SPRITE = { src: "ASSETS/PIRATES_PORTAL/ACTIVE.png", w: 362, h: 387 };
 
 export function questObjectiveSprite(objective, collectables, npcTypes) {
-  if (objective?.kind === "collect") return collectables?.[objective.type]?.sprite;
+  if (objective?.kind === "collect") return objective.type === "*ore" ? ORE_OBJECTIVE_SPRITE : collectables?.[objective.type]?.sprite;
   if (objective?.kind === "gate") {
     return GATE_PORTAL_SPRITES[String(objective.type || "").toLowerCase()] || VISIT_PORTAL_SPRITE;
   }
@@ -311,6 +326,10 @@ const QUEST_TERMINAL_TABS = [
   ["active", "En cours", "En cours"],
   ["locked", "Verrouillées", "Verrou."],
   ["done", "Terminées", "Finies"],
+  // Quêtes journalières / hebdomadaires (SRC/DATA/PERIODIC_QUESTS.js) :
+  // seulement dans leur onglet (et « En cours » une fois acceptées).
+  ["daily", "Journalières", "Jour"],
+  ["weekly", "Hebdomadaires", "Semaine"],
   ["forge", "Fabricateur", "Fabric."],
 ];
 const QUEST_STATUS_LABELS = { open: "Disponible", active: "En cours", locked: "Verrouillée", done: "Terminée" };
@@ -531,11 +550,23 @@ export function buildQuestTerminalView({ questState, selectedId, hasAccess, coll
   // compte des maps de spawn (un Uber 4-5 vaut niv. 12).
   const levelContext = { npcLocations, collectables };
   const forged = getForgeQuest(questState);
-  const ordered = [...getOrderedQuestDefinitions(), ...(forged ? [forged] : []), ...getForgeHistoryQuests(questState)];
+  const periodic = periodicMissions(now);
+  const ordered = [...getOrderedQuestDefinitions(), ...(forged ? [forged] : []), ...getForgeHistoryQuests(questState), ...periodic];
   const levels = new Map(ordered.map((quest) => [quest.id, getQuestRequiredLevel(quest, playerSector, levelContext)]));
   const sorted = [...ordered].sort((a, b) => levels.get(a.id) - levels.get(b.id) || String(a.title || "").localeCompare(String(b.title || ""), "fr"));
-  const counts = { open: 0, active: 0, locked: 0, done: 0, forge: 0 };
-  for (const quest of sorted) counts[statusOf(quest)] += 1;
+  // Onglets d'une mission : son statut ; journalières / hebdomadaires dans
+  // leur onglet seulement, plus « En cours » une fois acceptées.
+  const inTabOf = (quest, id) => quest.periodic
+    ? id === quest.periodic || (id === "active" && statusOf(quest) === "active")
+    : statusOf(quest) === id;
+  const counts = { open: 0, active: 0, locked: 0, done: 0, daily: 0, weekly: 0, forge: 0 };
+  for (const quest of sorted) {
+    if (quest.periodic) {
+      // Compteur des onglets périodiques : quêtes pas encore terminées.
+      if (statusOf(quest) !== "done") counts[quest.periodic] += 1;
+      if (statusOf(quest) === "active") counts.active += 1;
+    } else counts[statusOf(quest)] += 1;
+  }
   const credOf = (quest) => Math.max(0, Number(quest.reward?.credits) || 0);
   const expOf = (quest) => Math.max(0, Number(getQuestExperienceReward(quest)) || 0);
   const byTitle = (a, b) => String(a.title || "").localeCompare(String(b.title || ""), "fr");
@@ -544,7 +575,7 @@ export function buildQuestTerminalView({ questState, selectedId, hasAccess, coll
     exp: (a, b) => expOf(b) - expOf(a) || byTitle(a, b),
     name: byTitle,
   };
-  const inTab = sorted.filter((quest) => statusOf(quest) === tab);
+  const inTab = sorted.filter((quest) => inTabOf(quest, tab));
   let visible = inTab.filter(matches);
   if (comparators[sortKey]) visible = [...visible].sort(comparators[sortKey]);
   // Liste des cartes : toutes celles des missions de l'onglet, avec le nombre
@@ -652,8 +683,11 @@ export function buildQuestTerminalView({ questState, selectedId, hasAccess, coll
   };
 
   const emptyText = query || map ? "Aucune mission ne correspond à ta recherche."
-    : { open: "Aucune mission disponible.", active: "Aucune mission en cours.", locked: "Aucune mission verrouillée.", done: "Aucune mission terminée." }[tab];
-  const rowsHtml = flat.length ? flat.map(row).join("") : `<div class="qtEmpty">${emptyText}</div>`;
+    : { open: "Aucune mission disponible.", active: "Aucune mission en cours.", locked: "Aucune mission verrouillée.", done: "Aucune mission terminée.", daily: "Aucune mission disponible.", weekly: "Aucune mission disponible." }[tab];
+  const periodicNote = tab === "daily" ? "Nouvelles quêtes à minuit (heure de Paris)."
+    : tab === "weekly" ? "Nouvelles quêtes chaque lundi." : "";
+  const rowsHtml = (flat.length ? flat.map(row).join("") : `<div class="qtEmpty">${emptyText}</div>`)
+    + (periodicNote ? `<div class="qtPeriodicNote">${periodicNote}</div>` : "");
   const isForge = tab === "forge";
   const tableHtml = isForge
     ? buildForgePanel({ questState, forgeIssues, draft: forgeDraft, npcLocations, npcTypes, collectables, hasAccess, playerCredits, now, forged, row, expanded, selectedQuestId })

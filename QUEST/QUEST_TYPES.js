@@ -2,6 +2,7 @@
 
 import { NPC_REWARDS } from "../NPC/NPC_BALANCE.js";
 import { getMapRequiredLevel } from "../SRC/CORE/MAP_ACCESS.js";
+import { findPeriodicMission, isPeriodicMissionId, isPeriodicOre, periodicMissions } from "../SRC/DATA/PERIODIC_QUESTS.js";
 
 export const MAX_ACTIVE_QUESTS = 10;
 const K = (id, type, amount, label, map) => ({ id, kind: "kill", type, amount, label, ...(map ? { map } : {}) });
@@ -1205,11 +1206,13 @@ export function findQuestDefinition(id, state) {
   if (known) return known;
   const forged = getForgeQuest(state);
   if (forged && forged.id === id) return forged;
+  // Quêtes journalières / hebdomadaires : seulement celles de la période.
+  if (isPeriodicMissionId(id)) return findPeriodicMission(id);
   return String(id).startsWith("forge_") ? getForgeHistoryQuests(state).find(q => q.id === id) || null : null;
 }
 const questDefinitionsFor = state => {
   const forged = getForgeQuest(state);
-  return forged ? [...QUEST_DEFINITIONS, forged] : QUEST_DEFINITIONS;
+  return [...QUEST_DEFINITIONS, ...(forged ? [forged] : []), ...periodicMissions()];
 };
 // Raison du refus, ou null si un contrat peut être créé maintenant.
 export function getForgeBlock(state, now = Date.now()) {
@@ -1334,6 +1337,8 @@ function fallbackNpcLevel(type) {
 export function getQuestRequiredLevel(quest, playerSector = null, context = {}) {
   const npcLocations = context?.npcLocations || null;
   const collectables = context?.collectables || null;
+  // Journalières / hebdomadaires : faisables partout.
+  if (quest?.periodic) return 1;
   // Chaîne Blacklight : se joue en BL, accès officiel niv. 17 (sa propre BL).
   let level = /^bl_/.test(String(quest?.id || "")) ? blacklightQuestLevel(playerSector) : 1;
   for (const objective of getQuestObjectives(quest)) {
@@ -1405,7 +1410,8 @@ export function normalizeQuestState(raw) {
     const saved = raw?.active?.[quest.id] ?? (quest.forged ? {} : null); if (saved == null) continue;
     active[quest.id] = Object.fromEntries(getQuestObjectives(quest).map((o, i) => [o.id, Math.max(0, Math.min(o.amount, Math.floor(Number(typeof saved === "number" ? (i ? 0 : saved) : saved?.[o.id]) || 0)))]));
   }
-  const valid = new Set(QUEST_DEFINITIONS.map(q => q.id));
+  // Journalières / hebdomadaires : celles des périodes passées disparaissent.
+  const valid = new Set([...QUEST_DEFINITIONS, ...periodicMissions()].map(q => q.id));
   const completed = [...new Set(Array.isArray(raw?.completed) ? raw.completed : [])].filter(id => valid.has(id));
   // Tombstones d'abandon : survivent à la normalisation pour que les fusions
   // "max-gagnant" ne ressuscitent jamais une progression abandonnée.
@@ -1422,7 +1428,7 @@ export function getQuestPrerequisiteIds(quest) {
   return [...new Set([...(quest?.requires ? [quest.requires] : []), ...(Array.isArray(quest?.requiresAll) ? quest.requiresAll : [])])];
 }
 export function canAcceptQuest(state, quest) { return !!quest && !state.completed.includes(quest.id) && state.active[quest.id] == null && Object.keys(state.active).length < MAX_ACTIVE_QUESTS && getQuestPrerequisiteIds(quest).every(id => state.completed.includes(id)); }
-export function acceptQuest(state, questId) { const quest = QUEST_BY_ID.get(questId); if (!canAcceptQuest(state, quest)) return false; if (state.abandoned) delete state.abandoned[quest.id]; state.active[quest.id] = Object.fromEntries(getQuestObjectives(quest).map(o => [o.id, 0])); return true; }
+export function acceptQuest(state, questId) { const quest = QUEST_BY_ID.get(questId) || (isPeriodicMissionId(questId) ? findPeriodicMission(questId) : null); if (!canAcceptQuest(state, quest)) return false; if (state.abandoned) delete state.abandoned[quest.id]; state.active[quest.id] = Object.fromEntries(getQuestObjectives(quest).map(o => [o.id, 0])); return true; }
 // Contraintes d'un objectif "défi" (voir CHALLENGE_CONTRACTS). Sans
 // contexte de combat (kill par drone seul, etc.) : refusé.
 export function questChallengeMet(cond, ch) {
@@ -1458,9 +1464,12 @@ export function recordQuestProgress(state, kind, type, amount = 1, context = {})
       if (o.kind !== kind) continue;
       // Les ids de map ("MAUDITE" vs "maudite", "1-1", "4-4"...) sont comparés
       // sans tenir compte de la casse : le moteur envoie parfois en minuscules.
+      // "*" : n'importe quel NPC / Galaxy Gate ; "*ore" : n'importe quel
+      // minerai (quêtes journalières / hebdomadaires).
       const typeMatches = kind === "visit" || kind === "gate"
-        ? sameId(o.type, type)
+        ? sameId(o.type, type) || (kind === "gate" && o.type === "*")
         : (o.type === type || (kind === "kill" && o.type === "*")
+          || (kind === "collect" && o.type === "*ore" && isPeriodicOre(type))
           || (kind === "kill" && !o.map && o.type === "npc_Cubikon"
             && type === "npc_Cubikon_maudite"));
       if (!typeMatches) continue;

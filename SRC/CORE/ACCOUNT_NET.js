@@ -961,6 +961,40 @@ export async function apiDailyRewardState() {
 
 // Récompense quotidienne : réclamation, le serveur choisit le jour et
 // donne les objets ; le compte renvoyé remplace la copie locale.
+// Quête journalière / hebdomadaire remplie : le serveur vérifie et donne la
+// récompense (même écriture serveur que la récompense quotidienne).
+export async function apiPeriodicQuestClaim(id, progress) {
+  if (!netActive()) return { ok: false, error: "Session serveur inactive." };
+  const busy = accountWriteNotice();
+  const operationKey = "periodic-quest";
+  if (!beginAuthoritativeOperation(operationKey)) return busy;
+  const token = memToken;
+  const userId = memUser.id;
+  let writer = null;
+  try {
+    if (saveInFlight) await saveInFlight;
+    if (netHasPendingSave()) {
+      await flushNetUser();
+      if (retrySave) return busy;
+    }
+    if (!netActive() || memToken !== token || memUser.id !== userId) return { ok: false, ignored: true };
+    writer = authoritativeWriter ? await waitForAuthoritativeWriter() : createAuthoritativeWriter();
+    if (!netActive() || memToken !== token || memUser.id !== userId) return { ok: false, ignored: true };
+    clearTimeout(saveTimer); saveTimer = null;
+    const out = await api("/api/periodic-quests/claim", { method: "POST", body: { id: String(id || ""), progress: Math.max(0, Math.floor(Number(progress) || 0)) }, token });
+    if (!netActive() || memToken !== token || memUser.id !== userId) return { ok: false, ignored: true };
+    if (out?.ok && out.user) {
+      adoptServerUser(out.user, { reason: "periodic-quest" });
+      try { window.dispatchEvent(new CustomEvent("orbit:user-updated", { detail: { userId: memUser.id, revision: memUser.revision, source: "periodic-quest" } })); } catch {}
+    }
+    return out || { ok: false, error: "Réponse serveur invalide." };
+  } catch {
+    return { ok: false, error: "Réseau." };
+  } finally {
+    finishAuthoritativeOperation(writer, operationKey);
+  }
+}
+
 export async function apiDailyRewardClaim() {
   if (!netActive()) return { ok: false, error: "Session serveur inactive." };
   const busy = accountWriteNotice();
@@ -1413,6 +1447,11 @@ function rebaseUser(local, remote, base = serverBase) {
   if (local.battlepass || remote.battlepass) {
     result.battlepass = mergeBattlepassProgress(local.battlepass, remote.battlepass);
   }
+  // Quêtes journalières / hebdomadaires : réclamations toujours celles du
+  // serveur.
+  delete result.periodicQuests;
+  if (remote.periodicQuestClaims) result.periodicQuestClaims = remote.periodicQuestClaims;
+  else delete result.periodicQuestClaims;
   for (const key of ["id", "pseudo", "email", "password", "_adminWriteToken"]) {
     if (remote[key] !== undefined) result[key] = remote[key];
   }

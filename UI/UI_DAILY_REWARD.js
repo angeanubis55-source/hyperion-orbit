@@ -1,8 +1,8 @@
 "use strict";
 
 // Récompense quotidienne : fenêtre temporaire au centre de l'écran (comme le
-// Commerce, sans icône dans le dock), ouverte au lancement quand la
-// récompense du jour est disponible. Se ferme avec Réduire, avec son icône
+// Commerce, sans icône dans le dock), ouverte à chaque lancement (même déjà
+// réclamée) sauf si « Ne plus afficher aujourd'hui » est cochée pour ce jour. Se ferme avec Réduire, avec son icône
 // ou avec « Réclamer ». Calendrier lundi → dimanche tiré au sort chaque
 // semaine ; un jour manqué est perdu. Le serveur décide seul du jour et donne
 // les objets (SRC/DATA/DAILY_REWARD.js, /api/daily-reward). Hors connexion :
@@ -10,7 +10,8 @@
 
 import { apiDailyRewardClaim, apiDailyRewardState, netActive } from "../SRC/CORE/ACCOUNT_NET.js";
 import { findCatalogItem } from "../SRC/CORE/CATALOG.js";
-import { DAILY_REWARD_WEEKDAYS } from "../SRC/DATA/DAILY_REWARD.js";
+import { DAILY_REWARD_WEEKDAYS, dailyRewardDayKey } from "../SRC/DATA/DAILY_REWARD.js";
+import { getCurrentUserFull } from "../SRC/CORE/ACCOUNT.js";
 import { formatInteger } from "../SRC/CORE/NUMBER_FORMAT.js";
 import { t } from "../SRC/I18N/I18N.js";
 
@@ -22,6 +23,23 @@ let root = null;
 let state = null;
 let claiming = false;
 let nextTimer = 0;
+
+// « Ne plus afficher aujourd'hui » : jour (Paris) mémorisé par compte.
+const HIDE_PREFIX = "orbit_daily_reward_hide_";
+function hideKey() {
+  let id = "";
+  try { id = String(getCurrentUserFull()?.id || ""); } catch {}
+  return HIDE_PREFIX + (id || "guest");
+}
+function hiddenToday() {
+  try { return localStorage.getItem(hideKey()) === dailyRewardDayKey(); } catch { return false; }
+}
+function setHiddenToday(on) {
+  try {
+    if (on) localStorage.setItem(hideKey(), dailyRewardDayKey());
+    else localStorage.removeItem(hideKey());
+  } catch {}
+}
 
 // Image et quantité affichée d'une récompense (pas de nom sous l'image ;
 // le nom reste en info-bulle).
@@ -68,6 +86,8 @@ function render() {
     `<span>${t("Nouvelles récompenses chaque lundi.")}</span>`,
     `<span class="drWarn">${t("Un jour manqué est perdu.")}</span>`,
   ].join("");
+  const hide = root.querySelector(".drHideInput");
+  if (hide) hide.checked = hiddenToday();
   const btn = root.querySelector(".drClaimBtn");
   btn.disabled = claiming || !s.claimable;
   btn.textContent = s.claimable ? t("Réclamer") : t("Réclamé");
@@ -83,11 +103,15 @@ function build() {
       <div class="drRow"></div>
       <div class="drFoot">
         <div class="drStreak"></div>
-        <button class="drClaimBtn" type="button">${t("Réclamer")}</button>
+        <div class="drActions">
+          <label class="drHide"><input class="drHideInput" type="checkbox"><span>${t("Ne plus afficher aujourd'hui")}</span></label>
+          <button class="drClaimBtn" type="button">${t("Réclamer")}</button>
+        </div>
       </div>
     </div>`;
   document.body.appendChild(root);
   root.querySelector(".drClaimBtn").addEventListener("click", claim);
+  root.querySelector(".drHideInput").addEventListener("change", (e) => setHiddenToday(e.target.checked));
   window.GameWindowManager?.register({
     id: WINDOW_ID, title: "Récompense quotidienne", icon: ICON,
     root, card: root, defaultOpen: false, dock: false,
@@ -167,7 +191,7 @@ async function check() {
   const out = await apiDailyRewardState();
   if (!out?.ok || !out.state) { clearTimeout(nextTimer); nextTimer = setTimeout(check, 600_000); return; }
   state = out.state;
-  if (state.claimable) open();
+  if (!hiddenToday()) open();
   else render();
   scheduleNext();
 }
