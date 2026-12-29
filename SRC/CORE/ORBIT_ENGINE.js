@@ -60491,7 +60491,7 @@ updateConfigButtons();
     setHudText(ui.miniPos, `Pos : ${formatInteger(player.x)} / ${formatInteger(player.y)}`);
   }
 
-  setHudText(ui.versionTxt, `BETA PRIVEE v${GAME_VERSION}`);
+  setHudText(ui.versionTxt, `Hyperion Orbit by Broken<> v.${GAME_VERSION}`);
   const latency = netLatencyMs();
   setHudText(ui.pingTxt, latency == null ? "—" : String(latency));
   if (ui.fpsTxt) {

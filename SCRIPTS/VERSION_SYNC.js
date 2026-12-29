@@ -5,20 +5,17 @@ import { dirname, join } from "node:path";
 
 const __dir = dirname(fileURLToPath(import.meta.url));
 const out = join(__dir, "..", "SRC", "DATA", "VERSION.js");
-// The commit introducing the private beta is release 0.1.
-const BETA_BASE_CHANGE_COUNT = 256;
 
-// A push can contain several commits: Git does not store a push counter.
-// Count changes on the main history, excluding generated version-only commits.
-// Stop on a Git error rather than replacing the existing version with a fallback.
-const subjects = execFileSync("git", ["log", "--first-parent", "--format=%s", "HEAD"], {
+// Version = nombre total de commits, le même que celui affiché par GitHub.
+// --next (hook pre-commit) : compte aussi le commit en train d'être créé, pour
+// que le fichier envoyé porte déjà le bon numéro.
+// Une erreur git arrête tout : jamais de version de secours.
+const commits = Number(execFileSync("git", ["rev-list", "--count", "HEAD"], {
   cwd: join(__dir, ".."),
   encoding: "utf8",
-}).trim().split(/\r?\n/).filter(Boolean);
-const changes = subjects.filter(subject => !/^Version auto\s*:/i.test(subject)).length;
-if (!changes) throw new Error("Aucun commit de modification trouvé pour calculer la version");
-const betaRevision = Math.max(1, changes - BETA_BASE_CHANGE_COUNT + 1);
-const version = `0.${betaRevision}`;
+}).trim());
+if (!Number.isInteger(commits) || commits < 1) throw new Error("Nombre de commits illisible pour calculer la version");
+const version = String(commits + (process.argv.includes("--next") ? 1 : 0));
 
 const content = `export const GAME_VERSION = ${JSON.stringify(version)};\n`;
 writeFileSync(out, content);
