@@ -244,6 +244,7 @@
     <button class="navBtn" type="button" data-view="players"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-7 7-7s7 3 7 7"/><path d="M16 4a4 4 0 0 1 0 8M22 21c0-3-2-5.5-5-6.5"/></svg><span class="label">Joueurs</span><span class="count" id="navPlayers">0</span></button>
     <button class="navBtn" type="button" data-view="generator"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="8"/></svg><span class="label">Générer un compte</span></button>
     <button class="navBtn" type="button" data-view="cheat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M12 8v5M12 16.5v.5"/></svg><span class="label">Anticheat</span><span class="count" id="navCheat">0</span></button>
+    <button class="navBtn" type="button" data-view="reports"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 21V4M6 4h11l-2 4 2 4H6"/></svg><span class="label">Signalements</span><span class="count" id="navReports">0</span></button>
     <button class="navBtn" type="button" data-view="bans"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg><span class="label">Bannis</span><span class="count" id="navBans">0</span></button>
     <button class="navBtn" type="button" data-view="chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h16v11H9l-5 4z"/></svg><span class="label">Tchat & annonces</span></button>
     <button class="navBtn" type="button" data-view="stats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="label">Statistiques</span></button>
@@ -325,6 +326,21 @@
           <h2>Suspects</h2>
           <p class="note" style="margin:0;padding:10px 16px 0">Un rejet isolé ou une déclaration du client ne prouve pas une triche. Les rejets répétés sur plusieurs secondes augmentent le score ; « à examiner » à 100.</p>
           <div id="suspectList"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Signalements -->
+    <section class="view" data-view="reports" hidden>
+      <header class="viewHead"><h1>Signalements</h1><span class="sub">Envoyés par les joueurs (fenêtre Amis &gt; Signaler). Aucune sanction automatique : tu décides.</span></header>
+      <div class="viewBody">
+        <div class="card">
+          <div class="filters" id="reportFilters" style="padding:12px 16px 0">
+            <button class="chip sel" type="button" data-report-filter="open">Ouverts</button>
+            <button class="chip" type="button" data-report-filter="done">Traités</button>
+            <button class="chip" type="button" data-report-filter="all">Tous</button>
+          </div>
+          <div id="reportList"></div>
         </div>
       </div>
     </section>
@@ -500,7 +516,8 @@
   const ok = (out, fallback) => { if (!out || out.ok !== true) throw new Error(out?.error || fallback || "Échec."); return out; };
 
   /* ---------- Données ---------- */
-  const data = { accounts: [], guests: [], onlineCount: 0, bans: [], holds: [], suspects: [], chat: [] };
+  const data = { accounts: [], guests: [], onlineCount: 0, bans: [], holds: [], suspects: [], chat: [], reports: [], reportsOpen: 0 };
+  let reportFilter = "open";
   let ships = [], designs = [];
   async function ensureCatalogs() {
     try { const out = await call("/api/admin/ships"); ships = out?.ok === true && Array.isArray(out.ships) ? out.ships : []; } catch {}
@@ -513,12 +530,17 @@
     if ($("app").hidden || refreshing) return;
     refreshing = true;
     try {
-      const [acc, bans, cheat, chat] = await Promise.all([
+      const [acc, bans, cheat, chat, reports] = await Promise.all([
         call("/api/admin/accounts").catch(() => null),
         call("/api/admin/bans").catch(() => null),
         call("/api/admin/cheat").catch(() => null),
         call("/api/admin/chat").catch(() => null),
+        call(`/api/admin/reports?status=${reportFilter}`).catch(() => null),
       ]);
+      if (reports?.ok === true) {
+        data.reports = Array.isArray(reports.list) ? reports.list : [];
+        data.reportsOpen = Number(reports.open) || 0;
+      }
       if (acc) {
         data.accounts = Array.isArray(acc.accounts) ? acc.accounts : [];
         data.guests = Array.isArray(acc.guests) ? acc.guests : [];
@@ -569,6 +591,9 @@
     $("navCheat").textContent = fmtN(cheatCount);
     $("navCheat").classList.toggle("alert", cheatCount > 0);
     $("navBans").textContent = fmtN(data.bans.length);
+    $("navReports").textContent = fmtN(data.reportsOpen);
+    $("navReports").classList.toggle("alert", data.reportsOpen > 0);
+    if (view === "reports") renderReports();
     if (view === "overview") renderOverview(cheatCount);
     if (view === "players") { renderPlayerList(); renderFiche(); }
     if (view === "cheat") renderCheat();
@@ -1264,6 +1289,56 @@
     if (s && hold) openHoldModal({ id: s.id, pseudo: s.pseudo });
   });
 
+  /* ---------- Signalements ---------- */
+  function reportWhere(w) {
+    if (!w || w.online !== true) return "hors ligne";
+    return `${w.map || "?"} (${fmtN(w.x)}, ${fmtN(w.y)})`;
+  }
+  function renderReports() {
+    const box = $("reportList");
+    const expanded = new Set([...box.querySelectorAll("details[open]")].map((d) => d.dataset.id));
+    const list = data.reports;
+    box.innerHTML = list.length
+      ? `<table><thead><tr><th>Date</th><th>Pilote signalé</th><th>Par</th><th>Motif</th><th>Commentaire et contexte</th><th></th></tr></thead><tbody>${list.map((r) => {
+        const c = r.context || {};
+        const chat = Array.isArray(c.chat) ? c.chat : [];
+        const detail = `<details data-id="${esc(r.id)}"${expanded.has(String(r.id)) ? " open" : ""}><summary>Contexte</summary><ul>`
+          + `<li>Signalé : ${esc(reportWhere(c.target))}</li><li>Auteur : ${esc(reportWhere(c.reporter))}${c.sameMap ? " · même carte" : ""}</li>`
+          + (chat.length ? chat.map((m) => `<li>${esc(fmtDateTime(m.at))} : « ${esc(m.text)} »</li>`).join("") : "<li>Aucun message récent dans le tchat.</li>")
+          + `</ul></details>`;
+        const more = r.target.openReports > 1 ? ` <span class="badge warn" title="Signalements ouverts contre ce pilote">${fmtN(r.target.openReports)}</span>` : "";
+        const done = r.status === "done";
+        return `<tr><td class="muted" style="white-space:nowrap">${esc(fmtDateTime(r.at))}</td>`
+          + `<td style="white-space:nowrap">${playerLink(r.target.id, r.target.pseudo)}${more}</td>`
+          + `<td style="white-space:nowrap">${playerLink(r.reporter.id, r.reporter.pseudo)}</td>`
+          + `<td style="white-space:nowrap">${esc(r.reasonLabel)}</td>`
+          + `<td>${r.note ? esc(r.note) : `<span class="muted">—</span>`}${detail}</td>`
+          + `<td style="white-space:nowrap">${done ? `<span class="badge ok" title="${esc(fmtDateTime(r.handledAt))}">traité</span> <button class="btn sm" type="button" data-report-open="${esc(r.id)}">Rouvrir</button>` : `<button class="btn sm ok" type="button" data-report-done="${esc(r.id)}">Traité</button>`}</td></tr>`;
+      }).join("")}</tbody></table>`
+      : `<div class="empty">${reportFilter === "open" ? "Aucun signalement à traiter." : "Aucun signalement."}</div>`;
+  }
+  document.querySelector('.view[data-view="reports"]').addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-report-filter]");
+    if (chip) {
+      reportFilter = chip.dataset.reportFilter;
+      document.querySelectorAll("#reportFilters .chip").forEach((c) => c.classList.toggle("sel", c === chip));
+      data.reports = [];
+      renderReports();
+      refresh();
+      return;
+    }
+    const done = e.target.closest("[data-report-done]");
+    const reopen = e.target.closest("[data-report-open]");
+    const btn = done || reopen;
+    if (!btn) return;
+    const id = Number(done ? btn.dataset.reportDone : btn.dataset.reportOpen);
+    runInline(btn, async () => {
+      ok(await post("/api/admin/report-status", { id, status: done ? "done" : "open" }));
+      await refresh();
+      return done ? "Signalement traité." : "Signalement rouvert.";
+    });
+  });
+
   /* ---------- Bannis ---------- */
   function renderBans() {
     $("banList").innerHTML = data.bans.length
@@ -1375,7 +1450,7 @@
   const ACTION_LABELS = { give: "Crédits", "give-exp": "EXP", "give-honor": "Honneur", "give-module": "Module", "give-title": "Titre", "give-gg": "GG ajoutée", "reset-gg": "GG retirée",
     "give-drone-design": "Design de drone", "give-item": "Objet donné", "adjust-stock": "Stock ajusté", "remove-owned": "Objet retiré", "teleport-home": "Renvoi à la base", teleport: "Téléportation",
     rename: "Pseudo changé", "set-faction": "Firme changée", "reset-password": "Mot de passe réinitialisé", kick: "Kick", mute: "Mute", ban: "Ban", unban: "Débannissement / libération",
-    "cheat-hold": "Gel anticheat", "debug-account": "Déblocage", delete: "Suppression", broadcast: "Message / annonce" };
+    "cheat-hold": "Gel anticheat", "debug-account": "Déblocage", delete: "Suppression", broadcast: "Message / annonce", "report-status": "Signalement" };
   let adminLog = [], adminLogMore = false;
   async function loadAdminLog(older) {
     const before = older && adminLog.length ? adminLog[adminLog.length - 1].at : 0;

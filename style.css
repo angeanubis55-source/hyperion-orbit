@@ -27911,6 +27911,45 @@ display: flex;
   min-width:0;
 }
 #fitCard .fitPetDesignBar[hidden] { display:none !important; }
+/* Équipement : outils de config (copier / remplir), séparés comme CONFIG. */
+#fitCard .fitCfgTools {
+  display:flex;
+  align-items:center;
+  flex:0 0 auto;
+  margin:0 0 0 10px;
+  padding:0 0 0 14px;
+  border-left:1px solid rgba(101, 223, 245, .13);
+}
+#fitCard .fitConfigBar .fitCfgTool,
+#fitCard .fitCfgTools .fitCfgTool {
+  width:auto !important;
+  min-height:30px !important;
+  padding:6px 10px !important;
+  font-size:11px !important;
+  letter-spacing:normal !important;
+  text-transform:none !important;
+  white-space:nowrap !important;
+  flex:0 0 auto !important;
+}
+#fitCard .fitCfgTool .fitToolShort,
+#fitCard .fitCfgTool .fitToolIcon { display:none; }
+#fitCard .fitCfgTool .fitToolIcon {
+  width:14px;
+  height:14px;
+  fill:none;
+  stroke:currentColor;
+  stroke-width:1.4;
+  stroke-linejoin:round;
+}
+/* Écran étroit (téléphone) : versions courtes, tout reste sur une ligne. */
+@media (max-width: 1180px) {
+  #fitCard .fitCfgTools { margin-left:6px; padding-left:8px; }
+  #fitCard .fitConfigBar .fitCfgTool,
+  #fitCard .fitCfgTools .fitCfgTool { padding:6px 8px !important; }
+  #fitCard .fitCfgTool .fitToolText { display:none; }
+  #fitCard .fitCfgTool .fitToolShort { display:inline; }
+  #fitCard .fitCfgTool .fitToolIcon { display:block; }
+}
 #fitCard .fitPetDesignPicker { position:relative; }
 #fitCard .fitPetDesignBtn,
 #fitCard .fitPetDesignList > button {
@@ -30596,4 +30635,476 @@ body #hangarOverlay .hangarStripCard select.hangarStripSelect {
 body #hangarOverlay .hangarStripCard select.hangarStripSelect option {
   color:#eaffff !important;
   background:#031421 !important;
+}
+
+/* Amis > Signaler : pseudo, motif, commentaire. */
+.friendReportForm {
+  display:grid;
+  gap:8px;
+  max-width:520px;
+}
+.friendReportForm input[type="text"],
+.friendReportForm select {
+  width:100%;
+}
+#friendsWindow .friendReportForm textarea {
+  width:100%;
+  min-height:64px;
+  padding:7px 10px;
+  box-sizing:border-box;
+  resize:vertical;
+  border:1px solid rgba(124,240,255,.3);
+  border-radius:8px;
+  background:#051521;
+  color:#eaffff;
+  font:600 12px ui-sans-serif,system-ui;
+}
+#friendsWindow .friendReportForm textarea:focus {
+  border-color:#7cf0ff;
+  outline:none;
+}
+.friendReportForm button[type="submit"] {
+  justify-self:start;
+}
+
+/* Guide des débutants (UI_TUTORIAL) : bandeau en haut, au centre. */
+.tutorialPanel {
+  position:fixed;
+  top:64px;
+  left:50%;
+  transform:translateX(-50%);
+  z-index:9000;
+  width:min(420px, 92vw);
+  box-sizing:border-box;
+  padding:12px 14px 12px;
+  border:1px solid rgba(101,223,245,.38);
+  border-radius:10px;
+  background:linear-gradient(160deg, rgba(11,28,40,.96), rgba(5,12,20,.96));
+  box-shadow:0 14px 40px rgba(0,0,0,.55), inset 0 0 0 1px rgba(172,241,255,.03);
+  color:#dff7ff;
+  font:600 12px ui-sans-serif,system-ui;
+  pointer-events:auto;
+  transition:border-color .25s, box-shadow .25s;
+}
+.tutorialPanel[hidden] { display:none; }
+.tutorialHead {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  margin-bottom:6px;
+}
+.tutorialKicker {
+  color:#65dff5;
+  font-size:10px;
+  font-weight:800;
+  letter-spacing:.7px;
+  text-transform:uppercase;
+}
+.tutorialCount {
+  color:rgba(204,228,241,.6);
+  font-size:10px;
+  font-weight:700;
+}
+.tutorialSkip {
+  margin-left:auto;
+  padding:2px 6px;
+  border:0;
+  background:transparent;
+  color:rgba(204,228,241,.6);
+  font:700 10px ui-sans-serif,system-ui;
+  text-decoration:underline;
+  cursor:pointer;
+}
+.tutorialSkip:hover { color:#eaffff; }
+.tutorialTitle {
+  color:#f2fdff;
+  font-size:15px;
+  font-weight:800;
+  margin-bottom:3px;
+}
+.tutorialText { line-height:1.45; color:#cfe9f4; }
+.tutorialHint {
+  margin-top:6px;
+  color:#f0d19b;
+  font-size:11px;
+  line-height:1.4;
+}
+.tutorialHint[hidden] { display:none; }
+.tutorialDots {
+  display:flex;
+  gap:5px;
+  margin-top:9px;
+}
+.tutorialDots i {
+  width:18px;
+  height:4px;
+  border-radius:2px;
+  background:rgba(124,240,255,.16);
+}
+.tutorialDots i.now { background:#65dff5; }
+.tutorialDots i.done { background:#4fd68a; }
+.tutorialPanel.tutorialDoneStep,
+.tutorialPanel.tutorialFinished {
+  border-color:rgba(79,214,138,.7);
+  box-shadow:0 14px 40px rgba(0,0,0,.55), 0 0 18px rgba(79,214,138,.22);
+}
+.tutorialPanel.tutorialDoneStep .tutorialTitle::after {
+  content:" ✓";
+  color:#4fd68a;
+}
+.tutorialClose {
+  margin-top:10px;
+  padding:6px 14px;
+  border:1px solid rgba(124,240,255,.5);
+  border-radius:7px;
+  background:linear-gradient(135deg,rgba(0,170,220,.5),rgba(0,90,125,.45));
+  color:#eaffff;
+  font:800 11px ui-sans-serif,system-ui;
+  cursor:pointer;
+}
+.tutorialClose[hidden] { display:none; }
+
+/* « Copier sur un vaisseau » : fenêtre au style des fenêtres de jeu (barre
+   de titre .gameWinBar, croix comme .gameWinMinBtn), menus comme
+   Paramètres > Général, bouton Copier comme le play du P.E.T. */
+#fitOverlay #fitCard #fitCopyOverlay .fitCopyWindow {
+  width:min(440px, calc(100vw - 40px)) !important;
+  box-sizing:border-box !important;
+  overflow:hidden !important;
+  display:grid !important;
+  border:1px solid rgba(124,240,255,.24) !important;
+  border-radius:8px !important;
+  /* Comme une fenêtre standard (.gameWindow, au premier plan). */
+  background:linear-gradient(135deg, rgba(10,18,36,.88), rgba(3,8,20,.80)) !important;
+  box-shadow:0 24px 60px rgba(0,0,0,.62), 0 0 38px rgba(0,217,255,.2), inset 0 0 0 1px rgba(255,255,255,.06) !important;
+  color:#eaffff !important;
+  transition:border-color .18s ease !important;
+}
+#fitOverlay #fitCard #fitCopyOverlay .fitCopyWindow:hover {
+  border-color:rgba(124,240,255,.42) !important;
+}
+#fitOverlay #fitCard #fitCopyOverlay .fitCopyBar {
+  box-sizing:border-box !important;
+  height:26px !important;
+  padding:0 0 0 8px !important;
+  display:flex !important;
+  align-items:center !important;
+  gap:8px !important;
+  border-bottom:1px solid rgba(124,240,255,.18) !important;
+  background:linear-gradient(90deg, rgba(0,217,255,.18), rgba(124,240,255,.05), rgba(255,255,255,.035)) !important;
+}
+#fitOverlay #fitCard #fitCopyOverlay .fitCopyBarIcon {
+  display:inline-flex !important;
+  filter:drop-shadow(0 0 8px rgba(0,217,255,.22)) !important;
+  cursor:pointer !important;
+}
+#fitOverlay #fitCard #fitCopyOverlay .fitCopyBarIcon svg {
+  width:15px !important;
+  height:15px !important;
+  fill:none !important;
+  stroke:rgba(232,244,255,.92) !important;
+  stroke-width:2 !important;
+  stroke-linecap:round !important;
+  stroke-linejoin:round !important;
+}
+#fitOverlay #fitCard #fitCopyOverlay .fitCopyBarTitle {
+  flex:1 !important;
+  min-width:0 !important;
+  color:rgba(232,244,255,.88) !important;
+  font:900 11px/1 ui-sans-serif,system-ui !important;
+  letter-spacing:.35px !important;
+  text-shadow:0 0 10px rgba(0,217,255,.20) !important;
+  white-space:nowrap !important;
+  overflow:hidden !important;
+  text-overflow:ellipsis !important;
+}
+#fitOverlay #fitCard #fitCopyOverlay .fitCopyClose {
+  width:26px !important;
+  height:26px !important;
+  min-width:26px !important;
+  min-height:26px !important;
+  margin:0 0 0 auto !important;
+  padding:0 !important;
+  display:grid !important;
+  place-items:center !important;
+  position:relative !important;
+  border:1px solid rgba(124,240,255,.38) !important;
+  border-radius:0 8px 0 0 !important;
+  background:linear-gradient(135deg,rgba(0,145,190,.38),rgba(0,70,100,.34)) !important;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.03) !important;
+  color:#eaffff !important;
+  font-size:0 !important;
+  cursor:pointer !important;
+  transform:none !important;
+  transition:none !important;
+}
+#fitOverlay #fitCard #fitCopyOverlay .fitCopyClose:hover {
+  border-color:rgba(124,240,255,.62) !important;
+  background:rgba(0,140,185,.3) !important;
+  box-shadow:0 0 16px rgba(0,217,255,.12) !important;
+}
+/* Même coin que le bouton Réduire des fenêtres (.gameWinMinBtn). */
+#fitOverlay #fitCard #fitCopyOverlay .fitCopyClose::before {
+  content:"" !important;
+  position:absolute !important;
+  left:4px !important;
+  top:4px !important;
+  width:9px !important;
+  height:9px !important;
+  border-top:2px solid #eaffff !important;
+  border-left:2px solid #eaffff !important;
+  border-radius:3px 0 0 0 !important;
+  filter:drop-shadow(0 0 4px rgba(0,217,255,.6)) !important;
+}
+#fitOverlay #fitCard #fitCopyOverlay .fitCopyBody {
+  padding:12px 14px 6px !important;
+  display:grid !important;
+  gap:8px !important;
+}
+#fitOverlay #fitCard #fitCopyOverlay .fitCopyInfo {
+  margin:0 0 4px !important;
+  color:#ffd45a !important;
+  font:650 11px/1.45 ui-sans-serif,system-ui !important;
+}
+#fitOverlay #fitCard #fitCopyOverlay .fitCopyRow {
+  min-height:30px !important;
+  padding:0 !important;
+  display:flex !important;
+  align-items:center !important;
+  justify-content:space-between !important;
+  gap:12px !important;
+  border:0 !important;
+  border-radius:0 !important;
+  background:transparent !important;
+}
+#fitOverlay #fitCard #fitCopyOverlay .fitCopyRow > span {
+  color:#effbff !important;
+  font:800 11px/1 ui-sans-serif,system-ui !important;
+  white-space:nowrap !important;
+}
+#fitOverlay #fitCard #fitCopyOverlay .fitCopyRow select {
+  min-width:0 !important;
+  width:220px !important;
+  max-width:62% !important;
+  height:26px !important;
+  padding:0 6px !important;
+  background:#051521 !important;
+  color:#effcff !important;
+  border:1px solid rgba(124,240,255,.38) !important;
+  border-radius:8px !important;
+  outline:none !important;
+  font:800 11px/1 ui-sans-serif,system-ui !important;
+  cursor:pointer !important;
+}
+#fitOverlay #fitCard #fitCopyOverlay .fitCopyRow select:focus {
+  border-color:rgba(124,240,255,.62) !important;
+}
+#fitOverlay #fitCard #fitCopyOverlay .fitCopyRow select option {
+  color:#effcff !important;
+  background:#051521 !important;
+}
+#fitOverlay #fitCard #fitCopyOverlay .fitCopyFoot {
+  padding:8px 14px 12px !important;
+  display:flex !important;
+  align-items:center !important;
+  justify-content:space-between !important;
+  gap:12px !important;
+}
+#fitOverlay #fitCard #fitCopyOverlay .fitCopySummary {
+  min-width:0 !important;
+  color:#9fd8e8 !important;
+  font:750 10px/1.3 ui-sans-serif,system-ui !important;
+  white-space:nowrap !important;
+  overflow:hidden !important;
+  text-overflow:ellipsis !important;
+}
+#fitOverlay #fitCard #fitCopyOverlay .fitCopyGo {
+  flex:0 0 auto !important;
+  width:auto !important;
+  min-width:96px !important;
+  height:30px !important;
+  min-height:30px !important;
+  padding:0 18px !important;
+  font:750 11px/1.2 ui-sans-serif,system-ui !important;
+  text-transform:none !important;
+  letter-spacing:normal !important;
+  display:grid !important;
+  place-items:center !important;
+  border-radius:8px !important;
+  border:1px solid rgba(124,240,255,.38) !important;
+  background:linear-gradient(135deg,rgba(0,145,190,.38),rgba(0,70,100,.34)) !important;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.03) !important;
+  color:#eaffff !important;
+  cursor:pointer !important;
+  transform:none !important;
+}
+#fitOverlay #fitCard #fitCopyOverlay .fitCopyGo:hover:not(:disabled) {
+  border-color:rgba(124,240,255,.62) !important;
+  background:rgba(0,140,185,.3) !important;
+  box-shadow:0 0 16px rgba(0,217,255,.12) !important;
+}
+
+/* ===================================================================
+   Style de bouton par défaut du jeu = bouton play du P.E.T (#petPlayBtn).
+   Variables : cyan par défaut ; variantes vert / rouge / or qui gardent
+   la couleur d'origine du bouton. Toute nouvelle famille de boutons se
+   branche ici (forme, police, survol, désactivé identiques).
+   =================================================================== */
+:root {
+  --uiBtn-radius:8px;
+  --uiBtn-font-family:ui-sans-serif,system-ui;
+  --uiBtn-inset:inset 0 0 0 1px rgba(255,255,255,.03);
+  --uiBtn-border:rgba(124,240,255,.38);
+  --uiBtn-bg:linear-gradient(135deg,rgba(0,145,190,.38),rgba(0,70,100,.34));
+  --uiBtn-color:#eaffff;
+  --uiBtn-hover-border:rgba(124,240,255,.62);
+  --uiBtn-hover-bg:rgba(0,140,185,.3);
+  --uiBtn-hover-glow:0 0 16px rgba(0,217,255,.12);
+}
+/* Variante verte (lancer, inviter, réparer, action principale). */
+html body .botPlayBtn:not(.running),
+html body :is(#clanWindow,#friendsWindow,#groupWindow) .wikiCard button.clanPrimary,
+html body #groupWindow .groupInviteRow button,
+html body .stationRepairBtn {
+  --uiBtn-border:rgba(80,255,145,.5);
+  --uiBtn-bg:linear-gradient(135deg,rgba(30,170,90,.42),rgba(10,80,50,.38));
+  --uiBtn-color:#eafff3;
+  --uiBtn-hover-border:rgba(80,255,145,.8);
+  --uiBtn-hover-bg:rgba(30,170,90,.34);
+  --uiBtn-hover-glow:0 0 16px rgba(80,255,145,.18);
+}
+/* Variante rouge (arrêter, supprimer, vendre, confirmer un retrait). */
+html body .botPlayBtn.running,
+html body :is(#clanWindow,#friendsWindow,#groupWindow) .wikiCard button.danger,
+html body .stationDeflectBtn.off,
+html body .skylabPopupBody button.warnBtn,
+html body :is(#settingsWindow,#titleWindow) .settingsDangerBtn,
+html body .tdmTab.tdmSellBtn,
+html body :is(#moduleWindow,#profileOverlay,#shopOverlay) .moduleHistoryRow .moduleHistorySellBtn,
+html body #moduleWindow button#btnSellRolledModule.primary,
+html body button#btnSellRolledModule.primary,
+html body :is(#groupWindow,body) #groupKickModeBtn.active,
+html body #hangarOverlay .hangarStripCard button:is(.hangarStripAll,.hangarStripRemove).armed,
+html body #fitOverlay #fitCard #fitBtnResetAll.armed {
+  --uiBtn-border:rgba(255,90,110,.55);
+  --uiBtn-bg:linear-gradient(135deg,rgba(190,35,55,.42),rgba(100,15,30,.38));
+  --uiBtn-color:#fff0f2;
+  --uiBtn-hover-border:rgba(255,90,110,.85);
+  --uiBtn-hover-bg:rgba(200,40,60,.34);
+  --uiBtn-hover-glow:0 0 16px rgba(255,90,110,.2);
+}
+/* Variante or (vendre contre crédits, ticket, saut par canal). */
+html body #fitOverlay #fitCard .fitSellButton,
+html body :is(#moduleWindow,#profileOverlay,#shopOverlay) .moduleHistoryRow .moduleHistoryTicketBtn,
+html body #starMapJumpBtn.channel {
+  --uiBtn-border:rgba(255,205,82,.55);
+  --uiBtn-bg:linear-gradient(135deg,rgba(200,140,20,.4),rgba(100,65,10,.36));
+  --uiBtn-color:#fff7e2;
+  --uiBtn-hover-border:rgba(255,205,82,.85);
+  --uiBtn-hover-bg:rgba(200,140,25,.32);
+  --uiBtn-hover-glow:0 0 16px rgba(255,200,80,.18);
+}
+/* Forme commune : bord, arrondi, dégradé, ombre, police. */
+html body .botPlayBtn,
+html body :is(#clanWindow,#friendsWindow,#groupWindow) .wikiCard button.clanPrimary,
+html body :is(#clanWindow,#friendsWindow,#groupWindow) .wikiCard button.danger,
+html body #groupWindow .groupInviteRow button,
+html body .stationRepairBtn,
+html body .stationDeflectBtn,
+html body .skylabPopupBody button.warnBtn,
+html body :is(#settingsWindow,#titleWindow) .settingsDangerBtn,
+html body .tdmTab.tdmSellBtn,
+html body :is(#moduleWindow,#profileOverlay,#shopOverlay) .moduleHistoryRow .moduleHistorySellBtn,
+html body :is(#moduleWindow,#profileOverlay,#shopOverlay) .moduleHistoryRow .moduleHistoryTicketBtn,
+html body #moduleWindow button#btnSellRolledModule.primary,
+html body button#btnSellRolledModule.primary,
+html body :is(#groupWindow,body) #groupKickModeBtn.active,
+html body #fitOverlay #fitCard .fitSellButton,
+html body #starMapJumpBtn,
+html body #settingsWindow .settingsZoomBtn,
+html body #hangarOverlay .hangarStripCard button:is(.hangarStripAll,.hangarStripRemove),
+html body #hangarOverlay button.hangarCardPhotoBadge,
+html body #fitOverlay #fitCard #fitBtnResetAll.armed,
+html body .tutorialPanel .tutorialSkip,
+html body .tutorialPanel .tutorialClose,
+html body .bootyKeysHelp,
+html body .ggFrenzyHelp,
+html body .ggRewardsHelp,
+html body .ggPreviewTop .ggRewardsHelp {
+  border:1px solid var(--uiBtn-border) !important;
+  border-radius:var(--uiBtn-radius) !important;
+  background:var(--uiBtn-bg) !important;
+  box-shadow:var(--uiBtn-inset) !important;
+  color:var(--uiBtn-color) !important;
+  font-family:var(--uiBtn-font-family) !important;
+  font-weight:750 !important;
+  text-transform:none !important;
+  letter-spacing:normal !important;
+  text-shadow:none !important;
+  cursor:pointer !important;
+}
+/* Boutons à texte : même taille de texte que le style de référence. */
+html body :is(#clanWindow,#friendsWindow,#groupWindow) .wikiCard button.clanPrimary,
+html body :is(#clanWindow,#friendsWindow,#groupWindow) .wikiCard button.danger,
+html body #groupWindow .groupInviteRow button,
+html body .stationRepairBtn,
+html body .stationDeflectBtn,
+html body .skylabPopupBody button.warnBtn,
+html body :is(#settingsWindow,#titleWindow) .settingsDangerBtn,
+html body .tdmTab.tdmSellBtn,
+html body :is(#moduleWindow,#profileOverlay,#shopOverlay) .moduleHistoryRow .moduleHistorySellBtn,
+html body :is(#moduleWindow,#profileOverlay,#shopOverlay) .moduleHistoryRow .moduleHistoryTicketBtn,
+html body #moduleWindow button#btnSellRolledModule.primary,
+html body button#btnSellRolledModule.primary,
+html body #fitOverlay #fitCard .fitSellButton,
+html body #starMapJumpBtn,
+html body #hangarOverlay .hangarStripCard button:is(.hangarStripAll,.hangarStripRemove),
+html body .tutorialPanel .tutorialSkip,
+html body .tutorialPanel .tutorialClose {
+  font-size:11px !important;
+  line-height:1.2 !important;
+}
+/* Ronds d'aide « ? » : restent ronds. */
+html body .bootyKeysHelp,
+html body .ggFrenzyHelp,
+html body .ggRewardsHelp,
+html body .ggPreviewTop .ggRewardsHelp {
+  border-radius:50% !important;
+}
+/* Survol commun. */
+html body .botPlayBtn:hover:not(:disabled),
+html body :is(#clanWindow,#friendsWindow,#groupWindow) .wikiCard button.clanPrimary:hover:not(:disabled),
+html body :is(#clanWindow,#friendsWindow,#groupWindow) .wikiCard button.danger:hover:not(:disabled),
+html body #groupWindow .groupInviteRow button:hover:not(:disabled),
+html body .stationRepairBtn:hover:not(:disabled),
+html body .stationDeflectBtn:hover:not(:disabled),
+html body .skylabPopupBody button.warnBtn:hover:not(:disabled),
+html body :is(#settingsWindow,#titleWindow) .settingsDangerBtn:hover:not(:disabled),
+html body .tdmTab.tdmSellBtn:hover:not(:disabled),
+html body :is(#moduleWindow,#profileOverlay,#shopOverlay) .moduleHistoryRow .moduleHistorySellBtn:hover:not(:disabled),
+html body :is(#moduleWindow,#profileOverlay,#shopOverlay) .moduleHistoryRow .moduleHistoryTicketBtn:hover:not(:disabled),
+html body #moduleWindow button#btnSellRolledModule.primary:hover:not(:disabled),
+html body button#btnSellRolledModule.primary:hover:not(:disabled),
+html body #fitOverlay #fitCard .fitSellButton:hover:not(:disabled),
+html body #starMapJumpBtn:hover:not(:disabled),
+html body #settingsWindow .settingsZoomBtn:hover:not(:disabled),
+html body #hangarOverlay .hangarStripCard button:is(.hangarStripAll,.hangarStripRemove):hover:not(:disabled),
+html body #hangarOverlay button.hangarCardPhotoBadge:hover:not(:disabled),
+html body #fitOverlay #fitCard #fitBtnResetAll.armed:hover:not(:disabled),
+html body .tutorialPanel .tutorialSkip:hover,
+html body .tutorialPanel .tutorialClose:hover,
+html body .bootyKeysHelp:hover,
+html body .bootyKeysHelp[aria-expanded="true"],
+html body .ggFrenzyHelp:hover,
+html body .ggFrenzyHelp[aria-expanded="true"],
+html body .ggRewardsHelp:hover,
+html body .ggRewardsHelp[aria-expanded="true"] {
+  border-color:var(--uiBtn-hover-border) !important;
+  background:var(--uiBtn-hover-bg) !important;
+  box-shadow:var(--uiBtn-hover-glow) !important;
+}
+/* « Passer le guide » : petit bouton au lieu d'un lien souligné. */
+html body .tutorialPanel .tutorialSkip {
+  padding:3px 10px !important;
+  text-decoration:none !important;
 }

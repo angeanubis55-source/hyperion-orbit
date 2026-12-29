@@ -416,6 +416,7 @@
               <button id="btnResetWindows" class="settingsResetBtn" type="button">Réinitialiser les fenêtres</button>
               <button id="btnResetDock" class="settingsResetBtn" type="button">Réinitialiser le dock</button>
               <button id="btnResetPhoneJoysticks" class="settingsResetBtn phoneOnlySettingsBtn" type="button">Réinitialiser les contrôles</button>
+              <button id="btnRestartTutorial" class="settingsResetBtn" type="button">Revoir le guide du débutant</button>
               <button id="btnResetAllSettings" class="settingsResetBtn settingsDangerBtn" type="button">Restaurer tous les paramètres</button>
             </article>
             <article class="settingsCard">
@@ -1306,6 +1307,7 @@
         <nav class="wikiTabs friendsTabs" aria-label="Amis">
           <button class="wikiTab active" type="button" data-friends-tab="friends"><span>Amis</span><i id="friendsRequestBadge" class="wikiHits"></i></button>
           <button class="wikiTab" type="button" data-friends-tab="blocked"><span>Bloqués</span></button>
+          <button class="wikiTab" type="button" data-friends-tab="report"><span>Signaler</span></button>
         </nav>
         <div class="wikiPages clanPages">
           <div id="friendsStatus" class="clanStatus" role="status" hidden></div>
@@ -1329,6 +1331,26 @@
               </form>
               <div id="friendsBlocked"><div class="clanEmpty">Aucun pilote bloqué.</div></div>
               <p class="wikiNote">Un pilote bloqué ne peut plus t'envoyer de demande d'ami, de message privé ni d'invitation de groupe. Il n'est pas prévenu.</p>
+            </section>
+          </div>
+
+          <div class="wikiPage" data-friends-pane="report">
+            <section class="wikiCard wikiSpan">
+              <form id="friendReportForm" class="friendReportForm" autocomplete="off">
+                <input id="friendReportPseudo" type="text" placeholder="Pseudo du pilote…" maxlength="20" autocomplete="off" />
+                <select id="friendReportReason">
+                  <option value="">Motif du signalement…</option>
+                  <option value="insult">Insultes / harcèlement</option>
+                  <option value="cheat">Triche</option>
+                  <option value="bug">Abus de bug</option>
+                  <option value="scam">Arnaque</option>
+                  <option value="name">Pseudo inapproprié</option>
+                  <option value="other">Autre</option>
+                </select>
+                <textarea id="friendReportNote" rows="3" maxlength="300" placeholder="Ce qui s'est passé (facultatif)…"></textarea>
+                <button class="danger" type="submit">Envoyer le signalement</button>
+              </form>
+              <p class="wikiNote">Chaque signalement est examiné par l'équipe, avec la carte et les derniers messages du pilote dans le tchat. Le pilote n'est pas prévenu.</p>
             </section>
           </div>
         </div>

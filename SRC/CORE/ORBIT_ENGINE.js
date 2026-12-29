@@ -252,6 +252,7 @@ import { updateTargetHud } from "../../UI/UI_TARGET.js";
 import { initChatUI } from "../../UI/UI_CHAT.js";
 import { initGroupUI } from "../../UI/UI_GROUP.js";
 import { initFriendsUI } from "../../UI/UI_FRIENDS.js";
+import { initTutorialUI } from "../../UI/UI_TUTORIAL.js";
 import { initClanUI } from "../../UI/UI_CLAN.js";
 import { initAdventCalendar, adventOnGameStart } from "../../UI/UI_ADVENT.js";
 import { initRankingsUI } from "../../UI/UI_RANKINGS.js";
@@ -12441,6 +12442,7 @@ initChatUI();
 initGroupUI();
 initFriendsUI();
 initClanUI();
+try { initTutorialUI(); } catch {}
 // Calendrier de l'Avent (1-24 déc.) par-dessus l'écran de chargement.
 try { initAdventCalendar(); } catch {}
 initRankingsUI();
@@ -23395,7 +23397,14 @@ function questObjectivesDoneCount(quest) {
   try { return getQuestObjectives(quest).filter((o) => Number(progress[o.id] || 0) >= o.amount).length; } catch { return 0; }
 }
 
+// Guide des débutants (UI_TUTORIAL) : boîtes ramassées, NPC détruits et
+// ventes au comptoir depuis le lancement.
+const tutorialEvents = { collect: 0, kill: 0, sold: 0 };
 function advanceQuestProgress(kind, type, amount = 1, context = null) {
+  try {
+    if (kind === "collect") tutorialEvents.collect += Math.max(1, Math.floor(Number(amount) || 1));
+    else if (kind === "kill") tutorialEvents.kill += 1;
+  } catch {}
   const doneBefore = {};
   try {
     for (const id of Object.keys(questState?.active || {})) {
@@ -51744,6 +51753,7 @@ ui.oreTradeWindow?.addEventListener("click", async (event) => {
   const traBonus = traWindowActive() ? getPetTradeBonusPct(petTrader.level) : 0;
   const result = await sellCurrentUserOreOnline(button.dataset.oreSell, traBonus > 0);
   if (!result.ok) return;
+  tutorialEvents.sold += 1;
   account.user = result.user;
   player.credits = result.user.credits;
   if (shouldRefreshWindow("shopWindow")) setHudText(ui.shopCredits, formatInteger(player.credits));
@@ -62609,6 +62619,31 @@ window.GivesDrones = GivesDrones;
 
 window.__ORBIT_ENGINE__ = {
   GivesDrones,
+  // Guide des débutants (UI_TUTORIAL) : lecture seule.
+  getTutorialState() {
+    let target = null;
+    try { target = Target.get(); } catch {}
+    let inBase = false;
+    try { inBase = playerIsInBaseZone(); } catch {}
+    let ores = 0;
+    try { for (const id of Object.keys(ORE_SELL_PRICES)) ores += Math.max(0, Math.floor(Number(account.user?.inventory?.resources?.[id]) || 0)); } catch {}
+    return {
+      started: started === true,
+      dead: player.dead === true,
+      bot: Bot.active === true,
+      map: String(window.__CURRENT_MAP_ID__ || ""),
+      x: Number(player.x) || 0,
+      y: Number(player.y) || 0,
+      npcTarget: !!(target && String(target.type || "").startsWith("npc_")),
+      attacking: attackActive === true,
+      inBase,
+      ores,
+      collect: tutorialEvents.collect,
+      kill: tutorialEvents.kill,
+      sold: tutorialEvents.sold,
+      phone: GAME_SETTINGS.phoneMode === true,
+    };
+  },
   switchMap: switchMapConfig,
   getHangarAccess,
   markHangarChanged,

@@ -5030,7 +5030,6 @@ function buildFitWindow() {
   card.id = "fitCard";
   card.className = "fitWindow";
   card.innerHTML = `
-    <div id="fitErr" class="fitError" role="status"></div>
 
     <div class="fitWorkspace">
       <aside class="fitShipPane">
@@ -5045,6 +5044,13 @@ function buildFitWindow() {
             <button class="fitCfgBtn" data-cfg="1" type="button">1</button>
             <button class="fitCfgBtn" data-cfg="2" type="button">2</button>
           </div>
+          <button id="fitBtnCopyConfig" class="secondary fitCfgTool" type="button" title="Copie la config affichée (vaisseau, drones, P.E.T) dans l'autre config de ce vaisseau"><span class="fitToolText">Copier en config 2</span><span class="fitToolShort">→2</span></button>
+        </div>
+        <div class="fitCfgTools">
+          <button id="fitBtnCopyShip" class="secondary fitCfgTool" type="button" title="Copie la config affichée sur un autre vaisseau"><span class="fitToolText">Copier sur un vaisseau</span><svg class="fitToolIcon" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="4.5" width="8" height="10" rx="1.5"/><path d="M6.5 4.5V2.5a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-4"/></svg></button>
+        </div>
+        <div class="fitCfgTools">
+          <button id="fitBtnFillBest" class="secondary fitCfgTool" type="button" title="Remplit les emplacements vides et remplace les objets moins bons par les meilleurs de l'inventaire"><span class="fitToolText">Remplir au mieux</span><svg class="fitToolIcon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5l1.9 4 4.4.5-3.3 3 .9 4.3L8 11.1l-3.9 2.2.9-4.3-3.3-3 4.4-.5z"/></svg></button>
         </div>
         <div id="fitPetDesignBar" class="fitPetDesignBar" hidden></div>
         <div class="fitWindowActions">
@@ -5104,6 +5110,24 @@ function buildFitWindow() {
       </aside>
     </div>
 
+    <div id="fitCopyOverlay" class="fitPresetOverlay">
+      <div class="fitCopyWindow" role="dialog" aria-labelledby="fitCopyTitle">
+        <div class="fitCopyBar">
+          <span class="fitCopyBarIcon" title="Fermer"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></span>
+          <span id="fitCopyTitle" class="fitCopyBarTitle">Copier sur un vaisseau</span>
+          <button id="fitCopyClose" class="fitCopyClose" type="button" title="Réduire" aria-label="Réduire"></button>
+        </div>
+        <div class="fitCopyBody">
+          <p id="fitCopyShipInfo" class="fitCopyInfo">Copie la config affichée : vaisseau, drones, P.E.T et cosmétiques. L'équipement de la config choisie est remplacé.</p>
+          <label class="fitCopyRow" for="fitCopyShipSelect"><span>Vaisseau</span><select id="fitCopyShipSelect"></select></label>
+          <label class="fitCopyRow" for="fitCopyCfgSelect"><span>Configuration</span><select id="fitCopyCfgSelect"><option value="1">Config 1</option><option value="2">Config 2</option><option value="both">Les 2 configs</option></select></label>
+        </div>
+        <div class="fitCopyFoot">
+          <span id="fitCopySummary" class="fitCopySummary"></span>
+          <button id="fitBtnCopyShipGo" class="fitCopyGo" type="button">Copier</button>
+        </div>
+      </div>
+    </div>
     <div id="presetOverlay" class="fitPresetOverlay">
       <div class="fitPresetWindow">
         <header>
@@ -6591,16 +6615,20 @@ function equipSelectedInventoryItems(preferredSlotType = null) {
   return added;
 }
 
+// Messages de la fenêtre Équipement : plus de bandeau dans la fenêtre, ils
+// passent par les notifications du jeu (lignes en haut de l'écran + journal),
+// comme « Vous avez reçu X crédits ». Texte vide = rien à afficher.
+let lastFitError = { text: "", at: 0 };
 function showFitError(text) {
-  const el = document.getElementById("fitErr");
-  if (!el) return;
-  if (!text) {
-    el.style.display = "none";
-    el.textContent = "";
-    return;
-  }
-  el.style.display = "block";
-  el.textContent = text;
+  const message = String(text ?? "").trim();
+  if (!message) return;
+  // Même message répété aussitôt (glisser, double-clic) : une seule ligne.
+  const now = Date.now();
+  if (message === lastFitError.text && now - lastFitError.at < 1500) return;
+  lastFitError = { text: message, at: now };
+  const engine = window.__ORBIT_ENGINE__;
+  if (engine?.showNotification) { engine.showNotification(message, 2, "error"); return; }
+  setMsg(message, false);
 }
 
 function computeUsage(draft) {
@@ -6786,6 +6814,276 @@ function resetAllSlots() {
   renderDroneEquipment(user);
   if (user?.pet?.owned === true) renderPetEquipment(user);
   renderInventoryPalette();
+}
+
+// -------------------- Copier / Remplir --------------------
+function refreshFitCopyConfigLabel() {
+  const btn = document.getElementById("fitBtnCopyConfig");
+  if (!btn) return;
+  const other = fitState.configNo === 2 ? 1 : 2;
+  const text = btn.querySelector(".fitToolText");
+  const short = btn.querySelector(".fitToolShort");
+  if (text) text.textContent = `Copier en config ${other}`;
+  if (short) short.textContent = `→${other}`;
+  btn.setAttribute("aria-label", `Copier en config ${other}`);
+}
+
+// Config affichée -> l'autre config du même vaisseau (vaisseau, drones,
+// P.E.T, cosmétiques). Brouillon mis de côté, enregistré par Sauvegarder
+// comme un preset. Les objets servent dans les deux configs à la fois.
+function copyFitToOtherConfig() {
+  if (!fitState?.draft || fitState.hangarId == null) return;
+  if (shipEditLocked()) return showFitError("Hors base : le vaisseau ne peut pas être modifié.");
+  const from = fitState.configNo === 2 ? 2 : 1;
+  const to = from === 2 ? 1 : 2;
+  const src = presetConfigSnapshot(from);
+  const built = src ? buildFitDraftsFor(fitState.hangarId, to, src) : null;
+  if (!built) return showFitError("Copie impossible.");
+  fitState.stash ??= {};
+  fitState.stash[to] = built;
+  const fromCos = ensureCosmeticDrafts(fitState.hangarId, from);
+  const toCos = ensureCosmeticDrafts(fitState.hangarId, to);
+  for (const droneId of Object.keys(toCos)) toCos[droneId] = fromCos[droneId] || null;
+  showFitError("");
+  setMsg(`Config ${from} copiée dans la config ${to} : Sauvegarde pour l'appliquer.`, true);
+}
+
+function openFitCopyShip() {
+  const overlay = document.getElementById("fitCopyOverlay");
+  const sel = document.getElementById("fitCopyShipSelect");
+  if (!overlay || !sel) return;
+  user = getCurrentUserFull() || user;
+  const hangars = Array.isArray(user?.hangars) ? user.hangars : [];
+  const others = hangars.filter((h) => h && h.id !== fitState.hangarId);
+  if (!others.length) return showFitError("Aucun autre vaisseau dans tes hangars.");
+  sel.innerHTML = others.map((h) => `<option value="${escapeHtml(String(h.id))}">${escapeHtml(hangarStripLabel(hangars, h))}</option>`).join("");
+  const cfgSel = document.getElementById("fitCopyCfgSelect");
+  if (cfgSel) cfgSel.value = String(fitState.configNo === 2 ? 2 : 1);
+  refreshFitCopyShipText();
+  showFitError("");
+  overlay.style.display = "grid";
+}
+
+// Texte d'aide et résumé (pied de fenêtre) selon le vaisseau et la config.
+function refreshFitCopyShipText() {
+  const sel = document.getElementById("fitCopyShipSelect");
+  const cfg = String(document.getElementById("fitCopyCfgSelect")?.value || "1");
+  const ship = sel?.selectedOptions?.[0]?.textContent || "";
+  const info = document.getElementById("fitCopyShipInfo");
+  if (info) info.textContent = cfg === "both"
+    ? "Copie les configs 1 et 2 de ce vaisseau : vaisseau, drones, P.E.T et cosmétiques. L'équipement des 2 configs est remplacé."
+    : `Copie la config ${fitState.configNo} affichée : vaisseau, drones, P.E.T et cosmétiques. L'équipement de la config choisie est remplacé.`;
+  const summary = document.getElementById("fitCopySummary");
+  if (summary) summary.textContent = !ship ? "" : cfg === "both"
+    ? `Configs 1 et 2 → ${ship}`
+    : `Config ${fitState.configNo} → ${ship} (config ${cfg})`;
+}
+
+// Config affichée (brouillon compris) -> config cfg d'un autre vaisseau,
+// enregistrée tout de suite (base requise). Emplacements en trop et modules
+// d'une autre famille de vaisseau : non copiés.
+function copyFitToShip(targetId, cfg) {
+  const both = String(cfg) === "both";
+  const pairs = both ? [[1, 1], [2, 2]] : [[fitState.configNo, Number(cfg) === 2 ? 2 : 1]];
+  let lost = 0, label = "";
+  for (const [from, to] of pairs) {
+    const res = copyFitConfigToShip(targetId, from, to);
+    if (!res) return false;
+    lost += res.lost;
+    label = res.label;
+  }
+  showFitError("");
+  const tail = lost ? ` ${lost} objet(s) non copié(s) : emplacements en moins ou module d'un autre vaisseau.` : "";
+  setMsg((both ? `Configs 1 et 2 copiées sur ${label}.` : `Config ${pairs[0][0]} copiée sur ${label} (config ${pairs[0][1]}).`) + tail, true);
+  try { renderHangars(user); } catch {}
+  return true;
+}
+
+// Config fromCfg de ce vaisseau -> config cfg du vaisseau targetId.
+function copyFitConfigToShip(targetId, fromCfg, cfg) {
+  const access = getHangarActionAccess("equip");
+  if (!access?.ok) return showFitError(access?.error || "Hors base."), false;
+  user = getCurrentUserFull() || user;
+  const hangars = Array.isArray(user?.hangars) ? user.hangars : [];
+  const target = hangars.find((h) => h && String(h.id) === String(targetId) && h.id !== fitState.hangarId);
+  if (!target) return showFitError("Choisis un vaisseau."), false;
+  const src = presetConfigSnapshot(fromCfg);
+  if (!src) return showFitError("Copie impossible."), false;
+  const countShip = (d) => ["lasers", "gens", "extras", "particle", "shipMods"].reduce((n, g) => n + (d?.[g] || []).filter(Boolean).length, 0);
+  const before = countShip(src.ship);
+  const family = getShipModuleFamilyId(target.shipId);
+  const mods = Array.isArray(user?.inventory?.shipModules) ? user.inventory.shipModules : [];
+  src.ship.shipMods = (src.ship.shipMods || []).map((id) => {
+    const mod = id ? mods.find((m) => m?.id === id) : null;
+    return mod && moduleFamilyId(mod) === family ? id : null;
+  });
+  const built = buildFitDraftsFor(target.id, cfg, src);
+  if (!built) return showFitError("Copie impossible."), false;
+  const lost = Math.max(0, before - countShip(built.draft));
+  const out = saveHangarLoadout(target.id, {
+    ship: built.draft,
+    drones: built.droneDrafts || {},
+    pet: user?.pet?.owned === true ? { ...built.petDraft, design: built.petDesign ?? null } : null,
+  }, cfg);
+  if (!out?.ok) return showFitError(out?.error || "Copie impossible."), false;
+  // Cosmétiques des drones : retirés d'abord, puis posés (comme Sauvegarder).
+  const fromCos = ensureCosmeticDrafts(fitState.hangarId, fromCfg);
+  const fresh = getCurrentUserFull();
+  const changed = (fresh?.drones?.items || []).filter((d) => storedDroneCosmetic(d, target.id, cfg) !== (fromCos[d.id] || null));
+  for (const drone of changed) {
+    if (!storedDroneCosmetic(drone, target.id, cfg)) continue;
+    const res = saveCurrentUserDroneCosmetic(drone.id, null, target.id, cfg);
+    if (!res?.ok) return showFitError(res?.error || "Copie impossible."), false;
+  }
+  for (const drone of changed) {
+    if (!fromCos[drone.id]) continue;
+    const res = saveCurrentUserDroneCosmetic(drone.id, fromCos[drone.id], target.id, cfg);
+    if (!res?.ok) return showFitError(res?.error || "Copie impossible."), false;
+  }
+  user = getCurrentUserFull() || user;
+  const label = hangarStripLabel(user?.hangars || hangars, (user?.hangars || hangars).find((h) => h.id === target.id) || target);
+  return { lost, label };
+}
+
+// Valeur d'un objet pour « Remplir au mieux » (niveau d'amélioration compris).
+function fitFillScore(itemId) {
+  const it = findCatalogItem(itemId);
+  const m = it?.module;
+  if (!m) return 0;
+  const up = 1 + upgradeBonusPct(itemUpgradeLevel(itemId)) / 100;
+  if (m.type === "laser") {
+    // Moyenne contre les NPC et contre les joueurs (le LF-3 ne passe pas
+    // devant le LF-4 pour 1 point contre les NPC).
+    const base = Number(m.damage) || 0;
+    const vsNpc = m.vsLabel === "NPC" && Number(m.vsMult) > 0 ? base * Number(m.vsMult) : base;
+    const vsPlayer = Number(m.playerDamage) > 0 ? Number(m.playerDamage) : base;
+    return ((vsNpc + vsPlayer) / 2) * up;
+  }
+  if (m.type === "shield") return (Number(m.bonusShield) || 0) * up + (Number(m.absorbPct) || 0) / 100;
+  if (m.type === "speed") return (Number(m.bonusSpeed) || 0) * up;
+  return 0;
+}
+
+// Remplit les emplacements vides de la config affichée avec les meilleurs
+// objets encore libres de l'inventaire, et remplace un objet posé par un
+// objet libre strictement meilleur du même type (ex. même laser d'un niveau
+// plus élevé ; générateur : bouclier reste bouclier, vitesse reste vitesse) :
+// lasers les plus forts (moyenne NPC /
+// joueurs), générateurs moitié vitesse / moitié bouclier, drones (lasers, ou
+// boucliers pour un drone qui en porte déjà), P.E.T (lasers, boucliers).
+// Extras, canons à particules, modules, gears et protocoles : non touchés.
+// Hors base, le vaisseau n'est pas touché (drones et P.E.T oui).
+function fillFitBest() {
+  if (!fitState?.draft || fitState.hangarId == null) return;
+  user = getCurrentUserFull() || user;
+  const usage = computeUsage(fitState.draft);
+  const free = new Map();
+  for (const [id, n] of Object.entries(user?.inventory?.counts || {})) {
+    if (!findCatalogItem(id)?.module) continue;
+    const left = (Number(n) || 0) - (usage[id] || 0);
+    if (left > 0) free.set(id, left);
+  }
+  const take = (accept) => {
+    let best = null, bestScore = -1;
+    for (const [id, left] of free) {
+      if (left <= 0) continue;
+      const it = findCatalogItem(id);
+      if (!accept(it, id)) continue;
+      const s = fitFillScore(id);
+      if (s > bestScore) { best = id; bestScore = s; }
+    }
+    if (best) free.set(best, free.get(best) - 1);
+    return best;
+  };
+  const type = (it) => it?.module?.type;
+  // Case déjà occupée : remplacée seulement par un objet libre strictement
+  // meilleur (même type ; niveau d'amélioration compris). L'ancien objet
+  // retourne dans l'inventaire et peut servir aux cases suivantes.
+  let upgraded = 0;
+  const improve = (current, accept) => {
+    const curScore = fitFillScore(current);
+    let best = null, bestScore = curScore + 1e-9;
+    for (const [id, left] of free) {
+      if (left <= 0 || id === current) continue;
+      const it = findCatalogItem(id);
+      if (!accept(it, id)) continue;
+      const s = fitFillScore(id);
+      if (s > bestScore) { best = id; bestScore = s; }
+    }
+    if (!best) return current;
+    free.set(best, free.get(best) - 1);
+    free.set(current, (free.get(current) || 0) + 1);
+    upgraded++;
+    return best;
+  };
+  const sameType = (current, accept) => (it, key) => type(it) === type(findCatalogItem(current)) && accept(it, key);
+  const shipLaser = (it) => type(it) === "laser" && !it.petOnly;
+  const shipShield = (it) => type(it) === "shield" && !it.petOnly;
+  const shipSpeed = (it) => type(it) === "speed" && !it.petOnly;
+  let filled = 0;
+  const shipLocked = shipEditLocked();
+  if (!shipLocked) {
+    const d = fitState.draft;
+    // Cases vides d'abord, puis amélioration des cases déjà occupées
+    // (sinon un objet retiré serait aussitôt reposé dans une case vide).
+    const wasLaser = (d.lasers || []).map(Boolean);
+    d.lasers = (d.lasers || []).map((id) => { if (id) return id; const got = take(shipLaser); if (got) filled++; return got; });
+    d.lasers = d.lasers.map((id, i) => (id && wasLaser[i] ? improve(id, shipLaser) : id));
+    const wasGen = (d.gens || []).map(Boolean);
+    let speeds = (d.gens || []).filter((id) => id && type(findCatalogItem(id)) === "speed").length;
+    let shields = (d.gens || []).filter((id) => id && type(findCatalogItem(id)) === "shield").length;
+    d.gens = (d.gens || []).map((id) => {
+      if (id) return id;
+      const wantShield = shields <= speeds;
+      const got = take(wantShield ? shipShield : shipSpeed) || take(wantShield ? shipSpeed : shipShield);
+      if (!got) return null;
+      if (type(findCatalogItem(got)) === "shield") shields++; else speeds++;
+      filled++;
+      return got;
+    });
+    d.gens = d.gens.map((id, i) => (id && wasGen[i] ? improve(id, sameType(id, (it) => !it.petOnly)) : id));
+  }
+  for (const drone of user?.drones?.items || []) {
+    const cur = fitState.droneDrafts?.[drone.id];
+    if (!cur || !Array.isArray(cur.equipment)) continue;
+    const held = cur.equipment.filter(Boolean).map((id) => type(findCatalogItem(id)));
+    const want = held.includes("shield") && !held.includes("laser") ? "shield" : "laser";
+    const was = cur.equipment.map(Boolean);
+    cur.equipment = cur.equipment.map((id) => {
+      if (id) return id;
+      const got = take((it, key) => droneItemPlaceable(key) && type(it) === want);
+      if (got) filled++;
+      return got;
+    });
+    cur.equipment = cur.equipment.map((id, i) => (id && was[i] ? improve(id, sameType(id, (it, key) => droneItemPlaceable(key))) : id));
+  }
+  if (user?.pet?.owned === true && fitState.petDraft) {
+    const p = fitState.petDraft;
+    const petLaser = (it) => type(it) === "laser" && it.noPet !== true;
+    const wasPl = (p.lasers || []).map(Boolean), wasPg = (p.generators || []).map(Boolean);
+    p.lasers = (p.lasers || []).map((id) => { if (id) return id; const got = take((it) => type(it) === "laser" && it.noPet !== true); if (got) filled++; return got; });
+    p.generators = (p.generators || []).map((id) => { if (id) return id; const got = take((it) => type(it) === "shield"); if (got) filled++; return got; });
+    p.lasers = p.lasers.map((id, i) => (id && wasPl[i] ? improve(id, petLaser) : id));
+    p.generators = p.generators.map((id, i) => (id && wasPg[i] ? improve(id, sameType(id, () => true)) : id));
+  }
+  compactCurrentFit();
+  compactAllDroneDrafts();
+  compactCurrentPetDraft();
+  fitState.used = computeUsage(fitState.draft);
+  clearFitSelection();
+  showFitError(shipLocked ? "Hors base : le vaisseau ne peut pas être modifié (drones et P.E.T remplis)." : "");
+  renderSlots();
+  renderShipModulesList();
+  try { renderDroneEquipment(user); } catch {}
+  if (user?.pet?.owned === true) { try { renderPetEquipment(user); } catch {} }
+  renderInventoryPalette();
+  setMsg(filled && upgraded
+    ? `${filled} emplacement(s) rempli(s) et ${upgraded} objet(s) remplacé(s) par un meilleur : vérifie puis Sauvegarde.`
+    : filled
+      ? `${filled} emplacement(s) rempli(s) : vérifie puis Sauvegarde.`
+      : upgraded
+        ? `${upgraded} objet(s) remplacé(s) par un meilleur : vérifie puis Sauvegarde.`
+        : "Rien à améliorer : aucun meilleur objet libre dans l'inventaire.", filled + upgraded > 0);
 }
 
 // -------------------- Inventory Palette --------------------
@@ -7650,6 +7948,7 @@ function setFitModalConfig(configNo) {
   document.querySelectorAll(".fitCfgBtn").forEach((b) => {
     b.classList.toggle("active", Number(b.dataset.cfg) === fitState.configNo);
   });
+  refreshFitCopyConfigLabel();
 
   renderSlots();
   renderInventoryPalette();
@@ -7886,7 +8185,50 @@ cfgBar.querySelectorAll(".fitCfgBtn").forEach((b) => {
     };
   }
 
-  document.querySelectorAll("#fitBtnResetAll").forEach((btn) => { btn.onclick = () => resetAllSlots(); });
+  // Deuxième clic pour confirmer (comme « Tout retirer » du hangar).
+  document.querySelectorAll("#fitBtnResetAll").forEach((btn) => {
+    const disarm = () => {
+      clearTimeout(btn._armTimer);
+      if (!btn.classList.contains("armed")) return;
+      btn.classList.remove("armed");
+      btn.textContent = btn.dataset.label || "Tout retirer";
+    };
+    disarm();
+    btn.onclick = () => {
+      if (btn.classList.contains("armed")) { disarm(); resetAllSlots(); return; }
+      btn.dataset.label = btn.textContent;
+      btn.classList.add("armed");
+      btn.textContent = "Confirmer ?";
+      btn._armTimer = setTimeout(disarm, 3000);
+    };
+  });
+  refreshFitCopyConfigLabel();
+  const btnCopyConfig = document.getElementById("fitBtnCopyConfig");
+  if (btnCopyConfig) btnCopyConfig.onclick = () => copyFitToOtherConfig();
+  const btnFillBest = document.getElementById("fitBtnFillBest");
+  if (btnFillBest) btnFillBest.onclick = () => fillFitBest();
+  const copyOverlay = document.getElementById("fitCopyOverlay");
+  const btnCopyShip = document.getElementById("fitBtnCopyShip");
+  if (btnCopyShip) btnCopyShip.onclick = () => openFitCopyShip();
+  const btnCopyClose = document.getElementById("fitCopyClose");
+  if (btnCopyClose && copyOverlay) btnCopyClose.onclick = () => { copyOverlay.style.display = "none"; };
+  // Comme une fenêtre classique : cliquer sur l'icône de la barre ferme aussi.
+  const copyIcon = copyOverlay?.querySelector(".fitCopyBarIcon");
+  if (copyIcon) copyIcon.onclick = () => { copyOverlay.style.display = "none"; };
+  if (copyOverlay) copyOverlay.onclick = (e) => { if (e.target === copyOverlay) copyOverlay.style.display = "none"; };
+  const btnCopyShipGo = document.getElementById("fitBtnCopyShipGo");
+  if (btnCopyShipGo) {
+    btnCopyShipGo.onclick = () => {
+      const target = String(document.getElementById("fitCopyShipSelect")?.value || "");
+      const raw = String(document.getElementById("fitCopyCfgSelect")?.value || "1");
+      const cfg = raw === "both" ? "both" : raw === "2" ? 2 : 1;
+      if (copyFitToShip(target, cfg) && copyOverlay) copyOverlay.style.display = "none";
+    };
+  }
+  for (const id of ["fitCopyShipSelect", "fitCopyCfgSelect"]) {
+    const el = document.getElementById(id);
+    if (el) el.onchange = () => refreshFitCopyShipText();
+  }
   const btnReturnSelection = document.getElementById("fitBtnReturnSelection");
   if (btnReturnSelection) btnReturnSelection.onclick = returnSelectedEquippedItems;
 

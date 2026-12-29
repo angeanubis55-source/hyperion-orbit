@@ -40,7 +40,7 @@ import { tickQzRaid, getQzRaidState, qzRaidHomeReturnOpen, qzRaidJoinable, qzRai
 import { tickHadesRaid, getHadesRaidState, hadesRaidHomeReturnOpen, hadesRaidJoinable, hadesRaidIdle, dropHadesRaid, exportHadesRaid, importHadesRaid, hadesRaidKeepMs, hadesRaidContinueSpot } from "./HADES_RAID.js";
 import { tickWinterGate, getWinterGateState, persistWinterGate, winterGateRejoin, winterGateRejoinSpot } from "./WINTER_GATE.js";
 import { damagePlayerLayers } from "../COMBAT/COMBAT_RULES.js";
-import { handleAccountApi, getAccountGameplayData, verifyWsToken, recordPvpKill, recordPvpPetKill, awardNpcKill, awardPvpKill, flushNpcRewards, grantSundayModule, grantSundayTickets, grantSundayAmmo, grantStrikeConsolation, setFireworkLauncher, setMineLayer, consumeExtra, consumeTech, spendBaseRepairCredits, consumeBootyKey, grantBootyStock, grantBootySpecial, listFriends, friendFollowers, findUserByPseudo, hasFriendRequest, isBlockedBy, clanIdOfUser, clanTagOfUser, clanMemberUserIds, setClanPresenceProvider, setClanBasesProvider, onClanTagRenamed, recordClanWarKill, adminGiveCredits, adminGiveExperience, adminGiveHonor, adminGiveModule, adminGiveTitle, adminListAccounts, adminDebugAccount, adminDeleteAccount, adminResetGalaxyGate, adminGiveGalaxyGate, adminDroneDesigns, adminGiveDroneDesign, adminShipFamilies, adminCatalog, adminInventory, adminGiveItem, adminAdjustStock, adminRemoveOwned, adminSetPosition, adminRename, adminSetFaction, adminResetPassword, adminGenerateAccount, appendPlayerLogs, adminPlayerLogs, adminLogAction, adminActionLog, adminStats } from "./ACCOUNT_SERVER.js";
+import { handleAccountApi, getAccountGameplayData, verifyWsToken, recordPvpKill, recordPvpPetKill, awardNpcKill, awardPvpKill, flushNpcRewards, grantSundayModule, grantSundayTickets, grantSundayAmmo, grantStrikeConsolation, setFireworkLauncher, setMineLayer, consumeExtra, consumeTech, spendBaseRepairCredits, consumeBootyKey, grantBootyStock, grantBootySpecial, listFriends, friendFollowers, findUserByPseudo, hasFriendRequest, isBlockedBy, clanIdOfUser, clanTagOfUser, clanMemberUserIds, setClanPresenceProvider, setClanBasesProvider, onClanTagRenamed, recordClanWarKill, adminGiveCredits, adminGiveExperience, adminGiveHonor, adminGiveModule, adminGiveTitle, adminListAccounts, adminDebugAccount, adminDeleteAccount, adminResetGalaxyGate, adminGiveGalaxyGate, adminDroneDesigns, adminGiveDroneDesign, adminShipFamilies, adminCatalog, adminInventory, adminGiveItem, adminAdjustStock, adminRemoveOwned, adminSetPosition, adminRename, adminSetFaction, adminResetPassword, adminGenerateAccount, appendPlayerLogs, adminPlayerLogs, adminLogAction, adminActionLog, adminStats, setReportContextProvider, adminListReports, adminSetReportStatus } from "./ACCOUNT_SERVER.js";
 import { pilotSkillMults } from "../SRC/DATA/PILOT_SKILLS.js";
 import { techKeyForSkill } from "../SRC/DATA/TECHS.js";
 import { BASE_REPAIR, baseRepairCost } from "../SRC/DATA/HOMEBASE_MODULES.js";
@@ -1136,6 +1136,7 @@ const ADMIN_TOOL_POSTS = {
   "/api/admin/rename": (b) => adminRename(b.id || b.pseudo, b.value),
   "/api/admin/set-faction": (b) => adminSetFaction(b.id || b.pseudo, b.faction),
   "/api/admin/reset-password": (b) => adminResetPassword(b.id || b.pseudo),
+  "/api/admin/report-status": (b) => adminSetReportStatus(b.id, b.status),
 };
 // Ces actions changent ce que le jeu connecté garde en mémoire : le joueur
 // est déconnecté pour recharger son compte.
@@ -1160,6 +1161,7 @@ function handleAdminToolsApi(request, response, pathname) {
       adminJson(response, res.ok ? 200 : 404, res);
       return true;
     }
+    if (pathname === "/api/admin/reports") { const res = adminListReports({ status: query("status") || "open" }); adminJson(response, res.ok ? 200 : 500, res); return true; }
     if (pathname === "/api/admin/admin-log") { adminJson(response, 200, adminActionLog({ before: query("before"), q: query("q") })); return true; }
     if (pathname === "/api/admin/server-log") {
       adminJson(response, 200, { ok: true, ...readServerLog({ since: query("since"), level: query("level"), q: query("q") }) });
@@ -2950,6 +2952,20 @@ onClanTagRenamed((oldTag, newTag, _clanId, partners = []) => {
 
 // Fenêtre clan, onglet Bases : rapport des Bases de Combat du clan.
 setClanBasesProvider((tag) => getClanBasesReport(tag));
+
+// Signalement d'un pilote : contexte joint au dossier (présence, carte et
+// position des deux pilotes, 10 derniers messages du signalé dans le tchat).
+setReportContextProvider(({ reporterId, targetId, targetPseudo }) => {
+  const where = (d) => (d ? { online: true, map: d.map, x: Math.round(d.x), y: Math.round(d.y), shipId: d.shipId } : { online: false });
+  const target = describePeer(`u_${targetId}`);
+  const reporter = describePeer(`u_${reporterId}`);
+  const key = String(targetPseudo || "").trim().toLowerCase();
+  const chat = chatHistory
+    .filter((m) => m && (m.by === `u_${targetId}` || (key && String(m.from || "").trim().toLowerCase() === key)))
+    .slice(-10)
+    .map((m) => ({ at: Number(m.at) || 0, text: String(m.text || "").slice(0, 200) }));
+  return { target: where(target), reporter: where(reporter), sameMap: !!(target && reporter && target.map === reporter.map), chat };
+});
 
 // Fiche d'un pilote présent, y compris pendant la grâce de reconnexion.
 function describePeer(pid) {

@@ -2305,6 +2305,117 @@ export function blockUser(userId, pseudo) {
   } catch { return { ok: false, error: "SERVER" }; }
 }
 
+// =========================================================================
+// Signalements de pilotes : le joueur choisit un motif et peut ajouter un
+// commentaire ; le serveur joint le contexte (carte, position, derniers
+// messages du tchat, fourni par MULTI_SERVER). Aucune sanction automatique :
+// l'admin traite chaque dossier dans le panneau.
+// =========================================================================
+export const REPORT_REASONS = Object.freeze({
+  insult: "Insultes / harcèlement",
+  cheat: "Triche",
+  bug: "Abus de bug",
+  scam: "Arnaque",
+  name: "Pseudo inapproprié",
+  other: "Autre",
+});
+const REPORT_COOLDOWN_MS = 10 * 60 * 1000;
+const REPORT_DAILY_MAX = 20;
+let reportContextProvider = null;
+export function setReportContextProvider(fn) {
+  reportContextProvider = typeof fn === "function" ? fn : null;
+}
+let reportTableReady = false;
+function ensureReportTable() {
+  initAccountDb();
+  if (reportTableReady) return;
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS player_reports (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      at INTEGER NOT NULL,
+      reporter_id TEXT NOT NULL,
+      reporter_pseudo TEXT NOT NULL,
+      target_id TEXT NOT NULL,
+      target_pseudo TEXT NOT NULL,
+      reason TEXT NOT NULL,
+      note TEXT NOT NULL,
+      context TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'open',
+      handled_at INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS idx_player_reports_status ON player_reports(status, at);
+    CREATE INDEX IF NOT EXISTS idx_player_reports_pair ON player_reports(reporter_id, target_id, at);
+  `);
+  reportTableReady = true;
+}
+
+export function createPlayerReport(reporterRow, body) {
+  ensureReportTable();
+  const reason = Object.hasOwn(REPORT_REASONS, String(body?.reason || "")) ? String(body.reason) : "";
+  if (!reason) return { ok: false, status: 400, error: "Choisis un motif." };
+  const target = findUserByPseudo(String(body?.pseudo || "").trim().slice(0, 20));
+  if (!target) return { ok: false, status: 404, error: "Pilote introuvable." };
+  const rid = String(reporterRow?.id || "");
+  if (!rid) return { ok: false, status: 401, error: "Session invalide." };
+  if (target.id === rid) return { ok: false, status: 400, error: "Tu ne peux pas te signaler toi-même." };
+  const now = Date.now();
+  const recent = db.prepare("SELECT at FROM player_reports WHERE reporter_id = ? AND target_id = ? AND at > ? LIMIT 1")
+    .get(rid, target.id, now - REPORT_COOLDOWN_MS);
+  if (recent) return { ok: false, status: 429, error: "Tu as déjà signalé ce pilote il y a moins de 10 minutes." };
+  const today = Number(db.prepare("SELECT COUNT(*) AS n FROM player_reports WHERE reporter_id = ? AND at > ?").get(rid, now - 86_400_000)?.n) || 0;
+  if (today >= REPORT_DAILY_MAX) return { ok: false, status: 429, error: "Trop de signalements aujourd'hui, réessaie demain." };
+  const note = String(body?.note || "").replace(/\s+/g, " ").trim().slice(0, 300);
+  let context = {};
+  try { context = reportContextProvider?.({ reporterId: rid, targetId: target.id, targetPseudo: target.pseudo }) || {}; } catch {}
+  let contextJson = "{}";
+  try { contextJson = JSON.stringify(context).slice(0, 20000); } catch {}
+  db.prepare(`INSERT INTO player_reports (at, reporter_id, reporter_pseudo, target_id, target_pseudo, reason, note, context)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(now, rid, String(reporterRow.pseudo || "Pilote").slice(0, 20), target.id, target.pseudo, reason, note, contextJson);
+  return { ok: true, pseudo: target.pseudo };
+}
+
+export function adminListReports({ status = "open", limit = 200 } = {}) {
+  try {
+    ensureReportTable();
+    const lim = Math.max(1, Math.min(500, Math.floor(Number(limit) || 200)));
+    const st = status === "done" ? "done" : status === "all" ? "" : "open";
+    const rows = st
+      ? db.prepare("SELECT * FROM player_reports WHERE status = ? ORDER BY at DESC LIMIT ?").all(st, lim)
+      : db.prepare("SELECT * FROM player_reports ORDER BY at DESC LIMIT ?").all(lim);
+    const open = Number(db.prepare("SELECT COUNT(*) AS n FROM player_reports WHERE status = 'open'").get()?.n) || 0;
+    const against = new Map(db.prepare("SELECT target_id, COUNT(*) AS n FROM player_reports WHERE status = 'open' GROUP BY target_id").all()
+      .map((r) => [String(r.target_id), Number(r.n) || 0]));
+    const list = rows.map((r) => {
+      let context = {};
+      try { context = JSON.parse(r.context || "{}") || {}; } catch {}
+      return {
+        id: Number(r.id),
+        at: Number(r.at) || 0,
+        reporter: { id: `u_${r.reporter_id}`, pseudo: String(r.reporter_pseudo || "") },
+        target: { id: `u_${r.target_id}`, pseudo: String(r.target_pseudo || ""), openReports: against.get(String(r.target_id)) || 0 },
+        reason: String(r.reason || ""),
+        reasonLabel: REPORT_REASONS[r.reason] || String(r.reason || ""),
+        note: String(r.note || ""),
+        context,
+        status: String(r.status || "open"),
+        handledAt: Number(r.handled_at) || 0,
+      };
+    });
+    return { ok: true, open, list };
+  } catch { return { ok: false, error: "Erreur serveur." }; }
+}
+
+export function adminSetReportStatus(id, status) {
+  try {
+    ensureReportTable();
+    const st = status === "open" ? "open" : "done";
+    const r = db.prepare("UPDATE player_reports SET status = ?, handled_at = ? WHERE id = ?")
+      .run(st, st === "done" ? Date.now() : 0, Math.floor(Number(id) || 0));
+    return r.changes ? { ok: true } : { ok: false, error: "Signalement introuvable." };
+  } catch { return { ok: false, error: "Erreur serveur." }; }
+}
+
 export function unblockUser(userId, pseudo) {
   try {
     initAccountDb();
@@ -5680,6 +5791,21 @@ export function handleAccountApi(req, res) {
           return json(res, r.error === "NOT_FOUND" ? 404 : 400, { ok: false, error: msg });
         }
         return json(res, 200, { ok: true, pseudo: (r.blocked || r.unblocked)?.pseudo, id: (r.blocked || r.unblocked)?.id, wasFriend: r.wasFriend === true });
+      } catch { json(res, 500, { ok: false, error: "Erreur serveur." }); }
+    });
+    return true;
+  }
+  // Signalement d'un pilote (fenêtre Amis > Signaler). Rien d'automatique :
+  // le dossier arrive dans le panneau admin.
+  if (pathname === "/api/reports" && req.method === "POST") {
+    if (rateLimited(`${ip}:/api/reports`, 10)) return json(res, 429, { ok: false, error: "Trop de tentatives, reessaie dans une minute." });
+    const me = authUser(req);
+    if (!me) return json(res, 401, { ok: false, error: "Session invalide." });
+    readBody(req, res, (body) => {
+      try {
+        const r = createPlayerReport(me, body);
+        if (!r.ok) return json(res, r.status || 400, { ok: false, error: r.error });
+        return json(res, 200, { ok: true, pseudo: r.pseudo });
       } catch { json(res, 500, { ok: false, error: "Erreur serveur." }); }
     });
     return true;

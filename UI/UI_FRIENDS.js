@@ -23,6 +23,7 @@ const ICON_GROUP = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" c
 const ICON_REMOVE = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg>`;
 const ICON_ACCEPT = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>`;
 const ICON_BLOCK = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="m6.5 6.5 11 11"/></svg>`;
+const ICON_REPORT = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4M6 4h11l-2 4 2 4H6"/></svg>`;
 
 function authHeaders() {
   try {
@@ -129,7 +130,7 @@ export function initFriendsUI() {
   }
 
   function setTab(tab) {
-    activeTab = tab === "blocked" ? "blocked" : "friends";
+    activeTab = tab === "blocked" || tab === "report" ? tab : "friends";
     for (const button of nav.querySelectorAll("[data-friends-tab]")) button.classList.toggle("active", button.dataset.friendsTab === activeTab);
     for (const pane of document.querySelectorAll("#friendsWindow [data-friends-pane]")) pane.classList.toggle("active", pane.dataset.friendsPane === activeTab);
   }
@@ -165,6 +166,7 @@ export function initFriendsUI() {
             `<span class="clanBtns"><button type="button" data-act="whisper" title="Message privé" aria-label="Message privé">${ICON_MESSAGE}</button>`
               + `<button type="button" data-act="invite" title="${online ? "Inviter dans le groupe" : "Hors ligne"}" aria-label="Inviter dans le groupe"${online ? "" : " disabled"}>${ICON_GROUP}</button>`
               + `<button class="danger" type="button" data-act="block" title="Bloquer" aria-label="Bloquer">${ICON_BLOCK}</button>`
+              + `<button class="danger" type="button" data-act="report" title="Signaler" aria-label="Signaler">${ICON_REPORT}</button>`
               + `<button class="danger" type="button" data-act="remove" title="Retirer des amis" aria-label="Retirer des amis">${ICON_REMOVE}</button></span>`,
           ],
         });
@@ -250,6 +252,35 @@ export function initFriendsUI() {
       await load(data.mutual ? `${data.to?.pseudo || value} est maintenant ton ami.` : `Demande envoyée à ${data.to?.pseudo || value}.`);
     } catch (error) { fail(error, "Demande impossible."); }
   });
+  // Signaler un pilote : motif obligatoire, commentaire facultatif. Le
+  // serveur joint le contexte ; rien n'est automatique (panneau admin).
+  function openReport(pseudo = "") {
+    setTab("report");
+    const input = $("friendReportPseudo");
+    if (input) { input.value = String(pseudo || "").slice(0, 20); (pseudo ? $("friendReportReason") : input)?.focus(); }
+  }
+  window.OrbitReportPlayer = (pseudo) => {
+    window.GameWindowManager?.restore?.("friendsWindow");
+    openReport(pseudo);
+  };
+  $("friendReportForm")?.addEventListener("submit", async event => {
+    event.preventDefault(); event.stopPropagation();
+    const pseudoInput = $("friendReportPseudo"), reasonInput = $("friendReportReason"), noteInput = $("friendReportNote");
+    const pseudo = String(pseudoInput?.value || "").trim();
+    const reason = String(reasonInput?.value || "");
+    if (!pseudo) return flash("Indique le pseudo du pilote.", "error");
+    if (!reason) return flash("Choisis un motif.", "error");
+    const send = event.submitter || $("friendReportForm").querySelector("button[type=submit]");
+    if (send) send.disabled = true;
+    try {
+      const data = await apiFriends("/api/reports", "POST", { pseudo, reason, note: String(noteInput?.value || "").trim() });
+      if (pseudoInput) pseudoInput.value = "";
+      if (reasonInput) reasonInput.value = "";
+      if (noteInput) noteInput.value = "";
+      flash(`Signalement de ${data.pseudo || pseudo} envoyé. Merci !`);
+    } catch (error) { fail(error, "Signalement impossible."); }
+    finally { if (send) send.disabled = false; }
+  });
   $("friendBlockForm")?.addEventListener("submit", async event => {
     event.preventDefault(); event.stopPropagation();
     const input = $("friendBlockInput");
@@ -277,6 +308,8 @@ export function initFriendsUI() {
         window.GameWindowManager?.restore?.("chatWindow");
       } else if (act === "block") {
         await block(pseudo);
+      } else if (act === "report") {
+        openReport(pseudo);
       } else if (act === "accept" || act === "decline") {
         await apiFriends(act === "accept" ? "/api/friends/accept" : "/api/friends/decline", "POST", { pseudo });
         try { sendFriendResponded(pseudo); } catch {}
