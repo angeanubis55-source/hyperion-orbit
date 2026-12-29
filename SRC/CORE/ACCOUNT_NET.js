@@ -1071,6 +1071,10 @@ export function apiShopSellMany(items) {
 }
 
 // Cadenas de l'inventaire (voir SRC/DATA/ITEM_LOCKS.js).
+// Mise aux enchères : le serveur débite le compte et le renvoie.
+export function apiAuctionBid(key, amount, cycle) {
+  return shopRequest("auctionBid", "/api/auction/bid", { key, amount, cycle });
+}
 export function apiItemLock(keys, locked) {
   return shopRequest(`lock:${locked}:${JSON.stringify(keys)}`, "/api/item-lock", { keys, locked: locked === true });
 }
@@ -1732,7 +1736,7 @@ export function netHasPendingSave() {
     || Object.keys(pendingSelections).length > 0 || pendingGalaxyGates != null);
 }
 
-async function refreshNetUser() {
+export async function refreshNetUser() {
   if (!netActive()) return;
   const token = memToken, userId = memUser.id;
   let out;

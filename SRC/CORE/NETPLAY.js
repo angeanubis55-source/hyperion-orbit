@@ -1178,8 +1178,8 @@ export function sendDiploNotify(tag, text) {
   if (!other && !clean) return sendSocialMsg({ t: "diploNotify" });
   return sendSocialMsg({ t: "diploNotify", tag: other || undefined, text: clean || undefined });
 }
-// Enchères partagées (comme le tchat) : sync/update/settle/reject bruts,
-// fusionnés dans user.auction par SRC/CORE/AUCTION_NET.js.
+// Enchères partagées (comme le tchat) : état complet et lots mis à jour,
+// lus par SRC/CORE/AUCTION_NET.js.
 const netAuctionInbox = [];
 export function drainNetAuctionInbox() {
   if (!netAuctionInbox.length) return [];
@@ -1293,17 +1293,6 @@ export function sendStationHit(map, target, dmg) {
     target: String(target || "").slice(0, 32),
     dmg: amount,
   });
-}
-export function sendAuctionBid(key, amount, cycle = 0) {
-  if (suspended) return false;
-  if (!ws || ws.readyState !== 1) return false;
-  const k = String(key || "").slice(0, 64);
-  const bid = Math.max(0, Math.floor(Number(amount) || 0));
-  if (!k || !(bid > 0)) return false;
-  try {
-    ws.send(JSON.stringify({ t: "auctionBid", key: k, amount: bid, cycle }));
-    return true;
-  } catch { return false; }
 }
 let connectTried = false;
 
@@ -1663,8 +1652,8 @@ export function ensureNetplayConnection() {
       if (typeof msg.v === "string" && msg.v) srvVersionSeen = msg.v.slice(0, 32);
       return;
     }
-    if (msg.t === "auctionSync" || msg.t === "auctionUpdate" || msg.t === "auctionSettle" || msg.t === "auctionBidReject") {
-      if (msg.t === "auctionSync") lastHelloAckMs = Date.now();
+    if (msg.t === "auctionState" || msg.t === "auctionLot") {
+      if (msg.t === "auctionState") lastHelloAckMs = Date.now();
       pushAuctionEvent(msg);
       return;
     }
@@ -1785,6 +1774,13 @@ export function ensureNetplayConnection() {
     if (msg.t === "mineDecloak") {
       if (netDecloakInbox.length > 16) netDecloakInbox.shift();
       netDecloakInbox.push({ uid: "", src: "mine" });
+      return;
+    }
+    // Emotes / sprays : la carte est vérifiée à l'affichage (un spray peut
+    // arriver juste avant la fin du chargement de la carte).
+    if (msg.t === "emote" || msg.t === "spray" || msg.t === "emoteCd") {
+      if (netEmoteInbox.length >= 128) netEmoteInbox.shift();
+      netEmoteInbox.push(msg);
       return;
     }
     if (msg.t === "firework") {
@@ -2832,6 +2828,20 @@ export function drainNetMineInbox() {
   return netMineInbox.splice(0);
 }
 
+// Emotes et sprays des joueurs de la carte (les nôtres compris).
+const netEmoteInbox = [];
+export function drainNetEmoteInbox() {
+  return netEmoteInbox.length ? netEmoteInbox.splice(0) : [];
+}
+// kind : "emote" | "spray". Le serveur vérifie la recharge et diffuse.
+export function sendEmoteOrSpray(kind, id) {
+  if (suspended || !ws || ws.readyState !== 1) return false;
+  try {
+    ws.send(JSON.stringify({ t: kind === "spray" ? "spray" : "emote", id: String(id || "") }));
+    return true;
+  } catch { return false; }
+}
+
 export function drainNetFireworkInbox() {
   return netFireworkInbox.splice(0);
 }
@@ -3326,7 +3336,7 @@ function dbgRecordSkillFx(ev) {
 // Ce module ne fait que le reseau : envoi 20 Hz + snapshots + extrapolation.
 
 try {
-  window.__NETPLAY__ = { pushNetplayLocal, netplayLocalUpdateDue, getNetplayRemotes, getNetNpcs, getNetDeaths, getNetBoxes, drainNetBoxInbox, drainNetDmgInbox, drainNetStationDmgInbox, getNetClanBases, drainNetHealInbox, drainNetShotEvents, clearNetShots, sendShotEvent, sendPvpHit, getNetSelf, suspendNetplay, netSuspended, setNetInstanceMode, netInInstance, netConnected, sendPing, netPongAge, netHelloAckAge, netServerVersion, forceNetReconnect, clearNetBoxes, claimNetBox, requestBoxSync, requestStarJumpArrival, netBoxSyncAgeMs, netBoxSnapshotReady, sendNetHit, netMyId, netMyPseudo, netIsAuthed, netNpcFresh, netplayStatus, drainNetChatInbox, sendChat, drainNetAuctionInbox, sendAuctionBid, drainNetStationInbox, requestStationSync, sendStationInstall, sendStationUninstall, sendStationBuild, sendStationReplace, sendStationCancelReplace, sendStationRepair, sendStationDeflectToggle, getNetStationOwners, drainNetPvpKillInbox, drainNetPvpPetKillInbox, sendPvpPetHit, sendPvpLoot, sendPvpLootTake, drainNetPvpLootInbox, drainNetPvpLootTakeInbox, drainNetAdminKickInbox, drainNetAdminBoomInbox, drainNetBannedInbox, netDisconnect, getNetGroup, getNetFriendsOnline, drainNetGroupInviteInbox, drainNetGroupNoticeInbox, drainNetWhisperInbox, sendGroupCreate, sendGroupInvite, sendGroupAccept, sendGroupDecline, sendGroupLeave, sendGroupKick, sendGroupChat, sendGroupSync, sendWhisper, drainNetFriendRequestInbox, consumeFriendsDirty, sendFriendPing, sendFriendResponded };
+  window.__NETPLAY__ = { pushNetplayLocal, netplayLocalUpdateDue, getNetplayRemotes, getNetNpcs, getNetDeaths, getNetBoxes, drainNetBoxInbox, drainNetDmgInbox, drainNetStationDmgInbox, getNetClanBases, drainNetHealInbox, drainNetShotEvents, clearNetShots, sendShotEvent, sendPvpHit, getNetSelf, suspendNetplay, netSuspended, setNetInstanceMode, netInInstance, netConnected, sendPing, netPongAge, netHelloAckAge, netServerVersion, forceNetReconnect, clearNetBoxes, claimNetBox, requestBoxSync, requestStarJumpArrival, netBoxSyncAgeMs, netBoxSnapshotReady, sendNetHit, netMyId, netMyPseudo, netIsAuthed, netNpcFresh, netplayStatus, drainNetChatInbox, sendChat, drainNetAuctionInbox, drainNetStationInbox, requestStationSync, sendStationInstall, sendStationUninstall, sendStationBuild, sendStationReplace, sendStationCancelReplace, sendStationRepair, sendStationDeflectToggle, getNetStationOwners, drainNetPvpKillInbox, drainNetPvpPetKillInbox, sendPvpPetHit, sendPvpLoot, sendPvpLootTake, drainNetPvpLootInbox, drainNetPvpLootTakeInbox, drainNetAdminKickInbox, drainNetAdminBoomInbox, drainNetBannedInbox, netDisconnect, getNetGroup, getNetFriendsOnline, drainNetGroupInviteInbox, drainNetGroupNoticeInbox, drainNetWhisperInbox, sendGroupCreate, sendGroupInvite, sendGroupAccept, sendGroupDecline, sendGroupLeave, sendGroupKick, sendGroupChat, sendGroupSync, sendWhisper, drainNetFriendRequestInbox, consumeFriendsDirty, sendFriendPing, sendFriendResponded };
   window.__NETPLAY_REMOTES__ = remotes;
   window.__NETPLAY_NPCS__ = netNpcs;
   window.__NETPLAY_BOXES__ = netBoxes;

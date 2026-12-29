@@ -153,8 +153,9 @@ import { pilotSkillMults } from "../DATA/PILOT_SKILLS.js";
 import { CRAFTING_RECIPES, CRAFTING_ENABLED } from "../DATA/CRAFTING.js";
 import { getFireworkType, FIREWORK_TYPES, FIREWORK_FUSE_MS, FIREWORK_EXPLOSION_SPEED } from "../DATA/FIREWORKS.js";
 import { createFireworksShow } from "./FIREWORKS_SHOW.js";
-import { drainNetFireworkInbox, drainNetMineInbox } from "./NETPLAY.js";
+import { drainNetEmoteInbox, sendEmoteOrSpray, drainNetFireworkInbox, drainNetMineInbox } from "./NETPLAY.js";
 import { isGroupPingMode, setGroupPingMode, sendGroupRally, getGroupPingKind } from "./NETPLAY.js";
+import { EMOTE_TYPES, SPRAY_TYPES, getEmoteType, getSprayType, EMOTE_DURATION_MS, EMOTE_COOLDOWN_MS, SPRAY_DURATION_MS, SPRAY_COOLDOWN_MS } from "../DATA/EMOTES.js";
 import { MINE_TYPES, MINE_EFFECTS, getMineType, MINE_PLACE_COOLDOWN_MS } from "../DATA/MINES.js";
 import { EXTRA_TYPES, extraStock } from "../DATA/EXTRAS.js";
 import { BOOTY_KEY_TYPES, bootyKeyForBox, bootyKeyStock, bootyBoxActiveToday } from "../DATA/BOOTY.js";
@@ -8564,7 +8565,7 @@ function initializeCustomActionBar() {
   const palette = document.createElement("div");
   palette.className = "actionPalette";
   palette.hidden = true;
-  palette.innerHTML = `<div class="actionPaletteItems"></div><nav><button class="active" data-action-category="ammo" title="Munitions" aria-label="Munitions">Munitions</button><button data-action-category="rockets" title="Roquettes" aria-label="Roquettes">Roquettes</button><button data-action-category="launchers" title="Lance-roquettes" aria-label="Lance-roquettes">Lance-roquettes</button><button data-action-category="mines" title="Mines" aria-label="Mines">Mines</button><button data-action-category="formations" title="Formations" aria-label="Formations">Formations</button><button data-action-category="skills" title="Extras" aria-label="Extras">Extras</button><button data-action-category="abilities" title="Aptitudes" aria-label="Aptitudes">Aptitudes</button><button data-action-category="pet" title="PET" aria-label="PET">PET</button><button data-action-category="tech" title="Tech" aria-label="Tech">Tech</button><button data-action-category="fireworks" title="Feux d'artifice" aria-label="Feux d'artifice">Feux</button></nav>`;
+  palette.innerHTML = `<div class="actionPaletteItems"></div><nav><button class="active" data-action-category="ammo" title="Munitions" aria-label="Munitions">Munitions</button><button data-action-category="rockets" title="Roquettes" aria-label="Roquettes">Roquettes</button><button data-action-category="launchers" title="Lance-roquettes" aria-label="Lance-roquettes">Lance-roquettes</button><button data-action-category="mines" title="Mines" aria-label="Mines">Mines</button><button data-action-category="formations" title="Formations" aria-label="Formations">Formations</button><button data-action-category="skills" title="Extras" aria-label="Extras">Extras</button><button data-action-category="abilities" title="Aptitudes" aria-label="Aptitudes">Aptitudes</button><button data-action-category="pet" title="PET" aria-label="PET">PET</button><button data-action-category="tech" title="Tech" aria-label="Tech">Tech</button><button data-action-category="fireworks" title="Feux d'artifice" aria-label="Feux d'artifice">Feux</button><button data-action-category="emotes" title="Emotes" aria-label="Emotes">Emotes</button><button data-action-category="sprays" title="Sprays" aria-label="Sprays">Sprays</button></nav>`;
   const toggle = document.createElement("button");
   toggle.type = "button"; toggle.className = "actionPaletteToggle"; toggle.textContent = "⌃"; toggle.title = "Configurer la barre rapide";
   const byId = new Map(actions.map((button) => {
@@ -8730,6 +8731,36 @@ function initializeCustomActionBar() {
     button.title = `${type.code} — ${type.name}`;
     button.innerHTML = `<img src="${escapeHtml(mineMenuIcon(type))}" alt=""><span>${escapeHtml(type.code)}</span><small class="fireworkCount">0</small>`;
     button.onclick = () => layMine(type.id);
+    button.addEventListener("dragstart", event => { event.dataTransfer.setData("application/x-orbit-action", button.dataset.actionId); event.dataTransfer.effectAllowed = "move"; });
+    byId.set(button.dataset.actionId, button);
+    return button;
+  });
+
+  // Emotes et sprays : gratuits et illimités (seule la recharge s'affiche).
+  const emoteButtons = Object.values(EMOTE_TYPES).map(type => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "ammoBtn fireworkActionSlot emoteActionSlot dockAction";
+    button.dataset.actionCategory = "emotes";
+    button.dataset.actionId = `emote:${type.id}`;
+    button.draggable = true;
+    button.title = type.name;
+    button.innerHTML = `<img src="${escapeHtml(type.icon)}" alt=""><span>${escapeHtml(type.name)}</span><small class="fireworkCount"></small>`;
+    button.onclick = () => useEmoteAction("emote", type.id);
+    button.addEventListener("dragstart", event => { event.dataTransfer.setData("application/x-orbit-action", button.dataset.actionId); event.dataTransfer.effectAllowed = "move"; });
+    byId.set(button.dataset.actionId, button);
+    return button;
+  });
+  const sprayButtons = Object.values(SPRAY_TYPES).map(type => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "ammoBtn fireworkActionSlot emoteActionSlot dockAction";
+    button.dataset.actionCategory = "sprays";
+    button.dataset.actionId = `spray:${type.id}`;
+    button.draggable = true;
+    button.title = type.name;
+    button.innerHTML = `<img src="${escapeHtml(type.icon)}" alt=""><span>${escapeHtml(type.name)}</span><small class="fireworkCount"></small>`;
+    button.onclick = () => useEmoteAction("spray", type.id);
     button.addEventListener("dragstart", event => { event.dataTransfer.setData("application/x-orbit-action", button.dataset.actionId); event.dataTransfer.effectAllowed = "move"; });
     byId.set(button.dataset.actionId, button);
     return button;
@@ -9324,7 +9355,6 @@ function initializeCustomActionBar() {
     // Grisé des nouveaux boutons avant l'affichage (voir refreshDockUnavailable).
     queueMicrotask(() => { try { refreshDockUnavailable(paletteItems); } catch {} });
     paletteItems.replaceChildren();
-    paletteItems.classList.toggle("abilitiesView", category === "abilities");
     palette.querySelectorAll("nav [data-action-category]").forEach(button => button.classList.toggle("active", button.dataset.actionCategory === category));
     if (category === "rockets" || category === "launchers") {
       const onlyLaunchers = category === "launchers";
@@ -9441,44 +9471,22 @@ function initializeCustomActionBar() {
     if (category === "abilities") {
       const match = currentAbilityShipMatch();
       try { lastAbilityShipId = String(getActiveHangarFromUser(account?.user)?.shipId || "").toLowerCase(); } catch {}
-      // Uniquement les aptitudes du vaisseau équipé, en ligne et centrées.
-      // (L'onglet est masqué si le vaisseau n'en a aucune.)
-      const groupsToShow = match ? [match] : [];
-      if (!groupsToShow.length) {
+      // Uniquement les aptitudes du vaisseau équipé, rangées comme les autres
+      // onglets. (L'onglet est masqué si le vaisseau n'en a aucune.)
+      if (!match) {
         const empty = document.createElement("div");
         empty.className = "abilityEmpty";
         empty.textContent = "Aucune aptitude sur ce vaisseau";
         paletteItems.appendChild(empty);
       }
-      for (const group of groupsToShow) {
-        const section = document.createElement("div");
-        section.className = "abilityShipSection";
-        const clones = abilityButtons.filter(button => button.dataset.ship === group.ship);
-        // Nombreuses aptitudes (Police) : 2 lignes équilibrées (moitié/moitié).
-        // Entrelacé pour un remplissage en colonnes : ligne 1 = 1re moitié.
-        let ordered = clones;
-        const duo = clones.length > 12;
-        if (duo) {
-          const half = Math.ceil(clones.length / 2);
-          const h1 = clones.slice(0, half), h2 = clones.slice(half);
-          ordered = [];
-          for (let i = 0; i < Math.max(h1.length, h2.length); i++) {
-            if (h1[i]) ordered.push(h1[i]);
-            if (h2[i]) ordered.push(h2[i]);
-          }
-        }
-        const icons = document.createElement("div");
-        icons.className = "abilityShipIcons abilitySingle" + (duo ? " abilityDuo" : "");
-        ordered.forEach(button => {
-          const clone = button.cloneNode(true); clone.className = "rocketQuickAction abilityQuickAction"; clone.draggable = true;
-          const cloneImg = clone.querySelector("img");
-          if (cloneImg) cloneImg.onerror = () => { cloneImg.onerror = null; cloneImg.style.display = "none"; };
-          clone.addEventListener("dragstart", event => { event.dataTransfer.setData("application/x-orbit-action", clone.dataset.actionId); });
-          clone.onclick = () => button.click(); icons.appendChild(clone);
-        });
-        section.appendChild(icons);
-        paletteItems.appendChild(section);
-      }
+      else abilityButtons.filter(button => button.dataset.ship === match.ship).forEach(button => {
+        const clone = button.cloneNode(true); clone.className = "rocketQuickAction abilityQuickAction"; clone.draggable = true;
+        const cloneImg = clone.querySelector("img");
+        if (cloneImg) cloneImg.onerror = () => { cloneImg.onerror = null; cloneImg.style.display = "none"; };
+        clone.addEventListener("dragstart", event => { event.dataTransfer.setData("application/x-orbit-action", clone.dataset.actionId); });
+        clone.onclick = () => button.click();
+        paletteItems.appendChild(clone);
+      });
     }
     else if (category === "mines") {
       mineButtons.forEach(button => {
@@ -9504,6 +9512,16 @@ function initializeCustomActionBar() {
         clone.draggable = true;
         clone.querySelector("small")?.replaceChildren(String(stock));
         clone.onclick = () => launchFirework(id);
+        clone.addEventListener("dragstart", event => { event.dataTransfer.setData("application/x-orbit-action", button.dataset.actionId); });
+        paletteItems.appendChild(clone);
+      });
+    }
+    else if (category === "emotes" || category === "sprays") {
+      (category === "emotes" ? emoteButtons : sprayButtons).forEach(button => {
+        const clone = button.cloneNode(true);
+        clone.className = "ammoBtn fireworkQuickAction emoteQuickAction dockAction";
+        clone.draggable = true;
+        clone.onclick = () => button.click();
         clone.addEventListener("dragstart", event => { event.dataTransfer.setData("application/x-orbit-action", button.dataset.actionId); });
         paletteItems.appendChild(clone);
       });
@@ -9900,6 +9918,16 @@ function initializeCustomActionBar() {
       // Bascule 1 <-> 2 : même règle et même délai que la touche.
       use: () => { toggleActiveConfigByKey(); },
       veil: () => phoneVeil(getConfigCooldownLeft(), (Number(CONFIG_SWITCH?.cooldownMs) || 5000) / 1000, PHONE_EDGE.cyan),
+    },
+    emotes: {
+      name: "Emotes", short: "Emote", menu: true,
+      icon: actionId => phoneDockIcon(actionId) || EMOTE_TYPES["alien-smile"].icon,
+      veil: () => phoneVeil(emoteCooldownLeft("emote"), EMOTE_COOLDOWN_MS / 1000, PHONE_EDGE.cyan),
+    },
+    sprays: {
+      name: "Sprays", short: "Spray", menu: true,
+      icon: actionId => phoneDockIcon(actionId) || SPRAY_TYPES.like.icon,
+      veil: () => phoneVeil(emoteCooldownLeft("spray"), SPRAY_COOLDOWN_MS / 1000, PHONE_EDGE.cyan),
     },
   };
   const PHONE_ACTION_FAMILIES = Object.keys(PHONE_FAMILIES);
@@ -11027,11 +11055,6 @@ function initializeCustomActionBar() {
   try { if (localStorage.getItem(TERTIARY_OPEN_KEY) === "1") setTertiaryOpen(true); } catch {}
   // Fermeture au clic ailleurs désactivée : seul le toggle ouvre/ferme.
   bar.append(toggle, palette);
-  paletteItems.addEventListener("wheel", event => {
-    if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
-    event.preventDefault();
-    paletteItems.scrollLeft += event.deltaY;
-  }, { passive: false });
   renderPalette("ammo");
   syncAbilitiesTabVisibility();
   // Restauration après le boot : sinon le panneau ouvert recouvre l'écran de chargement.
@@ -12477,12 +12500,6 @@ initSkylabUI({
 });
 initAuctionUI({
   getUser: () => account.user,
-  afterAction: () => {
-    syncPlayerFromAccount();
-    markProgressDirty();
-    saveProgressNow();
-    window.dispatchEvent(new CustomEvent("orbit:profile-progress"));
-  },
   toast: (text, dur = 2) => showToast(text, dur),
   notify: (text, dur = 2.5, type = "info") => showNotification(text, dur, type),
   markDirty: () => markProgressDirty(),
@@ -26808,51 +26825,19 @@ function tickStationLogic() {
   }
 }
 
-function tickAuctionLogic() {  if (!account.user) return;
+function tickAuctionLogic() {
+  if (!account.user) return;
   // Liaison morte : enchères gelées jusqu'à la reprise.
   if (linkDead) return;
-  // Le serveur tranche toujours ; aucun tick ni règlement client de secours.
-  try {
-    const pump = pumpSharedAuction();
-    if (pump && pump.shared) {
-      // Les remboursements (surenchère, rejet, défaite au settle) modifient
-      // les crédits + lots en stockage via saveUser(). Sans resync ici,
-      // account.user / player.credits restaient périmés et la prochaine
-      // sauvegarde écrasait le remboursement ("marqué remboursé" mais
-      // crédits jamais recrédités). On resync donc sur dirty aussi.
-      // Sync à delta préservé (pas de syncPlayerFromAccount aveugle) :
-      // player.credits peut contenir des gains/dépenses non sauvés
-      // (collecte, pulse...) qu'on ne doit pas effacer à chaque mise rivale.
-      if (pump.profileDirty || pump.dirty) {
-        try {
-          const fresh = getCurrentUserFull();
-          if (fresh && account.user) {
-            const delta = Math.floor(Number(fresh.credits || 0)) - Math.floor(Number(account.user.credits || 0));
-            account.user.credits = fresh.credits;
-            account.user.auction = fresh.auction;
-            account.user.revision = fresh.revision;
-            if (Number.isFinite(delta) && delta !== 0) {
-              player.credits = Math.max(0, Math.floor(Number(player.credits || 0) + delta));
-            }
-          } else {
-            syncPlayerFromAccount();
-          }
-        } catch {
-          try { syncPlayerFromAccount(); } catch {}
-        }
-        markProgressDirty();
-        window.dispatchEvent(new CustomEvent("orbit:profile-progress"));
-      }
-      if (pump.dirty) {
-        try { renderAuctionWindow(); } catch {}
-      }
-      for (const ev of pump.events || []) {
-        if (ev?.type === "won") showNotification(`Enchère remportée : ${ev.name} !`, 3.5, "reward");
-        else if (ev?.type === "toast" && ev.text) showNotification(ev.text, 2.5, "info");
-      }
-      return;
-    }
-  } catch {}
+  // Le serveur tranche, débite, rembourse et livre ; ici, affichage seul.
+  const pump = pumpSharedAuction();
+  if (pump.dirty) {
+    try { renderAuctionWindow(); } catch {}
+  }
+  for (const ev of pump.events) {
+    if (ev?.type === "won") showNotification(`Enchère remportée : ${ev.name} !`, 3.5, "reward");
+    else if (ev?.type === "toast" && ev.text) showNotification(ev.text, 2.5, "info");
+  }
 }
 let refineryLiveT = 0;
 
@@ -28152,6 +28137,7 @@ function dockActionUnavailable(el) {
     case "rocket": return !(Number(rocketCount(key)) > 0);
     case "firework": return !(Number(fireworkStock(key)) > 0);
     case "mine": return !(Number(mineStock(key)) > 0);
+    case "emote": case "spray": return player.dead === true;
     case "tech": return TECH_TYPES[key] ? techCount(key) < 1 : false;
     case "skill": {
       if (key === "repair") return player.dead === true;
@@ -28326,7 +28312,7 @@ function isTextOnlyMutation(records) {
 function ensureActionDockCache() {
   const bar = document.getElementById("ammoBar");
   if (!bar) return null;
-  const fresh = { bar, ammo: [], formations: [], skills: [], rockets: [], launchers: [], mines: [], abilities: [], petmodes: [], techmodes: [] };
+  const fresh = { bar, ammo: [], formations: [], skills: [], rockets: [], launchers: [], mines: [], emotes: [], abilities: [], petmodes: [], techmodes: [] };
   for (const button of bar.querySelectorAll("[data-ammo]")) {
     fresh.ammo.push({ button, ammo: button.dataset.ammo, small: button.querySelector("small") });
   }
@@ -28341,6 +28327,9 @@ function ensureActionDockCache() {
   }
   for (const button of bar.querySelectorAll("[data-action-id^='mine:']")) {
     fresh.mines.push({ button });
+  }
+  for (const button of bar.querySelectorAll("[data-action-id^='emote:'], [data-action-id^='spray:']")) {
+    fresh.emotes.push({ button, kind: button.dataset.actionId.startsWith("spray:") ? "spray" : "emote" });
   }
   for (const button of bar.querySelectorAll("[data-skill]")) {
     fresh.skills.push({ button, skill: button.dataset.skill, small: button.querySelectorAll("small") });
@@ -28584,6 +28573,21 @@ function syncActionDockState() {
         if (edge) applyDockField(button, "cdEdge", edge,
           (v) => button.style.setProperty("--cd-edge", v));
       }
+    }
+  }
+
+  // Emotes / sprays : une recharge par famille, secondes restantes affichées.
+  for (const { button, kind } of actionDockCache.emotes || []) {
+    const left = emoteCooldownLeft(kind);
+    const cooling = left > 0;
+    const max = (kind === "spray" ? SPRAY_COOLDOWN_MS : EMOTE_COOLDOWN_MS) / 1000;
+    setSlotText(button.querySelector("small.fireworkCount"), cooling ? formatSlotCd(left) : "");
+    applyDockField(button, "cdVeil", cooling, (v) => button.classList.toggle("cdVeil", v));
+    applyDockField(button, "cdProgress", (cooling ? clamp(left / max, 0, 1) : 0).toFixed(3),
+      (v) => button.style.setProperty("--cd", v));
+    if (cooling) {
+      const edge = dockCdEdge(button);
+      if (edge) applyDockField(button, "cdEdge", edge, (v) => button.style.setProperty("--cd-edge", v));
     }
   }
 
@@ -30338,6 +30342,7 @@ const GAMEPAD_ACTION_GROUPS = [
   ["ammo:", "Munitions"], ["rocket:", "Roquettes"], ["skill:", "Extras"], ["tech:", "Techs"],
   ["formation:", "Formations"], ["ability:", "Aptitudes du vaisseau"], ["petmode:", "P.E.T"],
   ["mine:", "Mines"], ["firework:", "Feux d'artifice"],
+  ["emote:", "Emotes"], ["spray:", "Sprays"],
 ];
 function gamepadBindingOptions(current) {
   const opt = (value, label) => `<option value="${escapeHtml(value)}"${value === current ? " selected" : ""}>${escapeHtml(label)}</option>`;
@@ -37297,6 +37302,133 @@ async function layMine(id) {
   }
 }
 
+// ============================================================
+// EMOTES / SPRAYS : gratuits. Le serveur vérifie la recharge et diffuse à
+// la carte ; le jeu affiche ce qu'il reçoit (les nôtres compris).
+// ============================================================
+const emoteCdUntil = { emote: 0, spray: 0 };
+function emoteCooldownLeft(kind) {
+  return Math.max(0, (emoteCdUntil[kind] - performance.now()) / 1000);
+}
+function useEmoteAction(kind, id) {
+  if (!player || player.dead || fireworksShow || emoteCooldownLeft(kind) > 0) return;
+  if (!(kind === "spray" ? getSprayType(id) : getEmoteType(id))) return;
+  if (!sendEmoteOrSpray(kind, id)) return;
+  emoteCdUntil[kind] = performance.now() + (kind === "spray" ? SPRAY_COOLDOWN_MS : EMOTE_COOLDOWN_MS);
+}
+
+const activeEmotes = new Map(); // id joueur -> { type, at } (at = image prête)
+const activeSprays = new Map(); // id joueur -> { type, x, y, map, placedAt }
+const emoteImages = new Map();
+let emoteDrawFrame = 0;         // joueurs distants réellement dessinés à cette image
+function emoteImage(type) {
+  let image = emoteImages.get(type.image);
+  if (!image) { image = new Image(); image.src = type.image; emoteImages.set(type.image, image); }
+  return image;
+}
+function isMyNetId(id) {
+  const me = String(id || "");
+  return !!me && (me === mineSelfId() || me === String(netMyId() || ""));
+}
+function readEmoteInbox() {
+  const now = performance.now();
+  const map = fireworkMapId();
+  for (const ev of drainNetEmoteInbox()) {
+    if (ev.t === "emoteCd") {
+      if (Object.hasOwn(emoteCdUntil, ev.kind)) emoteCdUntil[ev.kind] = now + clamp(Number(ev.leftMs) || 0, 0, SPRAY_COOLDOWN_MS);
+      continue;
+    }
+    const by = String(ev.by || "");
+    if (!by) continue;
+    const evMap = String(ev.map || "").toLowerCase();
+    if (ev.t === "emote") {
+      const type = getEmoteType(ev.emote);
+      if (type && (evMap === map || isMyNetId(by))) activeEmotes.set(by, { type, at: 0, since: now });
+      continue;
+    }
+    const type = getSprayType(ev.spray);
+    if (!type || ![ev.x, ev.y, ev.ageMs].every(Number.isFinite)) continue;
+    // Carte solo : la position serveur n’est pas suivie, la nôtre fait foi.
+    const solo = isMyNetId(by) && netInInstance();
+    activeSprays.set(by, {
+      type, map: solo ? map : evMap, x: solo ? player.x : ev.x, y: solo ? player.y : ev.y,
+      placedAt: now - Math.max(0, ev.ageMs),
+    });
+  }
+}
+
+const SPRAY_OFFSET_X = 80, SPRAY_OFFSET_Y = 70;
+// Spray : hologramme posé au sol, sous les vaisseaux. Apparition officielle
+// (0,5 s), léger flottement lent, puis fondu de fin.
+function drawActiveSprays(ox, oy) {
+  readEmoteInbox();
+  if (!activeSprays.size) return;
+  const now = performance.now();
+  const map = fireworkMapId();
+  for (const [id, spray] of activeSprays) {
+    const t = now - spray.placedAt;
+    if (t >= SPRAY_DURATION_MS) { activeSprays.delete(id); continue; }
+    if (spray.map !== map) continue;
+    // En bas à droite du vaisseau : le projecteur de l'image (coin haut
+    // gauche) est posé à SPRAY_OFFSET, l'hologramme s'ouvre à partir de lui.
+    const x = spray.x + ox + SPRAY_OFFSET_X + 180, y = spray.y + oy + SPRAY_OFFSET_Y + 100;
+    if (x < -260 || y < -200 || x > viewW + 260 || y > viewH + 200) continue;
+    const image = emoteImage(spray.type);
+    if (!isImgReady(image)) continue;
+    const open = clamp(t / 500, 0, 1);
+    const scale = 1 - (1 - open) * (1 - open);
+    if (scale <= 0) continue;
+    const w = image.naturalWidth * scale, h = image.naturalHeight * scale;
+    ctx.save();
+    ctx.globalAlpha *= clamp((SPRAY_DURATION_MS - t) / 600, 0, 1);
+    ctx.imageSmoothingEnabled = true;
+    // S'ouvre depuis le projecteur.
+    ctx.drawImage(image, x - 180 - 20 * scale, y - 100 - 25 * scale + Math.sin(now / 1600) * 3, w, h);
+    ctx.restore();
+  }
+}
+
+// Emote : au-dessus du vaisseau (et de sa plaque), le suit. Animation
+// officielle : 0,2 s pour apparaître ; à la fin s'étire en largeur et
+// s'écrase en hauteur en 0,2 s. Toujours en taille réelle à l'écran.
+function drawActiveEmotes(ox, oy) {
+  if (!activeEmotes.size) return;
+  const now = performance.now();
+  const remotes = getNetplayRemotes();
+  for (const [id, emote] of activeEmotes) {
+    if (now - emote.since > EMOTE_DURATION_MS + 5000) { activeEmotes.delete(id); continue; }
+    const image = emoteImage(emote.type);
+    if (!isImgReady(image)) continue;
+    if (!emote.at) emote.at = now;
+    const t = now - emote.at;
+    if (t >= EMOTE_DURATION_MS + 200) { activeEmotes.delete(id); continue; }
+    let x, y, r = 20;
+    if (isMyNetId(id)) {
+      if (player.dead) { activeEmotes.delete(id); continue; }
+      x = player.x; y = player.y; r = Number(player.r) || r;
+    } else {
+      const remote = remotes?.get(id);
+      // Mort, camouflé ou hors de vue : rien au-dessus de lui.
+      if (!remote || remote._emoteFrame !== emoteDrawFrame) continue;
+      x = Number(remote.rx ?? remote.x); y = Number(remote.ry ?? remote.y);
+    }
+    let alpha = 1, sx = 1, sy = 1;
+    if (t < 200) { const k = 1 - (1 - t / 200) ** 2; alpha = sx = sy = k; }
+    else if (t > EMOTE_DURATION_MS) { const k = 1 - (1 - (t - EMOTE_DURATION_MS) / 200) ** 2; alpha = 1 - k; sx = 1 + 9 * k; sy = 1 - k; }
+    if (alpha <= 0 || sy <= 0) continue;
+    const z = viewZoom > 0 ? viewZoom : 1;
+    ctx.save();
+    ctx.globalAlpha *= alpha;
+    ctx.translate(x + ox, y + oy - r - PLAYER_PLATE_TOP_GAP);
+    ctx.scale(1 / z, 1 / z);
+    ctx.translate(0, -48);
+    ctx.scale(sx, sy);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(image, -image.naturalWidth / 2, -image.naturalHeight / 2);
+    ctx.restore();
+  }
+}
+
 const activeMines = new Map(); // id serveur -> mine affichée
 const mineGoneIds = new Set();
 const mineSheets = new Map();
@@ -37818,6 +37950,7 @@ function drawFireworksShowFx() {
 }
 
 function drawCollectables(ox, oy) {
+  try { drawActiveSprays(ox, oy); } catch {}
   drawActiveMines(ox, oy);
   drawActiveFireworks(ox, oy);
   const visibleCollectables = spatialCollectablesInRect(-ox - 180, -oy - 180, -ox + viewW + 180, -oy + viewH + 180);
@@ -50198,6 +50331,7 @@ function drawNetplayRemotes(ox, oy) {
         }
       }
     } catch {}
+    r._emoteFrame = emoteDrawFrame;
     // Tirs de l'allie : vrais projectiles visuels (tickNetplayVisuals),
     // pas de faisceau.
     ctx.save();
@@ -59582,6 +59716,7 @@ function draw() {
   // pseudo, P.E.T, effets) passent SOUS nous ; notre P.E.T passe au-dessus
   // d'eux et des NPC, juste sous notre vaisseau. Notre nom + barres sont
   // dessinés en tout dernier (drawPlayerBars). Chez eux, c'est l'inverse.
+  emoteDrawFrame++;
   try { drawNetplayRemotes(ox, oy); } catch {}
   try { drawNetplayAbilityEffects(ox, oy); } catch {}
   drawPet(ox, oy);
@@ -60140,6 +60275,7 @@ function draw() {
   if (isPlayerCloaked() || isPlayerHoloHidden() || player.cpuCloak === true) ctx.globalAlpha = 0.5;
   drawPlayerBars(px, py);
   ctx.restore();
+  if (!fireworksShow) { try { drawActiveEmotes(ox, oy); } catch {} }
   // GG d'hiver : nom, chrono et vie du convoi toujours au premier plan.
   drawWinterConvoyHud(ox, oy);
   // Effet de saut (sur le vaisseau) : suit le zoom monde.
@@ -61087,7 +61223,6 @@ updateCurrentUserProgress({
   pet: account.user.pet,
   upgrades: account.user.upgrades,
   skylab: account.user.skylab,
-  auction: account.user.auction,
 
   // ⚠ï¸ Ne surtout pas sauvegarder ship ici.
   // Le vaisseau actif est géré par setActiveHangar().

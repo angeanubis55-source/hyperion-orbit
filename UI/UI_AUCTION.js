@@ -8,7 +8,6 @@ import { shouldRefreshWindow } from "../SRC/CORE/BACKGROUND_REFRESH.js";
 import {
   auctionMinNextBid,
   formatAuctionCountdown,
-  normalizeAuctionState,
 } from "../SRC/DATA/AUCTION.js";
 import { getResourceIcon, getResourceName } from "../SRC/DATA/RESOURCES.js";
 import { findCatalogItem } from "../SRC/CORE/CATALOG.js";
@@ -17,6 +16,7 @@ import {
   auctionNetDirty,
   clearAuctionNetDirty,
   getAuctionHistory,
+  getAuctionLots,
   isLotMaskedForUser,
   isSharedAuction,
   placeSharedBid,
@@ -117,8 +117,18 @@ function placeAuctionTimer() {
   } catch {}
 }
 
+// Solde en haut de la fenêtre : change aussi sans nouvelle mise
+// (remboursement, achat, récompense).
+function refreshAuctionCredits() {
+  const { credits } = els();
+  if (!credits) return;
+  const next = `${formatInteger(Math.max(0, Math.floor(Number(ctx?.getUser?.()?.credits) || 0)))} crédits`;
+  if (credits.textContent !== next) credits.textContent = next;
+}
+
 // Timer restant du cycle (temps avant la fin des lots), affiché en doré.
 function refreshAuctionTimer() {
+  try { refreshAuctionCredits(); } catch {}
   try { placeAuctionTimer(); } catch {}
   const { timer } = els();
   if (!timer) return;
@@ -159,8 +169,7 @@ function liveAuction() {
     return null;
   }
   if (!user) return null;
-  user.auction = normalizeAuctionState(user.auction);
-  return user.auction;
+  return { lots: getAuctionLots() };
 }
 
 // Quantité du pack (munitions, roquettes) : stockée ou résolue via le catalogue.
@@ -239,7 +248,7 @@ function renderAuctionHistory(box) {
     html += `<div class="auctionRow auctionSold ${h.mine}">`
       + `<img src="${escapeHtml(lotIcon(h))}" alt="" loading="lazy" draggable="false" onerror="this.onerror=null;this.src='${AUCTION_FALLBACK_ICON}'">`
       + `<span class="auctionMeta"><b>${escapeHtml(lotLabel(h))}</b>`
-      + `<small>${h.mine === "won" ? "Tu as remporté ce lot" : `Remporté par ${escapeHtml(h.winner)}`}</small>`
+      + `<small>${h.mine === "won" ? "Tu as remporté ce lot" : h.mine === "refunded" ? "Lot déjà possédé, mise remboursée" : `Remporté par ${escapeHtml(h.winner)}`}</small>`
       + (h.mine === "outbid" ? `<small class="auctionOutbid">Ta mise a été dépassée et remboursée</small>` : "")
       + `</span><span class="auctionBid"><b>${formatInteger(h.amount)}</b></span></div>`;
   }
@@ -251,7 +260,7 @@ function renderAuctionHistory(box) {
 
 export function renderAuctionWindow() {
   if (!shouldRefreshWindow("auctionWindow")) return;
-  const { root, list, history, credits } = els();
+  const { root, list, history } = els();
   try { refreshAuctionTimer(); } catch {}
   if (!root || !list) return;
   const auction = liveAuction();
@@ -273,10 +282,7 @@ export function renderAuctionWindow() {
   for (const input of list.querySelectorAll("input[data-auction-bid]")) {
     saved[input.dataset.auctionBid] = input.value;
   }
-  if (credits) {
-    const next = `${formatInteger(Math.max(0, Math.floor(Number(user?.credits) || 0)))} crédits`;
-    if (credits.textContent !== next) credits.textContent = next;
-  }
+  refreshAuctionCredits();
   const lots = [...(auction.lots || [])]
     .filter((lot) => {
       // Les lots déjà possédés sont masqués uniquement dans l'affichage.
@@ -336,7 +342,7 @@ function refreshAuctionDynamic() {
   }
 }
 
-function onAuctionClick(event) {
+async function onAuctionClick(event) {
   const tab = event.target instanceof Element ? event.target.closest("[data-auction-tab]") : null;
   if (tab) {
     activeTab = tab.dataset.auctionTab === "history" ? "history" : "live";
@@ -347,13 +353,20 @@ function onAuctionClick(event) {
   if (!btn) return;
   const { list } = els();
   const input = list?.querySelector(`input[data-auction-bid="${btn.dataset.auctionPlace || ""}"]`);
-  const res = placeSharedBid(btn.dataset.auctionPlace, Number(input?.value) || 0);
+  // Bouton bloqué jusqu'à la réponse du serveur : pas de double mise.
+  btn.disabled = true;
+  let res = null;
+  try {
+    res = await placeSharedBid(btn.dataset.auctionPlace, Number(input?.value) || 0);
+  } finally {
+    btn.disabled = false;
+  }
+  try { renderAuctionWindow(); } catch {}
   if (!res?.ok) {
-    ctx?.toast?.(res?.error || "Impossible.", 2.2);
+    if (!res?.silent) ctx?.toast?.(res?.error || "Impossible.", 2.2);
     return;
   }
-  ctx?.afterAction?.();
-  try { renderAuctionWindow(); } catch {}
+  if (input) input.value = "";
   ctx?.toast?.(`Mise placée : ${formatInteger(res.bid)} crédits.`, 1.8);
 }
 

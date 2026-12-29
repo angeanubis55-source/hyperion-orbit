@@ -4,6 +4,7 @@
 // snapshot revisionne (anti-ecrasement silencieux).
 // Le client local continue de sanitizer (plafond historique, sentinelle Infinity).
 
+import { ownsAuctionLot } from "../SRC/DATA/AUCTION.js";
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { gunzip } from "node:zlib";
@@ -653,6 +654,10 @@ export function initAccountDb() {
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL,
       email_verified_at INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS auction_state (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      data TEXT NOT NULL
     );
     CREATE UNIQUE INDEX IF NOT EXISTS idx_users_pseudo_exact ON users(pseudo);
     CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email);
@@ -3139,6 +3144,100 @@ function writeCreditsInTx(userId, delta) {
   return { user: data, before, after: data.credits };
 }
 
+// --- Enchères : mises débitées, remboursées et lots livrés par le serveur ---
+// L'état des enchères (SCRIPTS/AUCTION_ROOM.js) est écrit dans la même
+// transaction que les comptes : soit tout est enregistré, soit rien.
+let auctionBidHandler = null;
+export function setAuctionBidHandler(fn) { auctionBidHandler = typeof fn === "function" ? fn : null; }
+
+export function loadAuctionState() {
+  initAccountDb();
+  const row = db.prepare("SELECT data FROM auction_state WHERE id = 1").get();
+  return row ? JSON.parse(row.data) : null;
+}
+
+export function auctionTransaction(run) {
+  initAccountDb();
+  const accounts = new Map(); // uid -> { data, revision, changed }
+  const open = (uid) => {
+    const id = String(uid || "");
+    if (!accounts.has(id)) {
+      const row = db.prepare("SELECT * FROM users WHERE id = ?").get(id);
+      accounts.set(id, row ? { data: rowToPublic(row), revision: Number(row.revision) || 0, changed: false } : null);
+    }
+    return accounts.get(id);
+  };
+  const tx = {
+    user: (uid) => open(uid)?.data || null,
+    owns: (uid, lot) => ownsAuctionLot(lot, open(uid)?.data, findCatalogItem(lot.catalogId)),
+    // Crédite (ou débite si négatif). false : solde insuffisant, compte supprimé.
+    pay(uid, delta) {
+      const account = open(uid);
+      const after = Math.max(0, Math.floor(Number(account?.data.credits) || 0)) + delta;
+      if (!account || !(after >= 0)) return false;
+      account.data.credits = after;
+      account.changed = true;
+      return true;
+    },
+    // Livre un lot gagné. Retourne "" ou la raison du refus.
+    grant(uid, lot) {
+      const account = open(uid);
+      if (!account) return "Compte introuvable.";
+      const error = grantAuctionLot(account.data, lot);
+      if (!error) account.changed = true;
+      return error;
+    },
+    accountsWithLegacyAuction: () => db.prepare("SELECT id FROM users WHERE CASE WHEN json_valid(data) THEN json_type(data, '$.auction') END IS NOT NULL").all().map((row) => String(row.id)),
+    takeLegacyAuction(uid) {
+      const account = open(uid);
+      const old = account?.data.auction;
+      if (account) { delete account.data.auction; account.changed = true; }
+      return old || null;
+    },
+    save(state) {
+      db.prepare("INSERT INTO auction_state (id, data) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data").run(JSON.stringify(state));
+    },
+  };
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const out = run(tx);
+    const now = Date.now();
+    for (const [uid, account] of accounts) {
+      if (!account?.changed) continue;
+      const { data } = account;
+      data.revision = Math.max(Math.floor(Number(data.revision) || 0), account.revision) + 1;
+      data.updatedAt = now;
+      db.prepare("UPDATE users SET data = ?, revision = ?, updated_at = ? WHERE id = ?")
+        .run(accountDataJson(data, uid), data.revision, now, uid);
+    }
+    db.exec("COMMIT");
+    return out;
+  } catch (error) {
+    try { db.exec("ROLLBACK"); } catch {}
+    throw error;
+  }
+}
+
+function grantAuctionLot(data, lot) {
+  const item = findCatalogItem(lot.catalogId);
+  if (ownsAuctionLot(lot, data, item)) return "Deja possede.";
+  data.inventory ||= {};
+  const give = [["ammo", lot.ammoGive, data], ["rockets", lot.rocketsGive, data], ["resources", lot.resourcesGive, data.inventory]].filter(([, gain]) => gain);
+  if (!give.length) {
+    if (!item) return "Article introuvable.";
+    return applyCatalogPurchase(data, item, lot.qty, { free: true }).error || "";
+  }
+  // Packs propres aux enchères : quantité exacte, hors pack boutique.
+  for (const [field, gain, owner] of give) {
+    owner[field] ||= {};
+    for (const [id, amount] of Object.entries(gain)) {
+      owner[field][id] = Math.max(0, Math.floor(Number(owner[field][id]) || 0)) + Math.max(0, Math.floor(Number(amount) || 0));
+    }
+    if (field !== "resources") addInventoryCount(data, lot.catalogId, 1);
+  }
+  return "";
+}
+
 // Historique des annonces publiées (les 20 dernières).
 function getClanAnnouncements(clanId) {
   try {
@@ -5158,6 +5257,8 @@ async function handleSave(req, body, res) {
   // Cadenas de l'inventaire : seul /api/item-lock les pose ou les retire.
   if (Array.isArray(serverData.itemLocks)) data.itemLocks = serverData.itemLocks;
   else delete data.itemLocks;
+  // Enchères : mises et gains tenus par le serveur (table auction_state).
+  delete data.auction;
   // Clés vertes de fin de Galaxy Gate (completion.greenKeys) : versées ici
   // quand le compteur de complétions d'une gate monte (stock serveur, la
   // sauvegarde ne peut pas les écrire elle-même). Au plus 2 complétions
@@ -5702,6 +5803,21 @@ export function handleAccountApi(req, res) {
       } catch (error) {
         if (inTx) { try { db.exec("ROLLBACK"); } catch {} }
         return json(res, error?.client ? 409 : 500, { ok: false, error: error?.client ? error.message : "Erreur serveur.", failedIndex: error?.failedIndex });
+      }
+    });
+    return true;
+  }
+  if (pathname === "/api/auction/bid" && req.method === "POST") {
+    if (rateLimited(`${ip}:/api/auction/bid`, 120)) return json(res, 429, { ok: false, error: "Doucement sur les mises…" });
+    readBody(req, res, (body) => {
+      const me = authUser(req);
+      if (!me) return json(res, 401, { ok: false, error: "Session invalide." });
+      try {
+        const out = auctionBidHandler?.({ key: body?.key, amount: body?.amount, cycle: body?.cycle }, { accountId: String(me.id), pseudo: me.pseudo });
+        return json(res, out?.ok ? 200 : 409, out || { ok: false, error: "Lot indisponible." });
+      } catch (error) {
+        console.warn("[multi:auction] mise :", error?.message || error);
+        return json(res, 500, { ok: false, error: "Erreur serveur." });
       }
     });
     return true;

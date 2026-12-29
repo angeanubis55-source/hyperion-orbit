@@ -29,7 +29,7 @@ try {
       const msg = JSON.parse(raw);
       if (msg.t === "hello") {
         socket.send(JSON.stringify({ t: "welcome", id: "audit-peer", run: "audit" }));
-        socket.send(JSON.stringify({ t: "auctionSync", lots: [], at: Date.now() }));
+        socket.send(JSON.stringify({ t: "auctionState", lots: [], at: Date.now() }));
       }
       if (msg.t === "ping") socket.send(JSON.stringify({ t: "pong", t0: msg.t0 }));
     });

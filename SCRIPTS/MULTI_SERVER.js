@@ -3,6 +3,7 @@ import { netSalvoPlan } from "../SRC/CORE/NET_SALVO.js";
 import { readServerLog } from "./SERVER_LOG.js";
 import { ETERNAL_INFINITE_MODE } from "../SRC/CORE/GALAXY_GATES.js";
 import { FIREWORK_TYPES, FIREWORK_FUSE_MS, FIREWORK_EXPLOSION_SPEED } from "../SRC/DATA/FIREWORKS.js";
+import { EMOTE_COOLDOWN_MS, SPRAY_COOLDOWN_MS, SPRAY_DURATION_MS, getEmoteType, getSprayType } from "../SRC/DATA/EMOTES.js";
 import { MINE_TYPES, MINE_EFFECTS, MINE_ARM_MS, MINE_TRIGGER_RADIUS, MINE_BLAST_RADIUS, MINE_LIFETIME_MS, MINE_PLACE_COOLDOWN_MS, MINE_MAX_PER_PLAYER } from "../SRC/DATA/MINES.js";
 import { createServer } from "node:http";
 import { promisify } from "node:util";
@@ -40,7 +41,7 @@ import { tickQzRaid, getQzRaidState, qzRaidHomeReturnOpen, qzRaidJoinable, qzRai
 import { tickHadesRaid, getHadesRaidState, hadesRaidHomeReturnOpen, hadesRaidJoinable, hadesRaidIdle, dropHadesRaid, exportHadesRaid, importHadesRaid, hadesRaidKeepMs, hadesRaidContinueSpot } from "./HADES_RAID.js";
 import { tickWinterGate, getWinterGateState, persistWinterGate, winterGateRejoin, winterGateRejoinSpot } from "./WINTER_GATE.js";
 import { damagePlayerLayers } from "../COMBAT/COMBAT_RULES.js";
-import { handleAccountApi, getAccountGameplayData, verifyWsToken, recordPvpKill, recordPvpPetKill, awardNpcKill, awardPvpKill, flushNpcRewards, grantSundayModule, grantSundayTickets, grantSundayAmmo, grantStrikeConsolation, setFireworkLauncher, setMineLayer, consumeExtra, consumeTech, spendBaseRepairCredits, consumeBootyKey, grantBootyStock, grantBootySpecial, listFriends, friendFollowers, findUserByPseudo, hasFriendRequest, isBlockedBy, clanIdOfUser, clanTagOfUser, clanMemberUserIds, setClanPresenceProvider, setClanBasesProvider, onClanTagRenamed, recordClanWarKill, adminGiveCredits, adminGiveExperience, adminGiveHonor, adminGiveModule, adminGiveTitle, adminListAccounts, adminDebugAccount, adminDeleteAccount, adminResetGalaxyGate, adminGiveGalaxyGate, adminDroneDesigns, adminGiveDroneDesign, adminShipFamilies, adminCatalog, adminInventory, adminGiveItem, adminAdjustStock, adminRemoveOwned, adminSetPosition, adminRename, adminSetFaction, adminResetPassword, adminGenerateAccount, appendPlayerLogs, adminPlayerLogs, adminLogAction, adminActionLog, adminStats, setReportContextProvider, adminListReports, adminSetReportStatus } from "./ACCOUNT_SERVER.js";
+import { handleAccountApi, setAuctionBidHandler, getAccountGameplayData, verifyWsToken, recordPvpKill, recordPvpPetKill, awardNpcKill, awardPvpKill, flushNpcRewards, grantSundayModule, grantSundayTickets, grantSundayAmmo, grantStrikeConsolation, setFireworkLauncher, setMineLayer, consumeExtra, consumeTech, spendBaseRepairCredits, consumeBootyKey, grantBootyStock, grantBootySpecial, listFriends, friendFollowers, findUserByPseudo, hasFriendRequest, isBlockedBy, clanIdOfUser, clanTagOfUser, clanMemberUserIds, setClanPresenceProvider, setClanBasesProvider, onClanTagRenamed, recordClanWarKill, adminGiveCredits, adminGiveExperience, adminGiveHonor, adminGiveModule, adminGiveTitle, adminListAccounts, adminDebugAccount, adminDeleteAccount, adminResetGalaxyGate, adminGiveGalaxyGate, adminDroneDesigns, adminGiveDroneDesign, adminShipFamilies, adminCatalog, adminInventory, adminGiveItem, adminAdjustStock, adminRemoveOwned, adminSetPosition, adminRename, adminSetFaction, adminResetPassword, adminGenerateAccount, appendPlayerLogs, adminPlayerLogs, adminLogAction, adminActionLog, adminStats, setReportContextProvider, adminListReports, adminSetReportStatus } from "./ACCOUNT_SERVER.js";
 import { pilotSkillMults } from "../SRC/DATA/PILOT_SKILLS.js";
 import { techKeyForSkill } from "../SRC/DATA/TECHS.js";
 import { BASE_REPAIR, baseRepairCost } from "../SRC/DATA/HOMEBASE_MODULES.js";
@@ -1993,6 +1994,66 @@ setInterval(() => {
 }, 500).unref?.();
 
 // ============================================================
+// EMOTES / SPRAYS : gratuits et illimités, seule la recharge limite.
+// Emote : diffusée une fois. Spray : posé à la position serveur, un seul
+// par joueur, renvoyé aux joueurs qui arrivent sur la carte (âge compris).
+// ============================================================
+const mapSprays = new Map(); // room -> Map(pid -> spray)
+const sprayMessage = (spray, now) => JSON.stringify({
+  t: "spray", map: spray.map, spray: spray.spray, by: spray.by,
+  x: spray.x, y: spray.y, ageMs: Math.max(0, now - spray.placedAt),
+});
+// Carte solo (instance) : personne d'autre à prévenir, le jeu affiche seul.
+function useEmoteOrSpray(kind, typeId, { id, ws, state, room: key }) {
+  const isSpray = kind === "spray";
+  if (!(isSpray ? getSprayType(typeId) : getEmoteType(typeId))) return;
+  if (state.dead === true || state.pvpDead === true) return;
+  const now = Date.now();
+  const field = isSpray ? "_sprayAt" : "_emoteAt";
+  const cooldown = isSpray ? SPRAY_COOLDOWN_MS : EMOTE_COOLDOWN_MS;
+  const left = Number(state[field] || 0) + cooldown - now;
+  // 250 ms de marge : la recharge du jeu part à l'envoi, pas à la réception.
+  if (left > 250) {
+    try { ws.send(JSON.stringify({ t: "emoteCd", kind, leftMs: left })); } catch {}
+    return;
+  }
+  state[field] = now;
+  const solo = state.instance === true;
+  const room = solo ? null : rooms.get(key);
+  let payload;
+  if (isSpray) {
+    if (!Number.isFinite(state.x) || !Number.isFinite(state.y)) return;
+    const spray = { map: mapOfKey(key), spray: typeId, by: id, x: Math.round(state.x), y: Math.round(state.y), placedAt: now };
+    if (room) {
+      let sprays = mapSprays.get(key);
+      if (!sprays) mapSprays.set(key, sprays = new Map());
+      sprays.set(id, spray);
+    }
+    payload = sprayMessage(spray, now);
+  } else {
+    payload = JSON.stringify({ t: "emote", map: mapOfKey(key), emote: typeId, by: id });
+  }
+  if (room) broadcastRoom(room, payload);
+  else { try { if (ws.readyState === 1) ws.send(payload); } catch {} }
+}
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, sprays] of mapSprays) {
+    for (const [pid, spray] of sprays) if (now - spray.placedAt >= SPRAY_DURATION_MS) sprays.delete(pid);
+    if (!sprays.size) mapSprays.delete(key);
+  }
+  for (const [key, room] of rooms) {
+    const sprays = mapSprays.get(key);
+    for (const { ws } of room.values()) {
+      if (ws._sprayRoom === key || ws.readyState !== 1) continue;
+      ws._sprayRoom = key;
+      if (sprays) for (const spray of sprays.values()) { try { ws.send(sprayMessage(spray, now)); } catch {} }
+    }
+  }
+}, 1000).unref?.();
+
+// ============================================================
 // MINES : 100 % serveur. Pose via /api/production action=mine (stock
 // vérifié et décompté en base), position = position serveur du vaisseau.
 // Le serveur détecte le passage d'un ennemi, applique les effets
@@ -3201,6 +3262,7 @@ function reapLowInstance(key, now) {
   pvpFeeds.delete(key);
   mapMines.delete(key);
   mapFireworks.delete(key);
+  mapSprays.delete(key);
   lowInstanceOwner.delete(key);
   lowInstanceEmptySince.delete(key);
   lowRegroupAt.delete(key);
@@ -5508,29 +5570,21 @@ if (!payTechUse(ws, accountId, skill)) return;
       } catch {}
       return;
     }
+    if (msg.t === "emote" || msg.t === "spray") {
+      try { if (authed) useEmoteOrSpray(msg.t, String(msg.id || "").slice(0, 32), { id, ws, state, room: rk() }); } catch {}
+      return;
+    }
     if (msg.t === "auctionBid") {
-      // Enchère partagée : compte authentifié uniquement, montant mini,
-      // gagnant diffusé à tous (comme les messages du tchat).
+      // Les mises passent par POST /api/auction/bid (compte débité par le
+      // serveur). Seul un jeu resté sur une ancienne version envoie ceci.
       try {
-        // Clôture de l'heure annoncée AVANT toute mise de l'heure suivante.
-        rollAuctions();
-        const res = handleAuctionBid(
-          { key: msg.key, amount: msg.amount, cycle: msg.cycle },
-          { id, pseudo: state.pseudo, authed },
-        );
-        if (res.status === "ok") {
-          broadcastAll(JSON.stringify(res.update));
-        } else {
-          try {
-            ws.send(JSON.stringify({
-              t: "auctionBidReject",
-              key: String(msg.key || "").slice(0, 64),
-              amount: Math.max(0, Math.floor(Number(msg.amount) || 0)),
-              reason: String(res.reason || "Mise refusée."),
-              lot: res.lot || null,
-            }));
-          } catch {}
-        }
+        ws.send(JSON.stringify({
+          t: "auctionBidReject",
+          key: String(msg.key || "").slice(0, 64),
+          amount: Math.max(0, Math.floor(Number(msg.amount) || 0)),
+          reason: "Recharge la page pour enchérir.",
+          lot: null,
+        }));
       } catch {}
       return;
     }
@@ -6166,19 +6220,25 @@ if (!payTechUse(ws, accountId, skill)) return;
 });
 
 // Enchères partagées : clôture à chaque heure pile de Paris (:00),
-// gagnants diffusés puis nouveau cycle pour tous.
+// gagnants livrés puis nouveau cycle pour tous.
 function rollAuctions() {
   try {
     const rolled = pollAuctionCycle();
     if (!rolled) return;
-    broadcastAll(JSON.stringify(rolled.settle));
     broadcastAll(JSON.stringify(rolled.sync));
-    console.log(`[multi:auction] cycle ${rolled.settle.cycle} clôturé (${rolled.settle.results.filter((r) => r.amount > 0).length} lots vendus).`);
+    console.log(`[multi:auction] cycle ${rolled.cycle} clôturé (${rolled.sold.length} lots vendus).`);
   } catch (err) {
     console.warn("[multi:auction]", err?.message || err);
   }
 }
 setInterval(rollAuctions, 5000);
+setAuctionBidHandler((bid, who) => {
+  // Clôture de l'heure annoncée AVANT toute mise de l'heure suivante.
+  rollAuctions();
+  const out = handleAuctionBid(bid, who);
+  if (out.ok) broadcastAll(JSON.stringify({ t: "auctionLot", cycle: bid.cycle, lot: out.lot }));
+  return out;
+});
 
 // Enchères partagées : heartbeat 60 s (garde-fou : les clients en
 // instance perso restent synchronisés même sans mises dans l'heure).

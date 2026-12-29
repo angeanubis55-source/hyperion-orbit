@@ -9089,6 +9089,7 @@ body #ammoBar .actionPaletteToggle.active {
 }
 #ammoBar .actionPalette nav {
   display:flex;
+  flex-wrap:wrap;
   gap:5px;
   justify-content:center;
   margin-top:5px;
@@ -9150,6 +9151,8 @@ body #ammoBar .actionPaletteToggle.active {
 #ammoBar .actionPalette nav button[data-action-category="launchers"],
 #ammoBar .actionPalette nav button[data-action-category="formations"],
 #ammoBar .actionPalette nav button[data-action-category="fireworks"],
+#ammoBar .actionPalette nav button[data-action-category="emotes"],
+#ammoBar .actionPalette nav button[data-action-category="sprays"],
 #ammoBar .actionPalette nav button[data-action-category="mines"],
 #ammoBar .actionPalette nav button[data-action-category="skills"],
 #ammoBar .actionPalette nav button[data-action-category="abilities"],
@@ -9171,6 +9174,10 @@ body #ammoBar .actionPaletteToggle.active {
 #ammoBar .actionPalette nav button[data-action-category="formations"].active::after,
 #ammoBar .actionPalette nav button[data-action-category="fireworks"].active::before,
 #ammoBar .actionPalette nav button[data-action-category="fireworks"].active::after,
+#ammoBar .actionPalette nav button[data-action-category="emotes"].active::before,
+#ammoBar .actionPalette nav button[data-action-category="emotes"].active::after,
+#ammoBar .actionPalette nav button[data-action-category="sprays"].active::before,
+#ammoBar .actionPalette nav button[data-action-category="sprays"].active::after,
 #ammoBar .actionPalette nav button[data-action-category="mines"].active::before,
 #ammoBar .actionPalette nav button[data-action-category="mines"].active::after,
 #ammoBar .actionPalette nav button[data-action-category="skills"].active::before,
@@ -9229,6 +9236,28 @@ body #ammoBar .actionPaletteToggle.active {
 #ammoBar .actionPalette nav button[data-action-category="fireworks"].active {
   border-color:rgba(255,209,102,.9);
   background:url("ASSETS/UI/MENU/fireworks_select.png") center / 33px 33px no-repeat, rgba(0,140,185,.3);
+  box-shadow:0 0 16px rgba(255,209,102,.35);
+}
+#ammoBar .actionPalette nav button[data-action-category="emotes"] {
+  background:url("ASSETS/UI/MENU/emotes.png") center / 33px 33px no-repeat, linear-gradient(135deg,rgba(0,145,190,.38),rgba(0,70,100,.34));
+}
+#ammoBar .actionPalette nav button[data-action-category="emotes"]:hover:not(.active):not(:disabled) {
+  background:url("ASSETS/UI/MENU/emotes_hover.png") center / 33px 33px no-repeat, rgba(0,140,185,.3);
+}
+#ammoBar .actionPalette nav button[data-action-category="emotes"].active {
+  border-color:rgba(255,209,102,.9);
+  background:url("ASSETS/UI/MENU/emotes_select.png") center / 33px 33px no-repeat, rgba(0,140,185,.3);
+  box-shadow:0 0 16px rgba(255,209,102,.35);
+}
+#ammoBar .actionPalette nav button[data-action-category="sprays"] {
+  background:url("ASSETS/UI/MENU/spray.png") center / 33px 33px no-repeat, linear-gradient(135deg,rgba(0,145,190,.38),rgba(0,70,100,.34));
+}
+#ammoBar .actionPalette nav button[data-action-category="sprays"]:hover:not(.active):not(:disabled) {
+  background:url("ASSETS/UI/MENU/spray_hover.png") center / 33px 33px no-repeat, rgba(0,140,185,.3);
+}
+#ammoBar .actionPalette nav button[data-action-category="sprays"].active {
+  border-color:rgba(255,209,102,.9);
+  background:url("ASSETS/UI/MENU/spray_select.png") center / 33px 33px no-repeat, rgba(0,140,185,.3);
   box-shadow:0 0 16px rgba(255,209,102,.35);
 }
 #ammoBar .actionPalette nav button[data-action-category="mines"] {
@@ -9303,12 +9332,17 @@ body #ammoBar .actionPaletteToggle.active {
   background:url("ASSETS/CONTROL_MENU/tech_items_select.png") center / contain no-repeat, rgba(0,140,185,.3);
   box-shadow:0 0 16px rgba(255,209,102,.35);
 }
+/* Une seule ligne si l'écran le permet, sinon 2, 3… : jamais de défilement. */
 #ammoBar .actionPaletteItems {
   display:flex;
-  flex-wrap:nowrap;
+  flex-wrap:wrap;
   padding-bottom:0;
   overflow:visible;
   justify-content:center;
+}
+#ammoBar .emoteActionSlot > small.fireworkCount:empty,
+#ammoBar .emoteQuickAction > small.fireworkCount:empty {
+  display:none !important;
 }
 #ammoBar .formationQuickAction {
   gap:2px;
@@ -9528,50 +9562,13 @@ body #ammoBar .actionPaletteToggle.active {
 #ammoBar .abilityActionSlot span {
   display:none;
 }
-#ammoBar .actionPaletteItems.abilitiesView {
-  display:block;
-  overflow-x:hidden;
-  overflow-y:auto;
-  max-height:260px;
-}
 #ammoBar .abilityEmpty {
   padding:12px 6px;
   text-align:center;
   color:var(--muted);
   font-size:11px;
 }
-#ammoBar .abilityShipSection {
-  margin:0;
-}
-#ammoBar .abilityShipSection + .abilityShipSection {
-  margin-top:8px;
-}
-#ammoBar .abilityShipIcons.abilityDuo {
-  display:grid;
-  grid-template-rows:repeat(2,auto);
-  grid-auto-flow:column;
-  gap:4px;
-  justify-content:start;
-  overflow-x:auto;
-}
-#ammoBar .abilityShipIcons {
-  display:flex;
-  gap:4px;
-  flex-wrap:wrap;
-}
-#ammoBar .abilityShipIcons.abilitySingle {
-  justify-content:center;
-}
-#ammoBar .abilityShipIcons .abilityQuickAction {
-  flex:0 0 64px;
-  min-height:70px;
-  padding:4px;
-}
-#ammoBar .abilityShipIcons .abilityQuickAction img {
-  width:38px;
-  height:38px;
-}
-#ammoBar .abilityShipIcons .abilityQuickAction span {
+#ammoBar .abilityQuickAction span {
   display:none;
 }
 #ammoBar.compactAmmoBar .actionSlot {
@@ -9579,10 +9576,21 @@ body #ammoBar .actionPaletteToggle.active {
   place-items: center;
   place-content: center;
   box-sizing: border-box;
-  border: 1px solid rgba(110, 214, 237, .13);
-  background: rgba(3, 13, 21, .68);
+  /* Case vide : même carré qu'un bouton de munition, sans image ni quantité.
+     Vaut aussi quand la munition posée est épuisée (bouton masqué). */
+  border: 1px solid rgba(255, 255, 255, .12);
+  background: rgba(255, 255, 255, .06);
+  cursor: pointer;
 }
-#ammoBar.compactAmmoBar .actionSlot:has(> .ammoBtn, > .rocketQuickAction, > .launcherAutoBtn):not(.dragTarget) {
+#ammoBar.compactAmmoBar .actionSlot:hover {
+  border-color: rgba(255, 255, 255, .28);
+  background: rgba(255, 255, 255, .1);
+}
+#ammoBar.compactAmmoBar .actionSlot:active {
+  border-color: rgba(255, 255, 255, .45);
+  background: rgba(255, 255, 255, .16);
+}
+#ammoBar.compactAmmoBar .actionSlot:has(> :is(.ammoBtn, .rocketQuickAction, .launcherAutoBtn):not([style*="display: none"])):not(.dragTarget) {
   border-color: transparent;
   background: transparent;
 }

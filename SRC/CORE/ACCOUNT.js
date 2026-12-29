@@ -27,9 +27,6 @@ import { extrasCapacity, fitSlotsWithExtras, shipExtraCargoMult, shipExtraDuplic
 import { getPassShopOffer, PASS_MODULE_FORCED } from "../DATA/PASS_SHOP.js";
 export { PASS_MODULE_KEY_COSTS, PASS_SHOP_OFFERS } from "../DATA/PASS_SHOP.js";
 import {
-  normalizeAuctionState,
-} from "../DATA/AUCTION.js";
-import {
   LOGDISK_PACK,
   LOGDISK_PRICE,
   LOGDISK_ROWS,
@@ -1186,20 +1183,8 @@ function ensureUserShape(u) {
   u.pilotSkills.disks = Math.max(0, Math.floor(Number(u.pilotSkills.disks) || 0));
 
   // Enchères : lots en cours + historique.
-  // Normalisation EN PLACE (même objet conservé) : le tick des enchères
-  // garde une référence sur u.auction pendant tout le règlement, et chaque
-  // gain (buyItem) repasse par ici. Remplacer l'objet détacherait le tick :
-  // lots jamais retirés -> gains en boucle, mises jamais réinitialisées,
-  // historique perdu.
-  if (!u.auction || typeof u.auction !== "object") {
-    u.auction = normalizeAuctionState(u.auction);
-  } else {
-    const normAuc = normalizeAuctionState(u.auction);
-    u.auction.v = normAuc.v;
-    u.auction.lots = normAuc.lots;
-    u.auction.settled = normAuc.settled;
-    delete u.auction.history; // ancien historique local : tenu par le serveur
-  }
+  // Enchères : entièrement tenues par le serveur (SCRIPTS/AUCTION_ROOM.js).
+  delete u.auction;
 
   // modules roulette (instances uniques)
   if (!Array.isArray(u.inventory.shipModules)) u.inventory.shipModules = [];
@@ -1904,7 +1889,6 @@ export function updateCurrentUserProgress(patch = {}, options = {}) {
     u.upgrades = structuredClone(patch.upgrades);
   }
   if (patch.skylab && typeof patch.skylab === "object") u.skylab = normalizeSkylabState(patch.skylab);
-  if (patch.auction && typeof patch.auction === "object") u.auction = normalizeAuctionState(patch.auction);
 
   if (patch.hangarState && typeof patch.hangarState === "object") {
     const requestedId = String(patch.hangarState.id || "");
@@ -5069,91 +5053,6 @@ export const loadSkylabFromShipOnline = amounts => apiSkylabOperation("transport
 export const instantSkylabTransportOnline = (amounts, toSky = false) => apiSkylabOperation("instant", { amounts, toSky });
 
 // ---------------------------
-// Enchères façon DarkOrbit : lots fixes horaires, mise réservée.
-// ---------------------------
-
-function ensureAuction(u) {
-  u.auction = normalizeAuctionState(u.auction);
-  // Migration vers le cycle fixe : purge les anciens lots (roulement),
-  // rembourse les mises réservées dessus, puis le tick reconstruit en fixe.
-  // Correctif non destructif (sans purge, mises conservées) : le ticket part
-  // de son prix de base (25 M, sans -70 %). Si une mise existe sous ce seuil,
-  // elle est remboursée et le lot repart à zéro.
-  // Correctif prix Base de Combat : aligne les lots déjà générés sur la
-  // table en vigueur (sinon l'ancien prix reste jusqu'au prochain cycle).
-  // Même règle que le ticket : mise sous le nouveau départ = remboursée.
-  return u.auction;
-}
-
-// Attribution d'un lot remporté selon son type.
-function grantAuctionLot(u, lot) {
-  // Lot custom x6 250 : gain direct de munitions (hors pack boutique).
-  if ((lot?.kind === "ammo_custom" || lot?.ammoGive) && lot.ammoGive && typeof lot.ammoGive === "object") {
-    u.ammo ??= defaultAmmo();
-    for (const [key, qty] of Object.entries(lot.ammoGive)) {
-      if (key === "x1") continue;
-      const add = Math.max(1, Math.floor(Number(qty) || 0));
-      u.ammo[key] = Math.max(0, Number(u.ammo[key] || 0) + add);
-    }
-    incCount(u, lot.catalogId, 1);
-    // Mode multi : sinon munitions perdues sur 409 (mise déjà notée au bid).
-    noteNetPurchase(0, { ammo: lot.ammoGive });
-    ensureUserShape(u);
-    saveUser(u);
-    return { ok: true, user: u };
-  }
-  if (lot?.rocketsGive && typeof lot.rocketsGive === "object") {
-    u.rockets ??= {};
-    for (const [key, qty] of Object.entries(lot.rocketsGive)) {
-      const add = Math.max(1, Math.floor(Number(qty) || 0));
-      u.rockets[key] = Math.max(0, Math.floor(Number(u.rockets[key] || 0) + add));
-    }
-    incCount(u, lot.catalogId, 1);
-    noteNetPurchase(0, { rockets: lot.rocketsGive });
-    ensureUserShape(u);
-    saveUser(u);
-    return { ok: true, user: u };
-  }
-  if (lot?.kind === "resources" && lot.resourcesGive && typeof lot.resourcesGive === "object") {
-    u.inventory ||= {};
-    u.inventory.resources ||= {};
-    for (const [id, qty] of Object.entries(lot.resourcesGive)) {
-      const q = Math.max(1, Math.floor(Number(qty) || 0));
-      u.inventory.resources[id] = Math.max(0, Math.floor(Number(u.inventory.resources[id]) || 0)) + q;
-      // Non-minerais : sinon perdus sur 409 (les minerais ont le MAX).
-      if (!isOreResource(id)) noteNetResourceGain({ [id]: q });
-    }
-    ensureUserShape(u);
-    saveUser(u);
-    return { ok: true, user: u };
-  }
-  if (lot?.kind === "formation" && lot.formationId) {
-    const formation = DRONE_FORMATIONS.find((entry) => entry.id === lot.formationId);
-    if (!formation) return { ok: false, error: "Formation introuvable." };
-    u.drones ??= {};
-    if (!Array.isArray(u.drones.formations)) u.drones.formations = ["standard"];
-    if (u.drones.formations.includes(formation.id)) return { ok: false, error: "Formation déjà possédée." };
-    u.drones.formations.push(formation.id);
-    ensureUserShape(u);
-    saveUser(u);
-    return { ok: true, user: u };
-  }
-  if (lot?.kind === "drone" && lot.droneType) {
-    const definition = DRONE_TYPES[lot.droneType];
-    if (!definition) return { ok: false, error: "Drone introuvable." };
-    u.drones ??= {};
-    if (!Array.isArray(u.drones.items)) u.drones.items = [];
-    const owned = u.drones.items.filter((drone) => drone?.type === lot.droneType).length;
-    if (owned >= Number(definition.maxOwned) || 0) return { ok: false, error: "Limite de drones atteinte." };
-    u.drones.items.push(createDrone(lot.droneType, `drone_${uuid()}`));
-    ensureUserShape(u);
-    saveUser(u);
-    return { ok: true, user: u };
-  }
-  return buyItem(lot.catalogId, Math.max(1, lot.qty || 1), { free: true });
-}
-
-// ---------------------------
 // Pilotage (arbre de talents façon DarkOrbit).
 // ---------------------------
 
@@ -5247,59 +5146,4 @@ export function resetPilotSkills() {
   ensureUserShape(u);
   saveUser(u);
   return { ok: true, user: u, resets: u.pilotSkills.resets, nextCost: pilotResetCost(u.pilotSkills.resets) };
-}
-
-// Fait avancer les enchères : règlement des lots échus + cycle fixe.
-// Retourne { ok, user, events: [{ type: "won"|"expired", ... }] }.
-// ---------------------------
-// Enchères partagées (multi, comme le tchat) : le serveur tranche les
-// mises et désigne le gagnant. En mode partagé, le tick local est
-// suspendu (ni lots locaux ni règlement local) et les mises passent
-// par le réseau (SRC/CORE/AUCTION_NET.js).
-// ---------------------------
-export function setSharedAuctionMode() {
-  // Compatibilité avec le réseau : les enchères sont toujours partagées.
-}
-
-// Gain d'un lot partagé remporté : même attribution que le local.
-export function applySharedAuctionWin(entry) {
-  const u = getCurrentUserForMutation();
-  if (!u) return { ok: false };
-  const amount = Math.max(0, Math.floor(Number(entry?.amount) || 0));
-  const lot = {
-    catalogId: String(entry?.catalogId || ""),
-    name: String(entry?.name || entry?.catalogId || "Lot"),
-    qty: Math.max(1, Math.floor(Number(entry?.qty) || 1)),
-    kind: String(entry?.kind || "catalog"),
-    droneType: String(entry?.droneType || ""),
-    formationId: String(entry?.formationId || ""),
-    ammoGive: entry?.ammoGive && typeof entry.ammoGive === "object" ? { ...entry.ammoGive } : null,
-    rocketsGive: entry?.rocketsGive && typeof entry.rocketsGive === "object" ? { ...entry.rocketsGive } : null,
-    resourcesGive: entry?.resourcesGive && typeof entry.resourcesGive === "object" ? { ...entry.resourcesGive } : null,
-    topBid: amount,
-    myBid: 0,
-  };
-  ensureAuction(u);
-  const grant = grantAuctionLot(u, lot);
-  if (!grant?.ok) {
-    u.credits = Math.max(0, Math.floor(Number(u.credits || 0) + amount));
-    ensureUserShape(u);
-    saveUser(u);
-    return { ok: false, refunded: true, user: u };
-  }
-  ensureUserShape(u);
-  saveUser(u);
-  return { ok: true, user: u, name: lot.name, amount };
-}
-
-// Surenchère subie sur un lot partagé : mise réservée remboursée.
-export function applySharedAuctionLoss(entry) {
-  const u = getCurrentUserForMutation();
-  if (!u) return { ok: false };
-  const amount = Math.max(0, Math.floor(Number(entry?.amount) || 0));
-  if (amount > 0) u.credits = Math.max(0, Math.floor(Number(u.credits || 0) + amount));
-  ensureAuction(u);
-  ensureUserShape(u);
-  saveUser(u);
-  return { ok: true, user: u };
 }

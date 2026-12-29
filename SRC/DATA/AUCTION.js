@@ -324,45 +324,17 @@ export function auctionTimeLeftMs(lot, nowMs = Date.now()) {
   return Math.max(0, Number(lot?.endsAt) - (Number(nowMs) || Date.now()));
 }
 
-export function normalizeAuctionState(raw) {
-  // settled : dernière heure réglée sur ce compte (jamais payée deux fois).
-  const base = { v: Math.max(0, Math.floor(Number(raw?.v) || 0)), lots: [], settled: Math.max(0, Math.floor(Number(raw?.settled) || 0)) };
-  if (!raw || typeof raw !== "object") return base;
-  if (Array.isArray(raw.lots)) {
-    for (const lot of raw.lots.slice(0, AUCTION_ACTIVE_LOTS)) {
-      if (!lot || typeof lot !== "object" || typeof lot.catalogId !== "string") continue;
-      base.lots.push({
-        id: String(lot.id || ""),
-        catalogId: String(lot.catalogId),
-        name: String(lot.name || lot.catalogId),
-        icon: String(lot.icon || ""),
-        shopPrice: Math.max(1, Math.floor(Number(lot.shopPrice) || 0)),
-        qty: Math.max(1, Math.floor(Number(lot.qty) || 1)),
-        packQty: Math.max(0, Math.floor(Number(lot.packQty) || 0)),
-        kind: String(lot.kind || "catalog"),
-        exclusive: lot.exclusive === true,
-        formationId: String(lot.formationId || ""),
-        droneType: String(lot.droneType || ""),
-        resourcesGive: lot.resourcesGive && typeof lot.resourcesGive === "object" ? { ...lot.resourcesGive } : null,
-        ammoGive: lot.ammoGive && typeof lot.ammoGive === "object" ? { ...lot.ammoGive } : null,
-        rocketsGive: lot.rocketsGive && typeof lot.rocketsGive === "object" ? { ...lot.rocketsGive } : null,
-        noDiscount: lot.noDiscount === true,
-        startPrice: Math.max(1, Math.floor(Number(lot.startPrice) || auctionStartPrice(lot.shopPrice))),
-        createdAt: Math.max(0, Number(lot.createdAt) || 0),
-        endsAt: Math.max(0, Number(lot.endsAt) || 0),
-        topBid: Math.max(0, Math.floor(Number(lot.topBid) || 0)),
-        topBidder: String(lot.topBidder || ""),
-        myBid: Math.max(0, Math.floor(Number(lot.myBid) || 0)),
-        bids: Math.max(0, Math.floor(Number(lot.bids) || 0)),
-        recent: Array.isArray(lot.recent) ? lot.recent.filter((r) => r && typeof r === "object").slice(-8).map((r) => ({
-          pseudo: String(r.pseudo || "").slice(0, 20),
-          amount: Math.max(0, Math.floor(Number(r.amount) || 0)),
-          at: Math.max(0, Number(r.at) || 0),
-        })) : [],
-      });
-    }
+// Lot unique déjà possédé (vaisseau, design, 8 Iris) : ni affiché, ni
+// ouvert aux mises, ni livré. item : article du catalogue (id du design).
+export function ownsAuctionLot(lot, user, item = null) {
+  const catalogId = String(lot?.catalogId || "");
+  const ships = (user?.inventory?.ships || []).map(String);
+  if (catalogId.startsWith("ship_")) return ships.includes(String(item?.ship?.id || catalogId.slice(5)));
+  if (catalogId.startsWith("design_")) {
+    const id = String(item?.design?.id || catalogId.slice(7));
+    return ships.includes(id) || (user?.inventory?.shipDesigns || []).map(String).includes(id);
   }
-  return base;
+  return catalogId === "drone_iris" && (user?.drones?.items || []).filter((drone) => drone?.type === "iris").length >= 8;
 }
 
 export function formatAuctionCountdown(ms) {
