@@ -16,6 +16,7 @@ import { formatInteger } from "../SRC/CORE/NUMBER_FORMAT.js";
 import {
   auctionNetDirty,
   clearAuctionNetDirty,
+  getAuctionHistory,
   isLotMaskedForUser,
   isSharedAuction,
   placeSharedBid,
@@ -202,6 +203,52 @@ function lotIcon(lot) {
   return AUCTION_FALLBACK_ICON;
 }
 
+// Nom affiché + quantité. Ressources : vrai nom français.
+function lotLabel(lot) {
+  let name = lot.name;
+  if (lot.kind === "resources" && lot.resourcesGive && typeof lot.resourcesGive === "object") {
+    const entries = Object.entries(lot.resourcesGive);
+    if (entries.length) name = getResourceName(entries[0][0], Number(entries[0][1]) || 1);
+  }
+  const qty = lotPackQty(lot) > 0 ? lotPackQty(lot) : (Number(lot.qty) > 1 ? Number(lot.qty) : 0);
+  return `${name}${qty > 0 ? ` ×${formatInteger(qty)}` : ""}`;
+}
+
+// « Aujourd'hui à 14:00 », « Hier à 23:00 », « 27/12 · 09:00 ».
+function closedAtLabel(ms) {
+  const date = new Date(ms), two = (n) => String(n).padStart(2, "0");
+  const time = `${two(date.getHours())}:${two(date.getMinutes())}`;
+  const day = new Date();
+  if (date.toDateString() === day.toDateString()) return `Aujourd'hui à ${time}`;
+  day.setDate(day.getDate() - 1);
+  if (date.toDateString() === day.toDateString()) return `Hier à ${time}`;
+  return `${two(date.getDate())}/${two(date.getMonth() + 1)} · ${time}`;
+}
+
+let historyHtml = "";
+// Ventes de tous les joueurs, regroupées par heure de clôture.
+function renderAuctionHistory(box) {
+  const mineOnly = document.getElementById("auctionMine")?.checked === true;
+  const entries = getAuctionHistory().filter((h) => !mineOnly || h.mine);
+  let html = "", closedAt = 0;
+  for (const h of entries) {
+    if (h.closedAt !== closedAt) {
+      closedAt = h.closedAt;
+      html += `<div class="auctionHistHour">${escapeHtml(closedAtLabel(closedAt))}</div>`;
+    }
+    html += `<div class="auctionRow auctionSold ${h.mine}">`
+      + `<img src="${escapeHtml(lotIcon(h))}" alt="" loading="lazy" draggable="false" onerror="this.onerror=null;this.src='${AUCTION_FALLBACK_ICON}'">`
+      + `<span class="auctionMeta"><b>${escapeHtml(lotLabel(h))}</b>`
+      + `<small>${h.mine === "won" ? "Tu as remporté ce lot" : `Remporté par ${escapeHtml(h.winner)}`}</small>`
+      + (h.mine === "outbid" ? `<small class="auctionOutbid">Ta mise a été dépassée et remboursée</small>` : "")
+      + `</span><span class="auctionBid"><b>${formatInteger(h.amount)}</b></span></div>`;
+  }
+  html ||= `<div class="auctionEmpty">${mineOnly ? "Tu n'as participé à aucune enchère récente." : "Aucune enchère terminée pour l'instant."}</div>`;
+  if (html === historyHtml) return;
+  historyHtml = html;
+  box.innerHTML = html;
+}
+
 export function renderAuctionWindow() {
   if (!shouldRefreshWindow("auctionWindow")) return;
   const { root, list, history, credits } = els();
@@ -248,38 +295,18 @@ export function renderAuctionWindow() {
       const leading = lot.topBidder === "you" && Number(lot.myBid) > 0;
       const minimum = auctionMinNextBid(lot);
       const current = Number(lot.topBid) > 0 ? Number(lot.topBid) : Number(lot.startPrice) || 0;
-      // Ressources : vrai nom français (même pour les lots déjà générés).
-      let displayName = lot.name;
-      if (lot.kind === "resources" && lot.resourcesGive && typeof lot.resourcesGive === "object") {
-        const entries = Object.entries(lot.resourcesGive);
-        if (entries.length) displayName = getResourceName(entries[0][0], Number(entries[0][1]) || 1);
-      }
-      const displayQty = lotPackQty(lot) > 0 ? lotPackQty(lot) : (Number(lot.qty) > 1 ? Number(lot.qty) : 0);
       const bidder = bidderLabel(lot, pseudo);
       const bidderCls = Number(lot.topBid) > 0 ? ` class="auctionRecent"` : "";
       return `<div class="auctionRow${leading ? " leading" : ""}" data-auction-lot="${escapeHtml(lot.id)}">`
         + `<img src="${escapeHtml(lotIcon(lot))}" alt="" loading="lazy" draggable="false" onerror="this.onerror=null;this.src='${AUCTION_FALLBACK_ICON}'">`
-        + `<span class="auctionMeta"><b>${escapeHtml(displayName)}${displayQty > 0 ? ` ×${formatInteger(displayQty)}` : ""}</b>`
+        + `<span class="auctionMeta"><b>${escapeHtml(lotLabel(lot))}</b>`
         + `<small${bidderCls}>${escapeHtml(bidder)}</small></span>`
         + `<span class="auctionBid"><b>${formatInteger(current)}</b></span>`
         + `<span class="auctionAct"><input data-auction-bid="${escapeHtml(lot.id)}" type="number" min="${minimum}" step="100" inputmode="numeric" value="${escapeHtml(saved[lot.id] ?? "")}" placeholder="min ${formatInteger(minimum)}" aria-label="Mise pour ${escapeHtml(lot.name)}">`
         + `<button type="button" data-auction-place="${escapeHtml(lot.id)}">Enchérir</button></span></div>`;
     }).join("");
   }
-  if (history) {
-    // Même ordre que les enchères actuelles (ordre fixe des lots, ticket en dernier).
-    const entries = [...(auction.history || [])];
-    const histText = (h) => {
-      const amountTxt = `${formatInteger(h.amount)} Crédits`;
-      const who = h.by ? ` par "${escapeHtml(h.by)}"` : "";
-      if (h.result === "won") return `Remporté${who} au prix de ${amountTxt}`;
-      if (h.result === "lost") return `Perdu${who} au prix de ${amountTxt} (remboursé)`;
-      return `Expiré — aucune enchère`;
-    };
-    history.innerHTML = entries.length
-      ? entries.map((h) => `<div class="auctionHistRow ${h.result === "won" ? "won" : "lost"}"><b>${escapeHtml(h.name)}</b><span>${histText(h)}</span></div>`).join("")
-      : `<div class="auctionEmpty">Aucune enchère terminée pour l'instant.</div>`;
-  }
+  if (history) renderAuctionHistory(history);
   for (const tab of root.querySelectorAll("[data-auction-tab]")) {
     tab.classList.toggle("active", tab.dataset.auctionTab === activeTab);
   }
@@ -448,6 +475,7 @@ export function initAuctionUI(context) {
   root.addEventListener("click", onAuctionClick);
   root.addEventListener("keydown", onAuctionKeydown);
   root.addEventListener("input", onAuctionInput);
+  document.getElementById("auctionMine")?.addEventListener("change", () => renderAuctionHistory(els().history));
   window.addEventListener("orbit:window-restoring", (event) => {
     if (event.detail?.id === "auctionWindow") {
       try { renderAuctionWindow(); } catch {}

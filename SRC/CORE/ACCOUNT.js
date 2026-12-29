@@ -27,7 +27,6 @@ import { extrasCapacity, fitSlotsWithExtras, shipExtraCargoMult, shipExtraDuplic
 import { getPassShopOffer, PASS_MODULE_FORCED } from "../DATA/PASS_SHOP.js";
 export { PASS_MODULE_KEY_COSTS, PASS_SHOP_OFFERS } from "../DATA/PASS_SHOP.js";
 import {
-  AUCTION_HISTORY_LEN,
   normalizeAuctionState,
 } from "../DATA/AUCTION.js";
 import {
@@ -1198,7 +1197,8 @@ function ensureUserShape(u) {
     const normAuc = normalizeAuctionState(u.auction);
     u.auction.v = normAuc.v;
     u.auction.lots = normAuc.lots;
-    u.auction.history = normAuc.history;
+    u.auction.settled = normAuc.settled;
+    delete u.auction.history; // ancien historique local : tenu par le serveur
   }
 
   // modules roulette (instances uniques)
@@ -5085,18 +5085,6 @@ function ensureAuction(u) {
   return u.auction;
 }
 
-// Lot éligible : item au catalogue, pas déjà possédé (uniques).
-function pushAuctionHistory(auction, entry) {
-  auction.history.push({
-    name: String(entry?.name || ""),
-    result: entry?.result === "won" ? "won" : (entry?.result === "expired" ? "expired" : "lost"),
-    amount: Math.max(0, Math.floor(Number(entry?.amount) || 0)),
-    at: Date.now(),
-    by: String(entry?.by || ""),
-  });
-  while (auction.history.length > AUCTION_HISTORY_LEN) auction.history.shift();
-}
-
 // Attribution d'un lot remporté selon son type.
 function grantAuctionLot(u, lot) {
   // Lot custom x6 250 : gain direct de munitions (hors pack boutique).
@@ -5273,13 +5261,11 @@ export function setSharedAuctionMode() {
   // Compatibilité avec le réseau : les enchères sont toujours partagées.
 }
 
-// Gain d'un lot partagé remporté : même attribution que le local,
-// historique "Remporté par <pseudo>".
+// Gain d'un lot partagé remporté : même attribution que le local.
 export function applySharedAuctionWin(entry) {
   const u = getCurrentUserForMutation();
   if (!u) return { ok: false };
   const amount = Math.max(0, Math.floor(Number(entry?.amount) || 0));
-  const by = String(entry?.by || u?.pseudo || "Joueur").slice(0, 20);
   const lot = {
     catalogId: String(entry?.catalogId || ""),
     name: String(entry?.name || entry?.catalogId || "Lot"),
@@ -5293,42 +5279,26 @@ export function applySharedAuctionWin(entry) {
     topBid: amount,
     myBid: 0,
   };
-  const auction = ensureAuction(u);
+  ensureAuction(u);
   const grant = grantAuctionLot(u, lot);
   if (!grant?.ok) {
     u.credits = Math.max(0, Math.floor(Number(u.credits || 0) + amount));
-    pushAuctionHistory(auction, { name: lot.name, result: "lost", amount, by });
     ensureUserShape(u);
     saveUser(u);
     return { ok: false, refunded: true, user: u };
   }
-  pushAuctionHistory(auction, { name: lot.name, result: "won", amount, by });
   ensureUserShape(u);
   saveUser(u);
   return { ok: true, user: u, name: lot.name, amount };
 }
 
-// Surenchère subie sur un lot partagé : mise réservée remboursée,
-// historique "Perdu".
+// Surenchère subie sur un lot partagé : mise réservée remboursée.
 export function applySharedAuctionLoss(entry) {
   const u = getCurrentUserForMutation();
   if (!u) return { ok: false };
   const amount = Math.max(0, Math.floor(Number(entry?.amount) || 0));
-  const by = String(entry?.by || "").slice(0, 20);
   if (amount > 0) u.credits = Math.max(0, Math.floor(Number(u.credits || 0) + amount));
-  const auction = ensureAuction(u);
-  pushAuctionHistory(auction, { name: String(entry?.name || "Lot"), result: "lost", amount, by });
-  ensureUserShape(u);
-  saveUser(u);
-  return { ok: true, user: u };
-}
-
-// Lot partagé sans mise : historique "Expiré" (comme le local).
-export function pushSharedAuctionExpired(name) {
-  const u = getCurrentUserForMutation();
-  if (!u) return { ok: false };
-  const auction = ensureAuction(u);
-  pushAuctionHistory(auction, { name: String(name || "Lot"), result: "expired", amount: 0, by: "" });
+  ensureAuction(u);
   ensureUserShape(u);
   saveUser(u);
   return { ok: true, user: u };

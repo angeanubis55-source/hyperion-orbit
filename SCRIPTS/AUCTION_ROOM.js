@@ -31,6 +31,15 @@ const throttle = new Map(); // bidderId -> { last, stamps: [ms] }
 // auctionSettle (déconnexion à :00, inbox pleine, onglet en veille), le sync
 // suivant le contient et le client peut quand même toucher son lot.
 // Persisté comme les mises (reboot serveur sans perte).
+// Lots vendus des dernières heures (heures entières, les plus récentes à la
+// fin) : onglet « Dernières enchères », le même pour tous les joueurs. Sert
+// aussi à livrer un gagnant resté hors ligne pendant plusieurs heures.
+let history = []; // [{ cycle, key, name, icon, kind, qty, packQty, resourcesGive, winner, winnerId, amount, bids, bidders: [id] }]
+let pendingRoll = null; // clôture faite, pas encore diffusée (voir pollAuctionCycle)
+const HISTORY_CYCLES = 48;
+const HISTORY_MAX = 200;
+const BIDDERS_KEPT = 40; // enchérisseurs différents mémorisés par lot
+const HOUR_MS = 60 * 60 * 1000;
 let lastSettle = null; // { cycle, results: [{ key, name, winner, winnerId, amount, bids }], at }
 
 function lotKeyOf(lot) {
@@ -62,18 +71,18 @@ function buildCycle(now) {
   cycle = seed;
   bids = new Map();
   for (const m of lotsMeta) {
-    bids.set(m.key, { topBid: 0, topBidder: "", topBidderId: "", bids: 0, recent: [] });
+    bids.set(m.key, { topBid: 0, topBidder: "", topBidderId: "", bids: 0, recent: [], bidders: [] });
   }
 }
 
 function persist() {
   try {
     mkdirSync(dirname(STATE_FILE), { recursive: true });
-    const data = { cycle, bids: {}, lastSettle };
+    const data = { cycle, bids: {}, lastSettle, history };
     for (const [key, b] of bids) {
       data.bids[key] = {
         topBid: b.topBid, topBidder: b.topBidder, topBidderId: b.topBidderId,
-        bids: b.bids, recent: b.recent.slice(-RECENT_KEPT),
+        bids: b.bids, recent: b.recent.slice(-RECENT_KEPT), bidders: b.bidders,
       };
     }
     writeFileSync(STATE_FILE, JSON.stringify(data), "utf8");
@@ -91,7 +100,12 @@ function restore(now) {
         lastSettle = { cycle: Math.floor(Number(ls.cycle)), results: ls.results.filter((r) => r && typeof r === "object").slice(0, AUCTION_ACTIVE_LOTS + 4), at: Math.max(0, Number(ls.at) || 0) };
       }
     } catch {}
-    if (Math.floor(Number(raw?.cycle) || 0) !== cycle) return;
+    history = Array.isArray(raw?.history) ? raw.history.filter((h) => h && typeof h === "object" && Number(h.cycle) > 0 && h.key).slice(-HISTORY_MAX) : [];
+    const savedCycle = Math.floor(Number(raw?.cycle) || 0);
+    // Serveur arrêté pendant la fin de l'heure : on reprend les lots de cette
+    // heure-là, puis ensureCycle() la clôture normalement.
+    if (savedCycle > 0 && savedCycle < cycle) buildCycle(savedCycle * HOUR_MS + 1000);
+    if (savedCycle !== cycle) { buildCycle(now); return; }
     const saved = raw?.bids;
     if (!saved || typeof saved !== "object") return;
     for (const [key, b] of Object.entries(saved)) {
@@ -108,6 +122,7 @@ function restore(now) {
         amount: Math.max(0, Math.min(MAX_BID, Math.floor(Number(r.amount) || 0))),
         at: Math.max(0, Number(r.at) || 0),
       })) : [];
+      cur.bidders = Array.isArray(b.bidders) ? b.bidders.map((id) => String(id).slice(0, 64)).slice(-BIDDERS_KEPT) : [cur.topBidderId];
     }
   } catch {}
 }
@@ -126,26 +141,31 @@ function serializeLot(meta) {
 
 // Etat complet pour un nouveau venu (comme chatHistory).
 // Inclut le dernier règlement (rattrapage si le settle :00 a été manqué).
-export function getAuctionSync(nowMs = Date.now()) {
+// withHistory : ventes récentes jointes (arrivée d'un joueur, nouvelle heure).
+export function getAuctionSync(nowMs = Date.now(), withHistory = false) {
   const now = Number(nowMs) || Date.now();
-  if (cycle !== parisHourSeed(now)) restore(now);
+  ensureCycle(now);
   return {
     t: "auctionSync",
     cycle,
     endsAt: parisHourEndMs(now),
     lots: lotsMeta.map(serializeLot),
     lastSettle,
+    ...(withHistory ? { history } : {}),
   };
 }
 
 // Mise : compte authentifié uniquement (identité stable, anti-usurpation).
 // Retourne { status: "ok", update } ou { status: "reject", reason, lot }.
-export function handleAuctionBid({ key, amount }, { id, pseudo, authed }, nowMs = Date.now()) {
+export function handleAuctionBid({ key, amount, cycle: bidCycle }, { id, pseudo, authed }, nowMs = Date.now()) {
   const now = Number(nowMs) || Date.now();
-  if (cycle !== parisHourSeed(now)) restore(now);
+  ensureCycle(now);
   const k = String(key || "").slice(0, 64);
   const meta = lotsMeta.find((l) => l.key === k);
   if (!meta) return { status: "reject", reason: "Lot introuvable.", lot: null };
+  // Mise partie juste avant l'heure pile mais arrivée après : elle visait le
+  // lot précédent, pas le nouveau.
+  if (Number(bidCycle) > 0 && Number(bidCycle) !== cycle) return { status: "reject", reason: "Enchère terminée.", lot: serializeLot(meta) };
   if (now >= Number(meta.endsAt) || 0) return { status: "reject", reason: "Enchère terminée.", lot: serializeLot(meta) };
   if (authed !== true || !String(id || "").startsWith("u_")) {
     return { status: "reject", reason: "Connecte-toi pour miser en ligne.", lot: serializeLot(meta) };
@@ -179,16 +199,32 @@ export function handleAuctionBid({ key, amount }, { id, pseudo, authed }, nowMs 
   b.bids += 1;
   b.recent.push({ pseudo: who, amount: bid, at: now });
   if (b.recent.length > RECENT_KEPT) b.recent.splice(0, b.recent.length - RECENT_KEPT);
+  if (!b.bidders.includes(bidderId)) b.bidders.push(bidderId);
+  if (b.bidders.length > BIDDERS_KEPT) b.bidders.shift();
   persist();
   return { status: "ok", update: { t: "auctionUpdate", lot: serializeLot(meta) } };
 }
 
+// Toute lecture ou mise passe par ici : si l'heure est finie, elle est
+// d'abord CLÔTURÉE. Avant, une connexion ou une synchro arrivée entre :00 et
+// la vérification suivante remettait les lots à zéro sans désigner personne.
+function ensureCycle(now) {
+  if (cycle === 0) restore(now);
+  if (cycle !== parisHourSeed(now)) closeCycle(now);
+}
+
 // A appeler périodiquement : clôt le cycle à :00 pile (gagnants)
-// puis ouvre le suivant. Retourne null ou { settle, sync }.
+// puis ouvre le suivant. Retourne null ou { settle, sync } à diffuser.
 export function pollAuctionCycle(nowMs = Date.now()) {
   const now = Number(nowMs) || Date.now();
-  if (cycle === 0) restore(now);
-  if (cycle === parisHourSeed(now)) return null;
+  ensureCycle(now);
+  if (!pendingRoll) return null;
+  const settle = pendingRoll;
+  pendingRoll = null;
+  return { settle, sync: getAuctionSync(now, true) };
+}
+
+function closeCycle(now) {
   const results = lotsMeta.map((meta) => {
     const b = bids.get(meta.key) || { topBid: 0, topBidder: "", topBidderId: "", bids: 0 };
     return {
@@ -207,6 +243,20 @@ export function pollAuctionCycle(nowMs = Date.now()) {
   // jamais l'item (le sync remboursait en "surenchère").
   const settleMsg = { t: "auctionSettle", cycle: oldCycle, results };
   lastSettle = { cycle: oldCycle, results, at: now };
+  pendingRoll = settleMsg;
+  for (const meta of lotsMeta) {
+    const b = bids.get(meta.key);
+    if (!(b?.topBid > 0)) continue;
+    history.push({
+      cycle: oldCycle, key: meta.key, name: meta.name, icon: meta.icon, kind: meta.kind,
+      qty: meta.qty, packQty: meta.packQty, resourcesGive: meta.resourcesGive,
+      winner: b.topBidder, winnerId: b.topBidderId, amount: b.topBid, bids: b.bids, bidders: b.bidders,
+    });
+  }
+  // Toujours des heures entières : une heure coupée en deux ferait croire à
+  // un joueur que son lot n'a pas été vendu.
+  history = history.filter((h) => h.cycle > oldCycle - HISTORY_CYCLES);
+  while (history.length > HISTORY_MAX) { const oldest = history[0].cycle; history = history.filter((h) => h.cycle !== oldest); }
   // Commit le rollover AVANT de reconstruire : si buildCycle leve (lot
   // corrompu...), on ne doit JAMAIS re-diffuser le meme settle au poll
   // suivant (= double attribution des gains chez les gagnants).
@@ -222,10 +272,6 @@ export function pollAuctionCycle(nowMs = Date.now()) {
     } catch {}
   }
   persist();
-  return {
-    settle: settleMsg,
-    sync: getAuctionSync(now),
-  };
 }
 
 export function auctionRoomStatus() {

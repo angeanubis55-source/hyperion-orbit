@@ -1294,14 +1294,14 @@ export function sendStationHit(map, target, dmg) {
     dmg: amount,
   });
 }
-export function sendAuctionBid(key, amount) {
+export function sendAuctionBid(key, amount, cycle = 0) {
   if (suspended) return false;
   if (!ws || ws.readyState !== 1) return false;
   const k = String(key || "").slice(0, 64);
   const bid = Math.max(0, Math.floor(Number(amount) || 0));
   if (!k || !(bid > 0)) return false;
   try {
-    ws.send(JSON.stringify({ t: "auctionBid", key: k, amount: bid }));
+    ws.send(JSON.stringify({ t: "auctionBid", key: k, amount: bid, cycle }));
     return true;
   } catch { return false; }
 }

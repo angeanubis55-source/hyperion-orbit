@@ -23,8 +23,6 @@
 
 export const AUCTION_DURATION_MS = 60 * 60 * 1000; // un cycle = 1 heure pile de Paris
 export const AUCTION_ACTIVE_LOTS = 33;
-// Historique "Dernières enchères" : 1 cycle complet (33 lots).
-export const AUCTION_HISTORY_LEN = 33;
 // Fuseau du cycle : réinitialisation à chaque heure pile de Paris (:00).
 export const AUCTION_TZ = "Europe/Paris";
 
@@ -327,7 +325,8 @@ export function auctionTimeLeftMs(lot, nowMs = Date.now()) {
 }
 
 export function normalizeAuctionState(raw) {
-  const base = { v: Math.max(0, Math.floor(Number(raw?.v) || 0)), lots: [], history: [] };
+  // settled : dernière heure réglée sur ce compte (jamais payée deux fois).
+  const base = { v: Math.max(0, Math.floor(Number(raw?.v) || 0)), lots: [], settled: Math.max(0, Math.floor(Number(raw?.settled) || 0)) };
   if (!raw || typeof raw !== "object") return base;
   if (Array.isArray(raw.lots)) {
     for (const lot of raw.lots.slice(0, AUCTION_ACTIVE_LOTS)) {
@@ -360,18 +359,6 @@ export function normalizeAuctionState(raw) {
           amount: Math.max(0, Math.floor(Number(r.amount) || 0)),
           at: Math.max(0, Number(r.at) || 0),
         })) : [],
-      });
-    }
-  }
-  if (Array.isArray(raw.history)) {
-    for (const h of raw.history.slice(-AUCTION_HISTORY_LEN)) {
-      if (!h || typeof h !== "object") continue;
-      base.history.push({
-        name: String(h.name || ""),
-        result: h.result === "won" ? "won" : (h.result === "expired" ? "expired" : "lost"),
-        amount: Math.max(0, Math.floor(Number(h.amount) || 0)),
-        at: Math.max(0, Number(h.at) || 0),
-        by: String(h.by || ""),
       });
     }
   }

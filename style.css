@@ -15261,38 +15261,30 @@ input[type=number] {
   border-color:rgba(124,240,255,.62);
   background:rgba(0,140,185,.3);
 }
-.auctionHistory {
-  display:grid;
-  gap:4px;
-}
-.auctionHistRow {
+.auctionMine {
   display:flex;
-  justify-content:space-between;
+  align-items:center;
   gap:8px;
-  padding:4px 8px;
-  border-radius:6px;
-  background:rgba(255,255,255,.04);
+  width:max-content;
+  margin-bottom:4px;
+  color:#dff7ff;
   font-size:11px;
+  font-weight:750;
+  cursor:pointer;
 }
-.auctionHistRow b {
-  color:#eaffff;
+.auctionHistHour {
+  padding:10px 2px 4px;
+  color:#7cf0ff;
+  font-size:11px;
   font-weight:800;
-  white-space:nowrap;
-  overflow:hidden;
-  text-overflow:ellipsis;
 }
-.auctionHistRow span {
-  color:#8fcddd;
-  font-weight:700;
-  white-space:nowrap;
-  min-width:0;
-  overflow:hidden;
-  text-overflow:ellipsis;
+.auctionRow.auctionSold {
+  grid-template-columns:40px minmax(0,1fr) auto;
 }
-.auctionHistRow.won b {
+.auctionSold.won .auctionMeta small {
   color:#3dff7a;
 }
-.auctionHistRow.lost b {
+.auctionMeta small.auctionOutbid {
   color:#ff9aa5;
 }
 .pilotPanel {

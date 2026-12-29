@@ -5399,7 +5399,7 @@ if (!payTechUse(ws, accountId, skill)) return;
           ws.send(JSON.stringify({ t: "chatHistory", list: chatHistory }));
         } catch {}
         try {
-          ws.send(JSON.stringify(getAuctionSync()));
+          ws.send(JSON.stringify(getAuctionSync(Date.now(), true)));
         } catch {}
         // Groupe + amis : état perso renvoyé (membres voient la map gate).
         try {
@@ -5440,7 +5440,7 @@ if (!payTechUse(ws, accountId, skill)) return;
       } catch {}
       // Enchères partagées : état complet du cycle pour le nouveau venu.
       try {
-        ws.send(JSON.stringify(getAuctionSync()));
+        ws.send(JSON.stringify(getAuctionSync(Date.now(), true)));
       } catch {}
       // Groupe : resync après (re)connexion ou changement de map.
       try {
@@ -5512,8 +5512,10 @@ if (!payTechUse(ws, accountId, skill)) return;
       // Enchère partagée : compte authentifié uniquement, montant mini,
       // gagnant diffusé à tous (comme les messages du tchat).
       try {
+        // Clôture de l'heure annoncée AVANT toute mise de l'heure suivante.
+        rollAuctions();
         const res = handleAuctionBid(
-          { key: msg.key, amount: msg.amount },
+          { key: msg.key, amount: msg.amount, cycle: msg.cycle },
           { id, pseudo: state.pseudo, authed },
         );
         if (res.status === "ok") {
@@ -6165,7 +6167,7 @@ if (!payTechUse(ws, accountId, skill)) return;
 
 // Enchères partagées : clôture à chaque heure pile de Paris (:00),
 // gagnants diffusés puis nouveau cycle pour tous.
-setInterval(() => {
+function rollAuctions() {
   try {
     const rolled = pollAuctionCycle();
     if (!rolled) return;
@@ -6175,7 +6177,8 @@ setInterval(() => {
   } catch (err) {
     console.warn("[multi:auction]", err?.message || err);
   }
-}, 5000);
+}
+setInterval(rollAuctions, 5000);
 
 // Enchères partagées : heartbeat 60 s (garde-fou : les clients en
 // instance perso restent synchronisés même sans mises dans l'heure).

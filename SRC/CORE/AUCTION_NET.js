@@ -15,10 +15,10 @@ import {
   setSharedAuctionMode,
   applySharedAuctionWin,
   applySharedAuctionLoss,
-  pushSharedAuctionExpired,
 } from "./ACCOUNT.js";
 import {
   AUCTION_CYCLE_VERSION,
+  AUCTION_DURATION_MS,
   auctionMinNextBid,
   normalizeAuctionState,
 } from "../DATA/AUCTION.js";
@@ -30,6 +30,7 @@ let sharedActive = false;
 let sharedCycle = 0;
 let lastSeen = 0;
 let dirty = false;
+let sold = []; // lots vendus des dernières heures (serveur), du plus ancien au plus récent
 const pending = new Map(); // key -> { prev, amount } (mise optimiste)
 const metaCache = new Map(); // key -> { catalogId, name, qty, kind, ... }
 
@@ -44,6 +45,18 @@ export function auctionNetDirty() {
 
 export function clearAuctionNetDirty() {
   dirty = false;
+}
+
+// Onglet « Dernières enchères » : ventes de tous les joueurs, la plus récente
+// d'abord. mine : "won" (remporté), "outbid" (j'ai misé, un autre a gagné), "".
+export function getAuctionHistory() {
+  const me = meId();
+  return sold.map((h, i) => ({ h, i })).sort((a, b) => b.h.cycle - a.h.cycle || a.i - b.i).map(({ h }) => ({
+    ...h,
+    catalogId: h.key,
+    closedAt: (Number(h.cycle) + 1) * AUCTION_DURATION_MS,
+    mine: !me ? "" : (h.winnerId === me ? "won" : (Array.isArray(h.bidders) && h.bidders.includes(me) ? "outbid" : "")),
+  }));
 }
 
 function meId() {
@@ -160,12 +173,23 @@ function mergeSingleLot(srv, u, carried) {
   return { lot, refunded, outbidBy };
 }
 
+function heldLotsCycle(u) {
+  for (const lot of u?.auction?.lots || []) {
+    const m = Number(lot?.myBid) > 0 && /^net_(\d+)_/.exec(String(lot.id));
+    if (m) return Number(m[1]);
+  }
+  return 0;
+}
+
 function applySync(msg, now) {
   const newCycle = Math.max(0, Math.floor(Number(msg?.cycle) || 0));
   const incoming = Array.isArray(msg?.lots) ? msg.lots : [];
   const wasActive = sharedActive === true;
   const oldCycle = sharedCycle;
-  const isBoundary = wasActive && oldCycle !== newCycle;
+  if (Array.isArray(msg?.history)) sold = msg.history.filter((h) => h && typeof h === "object" && h.key && Number(h.cycle) > 0);
+  // Heure des lots enregistrés sur le compte (joueur parti avant la clôture).
+  const heldCycle = heldLotsCycle(getCurrentUserForMutation());
+  const isBoundary = (wasActive && oldCycle !== newCycle) || (heldCycle > 0 && heldCycle !== newCycle);
   sharedActive = true;
   sharedCycle = newCycle;
   lastSeen = now;
@@ -179,6 +203,12 @@ function applySync(msg, now) {
   // serait remboursé en "surenchère" et perdrait l'item.
   try {
     const ls = msg?.lastSettle;
+    // Absent plusieurs heures : règlement de l'heure où la mise a été faite.
+    const missed = heldCycle > 0 && heldCycle < newCycle && heldCycle !== Number(ls?.cycle) ? sold.filter((h) => Number(h.cycle) === heldCycle) : [];
+    if (missed.length) {
+      const rec = applySettle({ cycle: heldCycle, results: missed });
+      for (const ev of rec.events || []) events.push(ev);
+    }
     if (ls && typeof ls === "object" && Number.isFinite(Number(ls?.cycle)) && Array.isArray(ls?.results)) {
       const rec = applySettle({ cycle: ls.cycle, results: ls.results });
       for (const ev of rec.events || []) events.push(ev);
@@ -236,7 +266,7 @@ function applySync(msg, now) {
     merged.push(lot);
   }
   // Réservations orphelines (lot disparu / cycle manqué) : rembourse.
-  if (wasActive && oldCycle !== newCycle) {
+  if (isBoundary) {
     const incomingKeys = new Set(incoming.map((s) => String(s?.catalogId || s?.key || "")));
     for (const [catalogId, myBid] of oldByKey) {
       if (myBid > 0 && !incomingKeys.has(catalogId)) {
@@ -246,10 +276,10 @@ function applySync(msg, now) {
     }
   }
   try {
-    const norm = normalizeAuctionState({ v: AUCTION_CYCLE_VERSION, lots: merged, history: u.auction?.history || [] });
+    const norm = normalizeAuctionState({ v: AUCTION_CYCLE_VERSION, lots: merged, settled: u.auction?.settled });
     u.auction = norm;
   } catch {
-    u.auction = { v: AUCTION_CYCLE_VERSION, lots: merged, history: u.auction?.history || [] };
+    u.auction = { v: AUCTION_CYCLE_VERSION, lots: merged, settled: u.auction?.settled || 0 };
   }
   try {
     saveUser(u);
@@ -341,7 +371,11 @@ function applySettle(msg) {
   if (!u || sharedActive !== true) return { events: [], profileDirty: false };
   const cycleId = String(msg?.cycle ?? "");
   if (cycleId && settledCycles().has(cycleId)) return { events: [], profileDirty: false };
+  // Aussi noté sur le compte : sur un autre appareil, le journal local est
+  // vide et le dernier règlement donnerait l'objet une seconde fois.
+  if (Number(cycleId) > 0 && Number(cycleId) <= Number(u.auction?.settled || 0)) return { events: [], profileDirty: false };
   if (cycleId) markCycleSettled(cycleId);
+  pending.clear(); // les mises en attente visaient l'heure qui vient de finir
   const events = [];
   let profileDirty = false;
   const me = meId();
@@ -357,7 +391,13 @@ function applySettle(msg) {
     const amount = Math.max(0, Math.floor(Number(r.amount) || 0));
     const local = byKey.get(key);
     if (winnerId !== "" && winnerId === me && amount > 0) {
-      const meta = metaCache.get(key) || { catalogId: key, name };
+      const meta = metaCache.get(key) || local || { catalogId: key, name };
+      // Dernière mise arrivée trop tard : seul le prix gagnant est dû.
+      const extra = Math.floor(Number(local?.myBid) || 0) - amount;
+      if (extra > 0) {
+        u.credits = Math.max(0, Math.floor(Number(u.credits || 0) + extra));
+        try { saveUser(u); } catch {}
+      }
       let res = null;
       try {
         res = applySharedAuctionWin({ ...meta, name, amount, by: winner || u?.pseudo || "Joueur" });
@@ -375,16 +415,12 @@ function applySettle(msg) {
         applySharedAuctionLoss({ name, amount: Number(local.myBid) || 0, by: winner });
       } catch {}
       events.push({ type: "toast", text: `Enchère perdue : ${name} (${winner || "rival"}). Remboursé.` });
-    } else if (local && !isLotMaskedForUser(local, u)) {
-      try {
-        pushSharedAuctionExpired(name);
-      } catch {}
     }
   }
   try {
     const cur = getCurrentUserForMutation();
     if (cur) {
-      cur.auction = normalizeAuctionState({ v: AUCTION_CYCLE_VERSION, lots: [], history: cur.auction?.history || [] });
+      cur.auction = normalizeAuctionState({ v: AUCTION_CYCLE_VERSION, lots: [], settled: Math.max(Number(cur.auction?.settled) || 0, Number(cycleId) || 0) });
       saveUser(cur);
     }
   } catch {}
@@ -501,7 +537,7 @@ export function placeSharedBid(lotId, amount) {
   } catch {}
   let sent = false;
   try {
-    sent = sendAuctionBid(key, bid);
+    sent = sendAuctionBid(key, bid, sharedCycle);
   } catch {
     sent = false;
   }
