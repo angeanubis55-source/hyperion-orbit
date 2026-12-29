@@ -43,10 +43,18 @@
 // (écran figé, fondu du son, salve réseau en un message, filtre de
 // distance des tirs, correction du retour au lieu de la mort) est
 // technique ou visuel.
-// Prochaine grosse mise à jour : repartir des changements APRÈS 0.857
+// 858-863 (29/12/2026) : 4-0 (famille Nekr, portail aléatoire au centre,
+// entrée n'importe où, 15 opérations, bot), case de retrait des Hangars,
+// outils de l'équipement (Remplir au mieux, Copier en config / sur un
+// vaisseau, Tout retirer avec confirmation), guide du pilote en 9 étapes,
+// signalement (Amis, chat, fenêtre Cible), récompense quotidienne (calendrier
+// lundi → dimanche tiré au sort chaque semaine), 250 M de crédits au départ. Le reste (chargement compressé,
+// sauvegardes, envoi réseau des tirs, sons à la mort, style des boutons,
+// notifications de l'équipement) est technique ou visuel.
+// Prochaine grosse mise à jour : repartir des changements APRÈS 0.863
 // (git log / diff depuis le commit qui contient ce marqueur), puis
 // remonter ce numéro. Les textes ajoutés sont aussi à traduire (SRC/I18N).
-export const WIKI_SYNC_VERSION = "0.857";
+export const WIKI_SYNC_VERSION = "0.863";
 
 import { CATALOG } from "../SRC/CORE/CATALOG.js";
 import { SHIP_PACKS, MODULE_V2_SHIPS, getHullModuleMult, getShipDesignBaseId, getShipDesignIds, isRemovedShipPack } from "../SHIP/SHIP_PACKS.js";
@@ -82,6 +90,7 @@ import { PILOT_SKILLS, PILOT_MAX_POINTS, LOGDISK_PRICE, LOGDISK_ROWS, PILOT_RESE
 import { TITLE_DEFINITIONS, TITLE_RARITIES, SECRET_TITLE_MASK, compareTitles } from "../SRC/DATA/TITLES.js";
 import { COLLECTABLE_TYPES } from "../SRC/DATA/COLLECTABLES.js";
 import { BOOTY_KEY_TYPES } from "../SRC/DATA/BOOTY.js";
+import { DAILY_REWARD_WEEKDAYS, dailyRewardState } from "../SRC/DATA/DAILY_REWARD.js";
 import { SKYLAB_MODULES, SKYLAB_MAX_LEVEL } from "../SRC/DATA/SKYLAB.js";
 import { MODULE_ROLL_COST, MODULE_DAILY_ROLL_LIMIT } from "../SRC/DATA/MODULE_DROPS.js";
 import { DRONE_FORMATIONS, IRIS_BASE_PRICE, MAX_IRIS_DRONES, SPECIAL_DRONE_PRICE, DRONE_MAX_LEVEL } from "../DRONE/DRONE_TYPES.js";
@@ -142,6 +151,24 @@ function keyLabel(code) {
   return c || "—";
 }
 
+// Crédits offerts à la création du compte (= STARTER_CREDITS de
+// SRC/CORE/ACCOUNT.js et SCRIPTS/ACCOUNT_SERVER.js).
+const STARTER_CREDITS = 250_000_000;
+
+// Récompense quotidienne : le tirage de la semaine en cours, une ligne par
+// jour, généré depuis SRC/DATA/DAILY_REWARD.js (image, quantité, nom).
+function dailyRewardRows() {
+  return dailyRewardState(null).rewards.map((rewards, i) => [`<b>${DAILY_REWARD_WEEKDAYS[i]}</b>`, rewards.map((r) => {
+    const item = findCatalogItem(r.itemId);
+    const ammo = Object.entries(item?.give?.ammo || {})[0];
+    const rocket = Object.entries(item?.give?.rockets || {})[0];
+    const icon = ammo ? `/ASSETS/ITEMS/AMMO_${String(ammo[0]).toUpperCase()}.png` : item?.icon;
+    const pack = ammo || rocket;
+    const qty = pack ? (Number(pack[1]) || 0) * r.quantity : r.quantity;
+    return `${img(icon)} ${gold(num(qty))} ${esc(item?.fullName || item?.name || r.itemId)}`;
+  }).join("<br />")]);
+}
+
 // ---------- Pages ----------
 function pageDemarrage() {
   return [
@@ -150,7 +177,22 @@ function pageDemarrage() {
         `<b>Boucle de progression :</b> quêtes → farm de NPC → minerais → raffinage → meilleur équipement → maps supérieures → Galaxy Gates.`,
         `<b>Soute :</b> ${gold(num(CARGO_CAPACITY))} unités de minerais. Vends ou raffine quand elle est pleine.`,
         `<b>Mort :</b> répare-toi à la base, au portail le plus proche ou sur place selon les choix proposés.`,
+        `<b>Départ :</b> ${gold(money(STARTER_CREDITS))} de crédits offerts à la création du compte pour t'équiper.`,
       ]), { span: true }),
+    card("Guide du pilote", list([
+      "Au premier lancement, un nouveau compte suit un guide en 9 étapes, affiché en haut de l'écran.",
+      "<b>Partie 1 :</b> se déplacer, viser un NPC, tirer, ramasser une boîte, rentrer à la base, vendre ses minerais au Commerce.",
+      "<b>Partie 2 :</b> accepter une mission au bâtiment de quêtes, s'équiper (Hangars → Équiper → « Remplir au mieux »), acheter un objet à la Boutique.",
+      "Chaque étape se valide dès que tu fais l'action. Le guide peut être passé à tout moment.",
+      "Paramètres → Général → « Revoir le guide du débutant » le relance depuis le début.",
+    ])),
+    card("Récompense quotidienne", list([
+      "Connecte-toi chaque jour : une fenêtre s'ouvre au centre de l'écran avec la récompense du jour, à prendre avec « Réclamer ».",
+      "Chaque lundi à minuit (heure de Paris), 7 nouvelles récompenses sont tirées au sort, une par jour du lundi au dimanche. Le tirage est le même pour tous les pilotes.",
+      "Chaque jour donne sa propre récompense. Un jour manqué est perdu : le lendemain, tu prends celle du lendemain.",
+      "Le dimanche donne la grande récompense (deux objets). Le contour du jour à prendre clignote, les jours manqués sont en rouge.",
+      "La fenêtre se ferme aussi avec Réduire ou son icône : elle revient au prochain lancement tant que la récompense du jour n'est pas prise.",
+    ]) + `<p>${gold("Cette semaine :")}</p>` + table(["Jour", "Récompense"], dailyRewardRows())),
     card("Premier vol en 6 étapes", `<ol>
       <li>Choisis ta firme et ton pseudo dans le profil.</li>
       <li>Clique sur la carte pour voler, clique un NPC pour le verrouiller, puis ${kbd("CTRL")} pour tirer.</li>
@@ -387,6 +429,15 @@ function pageEquipement() {
     ]) + table(["Niveau", "Bonus", "Coût (% du prix)", "Exemple LF-4"], upgradeRows), { span: true }),
     card(`Extras CPU (${extras.length})`, table(["", "Extra", "Effet", "Prix"], extras),
       { span: true, note: "Un seul exemplaire de chaque extra par vaisseau. Réparation 01/02, Visée 01/02 et Emplacement 01 à 04 : un seul de chaque famille. Les Logfiles (arbre pilote) et les clés de booty box (onglet Bonus Box) sont aussi dans l'onglet Extras de la boutique." }),
+    card("Outils de l'équipement", list([
+      "<b>Remplir au mieux :</b> remplit les emplacements vides du vaisseau, des drones et du P.E.T avec les meilleurs objets libres de l'inventaire, puis remplace un objet déjà posé par un meilleur du même type (par exemple le même laser d'un niveau plus élevé). Les extras, canons à particules, modules, gears et protocoles ne sont pas touchés.",
+      "<b>Copier en config 2</b> (ou en config 1 depuis la config 2) : copie le vaisseau, les drones, le P.E.T et les cosmétiques dans l'autre configuration.",
+      "<b>Copier sur un vaisseau :</b> copie la config affichée, ou les 2 configs, sur un autre vaisseau de tes hangars. Ce qui ne rentre pas (emplacements en moins, module d'un autre vaisseau) n'est pas copié.",
+      "<b>Tout retirer :</b> vide toute la configuration affichée (vaisseau, drones avec designs et cosmétiques, P.E.T). Le premier clic affiche « Confirmer ? », le deuxième retire tout.",
+      "Les changements de l'écran d'équipement sont des brouillons : clique sur Sauvegarder pour les appliquer.",
+      "Hors base, le vaisseau ne peut pas être modifié : seuls les drones et le P.E.T le sont.",
+      "Dans Hangars, la première case de la grille vide tous tes vaisseaux (« Tout retirer ») ou un seul vaisseau choisi dans la liste (« Retirer »), avec ses drones et son P.E.T. Deuxième clic pour confirmer. Tout retourne dans l'inventaire, rien n'est perdu.",
+    ]), { span: true }),
     card("Modules", list([
       `Roulette : ${gold(money(MODULE_ROLL_COST))} le tirage, ${gold(MODULE_DAILY_ROLL_LIMIT)} tirages par jour.`,
       "Chaque module a une couleur (rareté), un type et 1 à plusieurs statistiques.",
@@ -479,6 +530,11 @@ function pageNpc() {
       "<b>Normal / Boss / Uber :</b> chaque famille existe en 3 forces ; Boss ≈ ×4 et Uber ≈ ×8 les gains du normal.",
       "<b>Streuner → Lordakia → Mordon → Saimon → Devolarium → Sibelon → Kristallin → Kristallon :</b> du plus faible au plus fort sur les maps de firme.",
       "<b>NPC de gate :</b> versions renforcées propres à chaque Galaxy Gate.",
+      "<b>Famille Nekr (4-0) :</b> chaque tir est précédé d'une sphère verte qui grossit au bout de leurs canons.",
+      "<b>Nekril :</b> appelle sa meute quand il est attaqué.",
+      "<b>Nekran :</b> se régénère s'il n'est plus touché pendant quelques secondes.",
+      "<b>Nekrodon :</b> tir de mortier qui explose en zone, à esquiver.",
+      "<b>Nekrovor :</b> se soigne avec les dégâts qu'il inflige.",
     ])),
     card("Butin", list([
       "Chaque NPC laisse une cargo-box (minerais) réservée au tueur.",
@@ -515,6 +571,7 @@ function pageMaps() {
       "<b>X-5 :</b> transition, crédits ×1,5.",
       "<b>X-6 à X-8 :</b> gros NPC, PvP, crédits ×1,25.",
       "<b>4-x :</b> maps centrales PvP partagées par les trois firmes.",
+      "<b>4-0 :</b> accessible depuis la 4-4 (niveau 12), peuplée par la famille Nekr. Le portail d'entrée te dépose n'importe où sur la carte.",
       "<b>5-2 :</b> map pirate, avec son comptoir.",
       "<b>1-BL, 2-BL, 3-BL :</b> maps doubles (distance d'aggro des NPC ×2).",
       "<b>X-BL :</b> carrefour des BL, par le portail central de 1-BL / 2-BL / 3-BL. Ultra Mindfire Behemoth au centre (20 Ultra SteadFast à sa mort), Ultra Abide et Ultra SteadFast. Munitions dédiées : AUREUS-12 et OBR-100.",
@@ -530,6 +587,7 @@ function pageMaps() {
       "Un niveau minimum est demandé pour certaines maps (tableau ci-contre).",
       "Maps Blacklight : niveau 17 pour celle de ta firme, niveau 24 pour celles des autres firmes et pour la X-BL.",
       "Les Galaxy Gates s'ouvrent depuis la fenêtre Galaxy Gates une fois construites.",
+      "Portail aléatoire de la 4-0 (au centre de la carte) : sa plaque change de destination en continu. Il envoie sur une carte X-1 à X-8 tirée au hasard, toutes firmes, selon ton niveau, et te dépose n'importe où sur la carte.",
       "Sur la minimap, la couleur du contour d'un portail indique sa destination : cyan pour les Galaxy Gates, vert pour un retour vers la base, orange pour LOW et les raccourcis, violet pour les BL, jaune pour X-BL, rose pour QZ, rouge pour les maps PvP.",
     ])),
     card("Niveau requis — ta firme", table(["Maps", "Niveau"], own.map(([m, l]) => [`<b>${m}</b>`, gold(l)]))),
@@ -720,6 +778,7 @@ function pageQuetes() {
       `Tu peux garder jusqu'à ${gold(MAX_ACTIVE_QUESTS)} quêtes actives.`,
       "Une quête terminée se valide au terminal ou depuis la fenêtre Missions.",
       "Les récompenses donnent crédits, XP, honneur, et parfois des objets ou des titres.",
+      "<b>Opérations 4-0 :</b> 15 quêtes qui s'enchaînent contre la famille Nekr, de « Terre brûlée » à « Seigneur des cendres ». Elles se font uniquement en 4-0.",
     ])),
     card("Missions", list([
       "La fenêtre Missions liste tes quêtes actives et l'avancement de chaque objectif.",
@@ -1085,6 +1144,7 @@ function pageBot() {
       "<b>Mode :</b> Kill, Collect, ou Kill & Collect (NPC d'abord, box d'abord, au plus proche).",
       "<b>Map de travail :</b> le BOT y voyage tout seul.",
       "Pour passer un portail, le BOT vise un point au hasard dans le rond central au lieu de s'arrêter au bord.",
+      "<b>4-0 :</b> peut être choisie comme map de travail, ses NPC sont dans la liste. Le BOT en sort par le portail aléatoire.",
       "<b>Compétences auto :</b> IEM, ISH, camouflage après un kill.",
       "<b>Fuite :</b> seuil de coque, retour base. <b>Si détruit :</b> lieu de réparation.",
       "<b>Configuration et formation</b> par phase : attaque, exploration / navigation, fuite.",
@@ -1146,6 +1206,11 @@ function pageSocial() {
       "Le clan affiche son tag à côté de ton pseudo.",
       "Le chat permet de discuter avec les autres pilotes connectés.",
     ])),
+    card("Signaler un joueur", list([
+      "Onglet Signaler de la fenêtre Amis, bouton drapeau sur chaque ami, drapeau au survol d'un message du chat, ou bouton Signaler de la fenêtre Cible quand tu cibles un joueur.",
+      "Motif obligatoire, commentaire facultatif. Le joueur signalé n'est pas prévenu.",
+      "Chaque signalement est examiné par l'équipe : rien n'est sanctionné automatiquement.",
+    ])),
     card("Classements", list([
       "Général, expérience, honneur, grade.",
       "NPC & Grades : tes destructions et le calcul de tes points de grade.",
@@ -1175,6 +1240,8 @@ function pageFaq() {
     qa("Je vois trop peu de la map", list(["Paramètres → Disposition → Zoom du jeu : descends jusqu'à 60 %.", "L'extra Radar + / CPU Radar agrandit la portée de détection."])),
     qa("Ma booty box ne s'ouvre pas", list(["As-tu la clé de sa couleur (inventaire) ?", "Reste immobile 5 s dessus : bouger annule et relance le compte.", "Une seule couleur par jour : la box du jour change à minuit (heure de Paris)."])),
     qa("Le jeu n'est pas dans ma langue", list(["Paramètres → Langue : 21 langues disponibles."])),
+    qa("J'ai manqué un jour de récompense quotidienne", list(["La récompense d'un jour manqué est perdue : elle ne se rattrape pas.", "Les autres jours de la semaine restent à prendre.", "Le jour change à minuit (heure de Paris) ; les récompenses changent chaque lundi."])),
+    qa("Un joueur triche ou m'insulte", list(["Signale-le : fenêtre Amis → Signaler, drapeau du chat ou bouton Signaler de la fenêtre Cible.", "Choisis le motif et décris ce qui s'est passé."])),
   ];
 }
 

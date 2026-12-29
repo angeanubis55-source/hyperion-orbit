@@ -96,7 +96,7 @@ test("chat ferme : messages conserves, annonces immediates et rattrapage borne a
     window: { addEventListener: (name, callback) => listeners.set(name, callback),
       dispatchEvent: event => announcements.push(event.detail.text) },
     CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options.detail; } },
-    setInterval: callback => { poll = callback; }, escapeHtml: String,
+    setInterval: callback => { poll = callback; }, escapeHtml: String, t: String,
     netplayStatus: () => ({ connected: false }), netMyId: () => "me", netMyPseudo: () => "Moi",
     netMyFirmId: () => "", getMyClanTag: () => "", getClanRelation: () => "", normalizeFactionId: (id, fallback) => id || fallback,
     drainNetChatInbox: () => { const received = inbox; inbox = []; return received; } });

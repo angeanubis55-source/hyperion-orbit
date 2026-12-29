@@ -949,6 +949,50 @@ export async function apiShopBuyItem(itemId, quantity = 1, options = {}) {
   }
 }
 
+// Récompense quotidienne : état de la série (lecture seule).
+export async function apiDailyRewardState() {
+  if (!netActive()) return { ok: false, error: "Session serveur inactive." };
+  try {
+    return (await api("/api/daily-reward", { token: memToken })) || { ok: false };
+  } catch {
+    return { ok: false, error: "Réseau." };
+  }
+}
+
+// Récompense quotidienne : réclamation, le serveur choisit le jour et
+// donne les objets ; le compte renvoyé remplace la copie locale.
+export async function apiDailyRewardClaim() {
+  if (!netActive()) return { ok: false, error: "Session serveur inactive." };
+  const busy = accountWriteNotice();
+  const operationKey = "daily-reward";
+  if (!beginAuthoritativeOperation(operationKey)) return busy;
+  const token = memToken;
+  const userId = memUser.id;
+  let writer = null;
+  try {
+    if (saveInFlight) await saveInFlight;
+    if (netHasPendingSave()) {
+      await flushNetUser();
+      if (retrySave) return busy;
+    }
+    if (!netActive() || memToken !== token || memUser.id !== userId) return { ok: false, ignored: true };
+    writer = authoritativeWriter ? await waitForAuthoritativeWriter() : createAuthoritativeWriter();
+    if (!netActive() || memToken !== token || memUser.id !== userId) return { ok: false, ignored: true };
+    clearTimeout(saveTimer); saveTimer = null;
+    const out = await api("/api/daily-reward/claim", { method: "POST", body: {}, token });
+    if (!netActive() || memToken !== token || memUser.id !== userId) return { ok: false, ignored: true };
+    if (out?.ok && out.user) {
+      adoptServerUser(out.user, { reason: "daily-reward" });
+      try { window.dispatchEvent(new CustomEvent("orbit:user-updated", { detail: { userId: memUser.id, revision: memUser.revision, source: "daily-reward" } })); } catch {}
+    }
+    return out || { ok: false, error: "Réponse serveur invalide." };
+  } catch {
+    return { ok: false, error: "Réseau." };
+  } finally {
+    finishAuthoritativeOperation(writer, operationKey);
+  }
+}
+
 // Amélioration d'équipement (fenêtre Amélioration) : calcul et coût côté serveur.
 export async function apiItemUpgrade(itemId, quantity = 1, options = {}) {
   if (!netActive()) return { ok: false, error: "Session serveur inactive." };

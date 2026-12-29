@@ -253,6 +253,7 @@ import { initChatUI } from "../../UI/UI_CHAT.js";
 import { initGroupUI } from "../../UI/UI_GROUP.js";
 import { initFriendsUI } from "../../UI/UI_FRIENDS.js";
 import { initTutorialUI } from "../../UI/UI_TUTORIAL.js";
+import { initDailyRewardUI } from "../../UI/UI_DAILY_REWARD.js";
 import { initClanUI } from "../../UI/UI_CLAN.js";
 import { initAdventCalendar, adventOnGameStart } from "../../UI/UI_ADVENT.js";
 import { initRankingsUI } from "../../UI/UI_RANKINGS.js";
@@ -12443,6 +12444,7 @@ initGroupUI();
 initFriendsUI();
 initClanUI();
 try { initTutorialUI(); } catch {}
+try { initDailyRewardUI(); } catch {}
 // Calendrier de l'Avent (1-24 déc.) par-dessus l'écran de chargement.
 try { initAdventCalendar(); } catch {}
 initRankingsUI();
@@ -23242,6 +23244,8 @@ function handleQuestTerminalAction(event) {
     markProgressDirty();
     saveProgressNow();
     showToast("Mission acceptée", 1.3);
+    // Guide du pilote (UI_TUTORIAL) : étape « accepter une mission ».
+    try { window.dispatchEvent(new CustomEvent("orbit:tutorial", { detail: "quest" })); } catch {}
     advanceQuestProgress("visit", String(window.__CURRENT_MAP_ID__ || "").toLowerCase());
   }
   renderQuestWindow();
@@ -45564,6 +45568,7 @@ function syncNetPlayers(dt = 0.016) {
         try { enemiesById.set(e.id, e); } catch {}
       }
       e.name = (r.clan ? `[${r.clan}] ` : "") + String(r.pseudo || "Pilote");
+      e.pseudo = String(r.pseudo || "");
       e.x = Number(r.rx ?? r.x);
       e.y = Number(r.ry ?? r.y);
       e._previousX = e.x;
@@ -56765,6 +56770,12 @@ for (let i = enemyBullets.length - 1; i >= 0; i--) {
       // Impact de roquette ennemie (JPC, NPC) : même son que les nôtres,
       // distance + stéréo. Rien sur un MISS.
       if (b.isRocket === true && !b.miss) playEnemyRocketImpact(bulletTarget.x, bulletTarget.y);
+      // Tir JPC sur un NPC : mêmes impacts que nos tirs (sprite laser,
+      // rien pour SAB ; explosion de roquette), dégâts déjà appliqués au tir.
+      if (b.target === "npc" && bulletTarget.isJpcBot !== true && !b.miss) {
+        if (b.isRocket) spawnRocketImpact(bulletTarget.x, bulletTarget.y, bulletTarget, true);
+        else spawnLaserDamage(b, bulletTarget);
+      }
       // Visuels JPC<->NPC : l'étincelle s'éteint sur la cible, dégâts déjà
       // appliqués au tir (jamais de collision réelle ici).
       if (bulletTarget.isJpcBot === true || b.target === "npc" || (b.visual === true && b.dmg === 0)) continue;
@@ -60311,7 +60322,12 @@ updateConfigButtons();
         && locked.type !== "player" && locked.type !== "station_module";
       const tgt = isNpc ? locked : null;
       const tgtName = tgt ? String(NPC_TYPES[tgt.type]?.name || tgt.name || tgt.type || "NPC").replace(/^npc_/i, "") : "";
-      updateTargetHud(tgt, tgtName);
+      // Joueur réel ciblé (pas un bot) : son nom et « Signaler », sans ses
+      // barres de coque / bouclier (elles restent réservées aux NPC).
+      const reportable = !isNpc && locked?._netPlayer != null && String(locked._netPlayer).startsWith("u_")
+        && Number(locked.hp) > 0 && locked.pseudo
+        ? { name: String(locked.name || locked.pseudo), pseudo: String(locked.pseudo) } : null;
+      updateTargetHud(tgt, tgtName, reportable);
     } catch {}
   }
   // Comptoir pirate : la fenêtre se ferme dès qu'on s'éloigne du bouton.

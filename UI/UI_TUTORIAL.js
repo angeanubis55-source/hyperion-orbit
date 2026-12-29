@@ -1,10 +1,12 @@
 "use strict";
 
-// Guide des débutants : 6 étapes courtes au premier lancement (nouveau
+// Guide des débutants : étapes courtes au premier lancement (nouveau
 // compte), chacune validée quand le joueur fait l'action. Lit l'état du jeu
-// par window.__ORBIT_ENGINE__.getTutorialState() (lecture seule).
-// Terminé ou passé : mémorisé par compte sur cet appareil ; « Revoir le
-// guide du débutant » (Paramètres > Général) le relance.
+// par window.__ORBIT_ENGINE__.getTutorialState() (lecture seule) et, pour
+// la 2e partie, les événements « orbit:tutorial » (quest, fillBest, buy).
+// Partie 1 (étapes 1-6) puis partie 2 (7-9) : la progression est mémorisée
+// par compte sur cet appareil ("1" = partie 1 finie, "2" = tout fini ou
+// passé) ; « Revoir le guide du débutant » (Paramètres > Général) le relance.
 
 import { getCurrentUserFull } from "../SRC/CORE/ACCOUNT.js";
 
@@ -12,6 +14,15 @@ const DONE_PREFIX = "orbit_tutorial_done_";
 // Nouveau compte : moins de 20 000 EXP au premier lancement.
 const NEW_PLAYER_EXP = 20000;
 const MOVE_DISTANCE = 400;
+// Première étape de la 2e partie (quêtes, équipement, boutique).
+const PART2_START = 6;
+
+// Actions faites dans les fenêtres (compteurs propres au guide).
+const actions = { quest: 0, fillBest: 0, buy: 0 };
+window.addEventListener("orbit:tutorial", (e) => {
+  const kind = String(e?.detail || "");
+  if (kind in actions) actions[kind] += 1;
+});
 
 const STEPS = [
   {
@@ -52,6 +63,25 @@ const STEPS = [
     start: (s) => ({ sold: s.sold }),
     done: (s, from) => s.sold > from.sold,
   },
+  {
+    title: "Accepter une mission",
+    text: "À la base, approche-toi du bâtiment de quêtes, clique dessus et accepte une mission.",
+    phone: "À la base, approche-toi du bâtiment de quêtes, touche-le et accepte une mission.",
+    start: () => ({ n: actions.quest }),
+    done: (s, from) => actions.quest > from.n,
+  },
+  {
+    title: "S'équiper",
+    text: "Ouvre Hangars, clique sur Équiper, puis sur « Remplir au mieux » et Sauvegarde.",
+    start: () => ({ n: actions.fillBest }),
+    done: (s, from) => actions.fillBest > from.n,
+  },
+  {
+    title: "Acheter",
+    text: "Ouvre la Boutique et achète un objet, par exemple des munitions.",
+    start: () => ({ n: actions.buy }),
+    done: (s, from) => actions.buy > from.n,
+  },
 ];
 
 let started = false;
@@ -63,16 +93,17 @@ function accountKey() {
   } catch { return ""; }
 }
 
-function isDone() {
+// "" = rien fait, "1" = partie 1 finie, "2" = guide fini ou passé.
+function progress() {
   const key = accountKey();
-  if (!key) return true;
-  try { return localStorage.getItem(key) === "1"; } catch { return true; }
+  if (!key) return "2";
+  try { return localStorage.getItem(key) || ""; } catch { return "2"; }
 }
 
-function markDone() {
+function markDone(value = "2") {
   const key = accountKey();
   if (!key) return;
-  try { localStorage.setItem(key, "1"); } catch {}
+  try { localStorage.setItem(key, value); } catch {}
 }
 
 function isNewPlayer() {
@@ -165,7 +196,7 @@ export function initTutorialUI() {
     p.classList.add("tutorialFinished");
     p.querySelector(".tutorialCount").textContent = "";
     p.querySelector(".tutorialTitle").textContent = "Bravo, pilote !";
-    p.querySelector(".tutorialText").textContent = "Tu connais les bases. Les quêtes, la boutique et le hangar t'attendent à la base.";
+    p.querySelector(".tutorialText").textContent = "Tu connais les bases : missions, équipement et boutique. Bonne chasse !";
     p.querySelector(".tutorialDots").innerHTML = STEPS.map(() => `<i class="done"></i>`).join("");
     p.querySelector(".tutorialSkip").hidden = true;
     p.querySelector(".tutorialClose").hidden = false;
@@ -189,13 +220,15 @@ export function initTutorialUI() {
       if (Date.now() - finishedAt > 12000) stop(true);
       return;
     }
-    if (step < 0) { goTo(0, s); return; }
+    if (step < 0) { goTo(startAt, s); return; }
     if (s.dead || s.bot) return;
     const def = STEPS[step];
     if (def.done(s, from)) {
       // Petite pause sur l'étape réussie avant la suivante.
       panel?.classList.add("tutorialDoneStep");
       const next = step + 1;
+      // Partie 1 finie : la reprise se fera à la 2e partie.
+      if (next === PART2_START) markDone("1");
       step = -2;
       setTimeout(() => {
         const fresh = engineState() || s;
@@ -207,8 +240,10 @@ export function initTutorialUI() {
     setHint(def.noOre && s.ores <= 0 ? def.noOre : "");
   }
 
-  function start() {
+  let startAt = 0;
+  function start(at = 0) {
     if (timer) return;
+    startAt = at;
     step = -1;
     timer = setInterval(() => { if (step !== -2) tick(); }, 400);
   }
@@ -229,6 +264,7 @@ export function initTutorialUI() {
     const s = engineState();
     if (!s || !s.started) return;
     clearInterval(boot);
-    if (!isDone() && isNewPlayer()) start();
+    const done = progress();
+    if (done !== "2" && isNewPlayer()) start(done === "1" ? PART2_START : 0);
   }, 1000);
 }

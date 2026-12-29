@@ -26,6 +26,7 @@ import { MODULE_ALL_STATS, MODULE_DAILY_ROLL_LIMIT, MODULE_DMG_STATS, MODULE_PCT
 import { generateShipModule } from "../SRC/DATA/MODULE_GEN.js";
 import { RETIRED_LIKE_PATTERNS, accountHasRetiredShip, retireShipModule, retireShipsInAccount } from "./RETIRED_SHIPS.js";
 import { CATALOG, findCatalogItem } from "../SRC/CORE/CATALOG.js";
+import { dailyRewardState } from "../SRC/DATA/DAILY_REWARD.js";
 import { applyItemUpgrade, parseUpgradeId } from "../SRC/DATA/UPGRADES.js";
 import { createDrone, DRONE_FORMATIONS, DRONE_TYPES, getIrisPrice, SPECIAL_DRONE_PRICE } from "../DRONE/DRONE_TYPES.js";
 import { getFaction, getFactionBaseSpawn } from "../SRC/CORE/FACTIONS.js";
@@ -62,7 +63,7 @@ const EMAIL_CHANGE_TTL_MS = 24 * 3600 * 1000;
 const PET_RENAME_CREDIT_COST = 1_000_000;
 const PET_DEFAULT_NAME = "REX";
 const BODY_LIMIT = 6_000_000;
-const STARTER_CREDITS = 55_000_000;
+const STARTER_CREDITS = 250_000_000;
 
 // Anti-bourrinage register/login : 20/min/IP.
 const rateLimits = new Map();
@@ -1333,6 +1334,8 @@ function applyCatalogPurchase(data, item, requestedQuantity, options = {}) {
     if (data.drones.formations.includes(formation.id)) return { error: "Formation deja possedee." };
     totalPrice = Number(formation.price);
   }
+  // Don gratuit (récompense quotidienne) : jamais transmis par /api/shop/buy.
+  if (options.free === true) totalPrice = 0;
   if (!Number.isSafeInteger(totalPrice) || Math.max(0, Math.floor(Number(data.credits) || 0)) < totalPrice) {
     return { error: "Credits insuffisants." };
   }
@@ -5028,6 +5031,9 @@ async function handleSave(req, body, res) {
   // Clés booty (boutique / ouverture de box) : même règle, stock serveur.
   if (serverData.bootyKeys && typeof serverData.bootyKeys === "object") data.bootyKeys = serverData.bootyKeys;
   else delete data.bootyKeys;
+  // Calendrier de la récompense quotidienne : tenu par le serveur uniquement.
+  if (serverData.dailyReward && typeof serverData.dailyReward === "object") data.dailyReward = serverData.dailyReward;
+  else delete data.dailyReward;
   // Clés vertes de fin de Galaxy Gate (completion.greenKeys) : versées ici
   // quand le compteur de complétions d'une gate monte (stock serveur, la
   // sauvegarde ne peut pas les écrire elle-même). Au plus 2 complétions
@@ -5676,6 +5682,54 @@ export function handleAccountApi(req, res) {
           .run(accountDataJson(data, row.id), revision, now, row.id);
         db.exec("COMMIT"); inTx = false;
         return json(res, 200, { ok: true, user: data, ...purchase });
+      } catch {
+        if (inTx) { try { db.exec("ROLLBACK"); } catch {} }
+        return json(res, 500, { ok: false, error: "Erreur serveur." });
+      }
+    });
+    return true;
+  }
+  // Récompense quotidienne (calendrier de la semaine, tirage du lundi) :
+  // état et réclamation, le serveur décide seul du jour et donne les objets
+  // (SRC/DATA/DAILY_REWARD.js). Un jour manqué est perdu.
+  if (pathname === "/api/daily-reward" && req.method === "GET") {
+    if (rateLimited(`${ip}:/api/daily-reward`, 60)) return json(res, 429, { ok: false, error: "Trop de tentatives, reessaie dans un instant." });
+    const me = authUser(req);
+    if (!me) return json(res, 401, { ok: false, error: "Session invalide." });
+    let data = {};
+    try { data = JSON.parse(me.data || "{}") || {}; } catch { data = {}; }
+    return json(res, 200, { ok: true, state: dailyRewardState(data.dailyReward) });
+  }
+  if (pathname === "/api/daily-reward/claim" && req.method === "POST") {
+    if (rateLimited(`${ip}:/api/daily-reward`, 60)) return json(res, 429, { ok: false, error: "Trop de tentatives, reessaie dans un instant." });
+    readBody(req, res, () => {
+      const me = authUser(req);
+      if (!me) return json(res, 401, { ok: false, error: "Session invalide." });
+      let inTx = false;
+      try {
+        db.exec("BEGIN IMMEDIATE"); inTx = true;
+        const row = db.prepare("SELECT * FROM users WHERE id = ?").get(me.id);
+        if (!row) throw new Error("Compte introuvable");
+        const data = rowToPublic(row);
+        const state = dailyRewardState(data.dailyReward);
+        if (!state.claimable) {
+          db.exec("ROLLBACK"); inTx = false;
+          return json(res, 409, { ok: false, error: "Récompense du jour déjà réclamée.", state });
+        }
+        const rewards = state.rewards[state.day - 1] || [];
+        for (const reward of rewards) {
+          const item = findCatalogItem(reward.itemId);
+          const out = item ? applyCatalogPurchase(data, item, reward.quantity, { free: true }) : { error: "Objet introuvable." };
+          if (out?.error) throw new Error(out.error);
+        }
+        data.dailyReward = { week: state.week, claimed: [...state.claimed, state.day] };
+        const now = Date.now();
+        const revision = Math.max(Math.floor(Number(data.revision) || 0), Number(row.revision) || 0) + 1;
+        data.revision = revision; data.updatedAt = now;
+        db.prepare("UPDATE users SET data = ?, revision = ?, updated_at = ? WHERE id = ?")
+          .run(accountDataJson(data, row.id), revision, now, row.id);
+        db.exec("COMMIT"); inTx = false;
+        return json(res, 200, { ok: true, user: data, day: state.day, rewards, state: dailyRewardState(data.dailyReward) });
       } catch {
         if (inTx) { try { db.exec("ROLLBACK"); } catch {} }
         return json(res, 500, { ok: false, error: "Erreur serveur." });

@@ -4,6 +4,11 @@ import { shouldRefreshWindow, isWindowShown } from "../SRC/CORE/BACKGROUND_REFRE
 import { drainNetChatInbox, sendChat, sendWhisper, sendClanChat, netMyId, netMyPseudo, netMyFirmId, netplayStatus, getMyClanTag, getClanRelation } from "../SRC/CORE/NETPLAY.js";
 import { normalizeFactionId } from "../SRC/CORE/FACTIONS.js";
 import { escapeHtml } from "./UI_DOM.js";
+import { t } from "../SRC/I18N/I18N.js";
+
+// Drapeau « Signaler » au bout des lignes des autres joueurs (survol sur PC,
+// toucher la ligne sur téléphone) : ouvre Amis > Signaler, pseudo rempli.
+const ICON_REPORT = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4M6 4h11l-2 4 2 4H6"/></svg>`;
 
 const MAX_SHOWN = 60;
 // Sélecteur d'emojis du chat (insérés à la position du curseur).
@@ -141,6 +146,20 @@ export function initChatUI() {
     return (m.by && m.by === netMyId()) || (m.from && netMyPseudo() && m.from === netMyPseudo());
   }
   entries.addEventListener("scroll", () => { if (unread && chatReadToBottom()) setUnread(false); }, { passive: true });
+  entries.addEventListener("click", (event) => {
+    const report = event.target.closest(".chatReportBtn");
+    if (report) {
+      event.stopPropagation();
+      window.OrbitReportPlayer?.(report.dataset.report || "");
+      return;
+    }
+    // Téléphone (pas de survol) : toucher une ligne montre son drapeau.
+    const row = event.target.closest(".chatRow");
+    if (!row?.querySelector(".chatReportBtn")) return;
+    const on = !row.classList.contains("chatRowActive");
+    entries.querySelectorAll(".chatRowActive").forEach((r) => r.classList.remove("chatRowActive"));
+    row.classList.toggle("chatRowActive", on);
+  });
 
   function setOnline(v) {
     if (v === online && !onlineNeedsRender) return;
@@ -169,7 +188,10 @@ export function initChatUI() {
       const tagHtml = m.clan ? `<span class="chatTag ${c.tag}">[${escapeHtml(m.clan)}]</span> ` : "";
       fromHtml = `${tagHtml}<span class="${c.name}">${escapeHtml(m.from)}</span>`;
     }
-    row.innerHTML = `<span class="chatTime">${escapeHtml(fmtTime(m.at))}</span> <span class="chatFrom">${fromHtml}</span><span class="chatSep"> : </span><span class="chatText">${escapeHtml(m.text)}</span>`;
+    const reportHtml = isPlayerLine && !mine && m.from
+      ? `<button class="chatReportBtn" type="button" data-report="${escapeHtml(m.from)}" title="${escapeHtml(t("Signaler"))}" aria-label="${escapeHtml(t("Signaler"))}">${ICON_REPORT}</button>`
+      : "";
+    row.innerHTML = `<span class="chatTime">${escapeHtml(fmtTime(m.at))}</span> <span class="chatFrom">${fromHtml}</span><span class="chatSep"> : </span><span class="chatText">${escapeHtml(m.text)}</span>${reportHtml}`;
     entries.appendChild(row);
     while (entries.children.length > MAX_SHOWN) entries.removeChild(entries.firstChild);
   }

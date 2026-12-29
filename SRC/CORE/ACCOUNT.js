@@ -72,7 +72,7 @@ import { applyGalaxyGateRewardEvent, GALAXY_GATE_DRONE_DESIGN_DROPS, rollGalaxyG
 const USERS_KEY = "orbit_users";
 const CUR_KEY = "orbit_current_user";
 const STORAGE_SCHEMA_VERSION = 4;
-const STARTER_CREDITS = 55000000;
+const STARTER_CREDITS = 250000000;
 const NPC_KILL_BREAKDOWN_VERSION = 1;
 const QUEST_HONOR_VERSION = 1;
 const QUEST_REWARD_VERSION = 1;
@@ -3553,10 +3553,14 @@ export function _dangerResetAll() {
 // serveur. Les gains gratuits (enchères/récompenses) gardent le chemin interne.
 export async function buyShopItem(itemId, requestedQuantity = 1, options = {}) {
   const item = findCatalogItem(itemId);
-  if (netActive() && item && options.free !== true) {
-    return apiShopBuyItem(itemId, requestedQuantity, options);
+  const out = netActive() && item && options.free !== true
+    ? await apiShopBuyItem(itemId, requestedQuantity, options)
+    : buyItem(itemId, requestedQuantity, options);
+  // Guide du pilote (UI_TUTORIAL) : étape « acheter en boutique ».
+  if (out?.ok && options.free !== true && typeof window !== "undefined") {
+    try { window.dispatchEvent(new CustomEvent("orbit:tutorial", { detail: "buy" })); } catch {}
   }
-  return buyItem(itemId, requestedQuantity, options);
+  return out;
 }
 
 // Fenêtre Amélioration : +1 niveau sur `quantity` exemplaires libres.

@@ -3,6 +3,7 @@
 // UI/UI_TARGET.js — Fenêtre "Cible" : nom du NPC sélectionné en haut (NPC
 // uniquement, filtré par le moteur),
 // puis Coque et Bouclier (valeur / max) comme nos propres barres.
+// Joueur réel ciblé : son nom et un bouton « Signaler », sans barres.
 // Mise à jour depuis la boucle HUD (ORBIT_ENGINE) quand la fenêtre est ouverte.
 
 import { formatInteger } from "../SRC/CORE/NUMBER_FORMAT.js";
@@ -21,7 +22,12 @@ function getEls() {
     shTxt: document.getElementById("targetShTxt"),
     hpBar: document.getElementById("targetHpBar"),
     shBar: document.getElementById("targetShBar"),
+    report: document.getElementById("targetReportBtn"),
   };
+  els.report?.addEventListener("click", () => {
+    const pseudo = els.report.dataset.pseudo || "";
+    if (pseudo) window.OrbitReportPlayer?.(pseudo);
+  });
   return els;
 }
 
@@ -40,9 +46,20 @@ function setWidth(el, pct) {
 
 // target : entité verrouillée (NPC ou joueur réseau) ou null.
 // name : nom déjà résolu par le moteur.
-export function updateTargetHud(target, name) {
+export function updateTargetHud(target, name, player = null) {
   const e = getEls();
   if (!e) return;
+  const isPlayer = !target && !!player?.pseudo;
+  e.root.classList.toggle("targetPlayer", isPlayer);
+  if (e.report) {
+    if (e.report.hidden === isPlayer) e.report.hidden = !isPlayer;
+    if (isPlayer && e.report.dataset.pseudo !== player.pseudo) e.report.dataset.pseudo = player.pseudo;
+  }
+  if (isPlayer) {
+    setText(e.name, player.name);
+    e.root.classList.remove("noTarget");
+    return;
+  }
   const alive = !!target && Number(target.hp) > 0;
   const hp = alive ? Math.max(0, Math.floor(Number(target.hp) || 0)) : 0;
   const hpMax = alive ? Math.max(0, Math.floor(Number(target.hpMax) || 0)) : 0;

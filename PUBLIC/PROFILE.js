@@ -7084,6 +7084,8 @@ function fillFitBest() {
       : upgraded
         ? `${upgraded} objet(s) remplacé(s) par un meilleur : vérifie puis Sauvegarde.`
         : "Rien à améliorer : aucun meilleur objet libre dans l'inventaire.", filled + upgraded > 0);
+  // Guide du pilote (UI_TUTORIAL) : étape « Remplir au mieux ».
+  try { window.dispatchEvent(new CustomEvent("orbit:tutorial", { detail: "fillBest" })); } catch {}
 }
 
 // -------------------- Inventory Palette --------------------
