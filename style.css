@@ -28784,24 +28784,31 @@ display: flex;
 
 /* Tableau des contraintes (wikiTable) : ligne cliquable */
 .qfTable td { vertical-align:middle; }
-.qfTable th:first-child, .qfCheckCell { width:22px; padding-right:0; }
+.qfTable th:first-child, .qfCheckCell { width:25px; padding-right:0; }
 .qfTable th:last-child, .qfBonus { width:58px; text-align:right; }
 .qfCondRow { cursor:pointer; }
 .qfCondRow b { color:#eaffff; white-space:nowrap; }
 .qfRule { color:rgba(204,228,241,.75) !important; font-size:11px; line-height:1.4; }
 .qfBonus { color:#ffe14d !important; font-weight:900; font-variant-numeric:tabular-nums; white-space:nowrap; }
+/* Même case que Paramètres > Général (dessinée : toute la ligne se clique). */
 .qfCheck {
   display:block;
-  width:14px;
-  height:14px;
-  border:1.5px solid rgba(124,240,255,.5);
-  border-radius:4px;
+  width:17px;
+  height:17px;
   box-sizing:border-box;
+  border:1px solid rgba(124,240,255,.38);
+  border-radius:6px;
+  background:linear-gradient(135deg,rgba(0,145,190,.38),rgba(0,70,100,.34));
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.03);
 }
+.qfCondRow:hover .qfCheck { border-color:rgba(124,240,255,.62); }
 .qfCondRow.active td { background:rgba(0,217,255,.09) !important; }
-.qfCondRow.active .qfCheck {
-  border-color:#7cf0ff;
-  background:#7cf0ff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2 5 8.5 9.5 3.5' fill='none' stroke='%23051521' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/10px no-repeat;
+.qfCondRow.active .qfCheck::after {
+  content:"✓";
+  display:block;
+  color:#eaffff;
+  font:900 11px/15px ui-sans-serif,system-ui;
+  text-align:center;
 }
 .qfCondRow:focus-visible { outline:1px solid #7cf0ff; outline-offset:-1px; }
 
@@ -30968,12 +30975,12 @@ html body #groupWindow .groupInviteRow button,
 html body .stationRepairBtn,
 html body #dailyRewardWindow .drClaimBtn,
 html body #questOfferWindow .qtAction:not(.isClose) {
-  --uiBtn-border:rgba(80,255,145,.5);
+  --uiBtn-border:rgba(80,255,145,.55);
   --uiBtn-bg:linear-gradient(135deg,rgba(30,170,90,.42),rgba(10,80,50,.38));
   --uiBtn-color:#eafff3;
-  --uiBtn-hover-border:rgba(80,255,145,.8);
+  --uiBtn-hover-border:rgba(80,255,145,.85);
   --uiBtn-hover-bg:rgba(30,170,90,.34);
-  --uiBtn-hover-glow:0 0 16px rgba(80,255,145,.18);
+  --uiBtn-hover-glow:0 0 16px rgba(80,255,145,.2);
 }
 /* Variante rouge (arrêter, supprimer, vendre, confirmer un retrait). */
 html body .botPlayBtn.running,
@@ -31001,11 +31008,11 @@ html body #fitOverlay #fitCard .fitSellButton,
 html body :is(#moduleWindow,#profileOverlay,#shopOverlay) .moduleHistoryRow .moduleHistoryTicketBtn,
 html body #starMapJumpBtn.channel {
   --uiBtn-border:rgba(255,205,82,.55);
-  --uiBtn-bg:linear-gradient(135deg,rgba(200,140,20,.4),rgba(100,65,10,.36));
+  --uiBtn-bg:linear-gradient(135deg,rgba(200,140,20,.42),rgba(100,65,10,.38));
   --uiBtn-color:#fff7e2;
   --uiBtn-hover-border:rgba(255,205,82,.85);
-  --uiBtn-hover-bg:rgba(200,140,25,.32);
-  --uiBtn-hover-glow:0 0 16px rgba(255,200,80,.18);
+  --uiBtn-hover-bg:rgba(200,140,25,.34);
+  --uiBtn-hover-glow:0 0 16px rgba(255,200,80,.2);
 }
 /* Forme commune : bord, arrondi, dégradé, ombre, police. */
 html body .botPlayBtn,
@@ -31129,13 +31136,30 @@ html body #questOfferWindow .qfStepper button:hover {
   background:var(--uiBtn-hover-bg) !important;
   box-shadow:var(--uiBtn-hover-glow) !important;
 }
-/* Terminal de quêtes : onglet / préréglage actif = état survolé + texte
-   blanc ; bouton désactivé atténué ; stepper « − 100 + » soudé au champ. */
-html body #questOfferWindow .qtToolbar .qtTab { color:rgba(234,255,255,.78) !important; }
+/* Terminal de quêtes : chaque bouton reprend aussi les mesures du play
+   P.E.T (hauteur 30 px, texte 750 11px/1 centré, sans transition,
+   désactivé à .35). Onglet / préréglage actif = état survolé, texte blanc.
+   Stepper « − 100 + » soudé au champ. */
+html body #questOfferWindow :is(.qtToolbar .qtTab,.qtAction,.qtFilters .qtResetFilters,.qtPrereq,.qfPreset,.qfStepper button) {
+  height:30px !important;
+  min-height:30px !important;
+  min-width:0 !important;
+  display:inline-flex !important;
+  align-items:center !important;
+  justify-content:center !important;
+  padding:0 12px !important;
+  color:var(--uiBtn-color) !important;
+  font-size:11px !important;
+  line-height:1 !important;
+  white-space:pre !important;
+  transition:none !important;
+}
+html body #questOfferWindow :is(.qtFilters .qtResetFilters,.qfStepper button) { width:30px !important; padding:0 !important; }
+html body #questOfferWindow .qtSideFoot .qtAction,
+html body #questOfferWindow .qfCreate { display:flex !important; width:100% !important; }
 html body #questOfferWindow .qtToolbar .qtTab.isActive,
 html body #questOfferWindow .qfPreset.active { color:#fff !important; }
-html body #questOfferWindow .qtAction:disabled { opacity:.55 !important; cursor:default !important; }
-html body #questOfferWindow .qtAction.isDone:disabled { opacity:.75 !important; }
+html body #questOfferWindow :is(.qtAction,.qfPreset,.qtPrereq):disabled { opacity:.35 !important; cursor:default !important; box-shadow:var(--uiBtn-inset) !important; }
 html body #questOfferWindow .qtPrereq.isDone { --uiBtn-border:rgba(80,255,145,.45); }
 html body #questOfferWindow .qfStepper button:first-child { border-radius:8px 0 0 8px !important; }
 html body #questOfferWindow .qfStepper button:last-child { border-radius:0 8px 8px 0 !important; }
@@ -31315,3 +31339,346 @@ html body .chatPseudoMenu button {
 html body .chatPseudoMenu button:hover { background:rgba(0,217,255,.14) !important; color:#fff !important; }
 html body .chatPseudoMenu button.danger:hover { background:rgba(255,80,80,.16) !important; color:#ffb4b4 !important; }
 
+
+/* ===================================================================
+   Harmonisation de TOUTES les fenêtres, onglets et popups : boutons,
+   cases à cocher, listes déroulantes. « :not(#_1#_2#_3#_4) » : ids
+   fictifs, donnent la priorité sur les anciens styles par fenêtre.
+   =================================================================== */
+/* Couleurs : mêmes forces que le rouge de « Restaurer tous les paramètres ». */
+html body .phoneActionAddActions button[data-add-save],
+html body #phoneTargetModeBtn:not(.pvp) {
+  --uiBtn-border:rgba(80,255,145,.55);
+  --uiBtn-bg:linear-gradient(135deg,rgba(30,170,90,.42),rgba(10,80,50,.38));
+  --uiBtn-color:#eafff3;
+  --uiBtn-hover-border:rgba(80,255,145,.85);
+  --uiBtn-hover-bg:rgba(30,170,90,.34);
+  --uiBtn-hover-glow:0 0 16px rgba(80,255,145,.2);
+}
+html body #phoneControlsResetBtn,
+html body #phoneTargetModeBtn.pvp,
+html body .phoneActionPlaceHint button,
+html body #botWindow :is(.botCeDel,.botCeX),
+html body .questCompact .qcAbandon,
+html body .sellWin .sellGo,
+html body button.questCancel {
+  --uiBtn-border:rgba(255,90,110,.55);
+  --uiBtn-bg:linear-gradient(135deg,rgba(190,35,55,.42),rgba(100,15,30,.38));
+  --uiBtn-color:#fff0f2;
+  --uiBtn-hover-border:rgba(255,90,110,.85);
+  --uiBtn-hover-bg:rgba(200,40,60,.34);
+  --uiBtn-hover-glow:0 0 16px rgba(255,90,110,.2);
+}
+html body .clanMotdClose,
+html body #groupWindow :is(#groupRallyBtn,#groupDangerBtn).active {
+  --uiBtn-border:rgba(255,205,82,.55);
+  --uiBtn-bg:linear-gradient(135deg,rgba(200,140,20,.42),rgba(100,65,10,.38));
+  --uiBtn-color:#fff7e2;
+  --uiBtn-hover-border:rgba(255,205,82,.85);
+  --uiBtn-hover-bg:rgba(200,140,25,.34);
+  --uiBtn-hover-glow:0 0 16px rgba(255,200,80,.2);
+}
+/* Boutons : apparence. */
+html body button:not(#_1#_2#_3#_4):not(.gameDockIcon,.dockLayoutBtn,#ammoBar button,.ammoBtn,.dockAction,.rocketQuickAction,.abilityActionSlot,.actionPaletteToggle,.tertiaryToggle,
+  .phoneActionLauncher button,.phoneActionTray button,.phoneJoystick,.phonePetToggle,.phoneActionDeleteBtn,.phoneActionClose,.phoneQuickCancel,
+  .gameWinMinBtn,.fitTitlebarBtn,.fitCopyClose,.tdmShipBtn,.shopQtyBtn,.petDropdown button,.fitPetDesignPicker button,
+  .qtRowHead,.npcCollapseHead,.starMapHex,.starMapPortal,.starMapConnection,.assemblyThumb,.pilotNode,.slotCell,.droneDesignSlot,
+  .hangarDesignImageOption,.keyBindRow,.settingsToggle,.qcToggle,.chatPseudoMenu button,.chatEmojiPicker button,.chatReportBtn,.skylabDirToggle,
+  .loadingStartBtn,.fireworkPreviewClose,#fireworksShowExit) {
+  box-sizing:border-box !important;
+  border:1px solid var(--uiBtn-border) !important;
+  border-radius:var(--uiBtn-radius) !important;
+  background:var(--uiBtn-bg) !important;
+  box-shadow:var(--uiBtn-inset) !important;
+  color:var(--uiBtn-color) !important;
+  font-family:var(--uiBtn-font-family) !important;
+  font-weight:750 !important;
+  text-transform:none !important;
+  letter-spacing:normal !important;
+  text-shadow:none !important;
+  transform:none !important;
+  filter:none !important;
+  transition:none !important;
+  cursor:pointer !important;
+}
+/* Boutons à texte : police (pas les petits boutons à icône). La hauteur et
+   la largeur restent celles de chaque fenêtre. */
+html body button:not(#_1#_2#_3#_4):not(.gameDockIcon,.dockLayoutBtn,#ammoBar button,.ammoBtn,.dockAction,.rocketQuickAction,.abilityActionSlot,.actionPaletteToggle,.tertiaryToggle,
+  .phoneActionLauncher button,.phoneActionTray button,.phoneJoystick,.phonePetToggle,.phoneActionDeleteBtn,.phoneActionClose,.phoneQuickCancel,
+  .gameWinMinBtn,.fitTitlebarBtn,.fitCopyClose,.tdmShipBtn,.shopQtyBtn,.petDropdown button,.fitPetDesignPicker button,
+  .qtRowHead,.npcCollapseHead,.starMapHex,.starMapPortal,.starMapConnection,.assemblyThumb,.pilotNode,.slotCell,.droneDesignSlot,
+  .hangarDesignImageOption,.keyBindRow,.settingsToggle,.qcToggle,.chatPseudoMenu button,.chatEmojiPicker button,.chatReportBtn,.skylabDirToggle,
+  .loadingStartBtn,.fireworkPreviewClose,#fireworksShowExit):not(.clanIcon,.clanSmall,.hangarCardPhotoBadge,.botCeX,.bootyKeysHelp,.ggFrenzyHelp,.ggRewardsHelp,.rankingHelp,.settingsZoomBtn,
+  .chatEmojiBtn,.botPlayBtn,.assemblyPreviewBtn,.petFuelBuyBtn,.groupIconBtn,.targetReportBtn,.tutorialSkip,.tutorialClose,.qcAbandon,
+  .clanMotdClose,.moduleHistoryRow button,.qfStepper button,.cfgBtn) {
+  font-size:11px !important;
+  line-height:1.2 !important;
+}
+html body button:not(#_1#_2#_3#_4):not(.gameDockIcon,.dockLayoutBtn,#ammoBar button,.ammoBtn,.dockAction,.rocketQuickAction,.abilityActionSlot,.actionPaletteToggle,.tertiaryToggle,
+  .phoneActionLauncher button,.phoneActionTray button,.phoneJoystick,.phonePetToggle,.phoneActionDeleteBtn,.phoneActionClose,.phoneQuickCancel,
+  .gameWinMinBtn,.fitTitlebarBtn,.fitCopyClose,.tdmShipBtn,.shopQtyBtn,.petDropdown button,.fitPetDesignPicker button,
+  .qtRowHead,.npcCollapseHead,.starMapHex,.starMapPortal,.starMapConnection,.assemblyThumb,.pilotNode,.slotCell,.droneDesignSlot,
+  .hangarDesignImageOption,.keyBindRow,.settingsToggle,.qcToggle,.chatPseudoMenu button,.chatEmojiPicker button,.chatReportBtn,.skylabDirToggle,
+  .loadingStartBtn,.fireworkPreviewClose,#fireworksShowExit):hover:not(:disabled),
+html body button:not(#_1#_2#_3#_4):not(.gameDockIcon,.dockLayoutBtn,#ammoBar button,.ammoBtn,.dockAction,.rocketQuickAction,.abilityActionSlot,.actionPaletteToggle,.tertiaryToggle,
+  .phoneActionLauncher button,.phoneActionTray button,.phoneJoystick,.phonePetToggle,.phoneActionDeleteBtn,.phoneActionClose,.phoneQuickCancel,
+  .gameWinMinBtn,.fitTitlebarBtn,.fitCopyClose,.tdmShipBtn,.shopQtyBtn,.petDropdown button,.fitPetDesignPicker button,
+  .qtRowHead,.npcCollapseHead,.starMapHex,.starMapPortal,.starMapConnection,.assemblyThumb,.pilotNode,.slotCell,.droneDesignSlot,
+  .hangarDesignImageOption,.keyBindRow,.settingsToggle,.qcToggle,.chatPseudoMenu button,.chatEmojiPicker button,.chatReportBtn,.skylabDirToggle,
+  .loadingStartBtn,.fireworkPreviewClose,#fireworksShowExit):is(.active,.isActive,.on,[aria-selected="true"],[aria-pressed="true"]) {
+  border-color:var(--uiBtn-hover-border) !important;
+  background:var(--uiBtn-hover-bg) !important;
+  box-shadow:var(--uiBtn-hover-glow) !important;
+}
+html body button:not(#_1#_2#_3#_4):not(.gameDockIcon,.dockLayoutBtn,#ammoBar button,.ammoBtn,.dockAction,.rocketQuickAction,.abilityActionSlot,.actionPaletteToggle,.tertiaryToggle,
+  .phoneActionLauncher button,.phoneActionTray button,.phoneJoystick,.phonePetToggle,.phoneActionDeleteBtn,.phoneActionClose,.phoneQuickCancel,
+  .gameWinMinBtn,.fitTitlebarBtn,.fitCopyClose,.tdmShipBtn,.shopQtyBtn,.petDropdown button,.fitPetDesignPicker button,
+  .qtRowHead,.npcCollapseHead,.starMapHex,.starMapPortal,.starMapConnection,.assemblyThumb,.pilotNode,.slotCell,.droneDesignSlot,
+  .hangarDesignImageOption,.keyBindRow,.settingsToggle,.qcToggle,.chatPseudoMenu button,.chatEmojiPicker button,.chatReportBtn,.skylabDirToggle,
+  .loadingStartBtn,.fireworkPreviewClose,#fireworksShowExit):is(.active,.isActive,.on,[aria-selected="true"],[aria-pressed="true"]) { color:#fff !important; }
+html body button:not(#_1#_2#_3#_4):not(.gameDockIcon,.dockLayoutBtn,#ammoBar button,.ammoBtn,.dockAction,.rocketQuickAction,.abilityActionSlot,.actionPaletteToggle,.tertiaryToggle,
+  .phoneActionLauncher button,.phoneActionTray button,.phoneJoystick,.phonePetToggle,.phoneActionDeleteBtn,.phoneActionClose,.phoneQuickCancel,
+  .gameWinMinBtn,.fitTitlebarBtn,.fitCopyClose,.tdmShipBtn,.shopQtyBtn,.petDropdown button,.fitPetDesignPicker button,
+  .qtRowHead,.npcCollapseHead,.starMapHex,.starMapPortal,.starMapConnection,.assemblyThumb,.pilotNode,.slotCell,.droneDesignSlot,
+  .hangarDesignImageOption,.keyBindRow,.settingsToggle,.qcToggle,.chatPseudoMenu button,.chatEmojiPicker button,.chatReportBtn,.skylabDirToggle,
+  .loadingStartBtn,.fireworkPreviewClose,#fireworksShowExit):disabled {
+  opacity:.35 !important;
+  box-shadow:var(--uiBtn-inset) !important;
+  cursor:default !important;
+}
+/* Formes particulières conservées : ronds d'aide, stepper soudé. */
+html body button:is(.bootyKeysHelp,.ggFrenzyHelp,.ggRewardsHelp,.rankingHelp):not(#_1#_2#_3#_4#_5) { border-radius:50% !important; }
+html body .qfStepper button:not(#_1#_2#_3#_4#_5):first-child { border-radius:8px 0 0 8px !important; }
+html body .qfStepper button:not(#_1#_2#_3#_4#_5):last-child { border-radius:0 8px 8px 0 !important; }
+
+/* Cases à cocher : celles de Paramètres > Général, partout (les anciens
+   interrupteurs du bot, du téléphone et de la manette compris). */
+html body input[type="checkbox"]:not(#_1#_2#_3#_4) {
+  appearance:none !important;
+  -webkit-appearance:none !important;
+  position:static !important;
+  flex:0 0 17px !important;
+  width:17px !important;
+  height:17px !important;
+  min-width:17px !important;
+  min-height:0 !important;
+  margin:0 !important;
+  padding:0 !important;
+  box-sizing:border-box !important;
+  opacity:1 !important;
+  pointer-events:auto !important;
+  border:1px solid rgba(124,240,255,.38) !important;
+  border-radius:6px !important;
+  background:linear-gradient(135deg,rgba(0,145,190,.38),rgba(0,70,100,.34)) !important;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.03) !important;
+  cursor:pointer !important;
+}
+html body input[type="checkbox"]:not(#_1#_2#_3#_4):checked::after {
+  content:"✓" !important;
+  display:block !important;
+  width:100% !important;
+  color:#eaffff !important;
+  font:900 11px/15px ui-sans-serif,system-ui !important;
+  text-align:center !important;
+}
+html body input[type="checkbox"]:not(#_1#_2#_3#_4):hover:not(:disabled) { border-color:rgba(124,240,255,.62) !important; }
+html body input[type="checkbox"]:not(#_1#_2#_3#_4):disabled { opacity:.45 !important; cursor:default !important; }
+html body .botSwitch > i,
+html body #settingsWindow .padToggle > .padToggleTrack { display:none !important; }
+
+/* Listes déroulantes : celle des quantités de la boutique (à droite de
+   « Montant : »), bouton et liste ouverte. */
+html body .tdmShipCombo > select:not(#_1#_2#_3#_4),
+html body .tdmShipCombo[hidden]:not(#_1#_2#_3#_4) { display:none !important; }
+html body :is(.tdmShipBtn,.shopQtyBtn,.petDropdown > button,.fitPetDesignBtn):not(#_1#_2#_3#_4) {
+  width:100% !important;
+  min-width:0 !important;
+  height:30px !important;
+  min-height:0 !important;
+  display:flex !important;
+  align-items:center !important;
+  justify-content:center !important;
+  gap:6px !important;
+  margin:0 !important;
+  padding:0 8px !important;
+  box-sizing:border-box !important;
+  outline:0 !important;
+  border:1px solid rgba(124,240,255,.30) !important;
+  border-radius:7px !important;
+  color:#effcff !important;
+  background:#051521 !important;
+  box-shadow:none !important;
+  font:900 12px/1 system-ui !important;
+  letter-spacing:normal !important;
+  text-align:center !important;
+  text-transform:none !important;
+  cursor:pointer !important;
+}
+html body :is(.tdmShipBtn,.shopQtyBtn,.petDropdown > button,.fitPetDesignBtn):not(#_1#_2#_3#_4):focus { border-color:#69e9ff !important; }
+html body :is(.tdmShipBtn,.shopQtyBtn,.petDropdown > button,.fitPetDesignBtn):not(#_1#_2#_3#_4):disabled { opacity:.35 !important; cursor:default !important; }
+html body :is(#shopOverlay,#profileOverlay,#moduleWindow) :is(.shopQtyBtn,.shopPurchaseRow .tdmShipBtn,.shopAmmoQtyRow .tdmShipBtn,.shopQuantityBox .tdmShipBtn):not(#_1#_2#_3#_4) { height:36px !important; }
+html body #botWindow :is(.botNpcRow,.botCeCard) .tdmShipBtn:not(#_1#_2#_3#_4) { height:28px !important; }
+html body .tdmShipBtnLabel:not(#_1#_2#_3#_4) { flex:0 1 auto !important; text-align:center !important; }
+html body .tdmShipChevron:not(#_1#_2#_3#_4) { color:inherit !important; font-size:inherit !important; }
+html body :is(.tdmShipPopup,.shopQtyPopup,.petDropdownList,.fitPetDesignList):not(#_1#_2#_3#_4) {
+  box-sizing:border-box !important;
+  padding:4px !important;
+  overflow-y:auto !important;
+  border:1px solid rgba(124,240,255,.38) !important;
+  border-radius:8px !important;
+  background:#051521 !important;
+  box-shadow:0 8px 24px rgba(0,0,0,.5) !important;
+}
+html body :is(.tdmShipPopup,.shopQtyPopup,.petDropdownList,.fitPetDesignList)[hidden]:not(#_1#_2#_3#_4) { display:none !important; }
+html body :is(.tdmShipOpt,.shopQtyOpt,.petDropdownList > button,.fitPetDesignList > button):not(#_1#_2#_3#_4) {
+  width:100% !important;
+  min-height:0 !important;
+  margin:0 !important;
+  padding:4px 8px !important;
+  box-sizing:border-box !important;
+  border:0 !important;
+  border-radius:6px !important;
+  color:#effcff !important;
+  background:transparent !important;
+  box-shadow:none !important;
+  font:800 12px/1.5 ui-sans-serif,system-ui !important;
+  text-align:center !important;
+  text-transform:none !important;
+  cursor:pointer !important;
+}
+html body :is(.tdmShipOpt,.shopQtyOpt,.petDropdownList > button,.fitPetDesignList > button):not(#_1#_2#_3#_4):hover:not(:disabled,[aria-disabled="true"]) { background:rgba(0,217,255,.15) !important; }
+html body :is(.tdmShipOpt.selected,.petDropdownList > button.isCurrent,.fitPetDesignList > button.active):not(#_1#_2#_3#_4) { background:rgba(0,217,255,.25) !important; color:#fff !important; }
+html body :is(.tdmShipOpt[aria-disabled="true"],.petDropdownList > button:disabled):not(#_1#_2#_3#_4) { opacity:.35 !important; cursor:default !important; }
+.tdmShipGroup { padding:6px 8px 3px; color:#7cf0ff; font:900 10px/1.3 ui-sans-serif,system-ui; text-align:center; }
+:is(.petDropdownList,.fitPetDesignList)::-webkit-scrollbar { width:8px; }
+:is(.petDropdownList,.fitPetDesignList)::-webkit-scrollbar-track { background:rgba(255,255,255,.05); border-radius:10px; }
+:is(.petDropdownList,.fitPetDesignList)::-webkit-scrollbar-thumb { background:rgba(0,217,255,.3); border-radius:10px; }
+html body .fitPetDesignPicker button > span { flex:0 1 auto; }
+html body .fitPetDesignPicker .fitPetDesignBtn > b { margin-left:0; color:inherit; }
+html body .fitPetDesignPicker .fitPetDesignList > button:not(#_1#_2#_3#_4) { justify-content:center !important; }
+.langCombo .tdmShipBtn > span,.langPopup .tdmShipOpt > span { white-space:nowrap; }
+.langPopup .tdmShipOpt { display:flex; align-items:center; justify-content:center; gap:6px; }
+/* Largeurs et emplacements des listes selon la fenêtre. */
+html body #settingsWindow .settingsPlainRow .tdmShipCombo { width:220px; max-width:100%; justify-self:end; }
+html body #settingsWindow .tdmShipCombo:has(> .padModelSelect) { flex:0 0 230px !important; max-width:46%; }
+html body #settingsWindow .padBindRow > .tdmShipCombo { position:absolute !important; inset:0; opacity:0; }
+html body #settingsWindow .padBindRow > .tdmShipCombo > .tdmShipBtn:not(#_1#_2#_3#_4) { height:100% !important; }
+html body .assemblyQty { padding:0; border:0; background:transparent; }
+html body .ggSpinControls .tdmShipBtn:not(#_1#_2#_3#_4) { height:42px !important; border-left:0 !important; border-radius:0 7px 7px 0 !important; }
+/* Tailles d'origine conservées malgré la police commune (11 px / 1.2). */
+html body #passWindow :is(.passClaim,.passRoll) { min-height:29px; }
+html body #passWindow .passClaim { min-width:46px; }
+html body #botWindow :is(#botCeAdd,#botResetStats,#botNpcAll,#botNpcNone,#botGgAll,#botGgNone,#botBoxAll,#botBoxNone,#botSellAll,#botSellNone) { min-height:23px; }
+html body #botWindow #botGgApply { min-width:104px; min-height:29px; }
+html body #botWindow .botCeDel { min-width:83px; min-height:27px; }
+html body #botWindow .botCeAddLine { min-width:90px; min-height:25px; }
+html body #skylabWindow button[data-sky-action="send-instant"] { min-height:45px; }
+html body #confirmOverlay :is(#confirmCancel,#confirmOk) { min-width:100px; min-height:39px; }
+html body #confirmOverlay #confirmOk { min-width:220px; }
+html body #chatWindow #chatSend { min-width:78px; }
+
+/* Inventaire > Vendre : petite fenêtre au style des fenêtres de jeu. */
+.sellOverlay { position:fixed; background:rgba(0,0,0,.55); border-radius:0 0 8px 8px; }
+.sellOverlay[hidden] { display:none; }
+.sellWin {
+  position:absolute;
+  width:min(400px,calc(100vw - 16px));
+  max-height:calc(100vh - 16px);
+  box-sizing:border-box;
+  overflow:auto;
+  border:1px solid rgba(124,240,255,.24);
+  border-radius:8px;
+  background:linear-gradient(135deg,rgba(10,18,36,.97),rgba(3,8,20,.95));
+  box-shadow:0 24px 60px rgba(0,0,0,.62),0 0 38px rgba(0,217,255,.2),inset 0 0 0 1px rgba(255,255,255,.06);
+  color:#eaffff;
+  font:750 12px/1.3 ui-sans-serif,system-ui;
+}
+.sellBar {
+  height:26px;
+  box-sizing:border-box;
+  padding-left:8px;
+  display:flex;
+  align-items:center;
+  gap:8px;
+  border-bottom:1px solid rgba(124,240,255,.18);
+  background:linear-gradient(90deg,rgba(0,217,255,.18),rgba(124,240,255,.05),rgba(255,255,255,.035));
+}
+.sellBarIcon { display:inline-flex; cursor:pointer; filter:drop-shadow(0 0 8px rgba(0,217,255,.22)); }
+.sellBarIcon svg { width:15px; height:15px; fill:none; stroke:rgba(232,244,255,.92); stroke-width:2; stroke-linejoin:round; }
+.sellBarTitle { flex:1; color:rgba(232,244,255,.88); font:900 11px/1 ui-sans-serif,system-ui; letter-spacing:.35px; text-shadow:0 0 10px rgba(0,217,255,.2); }
+.sellBody { padding:14px; display:grid; gap:12px; }
+.sellItem { display:flex; align-items:center; gap:12px; }
+.sellIcon {
+  flex:0 0 64px;
+  height:64px;
+  box-sizing:border-box;
+  padding:6px;
+  display:grid;
+  place-items:center;
+  border:1px solid rgba(124,240,255,.24);
+  border-radius:8px;
+  background:rgba(0,0,0,.35);
+}
+.sellIcon img { width:100%; height:100%; min-width:0; min-height:0; object-fit:contain; }
+.sellIcon img:not([src]) { visibility:hidden; }
+.sellInfo { min-width:0; display:grid; gap:4px; }
+.sellName { font-size:15px; font-weight:900; overflow-wrap:anywhere; }
+.sellStock { color:#9fd8e8; }
+.sellStats { font-size:11px; color:#cfe9f4; }
+.sellStats[hidden] { display:none; }
+.sellStats .ttModPos { color:#4dff9a; }
+.sellStats .ttModNeg { color:#ff8f9d; }
+.sellQtyRow { display:flex; align-items:center; justify-content:center; gap:10px; }
+.sellQtyRow label { color:#f4fbff; font-size:13px; font-weight:800; white-space:nowrap; }
+html body .sellQtyRow input {
+  flex:1 1 90px;
+  width:90px;
+  min-width:0;
+  height:36px;
+  padding:0 8px;
+  box-sizing:border-box;
+  outline:0;
+  border:1px solid rgba(124,240,255,.3);
+  border-radius:7px;
+  color:#effcff;
+  background:#051521;
+  font:900 12px/1 system-ui;
+  text-align:center;
+}
+html body .sellQtyRow input:focus { border-color:#69e9ff; }
+html body .sellQtyRow .tdmShipCombo { flex:0 0 100px !important; }
+html body .sellQtyRow .tdmShipBtn:not(#_1#_2#_3#_4#_5) { height:36px !important; }
+.sellRecap { margin:0; padding-top:10px; display:grid; gap:6px; border-top:1px solid rgba(124,240,255,.14); }
+.sellRecap > div { display:flex; justify-content:space-between; gap:12px; }
+.sellRecap dt { color:rgba(204,228,241,.75); }
+.sellRecap dd { margin:0; color:#effbff; font-weight:850; font-variant-numeric:tabular-nums; }
+.sellError { color:#ff8f9d; font-weight:800; }
+.sellError[hidden] { display:none; }
+.sellFoot { padding:10px 14px 14px; display:flex; align-items:center; justify-content:space-between; gap:12px; border-top:1px solid rgba(124,240,255,.14); }
+.sellTotal b { display:block; margin-top:2px; color:#ffd56a; font-size:17px; font-weight:900; font-variant-numeric:tabular-nums; }
+.sellGo { flex:0 0 auto; min-width:110px; height:34px; padding:0 18px; }
+.sellBar .gameWinMinBtn {
+  position:relative;
+  flex:0 0 26px;
+  width:26px;
+  height:26px;
+  min-width:26px;
+  min-height:26px;
+  margin:0;
+  padding:0;
+  border:1px solid rgba(124,240,255,.38);
+  border-radius:0 8px 0 0;
+  font-size:0;
+}
+.sellBar .gameWinMinBtn::before {
+  content:"";
+  position:absolute;
+  left:4px;
+  top:4px;
+  width:9px;
+  height:9px;
+  border-top:2px solid #eaffff;
+  border-left:2px solid #eaffff;
+  border-radius:3px 0 0 0;
+  filter:drop-shadow(0 0 4px rgba(0,217,255,.6));
+}

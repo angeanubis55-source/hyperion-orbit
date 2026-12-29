@@ -1,1 +1,1 @@
-export const GAME_VERSION = "0.864";
+export const GAME_VERSION = "0.865";

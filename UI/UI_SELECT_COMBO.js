@@ -1,7 +1,7 @@
 "use strict";
 
-// Listes déroulantes au style « Tous les vaisseaux » (historique des
-// modules, classes tdmShip*). Chaque <select> du conteneur est habillé : le
+// Listes déroulantes au style de la liste des quantités de la boutique (à
+// droite de « Montant : »), classes tdmShip*. Chaque <select> du conteneur est habillé : le
 // <select> reste caché dans le combo et garde la valeur, les événements
 // "change" et tout le code existant. Les <select> ajoutés plus tard (lignes
 // recréées) sont habillés automatiquement.
@@ -11,9 +11,11 @@
 // une zone qui défile (contenu de fenêtre en overflow).
 
 const valueDescriptor = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
-const DEFAULT_MAX_HEIGHT = 258;
+const DEFAULT_MAX_HEIGHT = 264;
+// Liste des langues : habillée par I18N.js (drapeaux).
+const SELECT_QUERY = "select:not([data-combo]):not(#optLang)";
 let popup = null;
-let active = null; // { combo, select, btn }
+let active = null; // { combo, select, btn, openedAt }
 
 function escapeText(text) {
   return String(text ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -29,18 +31,22 @@ function sharedPopup() {
   popup.className = "tdmShipPopup";
   popup.setAttribute("role", "listbox");
   popup.hidden = true;
-  setImportant(popup, { position: "fixed", "z-index": "100000", right: "auto" });
+  setImportant(popup, { position: "fixed", "z-index": "2147483647", right: "auto" });
   popup.addEventListener("click", (event) => {
     const opt = event.target.closest?.(".tdmShipOpt");
-    if (!opt || !active) return;
+    if (!opt || !active || opt.getAttribute("aria-disabled") === "true") return;
     const { select } = active;
     closePopup();
     if (opt.dataset.value === valueDescriptor.get.call(select)) return;
-    select.value = opt.dataset.value;
-    select.dispatchEvent(new Event("change", { bubbles: true }));
+    pickValue(select, opt.dataset.value);
   });
   document.body.appendChild(popup);
   return popup;
+}
+
+function pickValue(select, value) {
+  select.value = value;
+  select.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
 function closePopup() {
@@ -69,12 +75,15 @@ function placePopup(btn, maxHeight) {
 function openPopup(combo, select, btn) {
   const list = sharedPopup();
   const current = valueDescriptor.get.call(select);
-  list.innerHTML = [...select.options].filter((o) => !o.disabled).map((o) =>
+  const optionHtml = (o) => o.hidden ? "" :
     `<div class="tdmShipOpt${o.value === current ? " selected" : ""}" role="option" data-value="${escapeText(o.value)}"`
-    + `${o.title ? ` title="${escapeText(o.title)}"` : ""} aria-selected="${o.value === current}">${escapeText(o.textContent)}</div>`).join("");
+    + `${o.disabled ? ` aria-disabled="true"` : ""}${o.title ? ` title="${escapeText(o.title)}"` : ""} aria-selected="${o.value === current}">${escapeText(o.textContent)}</div>`;
+  list.innerHTML = [...select.children].map((child) => child instanceof HTMLOptGroupElement
+    ? `<div class="tdmShipGroup" role="presentation">${escapeText(child.label)}</div>${[...child.children].map(optionHtml).join("")}`
+    : optionHtml(child)).join("");
   list.hidden = false;
   placePopup(btn, Number(combo.dataset.maxHeight) || DEFAULT_MAX_HEIGHT);
-  active = { combo, select, btn };
+  active = { combo, select, btn, openedAt: performance.now() };
   btn.setAttribute("aria-expanded", "true");
   // Seule la liste défile jusqu'à l'élément choisi (jamais la fenêtre).
   const selected = list.querySelector(".selected");
@@ -96,8 +105,24 @@ function enhance(select, maxHeight) {
   if (aria) btn.setAttribute("aria-label", aria);
   btn.innerHTML = `<span class="tdmShipBtnLabel"></span><span class="tdmShipChevron" aria-hidden="true">▾</span>`;
   select.replaceWith(combo);
-  select.hidden = true;
   combo.append(select, btn);
+
+  // hidden / disabled / display:none posés sur le <select> par le code :
+  // le combo suit (le <select> lui-même est caché par style.css).
+  const mirror = () => {
+    combo.hidden = select.hidden || select.style.display === "none";
+    btn.disabled = select.disabled;
+    if (active?.combo === combo && (combo.hidden || btn.disabled)) closePopup();
+  };
+  new MutationObserver(mirror).observe(select, { attributes: true, attributeFilter: ["hidden", "disabled", "style"] });
+  mirror();
+  select.focus = (options) => btn.focus(options);
+  // Après le clic en cours, sinon il refermerait aussitôt la liste.
+  select.showPicker = () => setTimeout(() => {
+    if (!btn.isConnected || btn.disabled) return;
+    closePopup();
+    openPopup(combo, select, btn);
+  }, 0);
 
   const paint = () => {
     const label = btn.querySelector(".tdmShipBtnLabel");
@@ -116,12 +141,23 @@ function enhance(select, maxHeight) {
     closePopup();
     openPopup(combo, select, btn);
   });
+  // Flèches haut / bas : option précédente / suivante, comme un <select>.
+  btn.addEventListener("keydown", (event) => {
+    const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    event.stopPropagation();
+    closePopup();
+    const options = [...select.options].filter((o) => !o.disabled && !o.hidden);
+    const next = options[options.indexOf(select.selectedOptions[0]) + step];
+    if (next) pickValue(select, next.value);
+  });
   paint();
 }
 
 export function enhanceSelects(root, { maxHeight = 0 } = {}) {
   if (!root) return;
-  for (const select of root.querySelectorAll("select:not([data-combo])")) enhance(select, maxHeight);
+  for (const select of root.querySelectorAll(SELECT_QUERY)) enhance(select, maxHeight);
 }
 
 // Habille le conteneur et tout <select> ajouté ensuite ; les options
@@ -131,14 +167,17 @@ export function watchSelects(root, options = {}) {
   root.dataset.comboWatch = "1";
   enhanceSelects(root, options);
   new MutationObserver((records) => {
-    let added = false;
     for (const record of records) {
-      if (record.target instanceof HTMLSelectElement) record.target._comboPaint?.();
-      else if (record.addedNodes.length) added = true;
+      const target = record.target;
+      if (target instanceof HTMLSelectElement || target instanceof HTMLOptGroupElement) { target.closest("select")?._comboPaint?.(); continue; }
+      for (const node of record.addedNodes) {
+        if (!(node instanceof Element)) continue;
+        if (node.matches(SELECT_QUERY)) { if (node.isConnected) enhance(node, options.maxHeight || 0); }
+        else if (node.firstElementChild) enhanceSelects(node, options);
+      }
     }
     // Ligne recréée pendant que sa liste est ouverte : on la referme.
     if (active && !active.combo.isConnected) closePopup();
-    if (added) enhanceSelects(root, options);
   }).observe(root, { childList: true, subtree: true });
 }
 
@@ -153,6 +192,9 @@ document.addEventListener("keydown", (event) => {
 // La liste est en position fixe : si la fenêtre défile ou change de taille,
 // elle ne suivrait plus son bouton, on la referme.
 document.addEventListener("scroll", (event) => {
-  if (active && event.target !== popup) closePopup();
+  if (!active || event.target === popup) return;
+  // Défilement dû à l'ouverture elle-même (ligne amenée à l'écran) : on suit.
+  if (performance.now() - active.openedAt < 250) placePopup(active.btn, Number(active.combo.dataset.maxHeight) || DEFAULT_MAX_HEIGHT);
+  else closePopup();
 }, true);
 window.addEventListener("resize", () => closePopup());

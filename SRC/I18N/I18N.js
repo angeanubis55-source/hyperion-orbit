@@ -272,43 +272,41 @@ function wireLanguageSelect() {
   sel.value = LANG;
   sel.style.display = "none";
 
-  // Même gabarit que le <select> « FPS maximum » (ligne .settingsPlainRow :
-  // 220 x 26, fond #051521, bordure cyan .38, police 800 11px).
+  // Même habillage que toutes les listes (classes tdmShip*, voir style.css).
   const box = document.createElement("div");
   box.setAttribute("translate", "no");
-  box.style.cssText = "width:220px;max-width:220px;min-width:0";
+  box.className = "tdmShipCombo langCombo";
   const btn = document.createElement("button");
   btn.type = "button";
-  btn.style.cssText = "display:flex;align-items:center;gap:6px;width:220px;height:26px;box-sizing:border-box;padding:0 6px;"
-    + "border:1px solid rgba(124,240,255,.38);border-radius:8px;background:#051521;color:#effcff;"
-    + "font:800 11px/1 ui-sans-serif,system-ui;cursor:pointer;text-align:left";
+  btn.className = "tdmShipBtn";
   const current = LANGUAGES.find((l) => l.id === LANG) || LANGUAGES[0];
-  btn.innerHTML = `${flagRow(current)}<span style="margin-left:auto;opacity:.7">▾</span>`;
+  btn.innerHTML = `${flagRow(current)}<span class="tdmShipChevron" aria-hidden="true">▾</span>`;
   // Liste attachée à <body> en position fixe : jamais coupée par la fenêtre
   // des paramètres, ouverte vers le haut s'il manque de place en dessous.
   const list = document.createElement("div");
   list.hidden = true;
   list.setAttribute("translate", "no");
-  list.style.cssText = "position:fixed;z-index:100000;padding:3px;box-sizing:border-box;overflow-y:auto;"
-    + "border:1px solid rgba(124,240,255,.38);border-radius:8px;background:#051521;box-shadow:0 8px 20px rgba(0,0,0,.55)";
+  list.className = "tdmShipPopup langPopup";
   const placeList = () => {
     const r = btn.getBoundingClientRect();
-    list.style.left = `${Math.round(r.left)}px`;
-    list.style.width = `${Math.round(r.width)}px`;
-    const wanted = Math.min(list.scrollHeight, 300);
+    // Prioritaire sur le placement par défaut de .tdmShipPopup.
+    const put = (prop, value) => list.style.setProperty(prop, value, "important");
+    put("position", "fixed");
+    put("z-index", "2147483647");
+    put("right", "auto");
+    put("left", `${Math.round(r.left)}px`);
+    put("width", `${Math.round(r.width)}px`);
+    const wanted = Math.min(list.scrollHeight, 264);
     const below = innerHeight - r.bottom - 8;
     const up = below < wanted && r.top > below;
-    list.style.maxHeight = `${Math.max(80, Math.min(300, up ? r.top - 8 : below))}px`;
-    list.style.top = up ? `${Math.round(r.top - 3 - Math.min(wanted, r.top - 8))}px` : `${Math.round(r.bottom + 3)}px`;
+    put("max-height", `${Math.max(80, Math.min(264, up ? r.top - 8 : below))}px`);
+    put("top", up ? `${Math.round(r.top - 4 - Math.min(wanted, r.top - 8))}px` : `${Math.round(r.bottom + 4)}px`);
   };
   for (const l of LANGUAGES) {
     const item = document.createElement("div");
     item.dataset.lang = l.id;
-    item.style.cssText = "display:flex;align-items:center;gap:6px;height:24px;padding:0 6px;border-radius:6px;cursor:pointer;"
-      + `color:#effcff;font:800 11px/1 ui-sans-serif,system-ui;${l.id === LANG ? "background:rgba(124,240,255,.14)" : ""}`;
+    item.className = `tdmShipOpt${l.id === LANG ? " selected" : ""}`;
     item.innerHTML = flagRow(l);
-    item.addEventListener("mouseenter", () => { if (l.id !== LANG) item.style.background = "rgba(124,240,255,.08)"; });
-    item.addEventListener("mouseleave", () => { if (l.id !== LANG) item.style.background = ""; });
     item.addEventListener("click", () => {
       list.hidden = true;
       if (l.id === LANG) return;

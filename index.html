@@ -856,22 +856,36 @@
         </nav>
         <div id="tdmInventorySections" class="tdmSections"></div>
         <div id="tdmInventoryTooltip" class="inventoryTooltip tdmTooltip" role="tooltip"></div>
-        <div id="tdmSellDialog" class="tdmSellDialog" data-no-drag="1" hidden>
-          <div class="tdmSellCard" role="dialog" aria-modal="true" aria-labelledby="tdmSellTitle">
-            <div id="tdmSellTitle" class="tdmSellTitle">Vendre</div>
-            <div id="tdmSellItem" class="tdmSellItem"></div>
-            <div class="tdmSellQtyRow">
-              <button type="button" data-tdm-qty="1">1</button>
-              <button type="button" data-tdm-qty="10">10</button>
-              <button type="button" data-tdm-qty="100">100</button>
-              <button type="button" data-tdm-qty="max">Max</button>
-              <input id="tdmSellQty" type="number" min="1" value="1">
+        <div id="tdmSellDialog" class="sellOverlay" data-no-drag="1" hidden>
+          <div class="sellWin" role="dialog" aria-modal="true" aria-labelledby="tdmSellTitle">
+            <div class="sellBar">
+              <span id="tdmSellBarIcon" class="sellBarIcon" title="Fermer"><svg viewBox="0 0 24 24"><path d="M20.6 13.4 12 22l-9-9V4h9z"/><circle cx="7.5" cy="8.5" r="1.2"/></svg></span>
+              <span id="tdmSellTitle" class="sellBarTitle">Vendre</span>
+              <button id="tdmSellCancel" class="gameWinMinBtn" type="button" title="Réduire" aria-label="Réduire"></button>
             </div>
-            <div id="tdmSellTotal" class="tdmSellTotal"></div>
-            <div id="tdmSellError" class="tdmSellError" hidden></div>
-            <div class="tdmSellActions">
-              <button id="tdmSellCancel" type="button">Annuler</button>
-              <button id="tdmSellConfirm" type="button">Confirmer</button>
+            <div class="sellBody">
+              <div class="sellItem">
+                <span class="sellIcon"><img id="tdmSellIcon" alt="" /></span>
+                <div class="sellInfo">
+                  <div id="tdmSellItem" class="sellName"></div>
+                  <div id="tdmSellStats" class="sellStats" hidden></div>
+                  <div id="tdmSellStock" class="sellStock"></div>
+                </div>
+              </div>
+              <div class="sellQtyRow">
+                <label for="tdmSellQty">Montant :</label>
+                <input id="tdmSellQty" type="number" min="1" value="1" inputmode="numeric" />
+                <select id="tdmSellPreset" aria-label="Quantités prédéfinies"></select>
+              </div>
+              <dl class="sellRecap">
+                <div><dt>Prix à l'unité :</dt><dd id="tdmSellUnit"></dd></div>
+                <div><dt>Crédits après la vente :</dt><dd id="tdmSellAfter"></dd></div>
+              </dl>
+              <div id="tdmSellError" class="sellError" role="alert" hidden></div>
+            </div>
+            <div class="sellFoot">
+              <span class="sellTotal"><span>Total de la vente :</span> <b id="tdmSellTotal"></b></span>
+              <button id="tdmSellConfirm" class="sellGo" type="button">Vendre</button>
             </div>
           </div>
         </div>

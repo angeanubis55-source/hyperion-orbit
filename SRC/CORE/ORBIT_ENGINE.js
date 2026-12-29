@@ -15288,9 +15288,7 @@ function wireBotWindow() {
   for (const evt of ["orbit:user-updated", "orbit:profile-progress"]) {
     window.addEventListener(evt, () => { try { botRefreshPetOptions(); botRenderSellList(); } catch {} });
   }
-  // Toutes les listes du bot au style « Tous les vaisseaux » (historique modules).
   try { botWireCustomEvents(); } catch {}
-  watchSelects(document.getElementById("botWindow"), { maxHeight: 308 });
   botRefreshHud();
   // Reprise auto après un changement de map avec rechargement : le bot
   // était actif, il repart seul (vrai farm background inter-maps).
@@ -22998,6 +22996,9 @@ function renderQuestTerminal() {
   const previousId = selectedQuestOfferId;
   const rowsScroll = document.getElementById("questTerminalRows")?.scrollTop || 0;
   const detailScroll = ui.questOfferDetail.querySelector(".qtDetailScroll")?.scrollTop || 0;
+  // Fabricateur : cocher une contrainte ou changer la quantité redessine tout.
+  const forgeScrolls = [".qfPanel", ".qfMain", ".qfSummary"].map((selector) =>
+    [selector, ui.questOfferList.querySelector(selector)?.scrollTop || 0]);
   const view = buildQuestTerminalView({
     questState,
     selectedId: selectedQuestOfferId,
@@ -23022,6 +23023,10 @@ function renderQuestTerminal() {
   ui.questOfferDetail.innerHTML = view.detailHtml;
   const rows = document.getElementById("questTerminalRows");
   if (rows) rows.scrollTop = rowsScroll;
+  for (const [selector, top] of forgeScrolls) {
+    const el = top ? ui.questOfferList.querySelector(selector) : null;
+    if (el) el.scrollTop = top;
+  }
   const detail = ui.questOfferDetail.querySelector(".qtDetailScroll");
   if (detail && previousId === selectedQuestOfferId) detail.scrollTop = detailScroll;
 }
@@ -23100,9 +23105,9 @@ ui.questOfferList?.addEventListener("click", event => {
   requestAnimationFrame(revealSelectedQuestOffer);
 });
 
-// Listes du fabricateur : même habillage que les autres fenêtres
-// (UI_SELECT_COMBO, qui émet "change").
-watchSelects(ui.questOfferList, { maxHeight: 308 });
+// Toutes les listes déroulantes du jeu (fenêtres, onglets, popups, lignes
+// recréées) : même habillage (UI_SELECT_COMBO, qui émet "change").
+watchSelects(document.body);
 function handleQuestForgeField(event) {
   const field = event.target.closest("[data-forge-field]");
   if (!field) return false;
@@ -30473,7 +30478,7 @@ function gamepadBindingText(value) {
   }
   return v;
 }
-// Ouvre la liste d'actions d'un bouton (menu natif si le navigateur le permet).
+// Ouvre la liste d'actions d'un bouton.
 function openGamepadRowPicker(id) {
   const select = document.querySelector(`#padBindList select[data-pad-select="${id}"]`);
   if (!select) return;
@@ -30573,7 +30578,7 @@ function renderGamepadSettingsPage() {
 function clearGamepadSelection() {
   gamepadSelectedButton = "";
   const focused = document.activeElement;
-  if (focused?.matches?.("#padBindList select[data-pad-select]")) focused.blur();
+  if (focused?.matches?.("#padBindList .tdmShipBtn")) focused.blur();
   paintGamepadSelection();
 }
 function paintGamepadSelection() {

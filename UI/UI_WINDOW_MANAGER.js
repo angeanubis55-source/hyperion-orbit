@@ -930,6 +930,12 @@ if (barIcon && minimizable !== false) {
       return windows.get(id);
     },
 
+// Passe une fenêtre au premier plan (ex : clic dans son dialogue de vente).
+focus(id) {
+  const w = windows.get(id);
+  if (w) bringWindowToFront(w.card);
+},
+
 minimize(id) {
   const w = windows.get(id);
   if (!w || w.minimizable === false) return;

@@ -104,7 +104,6 @@ import { MAX_ACTIVE_QUESTS } from "../QUEST/QUEST_TYPES.js";
 import { DAILY_QUEST_POOL, PERIODIC_QUESTS_PER_PERIOD, WEEKLY_QUEST_POOL } from "../SRC/DATA/PERIODIC_QUESTS.js";
 import { GATE_WAVE_DIRS, loadNpcLocationIndex } from "../QUEST/QUEST_LOCATIONS.js";
 import { botMapGroupKey, botMapGroupLabel, compareBotMapGroups, botMapsLabel } from "../SRC/CORE/BOT_NPC_CATALOG.js";
-import { watchSelects } from "./UI_SELECT_COMBO.js";
 
 // ---------- Mise en forme ----------
 const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -1335,7 +1334,6 @@ export function wireWikiWindow(ctx = {}) {
     tabsEl.innerHTML = PAGES.map((p) => `<button class="wikiTab${p.id === current ? " active" : ""}" data-wiki-tab="${p.id}" type="button"><span>${esc(p.label)}</span><em class="wikiHits"></em></button>`).join("");
     pagesEl.innerHTML = PAGES.map((p) => `<div class="wikiPage${p.id === current ? " active" : ""}" data-wiki-page="${p.id}">${safe(p.build)}</div>`).join("");
     tabsEl.querySelectorAll("[data-wiki-tab]").forEach((tab) => tab.addEventListener("click", () => showTab(tab.dataset.wikiTab)));
-    watchSelects(root, { maxHeight: 308 });
     wireNpc();
     wireGates();
     applySearch();

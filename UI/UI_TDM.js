@@ -156,10 +156,19 @@ function refreshSellDialogTotal() {
   if (!sellDialog) return;
   const qty = sellDialogQty();
   const total = sellDialog.unitGain * qty;
-  const el = $("tdmSellTotal");
-  if (el) el.textContent = `${formatInteger(qty)} × ${formatInteger(sellDialog.unitGain)} = +${formatInteger(total)} crédits`;
+  const set = (id, text) => { const el = $(id); if (el) el.textContent = text; };
+  set("tdmSellUnit", `${formatInteger(sellDialog.unitGain)} crédits`);
+  set("tdmSellTotal", `+${formatInteger(total)} crédits`);
+  set("tdmSellAfter", `${formatInteger((Number(getCurrentUserFull()?.credits) || 0) + total)} crédits`);
   const input = $("tdmSellQty");
-  if (input && String(qty) !== String(input.value)) input.value = String(qty);
+  // Champ vidé pendant la frappe : laissé vide, remis à 1 en le quittant.
+  const typing = document.activeElement === input && !(Number(input.value) > 0);
+  if (input && !typing && String(qty) !== String(input.value)) input.value = String(qty);
+  const preset = $("tdmSellPreset");
+  if (preset) {
+    const value = qty === sellDialog.maxQty ? "max" : String(qty);
+    preset.value = [...preset.options].some((o) => o.value === value) ? value : "";
+  }
 }
 
 function sellDialogError(text) {
@@ -180,6 +189,7 @@ function closeSellDialog() {
   if (dlg) dlg.hidden = true;
 }
 
+const SELL_PRESETS = [1, 10, 100, 1000, 10000];
 const SELLABLE_KINDS = ["equipment", "ammo", "module"];
 
 function openSellDialog() {
@@ -224,19 +234,87 @@ function openSellDialog() {
   const dlg = $("tdmSellDialog");
   if (!dlg) return;
   const nameEl = $("tdmSellItem");
-  if (nameEl) nameEl.textContent = `${sellDialog.name} — stock : ${formatInteger(maxQty)}`;
+  if (nameEl) {
+    nameEl.textContent = sellDialog.name;
+    nameEl.style.color = entry.rarity?.color || "";
+  }
+  const stockEl = $("tdmSellStock");
+  if (stockEl) stockEl.textContent = `En stock : ${formatInteger(maxQty)}`;
+  const iconEl = $("tdmSellIcon"), statsEl = $("tdmSellStats");
+  iconEl?.removeAttribute("src");
+  if (statsEl) { statsEl.hidden = true; statsEl.innerHTML = ""; }
+  void loadBuilders().then((b) => {
+    if (sellDialog?.id !== entry.id) return;
+    if (iconEl) iconEl.src = b.inventoryItemIcon(entry);
+    // Module : famille, vaisseau et statistiques (sans répéter le nom).
+    if (statsEl && entry.kind === "module") {
+      statsEl.innerHTML = b.inventoryModuleTooltipHtml(entry);
+      statsEl.querySelector(".ttModName")?.remove();
+      statsEl.hidden = false;
+    }
+  }).catch(() => {});
+  const presetEl = $("tdmSellPreset");
+  if (presetEl) {
+    presetEl.innerHTML = `<option value="" hidden>—</option>`
+      + SELL_PRESETS.filter((n) => n < maxQty).map((n) => `<option value="${n}">${formatInteger(n)}</option>`).join("")
+      + `<option value="max">Max</option>`;
+  }
   const qtyInput = $("tdmSellQty");
   if (qtyInput) {
     qtyInput.max = String(maxQty);
     qtyInput.value = "1";
   }
   sellDialogError("");
+  // Hors de l'Inventaire (dans <body>) : jamais coupée s'il est petit.
+  if (dlg.parentElement !== document.body) document.body.appendChild(dlg);
   dlg.hidden = false;
+  followInventory();
   refreshSellDialogTotal();
 }
 
-async function confirmSellDialog() {
+// Le voile ne couvre que le contenu de l'Inventaire (barre de titre libre :
+// on peut le déplacer), le reste du jeu reste utilisable. La fenêtre Vendre
+// est centrée dessus, peut en dépasser, et le suit tant qu'elle est ouverte.
+function placeSellDialog() {
+  const dlg = $("tdmSellDialog"), card = $("tdmWindow");
+  const win = dlg?.querySelector(".sellWin");
+  if (!win || !card) return;
+  const inv = card.getBoundingClientRect();
+  const top = card.querySelector(".gameWinBar")?.getBoundingClientRect().bottom ?? inv.top;
+  const clamp = (v, max) => Math.round(Math.max(8, Math.min(max, v)));
+  const left = clamp(inv.left + (inv.width - win.offsetWidth) / 2, innerWidth - win.offsetWidth - 8);
+  const y = clamp(top + (inv.bottom - top - win.offsetHeight) / 2, innerHeight - win.offsetHeight - 8);
+  const put = (el, prop, value) => { if (el.style[prop] !== value) el.style[prop] = value; };
+  put(dlg, "left", `${inv.left}px`);
+  put(dlg, "top", `${top}px`);
+  put(dlg, "width", `${inv.width}px`);
+  put(dlg, "height", `${Math.max(0, inv.bottom - top)}px`);
+  // Même niveau que l'Inventaire : une autre fenêtre activée passe devant.
+  put(dlg, "zIndex", getComputedStyle(card).zIndex);
+  put(win, "left", `${left - inv.left}px`);
+  put(win, "top", `${y - top}px`);
+}
+
+function followInventory() {
   if (!sellDialog) return;
+  if (!isWindowShown("tdmWindow")) { closeSellDialog(); return; }
+  placeSellDialog();
+  requestAnimationFrame(followInventory);
+}
+
+let selling = false;
+async function confirmSellDialog() {
+  if (!sellDialog || selling) return;
+  selling = true;
+  const btn = $("tdmSellConfirm");
+  if (btn) btn.disabled = true;
+  try { await runSellDialog(); } finally {
+    selling = false;
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function runSellDialog() {
   const { id, kind, name, module } = sellDialog;
   const qty = sellDialogQty();
   let res = null;
@@ -589,23 +667,23 @@ export function initTdmUI() {
   $("tdmSellBtn")?.addEventListener("click", sellSelected);
 
   // Dialogue de vente : quantité + confirmation (+ forçage si équipé).
-  document.querySelectorAll("#tdmSellDialog [data-tdm-qty]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      if (!sellDialog) return;
-      const input = $("tdmSellQty");
-      if (!input) return;
-      const raw = btn.getAttribute("data-tdm-qty") || "";
-      input.value = raw === "max" ? String(sellDialog.maxQty) : raw;
-      refreshSellDialogTotal();
-    });
+  $("tdmSellPreset")?.addEventListener("change", (event) => {
+    const input = $("tdmSellQty"), raw = event.target.value;
+    if (!sellDialog || !input || !raw) return;
+    input.value = raw === "max" ? String(sellDialog.maxQty) : raw;
+    refreshSellDialogTotal();
   });
   try { wireDigitsOnly($("tdmSellQty")); } catch {}
   $("tdmSellQty")?.addEventListener("input", () => { stripNonDigits($("tdmSellQty")); });
   $("tdmSellQty")?.addEventListener("input", refreshSellDialogTotal);
+  $("tdmSellQty")?.addEventListener("blur", refreshSellDialogTotal);
+  $("tdmSellQty")?.addEventListener("keydown", (event) => { if (event.key === "Enter") void confirmSellDialog(); });
   $("tdmSellCancel")?.addEventListener("click", closeSellDialog);
+  $("tdmSellBarIcon")?.addEventListener("click", closeSellDialog);
   $("tdmSellConfirm")?.addEventListener("click", confirmSellDialog);
   $("tdmSellDialog")?.addEventListener("pointerdown", (event) => {
     if (event.target && event.target.id === "tdmSellDialog") closeSellDialog();
+    else window.GameWindowManager?.focus?.("tdmWindow");
   });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && sellDialog) closeSellDialog();
