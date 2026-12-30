@@ -17,6 +17,12 @@
       // Autre langue que le français : page révélée une fois traduite
       // (I18N.js retire la classe), au pire après 4 s.
       try {
+        // Arrivée depuis l'autre serveur : la langue choisie suit.
+        if (q.has("lang")) {
+          localStorage.setItem("orbit_lang", q.get("lang"));
+          q.delete("lang");
+          history.replaceState({}, "", location.pathname + (q.size ? "?" + q : ""));
+        }
         var lang = localStorage.getItem("orbit_lang");
         if (lang && lang !== "fr") {
           document.documentElement.classList.add("i18nWait");
@@ -178,6 +184,55 @@
     }
 
     .tabs{ display: none; }
+
+    /* Choix du serveur : liste sous les mots de passe, au style du menu des
+       langues et à la hauteur des champs. */
+    .servers{ position:relative; }
+    .serverBtn, .serverOpt{
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border: 0;
+      color: #effcff;
+      background: transparent;
+      font: 800 12px/1.5 ui-sans-serif, system-ui;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .serverBtn{
+      height: 38px;
+      border: 1px solid rgba(124,240,255,.3);
+      border-radius: 6px;
+      background: rgba(0,20,35,.8);
+      font-size: 13px;
+    }
+    .serverBtn:focus-visible, .serverBtn[aria-expanded="true"]{ outline:none; border-color:#7cf0ff; box-shadow:0 0 10px rgba(0,217,255,.25); }
+    .serverList{
+      position: absolute;
+      z-index: 5;
+      top: calc(100% + 4px);
+      left: 0;
+      right: 0;
+      padding: 4px;
+      border: 1px solid rgba(124,240,255,.38);
+      border-radius: 8px;
+      background: #051521;
+      box-shadow: 0 8px 24px rgba(0,0,0,.5);
+    }
+    .serverList[hidden]{ display:none; }
+    .serverOpt{ padding:6px 8px; border-radius:6px; }
+    .serverOpt:hover, .serverOpt:focus-visible{ outline:none; background:rgba(0,217,255,.15); }
+    .serverOpt.selected{ background:rgba(0,217,255,.25); color:#fff; }
+    .serverNew{
+      padding: 3px 6px;
+      border-radius: 6px;
+      color: #1c1200;
+      background: var(--gold);
+      font: 900 9px/1 ui-sans-serif, system-ui;
+      letter-spacing: .4px;
+    }
 
     .form{ display:flex; flex-direction:column; gap:14px; }
 
@@ -483,6 +538,8 @@
               </svg>
             </button>
           </div>
+          <!-- Liste des serveurs : AUTH.js la déplace dans l'inscription. -->
+          <div id="servers" class="servers hidden"></div>
           <p class="authForgot"><button id="forgotUsername" class="authHelpLink" type="button">Nom d'utilisateur</button> ou <button id="forgotPassword" class="authHelpLink" type="button">mot de passe</button> oublié ?</p>
         </div>
 
@@ -513,6 +570,16 @@
         </div>
         <button id="recoverySubmit" class="petBtn btn" type="button">Envoyer</button>
         <button id="recoveryBack" class="authHelpLink recoveryBack" type="button">← Retour à la connexion</button>
+      </section>
+
+      <!-- PREMIÈRE ARRIVÉE D'UN COMPTE DE L'AUTRE SERVEUR (firmes : AUTH.js) -->
+      <section id="arrivalPanel" class="recoveryPanel hidden" aria-live="polite">
+        <div class="recoveryHead">
+          <strong id="arrivalTitle"></strong>
+          <p>Choisis ta firme. Ta progression commence à zéro ici.</p>
+        </div>
+        <button id="arrivalSubmit" class="petBtn btn" type="button">Commencer</button>
+        <button id="arrivalBack" class="authHelpLink recoveryBack" type="button">← Retour à la connexion</button>
       </section>
 
       <!-- INSCRIPTION -->

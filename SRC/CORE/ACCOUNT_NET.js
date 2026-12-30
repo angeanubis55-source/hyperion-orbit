@@ -791,11 +791,15 @@ export async function serverOnline(timeout = 2000) {
   try {
     if (!/^https?:$/.test(location.protocol)) return false;
     const r = await api("/api/ping", { timeout });
+    severalServers = r?.servers === true;
     return !!(r && r.ok === true);
   } catch {
     return false;
   }
 }
+// Vrai si l'autre serveur de jeu est ouvert (choix affiché à la connexion).
+let severalServers = false;
+export const hasSeveralServers = () => severalServers;
 
 export async function apiRegister({ pseudo, email, password, faction, migrate } = {}) {
   const out = await api("/api/register", { method: "POST", body: { pseudo, email, password, faction, migrate } });
@@ -803,8 +807,9 @@ export async function apiRegister({ pseudo, email, password, faction, migrate } 
   return out;
 }
 
-export async function apiLogin(pseudoOrEmail, password) {
-  const out = await api("/api/login", { method: "POST", body: { pseudoOrEmail, password } });
+// faction : seulement à la première connexion d'un compte de l'autre serveur.
+export async function apiLogin(pseudoOrEmail, password, faction) {
+  const out = await api("/api/login", { method: "POST", body: { pseudoOrEmail, password, faction } });
   if (out && out.ok && out.token && out.user) enterNetMode(out.token, out.user);
   return out;
 }

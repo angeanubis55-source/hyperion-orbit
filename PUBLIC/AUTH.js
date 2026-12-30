@@ -1,7 +1,9 @@
 "use strict";
 
 import { getCurrentUserPublic, findLocalUserForMigration } from "../SRC/CORE/ACCOUNT.js";
-import { serverOnline, apiRegister, apiLogin } from "../SRC/CORE/ACCOUNT_NET.js";
+import { serverOnline, hasSeveralServers, apiRegister, apiLogin } from "../SRC/CORE/ACCOUNT_NET.js";
+import { getLang } from "../SRC/I18N/I18N.js";
+import { GAME_SERVERS, currentGameServer, gameServerLabel, gameServerOrigin } from "../SRC/DATA/SERVERS.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -118,6 +120,76 @@ try {
   $("btnRegister").disabled = true;
 }
 
+// Choix du serveur : même page sur l'autre adresse, dans la même langue.
+const serverBox = $("servers");
+function serverRow(className, server) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = className;
+  const name = document.createElement("span");
+  name.textContent = gameServerLabel(server);
+  btn.append(name);
+  if (server.isNew) {
+    const badge = document.createElement("span");
+    badge.className = "serverNew";
+    badge.textContent = "NOUVEAU";
+    btn.append(badge);
+  }
+  return btn;
+}
+if (hasSeveralServers()) {
+  const here = currentGameServer();
+  const btn = serverRow("serverBtn", here);
+  btn.title = "Choix du serveur";
+  btn.insertAdjacentHTML("beforeend", '<span aria-hidden="true">▾</span>');
+  const list = document.createElement("div");
+  list.className = "serverList";
+  const open = (on) => { list.hidden = !on; btn.setAttribute("aria-expanded", String(on)); };
+  for (const server of GAME_SERVERS) {
+    const option = serverRow(`serverOpt${server === here ? " selected" : ""}`, server);
+    option.addEventListener("click", () => {
+      open(false);
+      if (server === here) return;
+      const page = formJoin.classList.contains("hidden") ? "/login" : "/register";
+      location.href = `${gameServerOrigin(server)}${page}?lang=${getLang()}`;
+    });
+    list.append(option);
+  }
+  open(false);
+  btn.addEventListener("click", () => open(list.hidden));
+  document.addEventListener("click", (e) => { if (!serverBox.contains(e.target)) open(false); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") open(false); });
+  serverBox.append(btn, list);
+  serverBox.classList.remove("hidden");
+}
+
+// Première arrivée d'un compte de l'autre serveur : il choisit sa firme, puis
+// la même connexion est renvoyée avec ce choix.
+const arrivalPanel = $("arrivalPanel");
+const arrivalFactions = document.querySelector("#formJoin .factionChoices").cloneNode(true);
+for (const input of arrivalFactions.querySelectorAll("input")) { input.name = "arrivalFaction"; input.checked = false; }
+arrivalPanel.querySelector(".recoveryHead").after(arrivalFactions);
+
+function openArrival(faction) {
+  $("arrivalTitle").textContent = `Bienvenue sur ${currentGameServer().name}`;
+  const usual = [...arrivalFactions.querySelectorAll("input")].find((input) => input.value === faction);
+  if (usual) usual.checked = true;
+  clearMsg();
+  formLogin.classList.add("hidden");
+  arrivalPanel.classList.remove("hidden");
+}
+
+function closeArrival() {
+  arrivalPanel.classList.add("hidden");
+  if (tabLogin.classList.contains("active")) formLogin.classList.remove("hidden");
+}
+$("arrivalBack").addEventListener("click", () => { closeArrival(); clearMsg(); });
+$("arrivalSubmit").addEventListener("click", () => {
+  const faction = arrivalFactions.querySelector("input:checked")?.value;
+  if (faction) login(faction);
+  else showMsg("Choisis une firme valide.", false);
+});
+
 // Tab switching
 function setTab(which, updateUrl = true) {
   const isLogin = which === "login";
@@ -127,6 +199,9 @@ function setTab(which, updateUrl = true) {
   tabJoin.classList.toggle("active", !isLogin);
   formLogin.classList.toggle("hidden", !isLogin);
   formJoin.classList.toggle("hidden", isLogin);
+  // Une seule liste des serveurs, sous le dernier mot de passe du formulaire.
+  if (isLogin) document.querySelector(".authForgot").before(serverBox);
+  else $("btnRegister").before(serverBox);
   msgEl.className = "msg";
   msgEl.textContent = "";
   closeRecovery();
@@ -208,8 +283,12 @@ try {
 } catch {}
 
 // LOGIN
-$("btnLogin").addEventListener("click", async (e) => {
+$("btnLogin").addEventListener("click", (e) => {
   e.preventDefault();
+  login();
+});
+
+async function login(faction) {
   try {
     const pseudo = loginUser.value.trim();
     const password = loginPass.value;
@@ -225,9 +304,13 @@ $("btnLogin").addEventListener("click", async (e) => {
     }
     if (netServer) {
       clearMsg();
-      $("btnLogin").disabled = true;
+      $("btnLogin").disabled = $("arrivalSubmit").disabled = true;
       try {
-        const out = await apiLogin(pseudo, password);
+        const out = await apiLogin(pseudo, password, faction);
+        if (out?.code === "CHOOSE_FACTION") {
+          openArrival(out.faction);
+          return;
+        }
         if (!out || out.ok === false) {
           showMsg(out?.error || "❌ Échec de connexion", false);
           return;
@@ -238,7 +321,7 @@ $("btnLogin").addEventListener("click", async (e) => {
         } catch {}
         goProfile();
       } finally {
-        $("btnLogin").disabled = false;
+        $("btnLogin").disabled = $("arrivalSubmit").disabled = false;
       }
       return;
     }
@@ -247,7 +330,7 @@ $("btnLogin").addEventListener("click", async (e) => {
     console.error(e);
     showMsg(e?.message || "❌ Erreur de connexion", false);
   }
-});
+}
 
 // REGISTER
 $("btnRegister").addEventListener("click", async (e) => {

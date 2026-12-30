@@ -168,6 +168,7 @@ import { ITEM_RARITIES } from "../DATA/ITEM_RARITIES.js";
 import { SHIP_EFFECTS } from "../../SHIP/SHIP_EFFECTS.js";
 import { getShipEffectStats, getShipBonusInfo } from "../../SHIP/SHIP_BONUSES.js";
 import { GAME_VERSION } from "../DATA/VERSION.js";
+import { gameServerLabel } from "../DATA/SERVERS.js";
 import { getShipPackById as getShipPackByIdData, getShipDesignBaseId } from "../../SHIP/SHIP_PACKS.js";
 import { getAbilityInfo, formatAbilityTiming, policeAbilityIds, abilityIconFile, ABILITY_IDS, HYPERION_QA_DAMAGE, HYPERION_QA_BURST_SEC, HYPERION_QA_SALVOS } from "../../SHIP/SHIP_ABILITIES.js";
 import { abilityFxCodeFor, abilityIdForFxCode, healSpecFor } from "./ABILITY_FX.js";
@@ -1449,6 +1450,7 @@ const ui = {
   fpsTxt: document.getElementById("fpsTxt"),
   pingTxt: document.getElementById("pingTxt"),
   versionTxt: document.getElementById("versionTxt"),
+  serverTxt: document.getElementById("serverTxt"),
 
   boxWave: document.getElementById("boxWave"),
   boxMeta: document.getElementById("boxMeta"),
@@ -60296,6 +60298,7 @@ const hudLastText = new Map();
 const hudLastWidth = new Map();
 const hudLastDisplay = new Map();
 
+const SERVER_LABEL = gameServerLabel();
 function setHudText(element, value) {
   if (!element) return;
   const text = String(value);
@@ -60492,6 +60495,7 @@ updateConfigButtons();
   }
 
   setHudText(ui.versionTxt, `Hyperion Orbit by Broken<> v.${GAME_VERSION}`);
+  setHudText(ui.serverTxt, SERVER_LABEL);
   const latency = netLatencyMs();
   setHudText(ui.pingTxt, latency == null ? "—" : String(latency));
   if (ui.fpsTxt) {

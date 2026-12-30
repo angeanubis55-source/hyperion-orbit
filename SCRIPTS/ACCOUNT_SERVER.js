@@ -51,6 +51,7 @@ import { SKYLAB_INSTANT_TRANSPORT_COST, SKYLAB_MAX_ROBOTS, SKYLAB_RESOURCE_IDS, 
 import { deployBuiltGalaxyGate, ETERNAL_INFINITE_MODE, GALAXY_GATE_DEFINITIONS, GALAXY_GATE_EVENT_REWARD_MULTIPLIER, isGalaxyGateRewardEventActive, normalizeGalaxyGateState, palladiumExchangeForEnergy, setGalaxyGateMultiplierArmed, spinGalaxyGate } from "../SRC/CORE/GALAXY_GATES.js";
 import { authLink, emailServiceReady, emailTemplate, sendAccountEmail } from "./EMAIL_SERVICE.js";
 import { clientIp } from "./CLIENT_IP.js";
+import { SERVER_ID, peerAuthorized, peerCall, peerPush, peerReady } from "./PEER_ACCOUNTS.js";
 
 const DB_DIR = resolve(process.env.ORBIT_DATA_DIR || resolve(process.cwd(), "SERVER_DATA"));
 const DB_PATH = join(DB_DIR, "orbit.db");
@@ -4149,12 +4150,17 @@ async function handleRegister(body, res) {
   const keyP = norm(pseudo), keyE = norm(email);
   const clash = db.prepare("SELECT id FROM users WHERE pseudo = ? OR email = ?").get(pseudo, keyE);
   if (clash) return json(res, 409, { ok: false, error: "Pseudo ou email déjà utilisé." });
+  const elsewhere = await peerCall("taken", { pseudo, email: keyE });
+  if (elsewhere?.pseudo || elsewhere?.email) {
+    return json(res, 409, { ok: false, error: "Pseudo ou email déjà utilisé sur l'autre serveur. Si c'est ton compte, connecte-toi simplement avec." });
+  }
 
   const id = uuid();
   const now = Date.now();
   let data = {};
   let revision = 1;
-  const migrate = body?.migrate;
+  // Serveur 2 et suivants : tout le monde part de zéro, aucun import.
+  const migrate = SERVER_ID > 1 ? null : body?.migrate;
   if (migrate && typeof migrate === "object" && !Array.isArray(migrate)) {
     // Import unique de la progression locale : meme pseudo/email + mot de
     // passe prouve (verifie contre le hash local).
@@ -4211,13 +4217,81 @@ async function handleRegister(body, res) {
   return json(res, 202, { ok: true, pendingVerification: true, message: "Compte créé. Consulte ta boîte email pour confirmer ton inscription." });
 }
 
-// POST /api/login { pseudoOrEmail, password }
+// Première connexion d'un joueur de l'autre serveur : son identité est
+// vérifiée là-bas, puis un compte neuf est créé ici (même id, progression à
+// zéro) dès qu'il a choisi sa firme.
+async function handlePeerLogin(body, res) {
+  const wrong = { ok: false, error: "Identifiants incorrects." };
+  if (!peerReady()) return json(res, 401, wrong);
+  const out = await peerCall("login", { key: String(body?.pseudoOrEmail || ""), password: String(body?.password || "") });
+  if (!out) return json(res, 503, { ok: false, error: "Compte inconnu ici et l'autre serveur ne répond pas. Réessaie dans un instant." });
+  if (out.unverified) return json(res, 403, { ok: false, code: "EMAIL_UNVERIFIED", error: "Confirme ton inscription avec le lien reçu par email avant de te connecter." });
+  const account = out.account;
+  if (!account?.id) return json(res, 401, wrong);
+  const byId = () => db.prepare("SELECT * FROM users WHERE id = ?").get(account.id);
+  let row = byId(); // Déjà venu, mais son pseudo diffère d'un serveur à l'autre.
+  if (!row) {
+    const pseudo = String(account.pseudo), email = norm(account.email);
+    if (db.prepare("SELECT 1 FROM users WHERE pseudo = ? OR email = ?").get(pseudo, email)) {
+      return json(res, 409, { ok: false, error: "Ton pseudo ou ton email est déjà pris sur ce serveur. Contacte un administrateur." });
+    }
+    const faction = norm(body?.faction);
+    if (!FACTIONS.has(faction)) return json(res, 200, { ok: false, code: "CHOOSE_FACTION", faction: account.faction });
+    const now = Date.now();
+    const data = { credits: STARTER_CREDITS, _starterCreditsGiven: true, id: account.id, pseudo, email, faction,
+      password: account.hash, createdAt: now, updatedAt: now, revision: 1, schemaVersion: 4 };
+    try {
+      db.prepare("INSERT INTO users (id, pseudo, pseudo_norm, email, faction, password_hash, data, revision, created_at, updated_at, email_verified_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(account.id, pseudo, norm(pseudo), email, faction, account.hash, accountDataJson(data, account.id), 1, now, now, now);
+    } catch (error) {
+      if (!byId()) throw error; // Double clic : le compte vient d'être créé.
+    }
+    row = byId();
+  }
+  return json(res, 200, { ok: true, token: newSession(row.id), user: rowToPublic(row) });
+}
+
+// Questions de l'autre serveur (/api/peer/*, secret partagé obligatoire).
+async function handlePeerRequest(action, body, res) {
+  if (action === "login") {
+    const row = db.prepare("SELECT * FROM users WHERE email = ?").get(norm(body?.key)) || findUserRowByPseudo(body?.key);
+    if (!row || !await verifyPassword(row.password_hash, String(body?.password || ""))) return json(res, 200, { ok: true });
+    if (!(Number(row.email_verified_at) > 0)) return json(res, 200, { ok: true, unverified: true });
+    // Très ancien compte au mot de passe en clair : jamais transmis tel quel.
+    const hash = String(row.password_hash).startsWith("v2$") ? row.password_hash : await hashPassword(String(body.password));
+    return json(res, 200, { ok: true, account: { id: row.id, pseudo: row.pseudo, email: row.email, faction: row.faction, hash } });
+  }
+  if (action === "taken") {
+    const id = String(body?.id || "");
+    const used = (column, value) => !!value && !!db.prepare(`SELECT 1 FROM users WHERE ${column} = ? AND id != ?`).get(value, id);
+    return json(res, 200, { ok: true, pseudo: used("pseudo", String(body?.pseudo || "").trim()), email: used("email", norm(body?.email)) });
+  }
+  if (action === "forgot-username") return handleForgotUsername(body, res, true);
+  if (action === "forgot-password") return handleForgotPassword(body, res, true);
+  if (action === "password") {
+    if (!String(body?.hash || "").startsWith("v2$")) return json(res, 400, { ok: false });
+    applyPasswordHash(String(body?.id || ""), String(body.hash));
+    return json(res, 200, { ok: true });
+  }
+  if (action === "email") {
+    const id = String(body?.id || ""), email = norm(body?.email);
+    if (!EMAIL_RE.test(email)) return json(res, 400, { ok: false });
+    if (db.prepare("SELECT 1 FROM users WHERE email = ? AND id != ?").get(email, id)) {
+      console.error(`[comptes] email de ${id} non repris : adresse déjà utilisée ici.`);
+    } else applyEmail(id, email);
+    return json(res, 200, { ok: true });
+  }
+  return json(res, 404, { ok: false });
+}
+
+// POST /api/login { pseudoOrEmail, password, faction? }
 async function handleLogin(body, res) {
   const key = norm(body?.pseudoOrEmail);
   const pass = String(body?.password || "");
   if (!key || !pass) return json(res, 400, { ok: false, error: "Champs manquants." });
   const u = db.prepare("SELECT * FROM users WHERE email = ?").get(key) || findUserRowByPseudo(body?.pseudoOrEmail);
-  if (!u || !await verifyPassword(u.password_hash, pass)) return json(res, 401, { ok: false, error: "Identifiants incorrects." });
+  if (!u) return handlePeerLogin(body, res);
+  if (!await verifyPassword(u.password_hash, pass)) return json(res, 401, { ok: false, error: "Identifiants incorrects." });
   if (!(Number(u.email_verified_at) > 0)) return json(res, 403, { ok: false, code: "EMAIL_UNVERIFIED", error: "Confirme ton inscription avec le lien reçu par email avant de te connecter." });
   // Migration clair -> hash.
   if (!String(u.password_hash || "").startsWith("v2$")) {
@@ -4242,7 +4316,8 @@ async function handleVerifyEmail(body, res) {
   return json(res, 200, { ok: true, message: "Adresse confirmée. Tu peux maintenant te connecter." });
 }
 
-async function handleForgotUsername(body, res) {
+// relayed : demande venue de l'autre serveur, à ne pas lui renvoyer.
+async function handleForgotUsername(body, res, relayed = false) {
   const email = norm(body?.email);
   const generic = { ok: true, message: "Si cette adresse correspond à un compte, son nom d'utilisateur vient d'être envoyé." };
   if (!emailServiceReady()) {
@@ -4251,6 +4326,7 @@ async function handleForgotUsername(body, res) {
   }
   if (!EMAIL_RE.test(email)) return json(res, 200, generic);
   const user = db.prepare("SELECT id, pseudo, email, email_verified_at FROM users WHERE email = ?").get(email);
+  if (!user && !relayed) await peerCall("forgot-username", { email });
   if (user && Number(user.email_verified_at) > 0) {
     try {
       await sendAccountEmail({ to: user.email, subject: "Ton nom d'utilisateur Hyperion Orbit",
@@ -4263,7 +4339,7 @@ async function handleForgotUsername(body, res) {
   return json(res, 200, generic);
 }
 
-async function handleForgotPassword(body, res) {
+async function handleForgotPassword(body, res, relayed = false) {
   const email = norm(body?.email);
   const generic = { ok: true, message: "Si cette adresse correspond à un compte, un lien de réinitialisation vient d'être envoyé." };
   if (!emailServiceReady()) {
@@ -4272,6 +4348,7 @@ async function handleForgotPassword(body, res) {
   }
   if (!EMAIL_RE.test(email)) return json(res, 200, generic);
   const user = db.prepare("SELECT id, pseudo, email, email_verified_at FROM users WHERE email = ?").get(email);
+  if (!user && !relayed) await peerCall("forgot-password", { email });
   if (user && Number(user.email_verified_at) > 0) {
     const raw = issueAccountToken(user.id, "password", RESET_TTL_MS);
     const href = authLink({ reset: raw });
@@ -4287,6 +4364,24 @@ async function handleForgotPassword(body, res) {
   return json(res, 200, generic);
 }
 
+// Nouveau mot de passe : toutes les sessions du compte sont fermées.
+function applyPasswordHash(userId, hash) {
+  const user = db.prepare("SELECT data FROM users WHERE id = ?").get(userId);
+  if (!user) return false;
+  let data = {};
+  try { data = JSON.parse(user.data || "{}") || {}; } catch {}
+  data.password = hash;
+  data.updatedAt = Date.now();
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    db.prepare("UPDATE users SET password_hash = ?, data = ?, updated_at = ? WHERE id = ?").run(hash, accountDataJson(data, userId), data.updatedAt, userId);
+    db.prepare("DELETE FROM sessions WHERE user_id = ?").run(userId);
+    db.prepare("DELETE FROM account_auth_tokens WHERE user_id = ?").run(userId);
+    db.exec("COMMIT");
+  } catch (error) { try { db.exec("ROLLBACK"); } catch {} throw error; }
+  return true;
+}
+
 async function handleResetPassword(body, res) {
   const raw = String(body?.token || "");
   const password = String(body?.password || "");
@@ -4294,19 +4389,8 @@ async function handleResetPassword(body, res) {
   const row = consumeAccountToken(raw, "password");
   if (!row) return json(res, 400, { ok: false, error: "Lien de réinitialisation invalide ou expiré." });
   const hash = await hashPassword(password);
-  const user = db.prepare("SELECT data FROM users WHERE id = ?").get(row.user_id);
-  if (!user) return json(res, 400, { ok: false, error: "Compte introuvable." });
-  let data = {};
-  try { data = JSON.parse(user.data || "{}") || {}; } catch {}
-  data.password = hash;
-  data.updatedAt = Date.now();
-  db.exec("BEGIN IMMEDIATE");
-  try {
-    db.prepare("UPDATE users SET password_hash = ?, data = ?, updated_at = ? WHERE id = ?").run(hash, accountDataJson(data, row.user_id), data.updatedAt, row.user_id);
-    db.prepare("DELETE FROM sessions WHERE user_id = ?").run(row.user_id);
-    db.prepare("DELETE FROM account_auth_tokens WHERE user_id = ?").run(row.user_id);
-    db.exec("COMMIT");
-  } catch (error) { try { db.exec("ROLLBACK"); } catch {} throw error; }
+  if (!applyPasswordHash(row.user_id, hash)) return json(res, 400, { ok: false, error: "Compte introuvable." });
+  peerPush("password", { id: row.user_id, hash });
   return json(res, 200, { ok: true, message: "Mot de passe réinitialisé. Tu peux maintenant te connecter." });
 }
 
@@ -4957,7 +5041,7 @@ async function handleAccountIdentity(req, body, res, kind) {
     }
     if (next === me.pseudo) return json(res, 400, { ok: false, error: "C'est déjà ton pseudo." });
     const clash = db.prepare("SELECT 1 FROM users WHERE pseudo = ? AND id != ?").get(next, me.id);
-    if (clash) return json(res, 409, { ok: false, error: "Ce pseudo est déjà utilisé." });
+    if (clash || (await peerCall("taken", { pseudo: next, id: me.id }))?.pseudo) return json(res, 409, { ok: false, error: "Ce pseudo est déjà utilisé." });
     const revision = Math.max(0, Number(me.revision) || 0) + 1;
     Object.assign(data, { id: me.id, pseudo: next, revision, updatedAt: now });
     try {
@@ -5000,7 +5084,8 @@ async function handleAccountIdentity(req, body, res, kind) {
     if (current && oldEmail !== current) return json(res, 400, { ok: false, error: "L'ancienne adresse email ne correspond pas au compte." });
     if (!EMAIL_RE.test(next)) return json(res, 400, { ok: false, error: "Nouvelle adresse email invalide." });
     if (next === current) return json(res, 400, { ok: false, error: "La nouvelle adresse est identique à l'ancienne." });
-    if (db.prepare("SELECT 1 FROM users WHERE email = ? AND id != ?").get(next, me.id)) {
+    if (db.prepare("SELECT 1 FROM users WHERE email = ? AND id != ?").get(next, me.id)
+      || (await peerCall("taken", { email: next, id: me.id }))?.email) {
       return json(res, 409, { ok: false, error: "Cette adresse email est déjà utilisée." });
     }
     if (!emailServiceReady()) return json(res, 503, { ok: false, error: "Le service email est temporairement indisponible. Contacte un administrateur." });
@@ -5072,30 +5157,38 @@ async function handleEmailChangeOld(body, res) {
 }
 
 // Étape 2 (lien reçu sur la nouvelle adresse) : applique et déconnecte partout.
+// Nouvelle adresse confirmée : toutes les sessions du compte sont fermées.
+function applyEmail(userId, email) {
+  const user = db.prepare("SELECT data, revision FROM users WHERE id = ?").get(userId);
+  if (!user) return;
+  let data = {};
+  try { data = JSON.parse(user.data || "{}") || {}; } catch {}
+  const now = Date.now();
+  const revision = Math.max(0, Number(user.revision) || 0) + 1;
+  Object.assign(data, { email, revision, updatedAt: now });
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    db.prepare("UPDATE users SET email = ?, email_verified_at = ?, data = ?, revision = ?, updated_at = ? WHERE id = ?")
+      .run(email, now, accountDataJson(data, userId), revision, now, userId);
+    db.prepare("DELETE FROM account_email_change WHERE user_id = ?").run(userId);
+    db.prepare("DELETE FROM sessions WHERE user_id = ?").run(userId);
+    db.prepare("DELETE FROM account_auth_tokens WHERE user_id = ?").run(userId);
+    db.exec("COMMIT");
+  } catch (error) { try { db.exec("ROLLBACK"); } catch {} throw error; }
+}
+
 async function handleEmailChangeNew(body, res) {
   const row = consumeAccountToken(String(body?.token || ""), "email_new");
   if (!row) return json(res, 400, { ok: false, error: "Lien de confirmation invalide ou expiré." });
   const pending = db.prepare("SELECT new_email FROM account_email_change WHERE user_id = ?").get(row.user_id);
-  const user = db.prepare("SELECT data, revision FROM users WHERE id = ?").get(row.user_id);
+  const user = db.prepare("SELECT 1 FROM users WHERE id = ?").get(row.user_id);
   if (!pending || !user) return json(res, 400, { ok: false, error: "Aucun changement d'adresse en attente." });
   if (db.prepare("SELECT 1 FROM users WHERE email = ? AND id != ?").get(pending.new_email, row.user_id)) {
     db.prepare("DELETE FROM account_email_change WHERE user_id = ?").run(row.user_id);
     return json(res, 409, { ok: false, error: "Cette adresse email est déjà utilisée." });
   }
-  let data = {};
-  try { data = JSON.parse(user.data || "{}") || {}; } catch {}
-  const now = Date.now();
-  const revision = Math.max(0, Number(user.revision) || 0) + 1;
-  Object.assign(data, { email: pending.new_email, revision, updatedAt: now });
-  db.exec("BEGIN IMMEDIATE");
-  try {
-    db.prepare("UPDATE users SET email = ?, email_verified_at = ?, data = ?, revision = ?, updated_at = ? WHERE id = ?")
-      .run(pending.new_email, now, accountDataJson(data, row.user_id), revision, now, row.user_id);
-    db.prepare("DELETE FROM account_email_change WHERE user_id = ?").run(row.user_id);
-    db.prepare("DELETE FROM sessions WHERE user_id = ?").run(row.user_id);
-    db.prepare("DELETE FROM account_auth_tokens WHERE user_id = ?").run(row.user_id);
-    db.exec("COMMIT");
-  } catch (error) { try { db.exec("ROLLBACK"); } catch {} throw error; }
+  applyEmail(row.user_id, pending.new_email);
+  peerPush("email", { id: row.user_id, email: pending.new_email });
   return json(res, 200, { ok: true, message: "Adresse email modifiée. Reconnecte-toi pour continuer." });
 }
 
@@ -5371,7 +5464,7 @@ export function handleAccountApi(req, res) {
   const knownModules = /^([^:]{1,128}):(\d{1,15})$/.exec(String(req.headers?.["x-orbit-modules"] || ""));
   if (knownModules) res._orbitModules = { id: knownModules[1], rev: Number(knownModules[2]) };
   if (pathname === "/api/ping" && req.method === "GET") {
-    json(res, 200, { ok: true, game: "hyperion-orbit" });
+    json(res, 200, { ok: true, game: "hyperion-orbit", servers: peerReady() });
     return true;
   }
   if ((pathname === "/api/register" || pathname === "/api/login") && req.method === "POST") {
@@ -5384,6 +5477,16 @@ export function handleAccountApi(req, res) {
       } catch {
         json(res, 500, { ok: false, error: "Erreur serveur." });
       }
+    });
+    return true;
+  }
+  if (pathname.startsWith("/api/peer/")) {
+    if (req.method !== "POST" || !peerAuthorized(req)) return json(res, 404, { ok: false });
+    readBody(req, res, body => {
+      handlePeerRequest(pathname.slice("/api/peer/".length), body, res).catch((error) => {
+        console.error("[comptes] demande de l'autre serveur :", error?.message || error);
+        try { json(res, 500, { ok: false }); } catch {}
+      });
     });
     return true;
   }
@@ -5560,7 +5663,9 @@ export function handleAccountApi(req, res) {
     if (pseudo.length < 3 || pseudo.length > 32) return json(res, 200, { ok: true, free: false });
     if (pseudo === me.pseudo) return json(res, 200, { ok: true, free: false, yours: true });
     const clash = db.prepare("SELECT id FROM users WHERE pseudo = ?").get(pseudo);
-    return json(res, 200, { ok: true, free: !clash });
+    if (clash || !peerReady()) return json(res, 200, { ok: true, free: !clash });
+    peerCall("taken", { pseudo, id: me.id }).then((out) => json(res, 200, { ok: true, free: !out?.pseudo }));
+    return true;
   }
   if (pathname === "/api/galaxy-gates" && req.method === "POST") {
     if (rateLimited(`${ip}:/api/galaxy-gates`, 180)) return json(res, 429, { ok: false, error: "Trop d'operations, reessaie dans un instant." });
@@ -6753,6 +6858,7 @@ export async function adminResetPassword(target) {
     if ("password" in data) data.password = hash;
     adminWriteData(row, data, ", password_hash = ?", [hash]);
     db.prepare("DELETE FROM sessions WHERE user_id = ?").run(row.id);
+    peerPush("password", { id: row.id, hash });
     return { ok: true, ...adminWho(row), password: temp };
   } catch { return { ok: false, error: "Erreur serveur." }; }
 }

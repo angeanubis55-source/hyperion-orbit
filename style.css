@@ -1333,9 +1333,19 @@ body.phoneModeOn #settingsWindow .phoneOnlySettingsBtn { display:block; }
 #fpsOverlay .versionTxt {
   color:#ffd166;
 }
+#fpsOverlay .serverTxt {
+  margin-top:3px;
+  color:#7cf0ff;
+}
 /* Ping et FPS sur leur propre ligne, sous le nom du jeu. */
 #fpsOverlay .fpsStats {
   margin-top:3px;
+}
+/* Les icônes du haut arrivent jusqu'ici sous 2100 px : une seule ligne,
+   au-dessus d'elles. */
+@media (max-width:2100px) {
+  #fpsOverlay { white-space:nowrap; }
+  #fpsOverlay :is(.serverTxt,.fpsStats) { display:inline-block; margin:0 0 0 8px; }
 }
 #fpsOverlay .fpsSep {
   color:rgba(205,220,235,.45);
