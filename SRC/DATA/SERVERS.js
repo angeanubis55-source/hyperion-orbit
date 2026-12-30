@@ -1,8 +1,10 @@
 // Serveurs de jeu : même code, données séparées. Le serveur courant se
 // déduit de l'adresse de la page (s2.… en ligne, port 8081 en local).
+// Ragnarok : crédits infinis (ORBIT_INFINITE_CREDITS=1 côté serveur).
 export const GAME_SERVERS = Object.freeze([
   { id: 1, name: "Genesis", host: "hyperion-orbit.com" },
   { id: 2, name: "Nova", host: "s2.hyperion-orbit.com", isNew: true },
+  { id: 3, name: "Ragnarok (PVP)", host: "s3.hyperion-orbit.com", isNew: true },
 ]);
 
 const FIRST_LOCAL_PORT = 8080;

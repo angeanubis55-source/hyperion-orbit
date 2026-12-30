@@ -51,7 +51,7 @@ import { SKYLAB_INSTANT_TRANSPORT_COST, SKYLAB_MAX_ROBOTS, SKYLAB_RESOURCE_IDS, 
 import { deployBuiltGalaxyGate, ETERNAL_INFINITE_MODE, GALAXY_GATE_DEFINITIONS, GALAXY_GATE_EVENT_REWARD_MULTIPLIER, isGalaxyGateRewardEventActive, normalizeGalaxyGateState, palladiumExchangeForEnergy, setGalaxyGateMultiplierArmed, spinGalaxyGate } from "../SRC/CORE/GALAXY_GATES.js";
 import { authLink, emailServiceReady, emailTemplate, sendAccountEmail } from "./EMAIL_SERVICE.js";
 import { clientIp } from "./CLIENT_IP.js";
-import { SERVER_ID, peerAuthorized, peerCall, peerPush, peerReady } from "./PEER_ACCOUNTS.js";
+import { SERVER_ID, peerAuthorized, peerForgot, peerLogin, peerPush, peerReady, peerTaken, serverCount } from "./PEER_ACCOUNTS.js";
 
 const DB_DIR = resolve(process.env.ORBIT_DATA_DIR || resolve(process.cwd(), "SERVER_DATA"));
 const DB_PATH = join(DB_DIR, "orbit.db");
@@ -68,7 +68,10 @@ const EMAIL_CHANGE_TTL_MS = 24 * 3600 * 1000;
 const PET_RENAME_CREDIT_COST = 1_000_000;
 const PET_DEFAULT_NAME = "REX";
 const BODY_LIMIT = 6_000_000;
-const STARTER_CREDITS = 250_000_000;
+// Serveur à crédits infinis : solde remis au maximum à chaque lecture et
+// écriture du compte. NUMBER_FORMAT.js affiche « ∞ » à partir de cet ordre.
+const INFINITE_CREDITS = process.env.ORBIT_INFINITE_CREDITS === "1" ? 999_999_999_999_999 : 0;
+const STARTER_CREDITS = INFINITE_CREDITS || 250_000_000;
 
 // Anti-bourrinage register/login : 20/min/IP.
 const rateLimits = new Map();
@@ -364,6 +367,7 @@ function shipModuleChangesSince(uid, from, to) {
 
 // JSON du compte à écrire : jamais la liste des modules (voir plus haut).
 function accountDataJson(data, uid) {
+  if (INFINITE_CREDITS && data) data.credits = INFINITE_CREDITS;
   const inventory = data?.inventory;
   const desc = inventory && typeof inventory === "object" ? Object.getOwnPropertyDescriptor(inventory, "shipModules") : null;
   if (!desc) return JSON.stringify(data);
@@ -981,6 +985,7 @@ function rowToPublic(row) {
     data.pseudo = row.pseudo;
     data.email = row.email;
     data.faction = row.faction;
+    if (INFINITE_CREDITS) data.credits = INFINITE_CREDITS;
     // Le hash reste en base (colonne password_hash) : il ne sort jamais.
     delete data.password;
     attachShipModules(data, String(row.id));
@@ -4150,8 +4155,8 @@ async function handleRegister(body, res) {
   const keyP = norm(pseudo), keyE = norm(email);
   const clash = db.prepare("SELECT id FROM users WHERE pseudo = ? OR email = ?").get(pseudo, keyE);
   if (clash) return json(res, 409, { ok: false, error: "Pseudo ou email déjà utilisé." });
-  const elsewhere = await peerCall("taken", { pseudo, email: keyE });
-  if (elsewhere?.pseudo || elsewhere?.email) {
+  const elsewhere = await peerTaken({ pseudo, email: keyE });
+  if (elsewhere.pseudo || elsewhere.email) {
     return json(res, 409, { ok: false, error: "Pseudo ou email déjà utilisé sur l'autre serveur. Si c'est ton compte, connecte-toi simplement avec." });
   }
 
@@ -4223,7 +4228,7 @@ async function handleRegister(body, res) {
 async function handlePeerLogin(body, res) {
   const wrong = { ok: false, error: "Identifiants incorrects." };
   if (!peerReady()) return json(res, 401, wrong);
-  const out = await peerCall("login", { key: String(body?.pseudoOrEmail || ""), password: String(body?.password || "") });
+  const out = await peerLogin(String(body?.pseudoOrEmail || ""), String(body?.password || ""));
   if (!out) return json(res, 503, { ok: false, error: "Compte inconnu ici et l'autre serveur ne répond pas. Réessaie dans un instant." });
   if (out.unverified) return json(res, 403, { ok: false, code: "EMAIL_UNVERIFIED", error: "Confirme ton inscription avec le lien reçu par email avant de te connecter." });
   const account = out.account;
@@ -4326,7 +4331,7 @@ async function handleForgotUsername(body, res, relayed = false) {
   }
   if (!EMAIL_RE.test(email)) return json(res, 200, generic);
   const user = db.prepare("SELECT id, pseudo, email, email_verified_at FROM users WHERE email = ?").get(email);
-  if (!user && !relayed) await peerCall("forgot-username", { email });
+  if (!user && !relayed) await peerForgot("forgot-username", email);
   if (user && Number(user.email_verified_at) > 0) {
     try {
       await sendAccountEmail({ to: user.email, subject: "Ton nom d'utilisateur Hyperion Orbit",
@@ -4348,7 +4353,7 @@ async function handleForgotPassword(body, res, relayed = false) {
   }
   if (!EMAIL_RE.test(email)) return json(res, 200, generic);
   const user = db.prepare("SELECT id, pseudo, email, email_verified_at FROM users WHERE email = ?").get(email);
-  if (!user && !relayed) await peerCall("forgot-password", { email });
+  if (!user && !relayed) await peerForgot("forgot-password", email);
   if (user && Number(user.email_verified_at) > 0) {
     const raw = issueAccountToken(user.id, "password", RESET_TTL_MS);
     const href = authLink({ reset: raw });
@@ -5041,7 +5046,7 @@ async function handleAccountIdentity(req, body, res, kind) {
     }
     if (next === me.pseudo) return json(res, 400, { ok: false, error: "C'est déjà ton pseudo." });
     const clash = db.prepare("SELECT 1 FROM users WHERE pseudo = ? AND id != ?").get(next, me.id);
-    if (clash || (await peerCall("taken", { pseudo: next, id: me.id }))?.pseudo) return json(res, 409, { ok: false, error: "Ce pseudo est déjà utilisé." });
+    if (clash || (await peerTaken({ pseudo: next, id: me.id })).pseudo) return json(res, 409, { ok: false, error: "Ce pseudo est déjà utilisé." });
     const revision = Math.max(0, Number(me.revision) || 0) + 1;
     Object.assign(data, { id: me.id, pseudo: next, revision, updatedAt: now });
     try {
@@ -5085,7 +5090,7 @@ async function handleAccountIdentity(req, body, res, kind) {
     if (!EMAIL_RE.test(next)) return json(res, 400, { ok: false, error: "Nouvelle adresse email invalide." });
     if (next === current) return json(res, 400, { ok: false, error: "La nouvelle adresse est identique à l'ancienne." });
     if (db.prepare("SELECT 1 FROM users WHERE email = ? AND id != ?").get(next, me.id)
-      || (await peerCall("taken", { email: next, id: me.id }))?.email) {
+      || (await peerTaken({ email: next, id: me.id })).email) {
       return json(res, 409, { ok: false, error: "Cette adresse email est déjà utilisée." });
     }
     if (!emailServiceReady()) return json(res, 503, { ok: false, error: "Le service email est temporairement indisponible. Contacte un administrateur." });
@@ -5464,7 +5469,7 @@ export function handleAccountApi(req, res) {
   const knownModules = /^([^:]{1,128}):(\d{1,15})$/.exec(String(req.headers?.["x-orbit-modules"] || ""));
   if (knownModules) res._orbitModules = { id: knownModules[1], rev: Number(knownModules[2]) };
   if (pathname === "/api/ping" && req.method === "GET") {
-    json(res, 200, { ok: true, game: "hyperion-orbit", servers: peerReady() });
+    json(res, 200, { ok: true, game: "hyperion-orbit", servers: serverCount() });
     return true;
   }
   if ((pathname === "/api/register" || pathname === "/api/login") && req.method === "POST") {
@@ -5664,7 +5669,7 @@ export function handleAccountApi(req, res) {
     if (pseudo === me.pseudo) return json(res, 200, { ok: true, free: false, yours: true });
     const clash = db.prepare("SELECT id FROM users WHERE pseudo = ?").get(pseudo);
     if (clash || !peerReady()) return json(res, 200, { ok: true, free: !clash });
-    peerCall("taken", { pseudo, id: me.id }).then((out) => json(res, 200, { ok: true, free: !out?.pseudo }));
+    peerTaken({ pseudo, id: me.id }).then((out) => json(res, 200, { ok: true, free: !out.pseudo }));
     return true;
   }
   if (pathname === "/api/galaxy-gates" && req.method === "POST") {

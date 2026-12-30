@@ -1,7 +1,7 @@
 "use strict";
 
 import { getCurrentUserPublic, findLocalUserForMigration } from "../SRC/CORE/ACCOUNT.js";
-import { serverOnline, hasSeveralServers, apiRegister, apiLogin } from "../SRC/CORE/ACCOUNT_NET.js";
+import { serverOnline, openServerCount, apiRegister, apiLogin } from "../SRC/CORE/ACCOUNT_NET.js";
 import { getLang } from "../SRC/I18N/I18N.js";
 import { GAME_SERVERS, currentGameServer, gameServerLabel, gameServerOrigin } from "../SRC/DATA/SERVERS.js";
 
@@ -137,7 +137,7 @@ function serverRow(className, server) {
   }
   return btn;
 }
-if (hasSeveralServers()) {
+if (openServerCount() > 1) {
   const here = currentGameServer();
   const btn = serverRow("serverBtn", here);
   btn.title = "Choix du serveur";
@@ -145,7 +145,7 @@ if (hasSeveralServers()) {
   const list = document.createElement("div");
   list.className = "serverList";
   const open = (on) => { list.hidden = !on; btn.setAttribute("aria-expanded", String(on)); };
-  for (const server of GAME_SERVERS) {
+  for (const server of GAME_SERVERS.slice(0, openServerCount())) {
     const option = serverRow(`serverOpt${server === here ? " selected" : ""}`, server);
     option.addEventListener("click", () => {
       open(false);

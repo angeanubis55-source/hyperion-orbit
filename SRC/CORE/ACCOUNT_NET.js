@@ -791,15 +791,15 @@ export async function serverOnline(timeout = 2000) {
   try {
     if (!/^https?:$/.test(location.protocol)) return false;
     const r = await api("/api/ping", { timeout });
-    severalServers = r?.servers === true;
+    openServers = Math.max(1, Number(r?.servers) || 1);
     return !!(r && r.ok === true);
   } catch {
     return false;
   }
 }
-// Vrai si l'autre serveur de jeu est ouvert (choix affiché à la connexion).
-let severalServers = false;
-export const hasSeveralServers = () => severalServers;
+// Nombre de serveurs de jeu ouverts (choix affiché à la connexion).
+let openServers = 1;
+export const openServerCount = () => openServers;
 
 export async function apiRegister({ pseudo, email, password, faction, migrate } = {}) {
   const out = await api("/api/register", { method: "POST", body: { pseudo, email, password, faction, migrate } });

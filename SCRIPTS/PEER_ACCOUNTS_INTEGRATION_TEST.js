@@ -1,4 +1,5 @@
-// Compte commun entre deux vrais serveurs aux bases séparées.
+// Compte commun entre trois vrais serveurs aux bases séparées ; le troisième a
+// les crédits infinis.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -24,11 +25,11 @@ test("compte commun, progression séparée", { timeout: 60_000 }, async () => {
     req.on("end", () => { mails.push(JSON.parse(Buffer.concat(chunks).toString("utf8"))); res.end("{}"); });
   });
   mail.listen(0, "127.0.0.1"); await once(mail, "listening");
-  const ports = [await freePort(), await freePort()];
+  const ports = [await freePort(), await freePort(), await freePort()];
   const children = ports.map((port, i) => spawn(process.execPath, [resolve("SCRIPTS/MULTI_SERVER.js")], {
     cwd: resolve(), windowsHide: true, stdio: "ignore",
     env: { ...process.env, PORT: String(port), ORBIT_DATA_DIR: join(dir, `s${i + 1}`), ORBIT_SERVER_ID: String(i + 1),
-      ORBIT_PEER_URL: `http://127.0.0.1:${ports[1 - i]}`, ORBIT_PEER_SECRET: SECRET, ORBIT_MAIL_API_KEY: "k",
+      ORBIT_PEER_URL: ports.filter((p) => p !== port).map((p) => `http://127.0.0.1:${p}`).join(","), ORBIT_PEER_SECRET: SECRET, ORBIT_INFINITE_CREDITS: i === 2 ? "1" : "", ORBIT_MAIL_API_KEY: "k",
       ORBIT_MAIL_FROM: "a@b.test", ORBIT_MAIL_API_URL: `http://127.0.0.1:${mail.address().port}/`, ORBIT_PUBLIC_URL: `http://127.0.0.1:${port}` },
   }));
   const api = (i) => async (path, body, headers = {}) => {
@@ -36,7 +37,7 @@ test("compte commun, progression séparée", { timeout: 60_000 }, async () => {
       headers: { "content-type": "application/json", ...headers }, body: body && JSON.stringify(body) });
     return { status: r.status, ...(await r.json()) };
   };
-  const one = api(0), two = api(1);
+  const one = api(0), two = api(1), three = api(2);
   const link = (key) => new URL(mails.at(-1).text.match(/https?:\/\/\S+/)[0]).searchParams.get(key);
   const join1 = async (server, pseudo, email, extra = {}) => {
     const out = await server("/api/register", { pseudo, email, password: PASS, faction: "mmo", ...extra });
@@ -45,8 +46,8 @@ test("compte commun, progression séparée", { timeout: 60_000 }, async () => {
   };
   const login = (server, pseudoOrEmail, password, faction) => server("/api/login", { pseudoOrEmail, password, faction });
   try {
-    for (const server of [one, two]) for (let i = 0; i < 100; i++) {
-      try { if ((await server("/api/ping")).servers) break; } catch {} await pause(100);
+    for (const server of [one, two, three]) for (let i = 0; i < 100; i++) {
+      try { if ((await server("/api/ping")).servers === 3) break; } catch {} await pause(100);
     }
     await join1(one, "Ancien", "ancien@peer-example.com");
     const first = await login(one, "Ancien", PASS);
@@ -71,11 +72,22 @@ test("compte commun, progression séparée", { timeout: 60_000 }, async () => {
     assert.equal((await login(two, "Neuf", PASS)).user.credits, 250_000_000);
     assert.ok((await login(one, "Neuf", PASS, "eic")).token);
 
+    // Troisième serveur : un joueur inscrit sur le 2 y arrive aussi, et son
+    // argent revient au maximum après un achat.
+    const rich = await login(three, "Neuf", PASS, "mmo");
+    assert.equal(rich.user.credits, 999_999_999_999_999);
+    const auth = { Authorization: `Bearer ${rich.token}` };
+    const bought = await three("/api/shop/buy", { itemId: "laser_lf3", quantity: 1, mode: "credits" }, auth);
+    assert.equal(bought.status, 200, JSON.stringify(bought).slice(0, 200));
+    assert.equal((await three("/api/me", undefined, auth)).user.credits, 999_999_999_999_999);
+    assert.ok((await login(three, "Ancien", PASS, "mmo")).token);
+    assert.equal((await login(two, "Neuf", PASS)).user.credits, 250_000_000, "les autres serveurs gardent leur solde");
+
     // Mot de passe changé sur l'un : l'ancien ne marche plus nulle part.
     await two("/api/auth/forgot-password", { email: "ancien@peer-example.com" });
     assert.ok((await two("/api/auth/reset-password", { token: link("reset"), password: NEXT })).ok);
     await pause(500);
-    for (const server of [one, two]) {
+    for (const server of [one, two, three]) {
       assert.equal((await login(server, "Ancien", PASS)).status, 401);
       assert.ok((await login(server, "Ancien", NEXT)).token);
     }
