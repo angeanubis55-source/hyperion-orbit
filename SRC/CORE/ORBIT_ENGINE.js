@@ -203,6 +203,7 @@ import { selectNpcCombatTarget } from "../../NPC/NPC_COMBAT.js";
 import { resetJpcState, resetJpcFill, tickJpcSystem, ensureJpcTypes, findJpcPreyForNpc, isJpcBotSheltered } from "../../NPC/JPC_BOTS.js";
 import { JPC_LASER, jpcVolleyParts } from "../../NPC/JPC_BEHAVIOR.js";
 import { getNpcSpriteFrame, getNpcSpriteBrightness } from "../../NPC/NPC_RENDERER.js";
+import { NPC_SALVO_STEP, npcSalvoPoints, npcSalvoStageCount, npcShotFrameSrc } from "../../NPC/NPC_SALVO.js";
 import { nekroTipsAt, drawNekroCharge, drawNekroOrb } from "../../NPC/NPC_NEKRO_SHOT.js";
 import { pushBounded } from "./BOUNDED_COLLECTION.js";
 import { createRadiationSystem } from "./RADIATION_SYSTEM.js";
@@ -25388,6 +25389,16 @@ function drawBulletSprite(x, y, ang, key, side, scale = 1, spriteOverride = null
     drawSnowball(x, y, ang, spriteOverride.size || 15);
     return;
   }
+  // Boule d'énergie (Devolarium, Sibelon, Mordon) : taille réelle, jamais tournée.
+  if (side === "npc" && spriteOverride?.orb) {
+    let img = getCachedImage(npcShotFrameSrc(spriteOverride, performance.now() / 1000));
+    if (!isImgReady(img)) img = getCachedImage(spriteOverride.src);
+    if (isImgReady(img)) {
+      const w = spriteOverride.w || 48, h = spriteOverride.h || 48;
+      ctx.drawImage(img, x - w / 2, y - h / 2, w, h);
+      return;
+    }
+  }
   if (side === "npc") {
     if (spriteOverride && spriteOverride.src) {
       const img = getCachedImage(spriteOverride.src);
@@ -43492,6 +43503,9 @@ function npcLaserFlightTime(src) {
   if (type.includes("sibelon") && !type.includes("sibelonit")) return 0.75;
   if (type.includes("kristall") || type.includes("protegit") || type.includes("kucurbium")
     || type.includes("skoll") || type.includes("plague_boss")) return 0.5;
+  // Mordon : vortex créé pour nous (pas de tir officiel), à peine plus rapide
+  // que le Devolarium équivalent (0,85 s ; Boss / Uber 0,75 s).
+  if (type.includes("mordon")) return (type.includes("boss") || type.includes("uber")) ? 0.7 : 0.8;
   if (type.includes("lordakium") || type.includes("boss_curcubitor")) return 0.3;
   return LASER_FLIGHT_TIME;
 }
@@ -44523,6 +44537,7 @@ function spawnPendingNpcFaux(entry) {
   try {
     const npc = enemies.find(x => x?.id === entry.npcId && x.hp > 0);
     if (!npc) return;
+    if (entry.salvoStage != null) { spawnNpcSalvoStage(npc, entry.salvoStage, entry); return; }
     if (entry.jpcVolley != null && (npc._netJpcVolley !== entry.jpcVolley
       || npc.ishT > 0 || npc.empT > 0 || npc.freezeT > 0 || npc.redirectSilenceT > 0)) return;
     const target = entry.target === "player" ? player
@@ -44566,6 +44581,53 @@ function spawnPendingNpcFaux(entry) {
       hitRadiusBonus: entry.hitRadiusBonus,
     }, ENTITY_LIMITS.enemyBullets);
   } catch {}
+}
+
+// Salve officielle (Devolarium, Sibelon : cfg.salvo) : une boule par canon,
+// étapes espacées de 0,2 s. Une seule boule porte les dégâts et le MISS de
+// l'attaque, les autres sont visuelles (total inchangé).
+// opts : target ("player" / "escort" / "jpc"), aim (entité visée), dmg, miss,
+// friend (allié visé en multi : visuel seul).
+function fireNpcSalvo(e, opts) {
+  const stages = npcSalvoStageCount(NPC_TYPES[e?.type]?.salvo);
+  if (!stages) return false;
+  const base = { ...opts, npcId: e.id };
+  spawnNpcSalvoStage(e, 0, base);
+  for (let i = 1; i < stages; i++) scheduleNpcFaux(i * NPC_SALVO_STEP, { ...base, salvoStage: i });
+  return true;
+}
+
+function spawnNpcSalvoStage(e, stage, opts) {
+  const cfg = NPC_TYPES[e.type];
+  const aim = opts.aim;
+  if (!cfg || !aim || !(aim.hp > 0) || (aim === player && player.dead)) return;
+  // Étapes suivantes : coupées si le NPC ne peut plus tirer entre-temps.
+  if (stage > 0 && ((e.empT || 0) > 0 || (e.redirectSilenceT || 0) > 0 || (e.freezeT || 0) > 0)) return;
+  const frame = cfg.sprite ? getEnemySpriteFrame(e, cfg, cfg.sprite) : 0;
+  const points = npcSalvoPoints(cfg.salvo, stage, frame, (cfg.salvoScale || 1) * (e.isBoss ? 1.05 : 1));
+  const spd = npcShotSpeed(e, Math.hypot(aim.x - e.x, aim.y - e.y));
+  const jpc = opts.target === "jpc";
+  points.forEach((point, i) => {
+    const x = e.x + point.x, y = e.y + point.y;
+    const dx = aim.x - x, dy = aim.y - y;
+    const len = Math.hypot(dx, dy) || 1;
+    const real = stage === 0 && i === 0 && !jpc && !opts.friend;
+    const shot = {
+      x, y, vx: dx / len * spd, vy: dy / len * spd, spd,
+      r: e.bulletR ?? 7, life: Math.max(len / spd + 0.3, jpc ? 0 : 2.5),
+      dmg: real ? opts.dmg : 0, key: e.ammoKey || "x1", scale: 1,
+      sprite: e.bulletSprite || cfg.bulletSprite || null,
+      target: opts.target, targetId: aim === player ? null : aim.id,
+      homing: NPC_SHOT_RULES.homing, ownerId: e.id,
+      miss: real && opts.miss === true,
+      // Tir vers un allié : géré par _netFriend, jamais retiré comme visuel orphelin.
+      visual: !real && !opts.friend,
+      hitRadiusBonus: NPC_SHOT_RULES.hitRadiusBonus,
+    };
+    if (jpc) shot._jpcVisual = true;
+    if (opts.friend) shot._netFriend = opts.friend;
+    addCappedProjectile(enemyBullets, shot, ENTITY_LIMITS.enemyBullets);
+  });
 }
 
 function tickPendingNpcFaux(dt) {
@@ -48830,6 +48892,10 @@ function spawnNetShotVisual(ev) {
     const sprite = from?.bulletSprite || cfg.bulletSprite || null;
     if (sprite?.src) loadImage(sprite.src, { priority: true });
     if (ev.jpcPart !== true) playNpcShotSound(from || { type: ev.npcType, x: sx0, y: sy0 });
+    if (from && cfg.salvo) {
+      if (ev.jpcPart !== true) fireNpcSalvo(from, { target: "jpc", aim: target });
+      return;
+    }
     for (const off of Number(ev.n) === 2 ? [-14, 14] : [0]) {
       const sx = sx0 + fx * muzzle - fy * off;
       const sy = sy0 + fy * muzzle + fx * off;
@@ -53874,6 +53940,7 @@ function enemyShootAtJpc(e, dt, jpc) {
         { text: `${DMG_FMT.format(Math.round(Number(dmg) || 0))}`, size: 19, pop: 0.3, shake: 0.6, life: 1, glow: 1, weight: 900, impact: true });
     }
   } catch {}
+  if (NPC_TYPES[e.type]?.salvo) { fireNpcSalvo(e, { target: "jpc", aim: jpc }); return; }
   // Salve réelle (paire/centre en alternance, munitions du NPC) + faux tirs
   // étalés façon joueur (0,2 s), tous téléguidés vers le bot.
   const ammo = e.ammoKey || "x1";
@@ -54301,6 +54368,18 @@ function enemyShoot(e, dt, combatTarget = player) {
       }
     }
     e._altShot = !isPair;
+    if (combatTarget === player) e._attackedPlayerRecently = true;
+    return;
+  }
+  // Devolarium / Sibelon : salve officielle, un seul jet de dégâts et de MISS.
+  if (NPC_TYPES[e.type]?.salvo) {
+    fireNpcSalvo(e, {
+      target: combatTarget === player ? "player" : "escort",
+      aim: combatTarget,
+      friend: combatTarget._netVisual ? String(e._netAggro || "") : null,
+      dmg: Math.max(1, Math.round(vary(e.bulletDmg ?? 10, 0.05) * (isEntityJammed(e) ? 0.9 : 1) * npcDroneDamageMult(e))),
+      miss: Math.random() < Math.min(1, npcBaseMissChance(e) + npcLaserAccuracyPenalty(e)),
+    });
     if (combatTarget === player) e._attackedPlayerRecently = true;
     return;
   }

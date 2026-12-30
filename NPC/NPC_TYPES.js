@@ -1,6 +1,31 @@
 import { NPC_REWARDS, resolveNpcReward } from "./NPC_BALANCE.js";
 import { HALLOWEEN_VARIANT_SPECS, buildHalloweenVariant, halloweenVariantKey, seasonalEventInfo } from "./NPC_HALLOWEEN.js";
 
+// Tirs officiels (devolariumShot / sibelonShot) : boules animées dessinées à
+// leur taille réelle, sans rotation. Canons et étapes : NPC_SALVO.js.
+const DEVOLARIUM_SHOT = {
+  src: "COMBAT/MUNITIONS/DEVOLARIUM_SHOT_1.png",
+  frames: [1, 2].map((i) => `COMBAT/MUNITIONS/DEVOLARIUM_SHOT_${i}.png`),
+  w: 48, h: 48, orb: true,
+};
+const SIBELON_SHOT = {
+  src: "COMBAT/MUNITIONS/SIBELON_SHOT_1.png",
+  frames: [1, 2, 3].map((i) => `COMBAT/MUNITIONS/SIBELON_SHOT_${i}.png`),
+  w: 48, h: 48, orb: true,
+};
+
+// Mordon : aucun tir visible dans le jeu officiel, vortex créé pour nous
+// (8 images, un tiers de tour en boucle). Rouge, plus gros en Boss / Uber,
+// vert pour l'Awakened.
+const mordonShot = (name, size) => ({
+  src: `COMBAT/MUNITIONS/${name}_SHOT_1.png`,
+  frames: [1, 2, 3, 4, 5, 6, 7, 8].map((i) => `COMBAT/MUNITIONS/${name}_SHOT_${i}.png`),
+  w: size, h: size, orb: true,
+});
+const MORDON_SHOT = mordonShot("MORDON", 24);
+const BOSS_MORDON_SHOT = mordonShot("BOSS_MORDON", 30);
+const AWAKENED_MORDON_SHOT = mordonShot("AWAKENED_MORDON", 24);
+
 export const NPC_TYPES = {
 
   npc_Streuner: {
@@ -90,7 +115,7 @@ export const NPC_TYPES = {
     playSprite: true,
     passiveNative: false,
     spriteSpeed: 20,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: MORDON_SHOT,
     r: 18, hp: 20000, shield: 10000, speed: 125, bulletDmg: 400, bulletSpeed: 4500, shootRange: 500,
   },
   npc_Boss_Mordon: {
@@ -99,7 +124,7 @@ export const NPC_TYPES = {
     playSprite: true,
     passiveNative: false,
     spriteSpeed: 20,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: BOSS_MORDON_SHOT,
     r: 18, hp: 80000, shield: 40000, speed: 150, bulletDmg: 1600, bulletSpeed: 4500, shootRange: 550,
   },
   npc_Uber_Mordon: {
@@ -108,7 +133,7 @@ export const NPC_TYPES = {
     playSprite: true,
     passiveNative: false,
     spriteSpeed: 30,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: BOSS_MORDON_SHOT,
     r: 18, hp: 160000, shield: 80000, speed: 165, bulletDmg: 3200, bulletSpeed: 4500, shootRange: 600,
   },
   npc_Sibelon: {
@@ -117,7 +142,7 @@ export const NPC_TYPES = {
     playSprite: false,
     passiveNative: false,
     spriteSpeed: 0,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: SIBELON_SHOT, salvo: "Sibelon",
     r: 18, hp: 200000, shield: 200000, speed: 100, bulletDmg: 2500, bulletSpeed: 4500, shootRange: 500,
   },
   npc_Boss_Sibelon: {
@@ -126,7 +151,7 @@ export const NPC_TYPES = {
     playSprite: false,
     passiveNative: false,
     spriteSpeed: 0,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: SIBELON_SHOT, salvo: "SibelonBoss",
     r: 18, hp: 800000, shield: 800000, speed: 175, bulletDmg: 10000, bulletSpeed: 4500, shootRange: 550,
   },
   npc_Uber_Sibelon: {
@@ -135,7 +160,7 @@ export const NPC_TYPES = {
     playSprite: false,
     passiveNative: false,
     spriteSpeed: 0,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: SIBELON_SHOT, salvo: "SibelonBoss",
     r: 18, hp: 1600000, shield: 1600000, speed: 140, bulletDmg: 20000, bulletSpeed: 4500, shootRange: 600,
   },
   npc_Devolarium: {
@@ -144,7 +169,7 @@ export const NPC_TYPES = {
     playSprite: false,
     passiveNative: false,
     spriteSpeed: 0,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: DEVOLARIUM_SHOT, salvo: "Devolarium",
     r: 18, hp: 100000, shield: 100000, speed: 200, bulletDmg: 1200, bulletSpeed: 4500, shootRange: 500,
   },
   npc_Boss_Devolarium: {
@@ -153,7 +178,7 @@ export const NPC_TYPES = {
     playSprite: false,
     passiveNative: false,
     spriteSpeed: 0,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: DEVOLARIUM_SHOT, salvo: "DevolariumBoss",
     r: 18, hp: 400000, shield: 400000, speed: 160, bulletDmg: 4800, bulletSpeed: 4500, shootRange: 500,
   },
   npc_Uber_Devolarium: {
@@ -162,7 +187,7 @@ export const NPC_TYPES = {
     playSprite: false,
     passiveNative: false,
     spriteSpeed: 0,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: DEVOLARIUM_SHOT, salvo: "DevolariumBoss",
     r: 18, hp: 800000, shield: 800000, speed: 240, bulletDmg: 9600, bulletSpeed: 4500, shootRange: 550,
   },
   npc_Sibelonit: {
@@ -432,7 +457,7 @@ export const NPC_TYPES = {
     playSprite: false,
     passiveNative: true,
     spriteSpeed: 20,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: SIBELON_SHOT, salvo: "EmperorSibelon",
     r: 18, hp: 6400000, shield: 6400000, speed: 100, bulletDmg: 80000, bulletSpeed: 4500, shootRange: 700,
     onKill: { spawn: [ { type: "npc_Lordakia", count: 4, radius: 260 } ] },
   },
@@ -592,7 +617,7 @@ export const NPC_TYPES = {
     playSprite: true,
     passiveNative: false,
     spriteSpeed: 20,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: MORDON_SHOT,
     r: 18, hp: 20000, shield: 10000, speed: 125, bulletDmg: 390, bulletSpeed: 4500, shootRange: 500,
   },
   npc_Saimon_alpha: {
@@ -610,7 +635,7 @@ export const NPC_TYPES = {
     playSprite: false,
     passiveNative: false,
     spriteSpeed: 0,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: DEVOLARIUM_SHOT, salvo: "Devolarium",
     r: 18, hp: 100000, shield: 100000, speed: 200, bulletDmg: 1200, bulletSpeed: 4500, shootRange: 480,
   },
   npc_Kristallin_alpha: {
@@ -628,7 +653,7 @@ export const NPC_TYPES = {
     playSprite: false,
     passiveNative: false,
     spriteSpeed: 0,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: SIBELON_SHOT, salvo: "Sibelon",
     r: 18, hp: 200000, shield: 200000, speed: 100, bulletDmg: 2650, bulletSpeed: 4500, shootRange: 480,
   },
   npc_Sibelonit_alpha: {
@@ -703,7 +728,7 @@ export const NPC_TYPES = {
     playSprite: true,
     passiveNative: false,
     spriteSpeed: 20,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: MORDON_SHOT,
     r: 18, hp: 40000, shield: 20000, speed: 125, bulletDmg: 780, bulletSpeed: 4500, shootRange: 500,
   },
   npc_Saimon_eternal: {
@@ -721,7 +746,7 @@ export const NPC_TYPES = {
     playSprite: false,
     passiveNative: false,
     spriteSpeed: 0,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: DEVOLARIUM_SHOT, salvo: "Devolarium", salvoScale: 1.9,
     r: 18, hp: 200000, shield: 200000, speed: 200, bulletDmg: 2400, bulletSpeed: 4500, shootRange: 480,
   },
   npc_Kristallin_eternal: {
@@ -739,7 +764,7 @@ export const NPC_TYPES = {
     playSprite: false,
     passiveNative: false,
     spriteSpeed: 0,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: SIBELON_SHOT, salvo: "Sibelon", salvoScale: 1.7,
     r: 18, hp: 400000, shield: 400000, speed: 100, bulletDmg: 5300, bulletSpeed: 4500, shootRange: 480,
   },
   npc_Sibelonit_eternal: {
@@ -804,7 +829,7 @@ export const NPC_TYPES = {
     playSprite: true,
     passiveNative: false,
     spriteSpeed: 20,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: MORDON_SHOT,
     r: 18, hp: 40000, shield: 20000, speed: 125, bulletDmg: 780, bulletSpeed: 4500, shootRange: 500,
   },
   npc_Saimon_beta: {
@@ -822,7 +847,7 @@ export const NPC_TYPES = {
     playSprite: false,
     passiveNative: false,
     spriteSpeed: 0,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: DEVOLARIUM_SHOT, salvo: "Devolarium",
     r: 18, hp: 200000, shield: 200000, speed: 200, bulletDmg: 2400, bulletSpeed: 4500, shootRange: 480,
   },
   npc_Kristallin_beta: {
@@ -840,7 +865,7 @@ export const NPC_TYPES = {
     playSprite: false,
     passiveNative: false,
     spriteSpeed: 0,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: SIBELON_SHOT, salvo: "Sibelon",
     r: 18, hp: 400000, shield: 400000, speed: 100, bulletDmg: 5300, bulletSpeed: 4500, shootRange: 480,
   },
   npc_Sibelonit_beta: {
@@ -904,7 +929,7 @@ export const NPC_TYPES = {
     playSprite: true,
     passiveNative: false,
     spriteSpeed: 20,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: MORDON_SHOT,
     r: 18, hp: 60000, shield: 30000, speed: 125, bulletDmg: 1560, bulletSpeed: 4500, shootRange: 500,
   },
   npc_Saimon_gamma: {
@@ -922,7 +947,7 @@ export const NPC_TYPES = {
     playSprite: false,
     passiveNative: false,
     spriteSpeed: 0,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: DEVOLARIUM_SHOT, salvo: "Devolarium",
     r: 18, hp: 300000, shield: 300000, speed: 200, bulletDmg: 4800, bulletSpeed: 4500, shootRange: 480,
   },
   npc_Kristallin_gamma: {
@@ -940,7 +965,7 @@ export const NPC_TYPES = {
     playSprite: false,
     passiveNative: false,
     spriteSpeed: 0,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: SIBELON_SHOT, salvo: "Sibelon",
     r: 18, hp: 600000, shield: 600000, speed: 100, bulletDmg: 10600, bulletSpeed: 4500, shootRange: 480,
   },
   npc_Sibelonit_gamma: {
@@ -1005,7 +1030,7 @@ export const NPC_TYPES = {
     playSprite: true,
     passiveNative: false,
     spriteSpeed: 20,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: MORDON_SHOT,
     r: 18, hp: 50000, shield: 25000, speed: 125, bulletDmg: 1000, bulletSpeed: 4500, shootRange: 500,
   },
   npc_Saimon_delta: {
@@ -1050,7 +1075,7 @@ export const NPC_TYPES = {
     playSprite: true,
     passiveNative: false,
     spriteSpeed: 20,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: BOSS_MORDON_SHOT,
     r: 18, hp: 200000, shield: 100000, speed: 150, bulletDmg: 4000, bulletSpeed: 4500, shootRange: 550,
   },
   npc_Kristallin_delta: {
@@ -1087,7 +1112,7 @@ export const NPC_TYPES = {
     playSprite: false,
     passiveNative: false,
     spriteSpeed: 0,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: SIBELON_SHOT, salvo: "Sibelon",
     r: 18, hp: 500000, shield: 500000, speed: 100, bulletDmg: 6250, bulletSpeed: 4500, shootRange: 500,
   },
   npc_Boss_StreuneR8_delta: {
@@ -1235,7 +1260,7 @@ export const NPC_TYPES = {
     playSprite: false,
     passiveNative: false,
     spriteSpeed: 20,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL9.png", w: 46, h: 16, glow: true, invert: true },
+    bulletSprite: DEVOLARIUM_SHOT, salvo: "Devolarium", salvoScale: 1.33,
     r: 18, hp: 450000, shield: 450000, speed: 250, bulletDmg: 15000, bulletSpeed: 4500, shootRange: 600,
   },
   npc_Devourer_Corrupted: {
@@ -2644,7 +2669,7 @@ export const NPC_TYPES = {
     playSprite: true,
     passiveNative: false,
     spriteSpeed: 20,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: BOSS_MORDON_SHOT,
     r: 18, hp: 250000, shield: 150000, speed: 250, bulletDmg: 3000, bulletSpeed: 4500, shootRange: 550,
   },
   npc_Boss_Kristallon_Oddity: {
@@ -2689,7 +2714,7 @@ export const NPC_TYPES = {
     playSprite: false,
     passiveNative: false,
     spriteSpeed: 0,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: DEVOLARIUM_SHOT, salvo: "Devolarium",
     r: 18, hp: 250000, shield: 150000, speed: 250, bulletDmg: 3000, bulletSpeed: 4500, shootRange: 550,
   },
   npc_Mordon_Aberration: {
@@ -2698,7 +2723,7 @@ export const NPC_TYPES = {
     playSprite: true,
     passiveNative: false,
     spriteSpeed: 20,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: MORDON_SHOT,
     r: 18, hp: 250000, shield: 150000, speed: 250, bulletDmg: 3000, bulletSpeed: 4500, shootRange: 550,
   },
   npc_Saimon_Aberration: {
@@ -2803,7 +2828,7 @@ export const NPC_TYPES = {
     passiveNative: false,
     spriteSpeed: 0,
     // ✅ munitions x3, portée 700.
-    bulletSprite: { src: "COMBAT/MUNITIONS/X3.png", w: 78, h: 20, glow: true, invert: true },
+    bulletSprite: DEVOLARIUM_SHOT, salvo: "Devolarium", salvoScale: 1.33,
     ammoKey: "x3",
     // ✅ vague 9 : vie/bouclier x3, dégâts x10, +200 vitesse (+100 puis +100) vs homologue.
     r: 18, hp: 800000, shield: 300000, speed: 400, bulletDmg: 12000, bulletSpeed: 4500, shootRange: 700,
@@ -2852,7 +2877,7 @@ export const NPC_TYPES = {
     passiveNative: false,
     spriteSpeed: 20,
     // ✅ munitions x3, portée 700.
-    bulletSprite: { src: "COMBAT/MUNITIONS/X3.png", w: 78, h: 20, glow: true, invert: true },
+    bulletSprite: AWAKENED_MORDON_SHOT,
     ammoKey: "x3",
     // ✅ vague 3 : vie/bouclier x3 vs homologue, +200 vitesse (+100 puis +100).
     // À sa mort : 1 protegit vert + 1 icy vert (repris tel quel dans le plan de vague).
@@ -3254,7 +3279,7 @@ export const NPC_TYPES = {
     playSprite: true,
     passiveNative: false,
     spriteSpeed: 20,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: BOSS_MORDON_SHOT,
     r: 18, hp: 80000, shield: 40000, speed: 150, bulletDmg: 1500, bulletSpeed: 4500, shootRange: 550,
   },
   npc_Outcast_kappa: {
@@ -3272,7 +3297,7 @@ export const NPC_TYPES = {
     playSprite: false,
     passiveNative: false,
     spriteSpeed: 0,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: DEVOLARIUM_SHOT, salvo: "Devolarium",
     r: 18, hp: 100000, shield: 100000, speed: 200, bulletDmg: 1200, bulletSpeed: 4500, shootRange: 500,
   },
   npc_Icy_kappa: {
@@ -3380,7 +3405,7 @@ export const NPC_TYPES = {
     playSprite: false,
     passiveNative: false,
     spriteSpeed: 0,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: SIBELON_SHOT, salvo: "SibelonBoss",
     r: 18, hp: 800000, shield: 800000, speed: 175, bulletDmg: 12350, bulletSpeed: 4500, shootRange: 550,
   },
   npc_Kucurbium_kappa: {
@@ -3471,7 +3496,7 @@ export const NPC_TYPES = {
     playSprite: true,
     passiveNative: false,
     spriteSpeed: 20,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: BOSS_MORDON_SHOT,
     r: 18, hp: 80000, shield: 40000, speed: 150, bulletDmg: 1500, bulletSpeed: 4500, shootRange: 550,
   },
   npc_Boss_Saimon_lambda: {
@@ -3489,7 +3514,7 @@ export const NPC_TYPES = {
     playSprite: false,
     passiveNative: false,
     spriteSpeed: 0,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: DEVOLARIUM_SHOT, salvo: "DevolariumBoss",
     r: 18, hp: 400000, shield: 400000, speed: 160, bulletDmg: 4650, bulletSpeed: 4500, shootRange: 500,
   },
   npc_Boss_Sibelonit_lambda: {
@@ -3507,7 +3532,7 @@ export const NPC_TYPES = {
     playSprite: false,
     passiveNative: false,
     spriteSpeed: 0,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: SIBELON_SHOT, salvo: "SibelonBoss",
     r: 18, hp: 800000, shield: 800000, speed: 175, bulletDmg: 12350, bulletSpeed: 4500, shootRange: 550,
   },
   npc_Boss_Lordakium_lambda: {
@@ -3818,7 +3843,7 @@ export const NPC_TYPES = {
     playSprite: true,
     passiveNative: false,
     spriteSpeed: 20,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: MORDON_SHOT,
     r: 18, hp: 20000, shield: 10000, speed: 125, bulletDmg: 400, bulletSpeed: 4500, shootRange: 500,
   },
   npc_Sibelonit_omicron: {
@@ -3854,7 +3879,7 @@ export const NPC_TYPES = {
     playSprite: false,
     passiveNative: false,
     spriteSpeed: 0,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: DEVOLARIUM_SHOT, salvo: "Devolarium",
     r: 18, hp: 100000, shield: 100000, speed: 200, bulletDmg: 1200, bulletSpeed: 4500, shootRange: 500,
   },
   npc_Sibelon_omicron: {
@@ -3863,7 +3888,7 @@ export const NPC_TYPES = {
     playSprite: false,
     passiveNative: false,
     spriteSpeed: 0,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: SIBELON_SHOT, salvo: "Sibelon",
     r: 18, hp: 200000, shield: 200000, speed: 100, bulletDmg: 2500, bulletSpeed: 4500, shootRange: 500,
   },
   npc_Kristallon_omicron: {
@@ -3890,7 +3915,7 @@ export const NPC_TYPES = {
     playSprite: false,
     passiveNative: false,
     spriteSpeed: 0,
-    bulletSprite: { src: "COMBAT/MUNITIONS/SPECIAL8.png", w: 55, h: 17, glow: true, invert: true },
+    bulletSprite: SIBELON_SHOT, salvo: "SibelonBoss",
     r: 18, hp: 800000, shield: 800000, speed: 175, bulletDmg: 10000, bulletSpeed: 4500, shootRange: 550,
   },
   npc_Emperor_Kristallon_omicron: {
