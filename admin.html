@@ -75,6 +75,11 @@
   .navBtn .count.alert { background: var(--danger); color: #fff; }
   .side .spacer { flex: 1; }
   .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  /* Choix du serveur géré : au-dessus de toutes les vues. */
+  .servers { flex: 0 0 auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 24px; border-bottom: 1px solid var(--line); background: rgba(0, 0, 0, .25); }
+  .servers .chip { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 14px; font-size: 13px; }
+  .servers .chip small { color: var(--muted); font-size: 11.5px; }
+  .servers .chip:disabled { opacity: .5; cursor: default; }
   .viewHead { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 18px 24px 14px; border-bottom: 1px solid var(--line); }
   .viewHead h1 { margin: 0; font-size: 18px; color: #fff; }
   .viewHead .sub { color: var(--muted); font-size: 12.5px; }
@@ -255,6 +260,7 @@
   </nav>
 
   <main class="main">
+    <div class="servers" id="serverBar" hidden></div>
     <!-- Vue d'ensemble -->
     <section class="view" data-view="overview">
       <header class="viewHead"><h1>Vue d'ensemble</h1><span class="sub">Actualisation automatique toutes les 3 s.</span></header>
@@ -425,8 +431,32 @@
   /* ---------- Session ---------- */
   let token = "";
   try { token = sessionStorage.getItem("orbit_admin_token") || ""; } catch {}
+  // Serveur géré par cet onglet. En changer recharge la page : aucune donnée ni
+  // fenêtre ouverte de l'ancien serveur ne peut servir à agir sur le nouveau.
+  let serverId = 0;
+  try { serverId = Number(sessionStorage.getItem("orbit_admin_server")) || 0; } catch {}
+  function pickServer(id) {
+    try { sessionStorage.setItem("orbit_admin_server", String(id)); } catch {}
+    location.reload();
+  }
+  const serverLabel = (s) => (s.id ? `Serveur ${s.id}${s.name ? ` - ${s.name}` : ""}` : "Serveur inconnu");
+  async function loadServers() {
+    const out = await call("/api/admin/servers");
+    if (out?.ok !== true) throw new Error(out?.error || "Refusé.");
+    if (!serverId || !out.servers.some((s) => s.id === serverId)) serverId = out.current;
+    const bar = $("serverBar");
+    bar.hidden = out.servers.length < 2;
+    const html = out.servers.map((s) => `<button class="chip${s.id === serverId ? " sel" : ""}" type="button" data-server="${s.id}"${s.online ? "" : " disabled"}><i class="dot${s.online ? " on" : ""}"></i>${esc(serverLabel(s))}<small>${s.online ? `${fmtN(s.count)} en ligne` : "ne répond pas"}</small></button>`).join("");
+    if (bar.dataset.html !== html) { bar.dataset.html = html; bar.innerHTML = html; }
+    const mine = out.servers.find((s) => s.id === serverId);
+    document.title = out.servers.length > 1 ? `${serverLabel(mine)} — Admin` : "Hyperion Orbit — Admin";
+  }
+  $("serverBar").addEventListener("click", (e) => {
+    const id = Number(e.target.closest("[data-server]")?.dataset.server) || 0;
+    if (id && id !== serverId) pickServer(id);
+  });
   async function call(path, opts) {
-    const res = await fetch(path, { ...(opts || {}), headers: { "content-type": "application/json", "x-admin-token": token } });
+    const res = await fetch(path, { ...(opts || {}), headers: { "content-type": "application/json", "x-admin-token": token, ...(serverId ? { "x-orbit-server": String(serverId) } : null) } });
     const out = await res.json().catch(() => ({}));
     if (res.status === 401) { logout(); throw new Error("Mot de passe invalide."); }
     return out;
@@ -443,8 +473,7 @@
     $("loginMsg").textContent = "";
     if (!token) return;
     try {
-      const out = await call("/api/admin/accounts");
-      if (!out || out.ok !== true) throw new Error("Refusé.");
+      await loadServers();
       try { sessionStorage.setItem("orbit_admin_token", token); } catch {}
       $("loginBox").hidden = true;
       $("app").hidden = false;
@@ -1507,6 +1536,7 @@
   $("loginBtn").onclick = login;
   $("passInput").addEventListener("keydown", (e) => { if (e.key === "Enter") login(); });
   setInterval(refresh, 3000);
+  setInterval(() => { if (!$("app").hidden) loadServers().catch(() => {}); }, 10_000);
   if (token) login();
 })();
 </script>

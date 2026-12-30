@@ -77,6 +77,41 @@ function pushTo(url, action, body) {
   attempt();
 }
 
+// Panneau admin : une seule page pour tous les serveurs. L'action est transmise
+// au serveur choisi, qui l'exécute comme si elle venait de son propre panneau.
+const peerIds = new Map(); // adresse -> numéro du serveur
+async function askAdmin(url, path, method = "GET", body = undefined, timeoutMs = 15_000) {
+  const response = await fetch(url + path, {
+    method,
+    headers: { "content-type": "application/json", "x-orbit-peer": secret },
+    ...(method === "GET" ? {} : { body: JSON.stringify(body ?? {}) }),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  return { status: response.status, out: await response.json() };
+}
+// Les autres serveurs : { id, name, online, count }. Un serveur éteint garde
+// son numéro s'il a déjà répondu.
+export async function peerServers() {
+  if (!peerReady()) return [];
+  return Promise.all(peers.map(async (url) => {
+    try {
+      const { out } = await askAdmin(url, "/api/admin/servers?self=1", "GET", undefined, 3000);
+      if (!(out?.ok === true && Number(out.id) > 0)) throw new Error("réponse invalide");
+      peerIds.set(url, Number(out.id));
+      return { id: Number(out.id), name: String(out.name || ""), count: Number(out.count) || 0, online: true };
+    } catch { return { id: peerIds.get(url) || 0, name: "", count: 0, online: false }; }
+  }));
+}
+// Réponse du serveur `id` : { status, out }, ou null s'il est inconnu ou éteint.
+export async function peerAdmin(id, path, method, body) {
+  if (!peerReady()) return null;
+  const find = () => peers.find((url) => peerIds.get(url) === id);
+  if (!find()) await peerServers();
+  const url = find();
+  if (!url) return null;
+  try { return await askAdmin(url, path, method, body); } catch { return null; }
+}
+
 export function peerAuthorized(req) {
   if (!peerReady()) return false;
   const given = Buffer.from(String(req.headers?.["x-orbit-peer"] || ""), "utf8");

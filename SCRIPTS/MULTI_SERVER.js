@@ -1,5 +1,7 @@
 // En premier : capture la console (journal serveur du panneau admin).
 import { netSalvoPlan } from "../SRC/CORE/NET_SALVO.js";
+import { SERVER_ID, peerAdmin, peerAuthorized, peerServers } from "./PEER_ACCOUNTS.js";
+import { GAME_SERVERS } from "../SRC/DATA/SERVERS.js";
 import { clientIp } from "./CLIENT_IP.js";
 import { readServerLog } from "./SERVER_LOG.js";
 import { ETERNAL_INFINITE_MODE } from "../SRC/CORE/GALAXY_GATES.js";
@@ -1191,8 +1193,32 @@ function handleAdminToolsApi(request, response, pathname) {
 
 function handleAdminApi(request, response, pathname) {
   if (!pathname.startsWith("/api/admin/")) return false;
-  if (!adminAuthed(request)) { adminJson(response, 401, { ok: false, error: "Non autorise." }); return true; }
+  // Demande transmise par le panneau d'un autre serveur : secret partagé.
+  if (!peerAuthorized(request) && !adminAuthed(request)) { adminJson(response, 401, { ok: false, error: "Non autorise." }); return true; }
   const now = Date.now();
+  if (pathname === "/api/admin/servers" && request.method === "GET") {
+    const count = Object.values(adminLivePerMap()).reduce((sum, n) => sum + n, 0);
+    const name = GAME_SERVERS.find((s) => s.id === SERVER_ID)?.name || "";
+    const self = { id: SERVER_ID, name, count, online: true };
+    if (new URL(request.url, "http://admin.local").searchParams.has("self")) { adminJson(response, 200, { ok: true, ...self }); return true; }
+    peerServers().then((others) => {
+      const servers = [self, ...others].map((s) => ({ ...s, name: s.name || GAME_SERVERS.find((g) => g.id === s.id)?.name || "" }))
+        .sort((a, b) => (a.id || Infinity) - (b.id || Infinity));
+      adminJson(response, 200, { ok: true, current: SERVER_ID, servers });
+    });
+    return true;
+  }
+  // Serveur choisi dans le panneau : s'il s'agit d'un autre, il traite tout
+  // (et garde l'action dans son propre historique).
+  const wanted = Math.floor(Number(request.headers["x-orbit-server"]) || 0);
+  if (wanted > 0 && wanted !== SERVER_ID) {
+    const { search } = new URL(request.url, "http://admin.local");
+    Promise.resolve(request.method === "GET" ? undefined : readJsonBody(request))
+      .then((body) => peerAdmin(wanted, encodeURI(pathname) + search, request.method, body))
+      .then((answer) => adminJson(response, answer?.status || 502, answer?.out || { ok: false, error: `Le serveur ${wanted} ne répond pas.` }))
+      .catch(() => adminJson(response, 502, { ok: false, error: `Le serveur ${wanted} ne répond pas.` }));
+    return true;
+  }
   if (request.method === "POST") {
     response._adminAction = pathname.slice("/api/admin/".length).slice(0, 40);
     request._adminResponse = response;

@@ -29,7 +29,7 @@ test("compte commun, progression séparée", { timeout: 60_000 }, async () => {
   const children = ports.map((port, i) => spawn(process.execPath, [resolve("SCRIPTS/MULTI_SERVER.js")], {
     cwd: resolve(), windowsHide: true, stdio: "ignore",
     env: { ...process.env, PORT: String(port), ORBIT_DATA_DIR: join(dir, `s${i + 1}`), ORBIT_SERVER_ID: String(i + 1),
-      ORBIT_PEER_URL: ports.filter((p) => p !== port).map((p) => `http://127.0.0.1:${p}`).join(","), ORBIT_PEER_SECRET: SECRET, ORBIT_INFINITE_CREDITS: i === 2 ? "1" : "", ORBIT_MAIL_API_KEY: "k",
+      ORBIT_PEER_URL: ports.filter((p) => p !== port).map((p) => `http://127.0.0.1:${p}`).join(","), ORBIT_PEER_SECRET: SECRET, ORBIT_INFINITE_CREDITS: i === 2 ? "1" : "", ORBIT_MAIL_API_KEY: "k", ORBIT_ADMIN_PASS: i === 0 ? "admin-commun" : i === 1 ? "admin-commun" : "autre",
       ORBIT_MAIL_FROM: "a@b.test", ORBIT_MAIL_API_URL: `http://127.0.0.1:${mail.address().port}/`, ORBIT_PUBLIC_URL: `http://127.0.0.1:${port}` },
   }));
   const api = (i) => async (path, body, headers = {}) => {
@@ -82,6 +82,22 @@ test("compte commun, progression séparée", { timeout: 60_000 }, async () => {
     assert.equal((await three("/api/me", undefined, auth)).user.credits, 999_999_999_999);
     assert.ok((await login(three, "Ancien", PASS, "mmo")).token);
     assert.equal((await login(two, "Neuf", PASS)).user.credits, 250_000_000, "les autres serveurs gardent leur solde");
+
+    // Panneau admin du serveur 1 : agit sur le serveur choisi, et lui seul.
+    const adm = (server) => ({ "x-admin-token": "admin-commun", ...(server ? { "x-orbit-server": String(server) } : {}) });
+    const listed = await one("/api/admin/servers", undefined, adm());
+    assert.deepEqual(listed.servers.map((s) => [s.id, s.name, s.online]), [[1, "Genesis", true], [2, "Nova", true], [3, "Ragnarok (PVP)", true]]);
+    const names = async (server) => (await one("/api/admin/accounts", undefined, adm(server))).accounts.map((x) => x.pseudo).sort();
+    assert.deepEqual(await names(1), ["Ancien", "Neuf", "Reserve"]); assert.deepEqual(await names(2), ["Ancien", "Neuf"]);
+    const given = await one("/api/admin/give", { pseudo: "Neuf", amount: 5 }, adm(2));
+    assert.equal(given.ok, true, JSON.stringify(given));
+    assert.equal((await login(two, "Neuf", PASS)).user.credits, 250_000_005);
+    assert.equal((await login(one, "Neuf", PASS)).user.credits, 250_000_000);
+    assert.equal((await two("/api/admin/admin-log", undefined, adm())).list.length, 1, "action notée sur le serveur visé");
+    assert.equal((await one("/api/admin/admin-log", undefined, adm())).list.length, 0);
+    assert.equal((await one("/api/admin/accounts", undefined, adm(9))).status, 502);
+    assert.equal((await two("/api/admin/accounts", undefined, { "x-orbit-server": "1" })).status, 401);
+    assert.equal((await two("/api/admin/accounts", undefined, { "x-orbit-peer": "faux" })).status, 401);
 
     // Mot de passe changé sur l'un : l'ancien ne marche plus nulle part.
     await two("/api/auth/forgot-password", { email: "ancien@peer-example.com" });
