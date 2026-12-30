@@ -51,7 +51,7 @@ import { SHIP_ITEM_DIR, SHIP_ITEM_FULL_IDS, SHIP_ITEM_TRAIT_IDS, SHIP_TRAIT_DIR 
 import { escapeHtml, stripNonDigits, wireDigitsOnly } from "../UI/UI_DOM.js";
 import { getLang, t as i18nText } from "../SRC/I18N/I18N.js";
 import { PILOT_RANKS, calculateRankPoints, getNpcExperienceReward, getNpcHonorReward, getQuestExperienceReward, getQuestHonorReward, getRankInfo } from "../SRC/CORE/PROGRESSION.js";
-import { formatInteger } from "../SRC/CORE/NUMBER_FORMAT.js";
+import { formatGauge, formatInteger } from "../SRC/CORE/NUMBER_FORMAT.js";
 import { FACTIONS, getFaction } from "../SRC/CORE/FACTIONS.js";
 import { NPC_TYPES } from "../NPC/NPC_TYPES.js";
 import { QUEST_DEFINITIONS } from "../QUEST/QUEST_TYPES.js";
@@ -4361,7 +4361,7 @@ if (isDrone) {
 } else if (isFuel && !useAmmoLayout) {
   const fuel = Math.max(0, Math.floor(Number(user?.pet?.fuel) || 0));
   stockLine = user?.pet?.owned === true
-    ? `<p class="shopAmmoOwned">Réservoir : <strong data-shop-stock style="color: #00d9ff;">${formatNumber(fuel)} / ${formatNumber(PET_FUEL_MAX)}</strong></p>`
+    ? `<p class="shopAmmoOwned">Réservoir : <strong data-shop-stock style="color: #00d9ff;">${formatGauge(fuel, PET_FUEL_MAX)}</strong></p>`
     : `<p class="shopAmmoOwned">P.E.T non possédé — essence inutilisable sans P.E.T</p>`;
 } else if (isHull && !useAmmoLayout) {
   stockLine = user?.pet?.owned === true

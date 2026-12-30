@@ -75,11 +75,11 @@ test("compte commun, progression séparée", { timeout: 60_000 }, async () => {
     // Troisième serveur : un joueur inscrit sur le 2 y arrive aussi, et son
     // argent revient au maximum après un achat.
     const rich = await login(three, "Neuf", PASS, "mmo");
-    assert.equal(rich.user.credits, 999_999_999_999_999);
+    assert.equal(rich.user.credits, 999_999_999_999);
     const auth = { Authorization: `Bearer ${rich.token}` };
     const bought = await three("/api/shop/buy", { itemId: "laser_lf3", quantity: 1, mode: "credits" }, auth);
     assert.equal(bought.status, 200, JSON.stringify(bought).slice(0, 200));
-    assert.equal((await three("/api/me", undefined, auth)).user.credits, 999_999_999_999_999);
+    assert.equal((await three("/api/me", undefined, auth)).user.credits, 999_999_999_999);
     assert.ok((await login(three, "Ancien", PASS, "mmo")).token);
     assert.equal((await login(two, "Neuf", PASS)).user.credits, 250_000_000, "les autres serveurs gardent leur solde");
 

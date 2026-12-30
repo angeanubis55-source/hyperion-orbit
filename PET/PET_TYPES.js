@@ -1,6 +1,8 @@
 ﻿// Données, niveaux et équipement du P.E.T / REX.
 "use strict";
 
+import { UNLIMITED, UNLIMITED_STOCK } from "../SRC/DATA/UNLIMITED.js";
+
 /**
  * P.E.T / REX — données inspirées du jeu officiel (DarkOrbitWiki / FAQ P.E.T 10).
  * Simplifié pour ce projet :
@@ -23,7 +25,7 @@ export const PET_XP_POST20 = 25000000;
 export const PET_XP_POST20_GROWTH = 1.15;
 export const PET_XP_SHARE = 0.05;
 // Carburant : réservoir 50 000, consommé en jeu (plus infini).
-export const PET_FUEL_MAX = 50000;
+export const PET_FUEL_MAX = UNLIMITED ? UNLIMITED_STOCK : 50000;
 // Tick carburant : 1 unité toutes les 2 s au repos, +1 par gear actif.
 // One-shot (kamikaze / sacrifice) : 3 unités d'un coup.
 export const PET_FUEL_TICK_SEC = 2;

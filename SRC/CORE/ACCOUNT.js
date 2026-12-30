@@ -20,6 +20,7 @@ import { resizeShield } from "./EQUIPMENT_SYNC.js";
 import { clearGalaxyGateWaveKills, completeActiveGalaxyGate, consumeBuiltGalaxyGate, deployBuiltGalaxyGate, GALAXY_GATE_BUILD_LIMIT, GALAXY_GATE_DEFINITIONS, getGalaxyGateWaveKills, loseGalaxyGateLife, normalizeGalaxyGateState, normalizeGalaxyGateWave, palladiumExchangeForEnergy, PALLADIUM_PER_GALAXY_ENERGY, recordGalaxyGateWaveKill, resetGalaxyGateWaveKills, rollGalaxyGateResourceRewards, GALAXY_GATE_EQUIPMENT_DROPS, rollGalaxyGateEquipmentReward, setGalaxyGateMultiplierArmed, spinGalaxyGate } from "./GALAXY_GATES.js";
 import { getCraftingRecipe, CRAFTING_ENABLED } from "../DATA/CRAFTING.js";
 import { isHalloweenEventActive, seasonalCraftOpen } from "../../NPC/NPC_HALLOWEEN.js";
+import { UNLIMITED, UNLIMITED_STOCK } from "../DATA/UNLIMITED.js";
 import { getRefineryRecipe, refineOreOutput, isOreResource, ORE_SELL_PRICES, UPGRADE_SLOT_ORES, upgradeOreCapacity, planAutoUpgradeCharges, cargoAdd, cargoFree, CARGO_CAPACITY } from "../DATA/RESOURCES.js";
 import { getModuleRarity, MODULE_DAILY_ROLL_LIMIT, MODULE_ROLL_COST, MODULE_SELL_PRICES } from "../DATA/MODULE_DROPS.js";
 import { generateShipModule } from "../DATA/MODULE_GEN.js";
@@ -5073,6 +5074,7 @@ export function pilotCargoCapacity(u) {
   // CPU Soute : x2.
   let mult = 1;
   try { mult = shipExtraCargoMult(u); } catch {}
+  if (UNLIMITED) return UNLIMITED_STOCK;
   return Math.max(1, Math.floor(CARGO_CAPACITY * (1 + Math.max(0, pct) / 100) * mult));
 }
 

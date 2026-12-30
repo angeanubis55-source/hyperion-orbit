@@ -51,6 +51,8 @@ import { SKYLAB_INSTANT_TRANSPORT_COST, SKYLAB_MAX_ROBOTS, SKYLAB_RESOURCE_IDS, 
 import { deployBuiltGalaxyGate, ETERNAL_INFINITE_MODE, GALAXY_GATE_DEFINITIONS, GALAXY_GATE_EVENT_REWARD_MULTIPLIER, isGalaxyGateRewardEventActive, normalizeGalaxyGateState, palladiumExchangeForEnergy, setGalaxyGateMultiplierArmed, spinGalaxyGate } from "../SRC/CORE/GALAXY_GATES.js";
 import { authLink, emailServiceReady, emailTemplate, sendAccountEmail } from "./EMAIL_SERVICE.js";
 import { clientIp } from "./CLIENT_IP.js";
+import { UNLIMITED, UNLIMITED_STOCK } from "../SRC/DATA/UNLIMITED.js";
+import { fillUnlimitedStocks } from "./UNLIMITED_STOCKS.js";
 import { SERVER_ID, peerAuthorized, peerForgot, peerLogin, peerPush, peerReady, peerTaken, serverCount } from "./PEER_ACCOUNTS.js";
 
 const DB_DIR = resolve(process.env.ORBIT_DATA_DIR || resolve(process.cwd(), "SERVER_DATA"));
@@ -68,10 +70,7 @@ const EMAIL_CHANGE_TTL_MS = 24 * 3600 * 1000;
 const PET_RENAME_CREDIT_COST = 1_000_000;
 const PET_DEFAULT_NAME = "REX";
 const BODY_LIMIT = 6_000_000;
-// Serveur à crédits infinis : solde remis au maximum à chaque lecture et
-// écriture du compte. NUMBER_FORMAT.js affiche « ∞ » à partir de cet ordre.
-const INFINITE_CREDITS = process.env.ORBIT_INFINITE_CREDITS === "1" ? 999_999_999_999_999 : 0;
-const STARTER_CREDITS = INFINITE_CREDITS || 250_000_000;
+const STARTER_CREDITS = UNLIMITED ? UNLIMITED_STOCK : 250_000_000;
 
 // Anti-bourrinage register/login : 20/min/IP.
 const rateLimits = new Map();
@@ -367,7 +366,7 @@ function shipModuleChangesSince(uid, from, to) {
 
 // JSON du compte à écrire : jamais la liste des modules (voir plus haut).
 function accountDataJson(data, uid) {
-  if (INFINITE_CREDITS && data) data.credits = INFINITE_CREDITS;
+  fillUnlimitedStocks(data);
   const inventory = data?.inventory;
   const desc = inventory && typeof inventory === "object" ? Object.getOwnPropertyDescriptor(inventory, "shipModules") : null;
   if (!desc) return JSON.stringify(data);
@@ -985,7 +984,7 @@ function rowToPublic(row) {
     data.pseudo = row.pseudo;
     data.email = row.email;
     data.faction = row.faction;
-    if (INFINITE_CREDITS) data.credits = INFINITE_CREDITS;
+    fillUnlimitedStocks(data);
     // Le hash reste en base (colonne password_hash) : il ne sort jamais.
     delete data.password;
     attachShipModules(data, String(row.id));
@@ -1600,6 +1599,7 @@ function sellAccountItem(data, uid, { kind, id, quantity, force, trader }, sellC
     }
     gainEach = Math.floor(Number(item.price) * 0.5); gain = gainEach * quantity;
   }
+  if (UNLIMITED) gain = Math.min(gain, UNLIMITED_STOCK); // vente d'un stock illimité
   if (!Number.isSafeInteger(gain) || gain < 0) throw new Error("Gain invalide");
   return { quantity: soldQuantity, gain, gainEach, stripped };
 }

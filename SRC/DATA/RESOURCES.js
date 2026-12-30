@@ -1,6 +1,7 @@
 "use strict";
 
 import { FIREWORK_TYPES } from "./FIREWORKS.js";
+import { UNLIMITED, UNLIMITED_STOCK, isUnlimitedAmount } from "./UNLIMITED.js";
 
 export const RESOURCE_TYPES = Object.freeze({
   refined_component: Object.freeze({ id: "refined_component", name: "Composant raffiné", plural: "Composants raffinés", icon: "/ASSETS/ORES/REFINED_COMPONENT.png" }),
@@ -93,6 +94,7 @@ export function cargoUsed(resources) {
 }
 
 export function cargoFree(resources, capacity = CARGO_CAPACITY) {
+  if (UNLIMITED) return UNLIMITED_STOCK; // soute jamais pleine
   return Math.max(0, Math.floor(Number(capacity) || 0) - cargoUsed(resources));
 }
 
@@ -111,7 +113,7 @@ export const ORE_SELL_PRICES = Object.freeze({
 // Améliorations d'équipement (onglet Upgrade du vrai DO) : minerai chargé = bonus.
 // Charge = 100 unités. Lasers/roquettes : 1/salve. Bouclier/vitesse : 1/60 s.
 export const UPGRADE_CHARGE_COST = 100;
-export const UPGRADE_STOCK_MAX = 1000000;
+export const UPGRADE_STOCK_MAX = UNLIMITED ? UNLIMITED_STOCK : 1000000;
 
 export const UPGRADE_SLOTS = Object.freeze([
   Object.freeze({ id: "laser", name: "Dégâts lasers", unit: "tirs", icon: "/ASSETS/LASERS/lf_3_100x100.png", help: "Charge un minerai sur les lasers : +dégâts à chaque tir. 1 minerai = 10 tirs. Prometid +15 %, Promerium +30 %, Seprom +60 %, Osmium +50 %." }),
@@ -141,6 +143,8 @@ export function upgradeOreCapacity(upgrades = {}, slot, ore) {
   if (!(UPGRADE_SLOT_ORES[slot] || []).includes(ore)) return 0;
   const loaded = upgrades?.[slot];
   const stock = String(loaded?.ore) === ore ? Math.max(0, Math.floor(Number(loaded.stock) || 0)) : 0;
+  // Illimité : un chargement normal suffit, le serveur remplit ensuite tout.
+  if (UNLIMITED) return isUnlimitedAmount(stock) ? 0 : 100_000;
   return Math.max(0, Math.floor((UPGRADE_STOCK_MAX - stock) / 10));
 }
 

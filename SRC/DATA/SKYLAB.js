@@ -1,5 +1,7 @@
 "use strict";
 
+import { UNLIMITED, UNLIMITED_STOCK } from "./UNLIMITED.js";
+
 // SRC/DATA/SKYLAB.js — Données + logique pure du Skylab (fidèle au vrai DarkOrbit).
 // Valeurs officielles : https://darkorbitwiki.com/skylab/ (2 coquilles du wiki
 // corrigées et signalées par "CORRIGE WIKI").
@@ -229,6 +231,7 @@ export function skylabEnergyStatus(state) {
 }
 
 export function skylabStorageCap(state, resourceId) {
+  if (UNLIMITED) return UNLIMITED_STOCK;
   const storageLevel = Math.max(1, Math.min(SKYLAB_MAX_LEVEL, Math.floor(Number(state?.modules?.storage?.level) || 1)));
   const idx = storageLevel - 1;
   const id = String(resourceId || "");

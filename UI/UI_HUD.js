@@ -3,7 +3,7 @@
 import { shouldRefreshWindow } from "../SRC/CORE/BACKGROUND_REFRESH.js";
 
 import { clamp } from "../SRC/CORE/COLLISION.js";
-import { formatInteger } from "../SRC/CORE/NUMBER_FORMAT.js";
+import { formatGauge, formatInteger } from "../SRC/CORE/NUMBER_FORMAT.js";
 
 const lastText = new Map();
 
@@ -54,7 +54,7 @@ export function updateResourceHud(ui, player, cargo) {
   if (cargo) {
     const used = Math.max(0, Math.floor(Number(cargo.used) || 0));
     const capacity = Math.max(1, Math.floor(Number(cargo.capacity) || 1));
-    setText(ui.cargoTxt, `${formatInteger(used)} / ${formatInteger(capacity)}`);
+    setText(ui.cargoTxt, formatGauge(used, capacity));
     setWidth(ui.cargoBar, `${clamp(used / capacity * 100, 0, 100)}%`);
   }
 }

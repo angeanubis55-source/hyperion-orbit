@@ -244,7 +244,8 @@ import { renderMinimap, getMinimapPortalColors, minimapIcon, drawBaseModuleIcon,
 import { drawWallLayer } from "./WORLD_LAYER_RENDERER.js";
 import { advancePlayerToTarget, attractPickups, playerSlowMult, tickFloatingTexts, tickLifetimeItems, updatePlayerVelocity } from "./FRAME_SYSTEMS.js";
 import { calculateRankPoints, getLevelInfo, getNpcExperienceReward, getNpcHonorReward, getQuestExperienceReward, getQuestHonorReward, getRankInfo, grantExperience, grantHonor, ADMIN_RANK } from "./PROGRESSION.js";
-import { formatInteger } from "./NUMBER_FORMAT.js";
+import { formatGauge, formatInteger } from "./NUMBER_FORMAT.js";
+import { UNLIMITED, UNLIMITED_STOCK, isUnlimitedAmount } from "../DATA/UNLIMITED.js";
 import { escapeHtml } from "../../UI/UI_DOM.js";
 import { wireWikiWindow } from "../../UI/UI_WIKI.js";
 import { initSkylabUI, tickSkylabProduction } from "../../UI/UI_SKYLAB.js";
@@ -9498,7 +9499,7 @@ function initializeCustomActionBar() {
         const clone = button.cloneNode(true);
         clone.className = "ammoBtn fireworkQuickAction mineQuickAction dockAction";
         clone.draggable = true;
-        clone.querySelector("small")?.replaceChildren(String(stock));
+        clone.querySelector("small")?.replaceChildren(formatSlotStock(stock));
         clone.onclick = () => layMine(id);
         clone.addEventListener("dragstart", event => { event.dataTransfer.setData("application/x-orbit-action", button.dataset.actionId); });
         paletteItems.appendChild(clone);
@@ -9512,7 +9513,7 @@ function initializeCustomActionBar() {
         const clone = button.cloneNode(true);
         clone.className = "ammoBtn fireworkQuickAction dockAction";
         clone.draggable = true;
-        clone.querySelector("small")?.replaceChildren(String(stock));
+        clone.querySelector("small")?.replaceChildren(formatSlotStock(stock));
         clone.onclick = () => launchFirework(id);
         clone.addEventListener("dragstart", event => { event.dataTransfer.setData("application/x-orbit-action", button.dataset.actionId); });
         paletteItems.appendChild(clone);
@@ -9759,7 +9760,7 @@ function initializeCustomActionBar() {
       gold: (id, st) => id === `ammo:${st.ammo}`,
       qty: id => {
         const ammo = id.slice("ammo:".length);
-        return ammo === "x1" ? "∞" : formatAmmoCount(ammoCount(ammo));
+        return formatAmmoCount(ammo === "x1" ? Infinity : ammoCount(ammo));
       },
       veil: id => {
         const ammo = id.slice("ammo:".length);
@@ -9833,7 +9834,7 @@ function initializeCustomActionBar() {
       // Stock fabriqué à l'assemblage (comme le dock).
       qty: id => {
         const tid = id.slice("tech:".length);
-        return TECH_TYPES[tid] ? String(techCount(tid)) : "";
+        return TECH_TYPES[tid] ? formatSlotStock(techCount(tid)) : "";
       },
       veil: id => {
         const entry = TECH_DOCK_ITEMS.find(t => `tech:${t.id}` === id);
@@ -10381,7 +10382,7 @@ function initializeCustomActionBar() {
       image.src = `ASSETS/ITEMS/AMMO_${encodeURIComponent(ammo)}.png`;
       image.alt = label;
       const quantity = item.querySelector("small");
-      if (quantity) quantity.textContent = ammo === "X1" ? "∞" : formatAmmoCount(stock);
+      if (quantity) quantity.textContent = formatAmmoCount(ammo === "X1" ? Infinity : stock);
     });
     if (category === "formations") paletteItems.querySelectorAll('[data-action-id^="formation:"]').forEach(item => {
       [...item.children].forEach(node => { if (node.tagName !== "IMG") node.remove(); });
@@ -17886,23 +17887,23 @@ function botCeParamHtml(act) {
   } else if (def.param === "tech") {
     opts = TECH_DOCK_ITEMS.map((t) => {
       const n = TECH_TYPES[t.id] ? techCount(t.id) : null;
-      return botCeOpt(t.id, botCeTechName(t.id), v, n == null ? "" : n > 0 ? `×${n}` : "stock vide");
+      return botCeOpt(t.id, botCeTechName(t.id), v, n == null ? "" : n > 0 ? `×${formatSlotStock(n)}` : "stock vide");
     }).join("");
   } else if (def.param === "rocket") {
     opts = ROCKET_IDS.filter((id) => getRocketType(id)?.manual !== false).map((id) => {
       const r = getRocketType(id);
       const n = rocketCount(id);
-      return botCeOpt(id, r?.name || id, v, n > 0 ? `×${n}` : "stock vide");
+      return botCeOpt(id, r?.name || id, v, n > 0 ? `×${formatSlotStock(n)}` : "stock vide");
     }).join("");
   } else if (def.param === "mine") {
     opts = Object.values(MINE_TYPES).map((m) => {
       const n = mineStock(m.id);
-      return botCeOpt(m.id, `${m.code} — ${m.name}`, v, n > 0 ? `×${n}` : "stock vide");
+      return botCeOpt(m.id, `${m.code} — ${m.name}`, v, n > 0 ? `×${formatSlotStock(n)}` : "stock vide");
     }).join("");
   } else if (def.param === "firework") {
     opts = Object.values(FIREWORK_TYPES).map((f) => {
       const n = fireworkStock(f.id);
-      return botCeOpt(f.id, f.name, v, n > 0 ? `×${n}` : "stock vide");
+      return botCeOpt(f.id, f.name, v, n > 0 ? `×${formatSlotStock(n)}` : "stock vide");
     }).join("");
   } else if (def.param === "pet") {
     let entries = null;
@@ -18400,7 +18401,7 @@ function tickBotCore(dt) {
   // Soute pleine : on raffine d'abord (charge les améliorations), et
   // seulement si vraiment pas moyen on va vendre au comptoir.
   // Jamais en Galaxy Gate (pas de comptoir, pas de sortie auto).
-  if (Bot.cargo && !Bot.selling && !player.dead && started && rules?.mode !== "gate"
+  if (Bot.cargo && !UNLIMITED && !Bot.selling && !player.dead && started && rules?.mode !== "gate"
     && Date.now() >= (Number(Bot.sellCdUntil) || 0)) {
     try {
       const c = currentCargo();
@@ -19467,7 +19468,7 @@ function paintTechNode(el, entry, active, cdLeft, cdMax) {
   const cdSmall = el.querySelector(".techCd");
   // Hors recharge : quantité en stock (fabriquée à l'assemblage).
   const stock = TECH_TYPES[entry.id] ? techCount(entry.id) : null;
-  const cdTxt = Number(cdLeft) > 0 ? formatSlotCd(cdLeft) : (stock == null ? "" : String(stock));
+  const cdTxt = Number(cdLeft) > 0 ? formatSlotCd(cdLeft) : (stock == null ? "" : formatSlotStock(stock));
   el.classList.toggle("techStockEmpty", stock === 0 && !active);
   if (cdSmall && cdSmall.textContent !== cdTxt) cdSmall.textContent = cdTxt;
   el.dataset.techCd = Number(cdLeft) > 0 ? "1" : "";
@@ -19716,7 +19717,7 @@ function updatePetHud() {
   if (ui.petShBar?.parentElement) setHudDisplay(ui.petShBar.closest?.(".petMeter") || ui.petShBar.parentElement, shMax > 0 ? "" : "none");
   const fuelMax = has ? Math.max(1, Math.floor(Number(pet.fuelMax) || PET_FUEL_MAX)) : PET_FUEL_MAX;
   const fuel = has ? Math.max(0, Math.min(fuelMax, Math.floor(Number(pet.fuel) || 0))) : 0;
-  setHudText(ui.petFuelTxt, `${formatInteger(fuel)} / ${formatInteger(fuelMax)}`);
+  setHudText(ui.petFuelTxt, formatGauge(fuel, fuelMax));
   setHudWidth(ui.petFuelBar, `${fuelMax > 0 ? (fuel / fuelMax) * 100 : 0}%`);
   // Achat rapide permanent : visible dès que le P.E.T est possédé,
   // désactivé seulement si le réservoir est déjà plein.
@@ -20489,6 +20490,12 @@ function refineryChargeEquipment({ deferSave = false, applyStats = true } = {}) 
 // choisi pour un équipement présent en soute.
 function refineryHasWork(user) {
   const resources = user?.inventory?.resources || {};
+  // Minerais illimités : seul un équipement pas encore chargé compte, sinon
+  // l'auto enverrait une requête toutes les 3 s pour rien.
+  if (UNLIMITED) {
+    return !!ui.refineryAutoUpgrades?.checked && Object.entries(refineryEquipmentPrefs.ores || {})
+      .some(([slot, ore]) => ore && upgradeOreCapacity(user?.upgrades, slot, ore) > 0);
+  }
   try {
     for (const recipe of REFINERY_RECIPES) {
       if (refineOreOutput(resources, recipe, 1).quantity > 0) return true;
@@ -20612,9 +20619,9 @@ function renderRefineryWindow(message = "") {
     const { quantity } = refineOreOutput(resources, recipe, Infinity);
     if (quantity <= 0) continue;
     const inputs = Object.entries(recipe.inputs).map(([id, perUnit]) =>
-      `<span class="refineryOre"><img src="${escapeHtml(getResourceIcon(id))}" alt="${escapeHtml(getResourceName(id))}" loading="lazy"><b>${formatInteger(Number(perUnit) * quantity)} / ${formatInteger(resources[id] || 0)}</b></span>`
+      `<span class="refineryOre"><img src="${escapeHtml(getResourceIcon(id))}" alt="${escapeHtml(getResourceName(id))}" loading="lazy"><b>${formatGauge(Number(perUnit) * quantity, resources[id] || 0)}</b></span>`
     ).join(`<em class="refineryPlus">+</em>`);
-    const output = `<span class="refineryOre out"><img src="${escapeHtml(getResourceIcon(recipe.output.id))}" alt="${escapeHtml(getResourceName(recipe.output.id))}" loading="lazy"><b>+${formatInteger(Number(recipe.output.amount) * quantity)}</b></span>`;
+    const output = `<span class="refineryOre out"><img src="${escapeHtml(getResourceIcon(recipe.output.id))}" alt="${escapeHtml(getResourceName(recipe.output.id))}" loading="lazy"><b>+${UNLIMITED ? "∞" : formatInteger(Number(recipe.output.amount) * quantity)}</b></span>`;
     rows.push(`<div class="refineryRow">${inputs}<em class="refineryArrow">→</em>${output}<button type="button" data-refinery-build="${escapeHtml(recipe.id)}">Raffiner</button></div>`);
   }
   ui.refineryRecipes.innerHTML = rows.length ? rows.join("") : `<div class="refineryEmpty">Rien à raffiner pour le moment.</div>`;
@@ -28058,6 +28065,10 @@ function consumeAmmo(shots) {
   updateAmmoUI();
 }
 
+// Quantité d'un bouton d'action.
+function formatSlotStock(value) {
+  return isUnlimitedAmount(value) ? "∞" : String(value);
+}
 function formatAmmoCount(value) {
   if (value === Infinity || value === "Infinity" || value === "∞") {
     return "∞";
@@ -28065,13 +28076,13 @@ function formatAmmoCount(value) {
 
   const n = Math.max(0, Math.floor(Number(value) || 0));
 
-  return String(Math.min(n, 999999));
+  return isUnlimitedAmount(n) ? formatSlotStock(n) : String(Math.min(n, 999999));
 }
 
 function formatRocketCount(value) {
   const n = Math.max(0, Math.floor(Number(value) || 0));
 
-  return String(Math.min(n, 999999));
+  return isUnlimitedAmount(n) ? formatSlotStock(n) : String(Math.min(n, 999999));
 }
 
 // Timer unique de tous les slots (munitions, roquettes, lance-roquettes,
@@ -28084,7 +28095,7 @@ function formatSlotCd(left) {
 }
 function ammoSlotText(ammo) {
   const key = String(ammo || "").toLowerCase();
-  if (key === "x1") return "∞";
+  if (key === "x1") return formatAmmoCount(Infinity);
   // try : appelé aussi pendant l'init (recharges pas encore déclarées).
   try {
     if (isRsbLike(key)) {
@@ -28176,7 +28187,7 @@ function refreshDockUnavailable(bar) {
 function mineSlotCountText(stock) {
   let left = 0;
   try { left = mineCooldownLeft(); } catch {}
-  return left > 0 ? formatSlotCd(left) : String(stock);
+  return left > 0 ? formatSlotCd(left) : formatSlotStock(stock);
 }
 function refreshStockActionCounts(bar) {
   try { refreshDockUnavailable(bar); } catch {}
@@ -28187,7 +28198,7 @@ function refreshStockActionCounts(bar) {
     let stock = 0;
     try { stock = isMine ? mineStock(id) : fireworkStock(id); } catch {}
     const count = el.querySelector("small.fireworkCount");
-    const txt = isMine ? mineSlotCountText(stock) : String(stock);
+    const txt = isMine ? mineSlotCountText(stock) : formatSlotStock(stock);
     if (count && count.textContent !== txt) count.textContent = txt;
     el.classList.toggle("stockEmpty", stock <= 0);
   }
@@ -28250,7 +28261,7 @@ function updateAmmoUI() {
     ui.btnSAB.classList.toggle("active", active === "sab");
   }
 
-  ui.cntX1.textContent = "∞";
+  ui.cntX1.textContent = formatAmmoCount(Infinity);
   ui.cntX2.textContent = formatAmmoCount(player.ammo.x2);
   ui.cntX3.textContent = formatAmmoCount(player.ammo.x3);
   ui.cntX4.textContent = formatAmmoCount(player.ammo.x4);
@@ -28718,7 +28729,7 @@ function syncActionDockState() {
         (v) => button.classList.toggle("ready", v));
       // Plus de compteur 0->100% : le voile circulaire montre la progression.
       // On affiche le temps restant pendant la recharge, "PRET" une fois dispo.
-      applyDockField(button, "main", cooling ? formatSlotCd(pulseCd) : String(extraCount("iem")),
+      applyDockField(button, "main", cooling ? formatSlotCd(pulseCd) : formatSlotStock(extraCount("iem")),
         (v) => { if (small[0]) small[0].textContent = v; });
       applyDockField(button, "cd", "",
         (v) => { if (small[1]) small[1].textContent = v; });
@@ -28744,7 +28755,7 @@ function syncActionDockState() {
       applyDockField(button, "ready", ishCanUse && !ishCooling,
         (v) => button.classList.toggle("ready", v));
       // Temps restant pendant la recharge, "PRET" une fois dispo.
-      applyDockField(button, "main", ishCooling ? formatSlotCd(ishCd) : String(extraCount("ish")),
+      applyDockField(button, "main", ishCooling ? formatSlotCd(ishCd) : formatSlotStock(extraCount("ish")),
         (v) => { if (small[0]) small[0].textContent = v; });
       applyDockField(button, "cd", "",
         (v) => { if (small[1]) small[1].textContent = v; });
@@ -28770,7 +28781,7 @@ function syncActionDockState() {
         (v) => button.classList.toggle("disabled", v));
       applyDockField(button, "ready", smbCanUse && !smbCooling,
         (v) => button.classList.toggle("ready", v));
-      applyDockField(button, "main", smbCooling ? formatSlotCd(smbCd) : String(extraCount("smb")),
+      applyDockField(button, "main", smbCooling ? formatSlotCd(smbCd) : formatSlotStock(extraCount("smb")),
         (v) => { if (small[0]) small[0].textContent = v; });
       applyDockField(button, "cd", "",
         (v) => { if (small[1]) small[1].textContent = v; });
@@ -28803,7 +28814,7 @@ function syncActionDockState() {
         (v) => button.classList.toggle("ready", v));
       applyDockField(button, "active", cloakActive,
         (v) => button.classList.toggle("active", v));
-      applyDockField(button, "main", cloakCooling ? formatSlotCd(cloakCd) : (cloakActive ? "ACTIF" : (cloakDenied ? "OFF" : String(extraCount("cloak")))),
+      applyDockField(button, "main", cloakCooling ? formatSlotCd(cloakCd) : (cloakActive ? "ACTIF" : (cloakDenied ? "OFF" : formatSlotStock(extraCount("cloak")))),
         (v) => { if (small[0]) small[0].textContent = v; });
       applyDockField(button, "cd", "",
         (v) => { if (small[1]) small[1].textContent = v; });
@@ -35219,8 +35230,8 @@ function currentCargo() {
   const totalCargoPct = cargoPct + pilotCargoPct;
   const baseCapacity = totalCargoPct > 0 ? Math.floor(CARGO_CAPACITY * (1 + totalCargoPct / 100)) : CARGO_CAPACITY;
   // CPU Soute : x2.
-  const capacity = hasShipExtra("cargo2x") ? baseCapacity * 2 : baseCapacity;
-  return { used, capacity, free: Math.max(0, capacity - used) };
+  const capacity = UNLIMITED ? UNLIMITED_STOCK : hasShipExtra("cargo2x") ? baseCapacity * 2 : baseCapacity;
+  return { used, capacity, free: UNLIMITED ? capacity : Math.max(0, capacity - used) };
 }
 
 function collectableAllowedOnCurrentMap(cfg, mapId = currentMapId()) {
@@ -42804,8 +42815,8 @@ function updateSkillUI(syncDock = true) {
   setHudClass(ui.btnCloak, "ready", cloakOk);
   setHudClass(ui.btnCloak, "active", isPlayerCpuCloaked());
   try {
-    if (ui.cloakTxt) ui.cloakTxt.textContent = isPlayerCpuCloaked() ? "ACTIF" : String(extraCount("cloak"));
-    if (ui.smbTxt && !(smbCd > 0)) ui.smbTxt.textContent = String(extraCount("smb"));
+    if (ui.cloakTxt) ui.cloakTxt.textContent = isPlayerCpuCloaked() ? "ACTIF" : formatSlotStock(extraCount("cloak"));
+    if (ui.smbTxt && !(smbCd > 0)) ui.smbTxt.textContent = formatSlotStock(extraCount("smb"));
   } catch {}
   if (syncDock) syncActionDockState();
   try { window.__SYNC_PHONE_ACTION_GOLD__?.(); } catch {}
@@ -60470,14 +60481,14 @@ updateConfigButtons();
   // IEM : pas de % qui remonte, la progression est montrée par le voile
   // circulaire du dock (voir syncActionDockState). Ici on affiche le temps
   // restant pendant la recharge, "PRET" une fois disponible.
-  setHudText(ui.pulsePct, pulseCd > 0 ? `${pulseCd.toFixed(1)}s` : String(extraCount("iem")));
+  setHudText(ui.pulsePct, pulseCd > 0 ? `${pulseCd.toFixed(1)}s` : formatSlotStock(extraCount("iem")));
 
   if (ui.pulsePrice) {
     setHudText(ui.pulsePrice, "");
   }
 
   // ISH : même affichage que l'IEM (temps restant / PRET + prix).
-  setHudText(ui.ishPct, ishCd > 0 ? `${ishCd.toFixed(1)}s` : String(extraCount("ish")));
+  setHudText(ui.ishPct, ishCd > 0 ? `${ishCd.toFixed(1)}s` : formatSlotStock(extraCount("ish")));
 
   if (ui.ishPrice) {
     setHudText(ui.ishPrice, "");

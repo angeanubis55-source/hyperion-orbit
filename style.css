@@ -1319,7 +1319,7 @@ body.phoneModeOn #settingsWindow .phoneOnlySettingsBtn { display:block; }
 #fpsOverlay {
   position:fixed;
   text-align:right;
-  top:7px;
+  top:1px;
   right:10px;
   z-index:120;
   color:rgba(205,220,235,.72);

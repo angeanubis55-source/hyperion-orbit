@@ -4,6 +4,7 @@ import { battlepassObjectives, normalizeBattlepassState } from "../QUEST/BATTLEP
 import { ITEM_RARITIES } from "../SRC/DATA/ITEM_RARITIES.js";
 import { activeSeasonalEvent, halloweenCountdown, isHalloweenEventActive } from "../NPC/NPC_HALLOWEEN.js";
 import { escapeHtml } from "./UI_DOM.js";
+import { formatInteger } from "../SRC/CORE/NUMBER_FORMAT.js";
 import { refreshTdmWindow } from "./UI_TDM.js";
 import { isWindowShown } from "../SRC/CORE/BACKGROUND_REFRESH.js";
 
@@ -56,7 +57,7 @@ export function initBattlepassUI() {
 
   function renderHead(user, st) {
     const ownedKeys = Math.max(0, Math.floor(Number(user?.inventory?.resources?.battlepass_key) || 0));
-    if (keys) keys.textContent = `Clés : ${ownedKeys}`;
+    if (keys) keys.textContent = `Clés : ${formatInteger(ownedKeys)}`;
     const done = st.claimed.length;
     if (status) status.textContent = `${done}/${battlepassObjectives().length} récompenses récupérées`;
   }
