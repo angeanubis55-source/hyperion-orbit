@@ -158,9 +158,7 @@ try {
   results.phases.push({ label: 'pirate sector 5-2', requests: requests.length });
   requests.length = 0;
   await page.evaluate(async () => { await window.__SWITCH_MAP__('1-1'); });
-  // Les anim.json des modules sont libérés en quittant une base (relus
-  // depuis le cache HTTP) ; les images, elles, doivent être réutilisées.
-  assert.equal(requests.some(p => /^\/ASSETS\/(BASES\/)?(MMO|EIC|VRU|PIRATES)\//.test(p) && !p.endsWith('/anim.json')), false, 'Visited bases must be reused : ' + JSON.stringify(requests.filter(p => /^\/ASSETS\/(BASES\/)?(MMO|EIC|VRU|PIRATES)\//.test(p)).slice(0, 12)));
+  assert.equal(requests.some(p => /^\/ASSETS\/(BASES\/)?(MMO|EIC|VRU|PIRATES)\//.test(p)), false, 'Visited bases must be reused : ' + JSON.stringify(requests.filter(p => /^\/ASSETS\/(BASES\/)?(MMO|EIC|VRU|PIRATES)\//.test(p)).slice(0, 12)));
   assert.deepEqual(errors, []);
   results.errors = errors;
   results.missingOptionalSprites = [...missingOptionalSprites];

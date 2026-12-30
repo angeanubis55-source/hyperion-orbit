@@ -160,7 +160,7 @@ import { MINE_TYPES, MINE_EFFECTS, getMineType, MINE_PLACE_COOLDOWN_MS } from ".
 import { EXTRA_TYPES, extraStock } from "../DATA/EXTRAS.js";
 import { BOOTY_KEY_TYPES, bootyKeyForBox, bootyKeyStock, bootyBoxActiveToday } from "../DATA/BOOTY.js";
 import { TECH_TYPES, techStock } from "../DATA/TECHS.js";
-import { homebaseModuleSources, baseRepairCost } from "../DATA/HOMEBASE_MODULES.js";
+import { baseRepairCost } from "../DATA/HOMEBASE_MODULES.js";
 import { STATION_CORE_HP, STATION_EMPTY_BASE, STATION_HUB, STATION_DESTROYED_SPOT, STATION_INSTALL_CD_SEC, STATION_MODULE_HP, STATION_MODULE_SPRITES, STATION_PRELOAD_SRCS, STATION_RING_COLORS, STATION_DEFLECT_RATE, STATION_DEFLECT_COST, STATION_WEAPON_STATS } from "../DATA/BATTLESTATION.js";
 import { STATION_CENTERS } from "../DATA/STATION_CENTERS.js";
 import { ensureStationSync, isSharedStation, pumpStationNet, resetSharedStation } from "./STATION_NET.js";
@@ -51265,12 +51265,10 @@ function preloadSafeModuleSprites(sectorRules, world) {
   if (sectorRules?.mode !== "zone" || typeof sectorRules.getZoneSafeModules !== "function") return [];
   const safe = sectorRules.getZoneSafeModules(world);
   const sources = new Set();
-  const jsonJobs = [];
   for (const module of safe?.modules || []) {
-    // Modules officiels : image fixe + atlas de lumières + anim.json.
+    // Modules officiels : une image fixe chacun.
     if (module.src) {
-      for (const src of homebaseModuleSources(module)) sources.add(src);
-      if (module.anim) jsonJobs.push(loadHomebaseAnim(module.anim.dir));
+      sources.add(module.src);
       continue;
     }
     const sprite = SAFE_MODULE_SPR[module.spr];
@@ -51280,7 +51278,7 @@ function preloadSafeModuleSprites(sectorRules, world) {
     const sprite = SAFE_MODULE_SPR[beacon.spr] || SAFE_MODULE_SPR.BEACON_MMO;
     if (sprite?.src) sources.add(sprite.src);
   }
-  return [...[...sources].map(src => loadImage(src, { priority: true })), ...jsonJobs];
+  return [...sources].map(src => loadImage(src, { priority: true }));
 }
 
 // Base de Combat : précharge hub + modules (+ frames d'animation lasers).
@@ -52788,145 +52786,28 @@ function drawZonePortals(ox, oy) {
   ctx.globalAlpha = 1;
 }
 
-// ============================================================
-// Modules officiels de base : image fixe (zones animées vidées) + lumières
-// découpées en morceaux dans des atlas (voir SRC/DATA/HOMEBASE_MODULES.js).
-// ============================================================
-const HOMEBASE_ANIM_DATA = new Map(); // dir -> données anim.json (ou promesse en cours)
-
-function loadHomebaseAnim(dir) {
-  const known = HOMEBASE_ANIM_DATA.get(dir);
-  if (known) return known instanceof Promise ? known : Promise.resolve(known);
-  const job = fetch(`${dir}anim.json`)
-    .then(res => (res.ok ? res.json() : null))
-    .catch(() => null)
-    .then(data => {
-      if (data && Array.isArray(data.frames) && data.frames.length) HOMEBASE_ANIM_DATA.set(dir, data);
-      else HOMEBASE_ANIM_DATA.delete(dir);
-      return data;
-    });
-  HOMEBASE_ANIM_DATA.set(dir, job);
-  return job;
-}
-
-// Quitter une base : ses images (fixes + atlas) et données sont libérées.
+// Quitter une base : ses images sont libérées.
 let homebaseImagesInUse = new Set();
 function releaseUnusedHomebaseImages(safe) {
   const next = new Set();
   for (const module of safe?.modules || []) {
-    if (module?.src) for (const src of homebaseModuleSources(module)) next.add(src);
+    if (module?.src) next.add(module.src);
   }
   for (const src of homebaseImagesInUse) {
     if (next.has(src)) continue;
     try { releaseImage(src); } catch {}
-    const m = /^(.*\/)base\.webp$/.exec(src);
-    if (m) HOMEBASE_ANIM_DATA.delete(m[1]);
   }
   homebaseImagesInUse = next;
 }
 
-// Dessine un module (x, y = coin haut-gauche à l'écran). Module animé : rien
-// tant que tout n'est pas chargé (sinon trous à la place des lumières).
+// Dessine un module (x, y = coin haut-gauche à l'écran) : une seule image fixe.
 function drawSafeModuleSprite(m, x, y) {
   const src = m?.src || SAFE_MODULE_SPR[m?.spr]?.src;
   if (!src) return false;
   const img = getCachedImage(src);
   if (!isImgReady(img)) return false;
-  const anim = m.anim;
-  let data = null;
-  let atlases = null;
-  if (anim) {
-    data = HOMEBASE_ANIM_DATA.get(anim.dir);
-    if (!data) { loadHomebaseAnim(anim.dir); return false; }
-    if (data instanceof Promise) return false;
-    atlases = [];
-    for (let i = 0; i < anim.atlases; i++) {
-      const atlas = getCachedImage(`${anim.dir}atlas${i}.webp`);
-      if (!isImgReady(atlas)) return false;
-      atlases.push(atlas);
-    }
-  }
-  // Image fixe intacte dans le fichier (compression propre jusqu'aux bords
-  // des lumières) : les zones animées sont vidées ici, au pixel près.
-  const baseImg = data ? homebaseClearedBase(m, img, data) : img;
-  ctx.drawImage(baseImg, x, y, m.w, m.h);
-  if (data) {
-    const fps = Math.max(1, Number(data.fps) || 12);
-    // Aller-retour (1 → n → 1 → n…) : pas de saut brutal de la dernière
-    // image à la première. Période 2n-2 : les extrémités ne sont pas doublées.
-    const n = data.frames.length;
-    const period = Math.max(1, 2 * n - 2);
-    const tick = Math.floor(performance.now() / 1000 * fps) % period;
-    const frameIndex = tick < n ? tick : period - tick;
-    const comp = homebaseAnimComposite(m, baseImg, data, atlases, frameIndex);
-    if (comp) ctx.drawImage(comp.canvas, x + comp.bx, y + comp.by, comp.bw, comp.bh);
-  }
+  ctx.drawImage(img, x, y, m.w, m.h);
   return true;
-}
-
-// Copie de l'image fixe avec les zones animées vidées (une fois par module).
-function homebaseClearedBase(m, img, data) {
-  const known = m._baseClear;
-  if (known && known.img === img && known.data === data) return known.canvas;
-  const nw = Number(img.naturalWidth || img.width) || Number(m.w) || 1;
-  const nh = Number(img.naturalHeight || img.height) || Number(m.h) || 1;
-  const canvas = document.createElement("canvas");
-  canvas.width = nw;
-  canvas.height = nh;
-  const c2 = canvas.getContext("2d");
-  if (!c2) return img;
-  c2.drawImage(img, 0, 0);
-  const sx = nw / (Number(m.w) || nw), sy = nh / (Number(m.h) || nh);
-  for (const z of data.zones || []) c2.clearRect(z[0] * sx, z[1] * sy, z[2] * sx, z[3] * sy);
-  m._baseClear = { canvas, img, data };
-  return canvas;
-}
-
-// Lumières d'un module assemblées hors écran, au pixel près : les tuiles
-// voisines se touchent exactement. Dessinées une par une à l'écran, leurs
-// bords tombaient entre deux pixels (caméra en sous-pixel, zoom du jeu) et
-// laissaient voir la zone vidée de l'image fixe : des traits entre les
-// lignes de lumière. Le bloc reprend l'image fixe sous les tuiles, donc son
-// propre bord ne se voit pas. Recalculé seulement au changement d'image.
-function homebaseAnimComposite(m, img, data, atlases, frameIndex) {
-  const zones = data.zones;
-  if (!data._bbox) {
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (const zone of zones) {
-      x0 = Math.min(x0, zone[0]); y0 = Math.min(y0, zone[1]);
-      x1 = Math.max(x1, zone[0] + zone[2]); y1 = Math.max(y1, zone[1] + zone[3]);
-    }
-    data._bbox = Number.isFinite(x0) ? { bx: Math.floor(x0), by: Math.floor(y0), bw: Math.ceil(x1 - Math.floor(x0)), bh: Math.ceil(y1 - Math.floor(y0)) } : null;
-  }
-  const box = data._bbox;
-  if (!box || !(box.bw > 0) || !(box.bh > 0)) return null;
-  let comp = m._animComp;
-  if (!comp || comp.data !== data || comp.canvas.width !== box.bw || comp.canvas.height !== box.bh) {
-    const canvas = document.createElement("canvas");
-    canvas.width = box.bw;
-    canvas.height = box.bh;
-    const c2 = canvas.getContext("2d");
-    if (!c2) return null;
-    c2.imageSmoothingEnabled = false;
-    comp = m._animComp = { canvas, c2, data, ...box, frame: -1, img: null };
-  }
-  if (comp.frame === frameIndex && comp.img === img) return comp;
-  const c2 = comp.c2;
-  const sx = (img.naturalWidth || img.width || m.w) / (Number(m.w) || 1);
-  const sy = (img.naturalHeight || img.height || m.h) / (Number(m.h) || 1);
-  c2.clearRect(0, 0, comp.bw, comp.bh);
-  c2.drawImage(img, comp.bx * sx, comp.by * sy, comp.bw * sx, comp.bh * sy, 0, 0, comp.bw, comp.bh);
-  const frame = data.frames[frameIndex];
-  for (let z = 0; z < zones.length; z++) {
-    const cell = data.cells[frame[z]];
-    const atlas = cell && atlases[cell[0]];
-    if (!atlas) continue;
-    const zone = zones[z];
-    c2.drawImage(atlas, cell[1], cell[2], zone[2], zone[3], zone[0] - comp.bx, zone[1] - comp.by, zone[2], zone[3]);
-  }
-  comp.frame = frameIndex;
-  comp.img = img;
-  return comp;
 }
 
 function drawSafeModules(ox, oy) {
