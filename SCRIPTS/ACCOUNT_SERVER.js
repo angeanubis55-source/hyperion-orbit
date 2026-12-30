@@ -50,6 +50,7 @@ import { adventClaimableDays, adventParisDate, adventReward, adventToday } from 
 import { SKYLAB_INSTANT_TRANSPORT_COST, SKYLAB_MAX_ROBOTS, SKYLAB_RESOURCE_IDS, SKYLAB_ROBOT_CREDIT_COST, SKYLAB_ROBOT_LIFETIME_MS, SKYLAB_TRANSPORT_COOLDOWN_SEC, canStartSkylabUpgrade, getSkylabModuleDef, isCollectorModule, normalizeSkylabState, skylabRobotCount, skylabStorageCap, tickSkylabState } from "../SRC/DATA/SKYLAB.js";
 import { deployBuiltGalaxyGate, ETERNAL_INFINITE_MODE, GALAXY_GATE_DEFINITIONS, GALAXY_GATE_EVENT_REWARD_MULTIPLIER, isGalaxyGateRewardEventActive, normalizeGalaxyGateState, palladiumExchangeForEnergy, setGalaxyGateMultiplierArmed, spinGalaxyGate } from "../SRC/CORE/GALAXY_GATES.js";
 import { authLink, emailServiceReady, emailTemplate, sendAccountEmail } from "./EMAIL_SERVICE.js";
+import { clientIp } from "./CLIENT_IP.js";
 
 const DB_DIR = resolve(process.env.ORBIT_DATA_DIR || resolve(process.cwd(), "SERVER_DATA"));
 const DB_PATH = join(DB_DIR, "orbit.db");
@@ -5366,7 +5367,7 @@ export function handleAccountApi(req, res) {
   let pathname = "";
   try { pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname); } catch {}
   if (!pathname.startsWith("/api/")) return false;
-  const ip = req.socket?.remoteAddress || "local";
+  const ip = clientIp(req);
   const knownModules = /^([^:]{1,128}):(\d{1,15})$/.exec(String(req.headers?.["x-orbit-modules"] || ""));
   if (knownModules) res._orbitModules = { id: knownModules[1], rev: Number(knownModules[2]) };
   if (pathname === "/api/ping" && req.method === "GET") {

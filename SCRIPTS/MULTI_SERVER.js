@@ -1,5 +1,6 @@
 // En premier : capture la console (journal serveur du panneau admin).
 import { netSalvoPlan } from "../SRC/CORE/NET_SALVO.js";
+import { clientIp } from "./CLIENT_IP.js";
 import { readServerLog } from "./SERVER_LOG.js";
 import { ETERNAL_INFINITE_MODE } from "../SRC/CORE/GALAXY_GATES.js";
 import { FIREWORK_TYPES, FIREWORK_FUSE_MS, FIREWORK_EXPLOSION_SPEED } from "../SRC/DATA/FIREWORKS.js";
@@ -989,7 +990,7 @@ function getActiveBan(id, pseudo) {
   return found;
 }
 function adminAuthed(request) {
-  const ip = String(request.socket?.remoteAddress || "unknown");
+  const ip = clientIp(request);
   const now = Date.now();
   const failure = adminFailures.get(ip);
   if (failure && now < failure.reset && failure.count >= 10) return false;

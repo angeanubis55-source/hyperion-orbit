@@ -1318,6 +1318,7 @@ body.phoneModeOn #settingsWindow .phoneOnlySettingsBtn { display:block; }
 }
 #fpsOverlay {
   position:fixed;
+  text-align:right;
   top:7px;
   right:10px;
   z-index:120;
@@ -1331,6 +1332,10 @@ body.phoneModeOn #settingsWindow .phoneOnlySettingsBtn { display:block; }
 }
 #fpsOverlay .versionTxt {
   color:#ffd166;
+}
+/* Ping et FPS sur leur propre ligne, sous le nom du jeu. */
+#fpsOverlay .fpsStats {
+  margin-top:3px;
 }
 #fpsOverlay .fpsSep {
   color:rgba(205,220,235,.45);

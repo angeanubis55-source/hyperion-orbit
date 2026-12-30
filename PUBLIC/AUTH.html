@@ -14,6 +14,15 @@
       if (location.pathname === "/register" && !q.has("verify") && !q.has("reset")) {
         document.documentElement.classList.add("routeJoin");
       }
+      // Autre langue que le français : page révélée une fois traduite
+      // (I18N.js retire la classe), au pire après 4 s.
+      try {
+        var lang = localStorage.getItem("orbit_lang");
+        if (lang && lang !== "fr") {
+          document.documentElement.classList.add("i18nWait");
+          setTimeout(function () { document.documentElement.classList.remove("i18nWait"); }, 4000);
+        }
+      } catch (e) {}
     })();
   </script>
 
@@ -71,6 +80,56 @@
       animation: pageFade .7s ease .05s both;
     }
     @keyframes pageFade{ from{ opacity:0; } to{ opacity:1; } }
+    html.i18nWait .shell{ animation:none; opacity:0; }
+
+    /* Langue, en haut à gauche : liste construite par I18N.js (#optLang),
+       même style que les menus déroulants du jeu (style.css n'est pas chargé ici). */
+    .authLang{ position:fixed; z-index:5; top:12px; left:12px; width:180px; }
+    .authLang select{ display:none; }
+    .langCombo .tdmShipBtn{
+      width: 100%;
+      height: 30px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 0 8px;
+      border: 1px solid rgba(124,240,255,.30);
+      border-radius: 7px;
+      outline: 0;
+      color: #effcff;
+      background: #051521;
+      font: 900 12px/1 system-ui;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .langCombo .tdmShipBtn:focus{ border-color:#69e9ff; }
+    .langPopup{
+      padding: 4px;
+      overflow-y: auto;
+      border: 1px solid rgba(124,240,255,.38);
+      border-radius: 8px;
+      background: #051521;
+      box-shadow: 0 8px 24px rgba(0,0,0,.5);
+    }
+    .langPopup[hidden]{ display:none; }
+    .langPopup .tdmShipOpt{
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      color: #effcff;
+      font: 800 12px/1.5 ui-sans-serif, system-ui;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .langPopup .tdmShipOpt:hover{ background:rgba(0,217,255,.15); }
+    .langPopup .tdmShipOpt.selected{ background:rgba(0,217,255,.25); color:#fff; }
+    .langPopup::-webkit-scrollbar{ width:8px; }
+    .langPopup::-webkit-scrollbar-track{ background:rgba(255,255,255,.05); border-radius:10px; }
+    .langPopup::-webkit-scrollbar-thumb{ background:rgba(0,217,255,.3); border-radius:10px; }
 
     /* Logo en haut de page, taille réservée (pas de saut au chargement). */
     .brand{
@@ -375,6 +434,8 @@
     html.routeJoin #formLogin{ display:none !important; }
     html.routeJoin #formJoin{ display:flex !important; }
 
+    /* Écran étroit : le logo passe sous le menu des langues. */
+    @media (max-width: 800px){ .shell{ padding-top: 50px; } }
     @media (max-width: 480px){
       /* Toujours une seule ligne : le texte rétrécit sur petit écran. */
       .msg{ font-size: clamp(8px, 2.3vw, 12px); overflow: hidden; text-overflow: ellipsis; }
@@ -387,6 +448,7 @@
 
 <body>
   <div class="space"></div>
+  <div class="authLang"><select id="optLang"></select></div>
 
   <main class="shell">
     <img class="brand" src="/ASSETS/UI/LOGO.png" width="1774" height="887" alt="Hyperion Orbit" draggable="false" fetchpriority="high" />

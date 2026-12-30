@@ -250,7 +250,7 @@ function hookNativeText() {
 }
 
 // ------------------------------------------------------------
-// Sélecteur de langue (Paramètres > Général > Langue)
+// Sélecteur de langue (Paramètres > Général > Langue, et page de connexion)
 // ------------------------------------------------------------
 // Un <select> natif ne peut pas afficher d'image : le <select> reste (caché)
 // pour la valeur, et une petite liste maison affiche les drapeaux.
@@ -335,6 +335,8 @@ function boot() {
   try { document.documentElement.lang = LANG; } catch {}
   wireLanguageSelect();
   if (DICT) startDomTranslator();
+  // Page de connexion : masquée jusqu'ici pour ne pas montrer le français.
+  document.documentElement.classList.remove("i18nWait");
 }
 
 if (typeof window !== "undefined" && typeof document !== "undefined") {
