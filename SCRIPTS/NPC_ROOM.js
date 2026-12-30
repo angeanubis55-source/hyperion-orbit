@@ -20,6 +20,7 @@ import { createSpatialPairIndex } from "../SRC/CORE/SPATIAL_INDEX.js";
 import { DDOL_ACCURACY_PENALTY } from "./DISRUPTOR_RULES.js";
 import { NPC_DIRECT_SPEED_FACTOR, computeNpcKiteMove } from "../NPC/NPC_AI.js";
 import { WINTER_CONVOY_ID, winterConvoySpawnPoint } from "../SRC/CORE/WINTER_CONVOY.js";
+import { isPortalOpen } from "../SRC/CORE/PORTAL_AVAILABILITY.js";
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, Number(v)));
 // Barrage Seeker Rocket (Strokelight) : auto-destruction silencieuse si
@@ -264,10 +265,13 @@ export class ZoneNpcSim {
           for (const portal of spawns.getZonePortals(world) || []) {
             if (!portal || portal.hidden === true) continue;
             const destination = String(portal.toMap || "").trim().toLowerCase();
-            // Les portails de Galaxy Gates ne fournissent jamais de zone sure.
-            if (["alpha", "beta", "gamma", "eternal", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened"].includes(destination)) continue;
+            // Les portails de Galaxy Gates (GG d'hiver et Hades comprises) ne
+            // fournissent jamais de zone sure : même liste que le jeu
+            // (portalProvidesSafety). Sinon les JPC se réparent au centre des
+            // X-3, sur le portail d'hiver, même quand il est fermé.
+            if (["alpha", "beta", "gamma", "eternal", "delta", "epsilon", "zeta", "kappa", "lambda", "omicron", "kronos", "awakened", "winter", "hades"].includes(destination)) continue;
             // Rayon 500 : parité solo (450 + SAFE_ZONE_MARGIN côté client).
-            safe.push({ x: Number(portal.x) || 0, y: Number(portal.y) || 0, r: 500, kind: "portal" });
+            safe.push({ x: Number(portal.x) || 0, y: Number(portal.y) || 0, r: 500, kind: "portal", portal });
           }
         }
       } catch {}
@@ -311,7 +315,8 @@ export class ZoneNpcSim {
         role: c?.event === "halloween" ? String(c?.role || "normal") : null,
       }));
       const sim = new ZoneNpcSim(id, world, camps, savedUniverse);
-      sim.safe = safe;
+      sim.safeAll = safe;
+      sim.refreshSafe();
       // Murs de la map (zones grises) : les spawnArea (Invoke BL) les évitent.
       try {
         sim.walls = typeof spawns?.getZoneWalls === "function" ? spawns.getZoneWalls(world) || [] : [];
@@ -392,6 +397,25 @@ export class ZoneNpcSim {
       entry.botSeq = entry.seq;
     }
     entry.botBy.add(String(pid));
+  }
+
+  // Refuges du moment : seuls les portails ouverts (donc visibles) comptent.
+  // Un portail qui se ferme ne protège plus, et les JPC posés dessus ou en
+  // route vers lui repartent aussitôt (réparation finie ailleurs, sinon farm).
+  refreshSafe(nowMs = Date.now()) {
+    if (!this.safeAll) return;
+    const gone = [], open = [];
+    for (const z of this.safeAll) (!z.portal || isPortalOpen(z.portal, nowMs) ? open : gone).push(z);
+    const closed = gone.filter((z) => (this.safe || []).includes(z));
+    this.safe = open;
+    if (!closed.length) return;
+    for (const e of this.entries.values()) {
+      if (e?.jpc !== true || e.jpcSafeX == null) continue;
+      if (!closed.some((z) => Math.hypot(e.jpcSafeX - z.x, e.jpcSafeY - z.y) <= z.r)) continue;
+      e.jpcSafeX = null; e.jpcSafeY = null;
+      e.jpcMode = e.jpcMulling ? "farm" : "flee";
+      e.jpcMulling = false; e.jpcMullUntil = 0;
+    }
   }
 
   inSafe(x, y) {
@@ -2936,6 +2960,11 @@ drainPlayerHits() {
   tick(dtSec = 0.1) {
     const nowMs = Date.now();
     const dt = Math.max(0.01, Math.min(0.5, Number(dtSec) || 0.1));
+    // Portails temporaires : refuges ajoutés / retirés en direct (1 fois/s).
+    if (nowMs - (Number(this.safeSyncAt) || 0) >= 1000) {
+      this.safeSyncAt = nowMs;
+      try { this.refreshSafe(nowMs); } catch {}
+    }
     // Event Halloween en direct : apparition / disparition sans restart.
     try { this.syncHalloween(nowMs); } catch {}
     // Rotation horaire des JPC : le nombre change toutes les heures, sans

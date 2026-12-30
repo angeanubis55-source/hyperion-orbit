@@ -4952,7 +4952,7 @@ body.phoneModeOn #settingsWindow .phoneOnlySettingsBtn { display:block; }
   align-items:center;
   gap:6px;
 }
-#groupWindow .groupCard .groupControlRow:not(:has(button:not([style*="display: none"]))) {
+#groupWindow .groupCard .groupControlRow.noControls {
   display:none;
 }
 #groupWindow .groupInviteRow input {
@@ -9605,7 +9605,9 @@ body #ammoBar .actionPaletteToggle.active {
   border-color: rgba(255, 255, 255, .45);
   background: rgba(255, 255, 255, .16);
 }
-#ammoBar.compactAmmoBar .actionSlot:has(> :is(.ammoBtn, .rocketQuickAction, .launcherAutoBtn):not([style*="display: none"])):not(.dragTarget) {
+/* slotFilled : posée par syncActionDockState. Jamais de :has(…[style]) ici :
+   chaque voile de recharge (--cd) ferait recalculer toute la page. */
+#ammoBar.compactAmmoBar .actionSlot.slotFilled:not(.dragTarget) {
   border-color: transparent;
   background: transparent;
 }

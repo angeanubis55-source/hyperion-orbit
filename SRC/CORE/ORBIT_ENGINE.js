@@ -204,6 +204,7 @@ import { resetJpcState, resetJpcFill, tickJpcSystem, ensureJpcTypes, findJpcPrey
 import { JPC_LASER, jpcVolleyParts } from "../../NPC/JPC_BEHAVIOR.js";
 import { getNpcSpriteFrame, getNpcSpriteBrightness } from "../../NPC/NPC_RENDERER.js";
 import { NPC_SALVO_STEP, npcSalvoPoints, npcSalvoStageCount, npcShotFrameSrc } from "../../NPC/NPC_SALVO.js";
+import { isPortalOpen } from "./PORTAL_AVAILABILITY.js";
 import { nekroTipsAt, drawNekroCharge, drawNekroOrb } from "../../NPC/NPC_NEKRO_SHOT.js";
 import { pushBounded } from "./BOUNDED_COLLECTION.js";
 import { createRadiationSystem } from "./RADIATION_SYSTEM.js";
@@ -24251,6 +24252,9 @@ function getInteractivePortals() {
 }
 
 function isZonePortalAvailable(ptl) {
+  // Portail fermé pour tout le monde (GG d'hiver hors classement, portail
+  // temporaire terminé) : même règle que les refuges des JPC côté serveur.
+  if (ptl && ptl.hidden !== true && !isPortalOpen(ptl)) return false;
   // GG Hades : portails de fin de phase (gauche continuer / droite base),
   // seulement entre deux phases.
   // Dès que SOI-MÊME on a passé le portail de gauche, on voit « l'autre
@@ -24275,8 +24279,6 @@ function isZonePortalAvailable(ptl) {
     } catch {}
   }
   const gateId = String(ptl?.toMap || "").toLowerCase();
-  // ✅ GG d'hiver : portail central des X-3, visible pendant les classements Winter seulement.
-  if (gateId === "winter") return isWinterGateActive();
   // ✅ Gate Eternal : visible sur la map mère uniquement si posée via CPU (pas de stock).
   if (ETERNAL_INFINITE_MODE && gateId === "eternal") {
     // Appelé par portail et par frame : pas de relecture complète du compte.
@@ -28131,7 +28133,12 @@ function rocketSlotText(rocketId) {
   return left > 0 ? formatSlotCd(left) : formatRocketCount(rocketCount(id));
 }
 function setSlotText(el, txt) {
-  if (el && el.textContent !== txt) el.textContent = txt;
+  if (!el || el.textContent === txt) return;
+  // Texte déjà présent : on change sa valeur sans remplacer le nœud (sinon
+  // le navigateur réévalue les règles :empty / :has, très cher par image).
+  const node = el.firstChild;
+  if (txt && node && node === el.lastChild && node.nodeType === 3) node.nodeValue = txt;
+  else el.textContent = txt;
 }
 
 // Dernier état des carrés AUTO affiché : le refresh ne les retouche que si
@@ -28336,7 +28343,8 @@ function isTextOnlyMutation(records) {
 function ensureActionDockCache() {
   const bar = document.getElementById("ammoBar");
   if (!bar) return null;
-  const fresh = { bar, ammo: [], formations: [], skills: [], rockets: [], launchers: [], mines: [], emotes: [], abilities: [], petmodes: [], techmodes: [] };
+  const fresh = { bar, ammo: [], formations: [], skills: [], rockets: [], launchers: [], mines: [], emotes: [], abilities: [], petmodes: [], techmodes: [],
+    slots: [...bar.querySelectorAll(".actionSlot")], palette: bar.querySelector(".actionPalette") };
   for (const button of bar.querySelectorAll("[data-ammo]")) {
     fresh.ammo.push({ button, ammo: button.dataset.ammo, small: button.querySelector("small") });
   }
@@ -28353,7 +28361,8 @@ function ensureActionDockCache() {
     fresh.mines.push({ button });
   }
   for (const button of bar.querySelectorAll("[data-action-id^='emote:'], [data-action-id^='spray:']")) {
-    fresh.emotes.push({ button, kind: button.dataset.actionId.startsWith("spray:") ? "spray" : "emote" });
+    fresh.emotes.push({ button, kind: button.dataset.actionId.startsWith("spray:") ? "spray" : "emote",
+      small: button.querySelector("small.fireworkCount"), inPalette: !!button.closest(".actionPalette") });
   }
   for (const button of bar.querySelectorAll("[data-skill]")) {
     fresh.skills.push({ button, skill: button.dataset.skill, small: button.querySelectorAll("small") });
@@ -28601,17 +28610,32 @@ function syncActionDockState() {
   }
 
   // Emotes / sprays : une recharge par famille, secondes restantes affichées.
-  for (const { button, kind } of actionDockCache.emotes || []) {
-    const left = emoteCooldownLeft(kind);
-    const cooling = left > 0;
-    const max = (kind === "spray" ? SPRAY_COOLDOWN_MS : EMOTE_COOLDOWN_MS) / 1000;
-    setSlotText(button.querySelector("small.fireworkCount"), cooling ? formatSlotCd(left) : "");
-    applyDockField(button, "cdVeil", cooling, (v) => button.classList.toggle("cdVeil", v));
-    applyDockField(button, "cdProgress", (cooling ? clamp(left / max, 0, 1) : 0).toFixed(3),
-      (v) => button.style.setProperty("--cd", v));
-    if (cooling) {
-      const edge = dockCdEdge(button);
-      if (edge) applyDockField(button, "cdEdge", edge, (v) => button.style.setProperty("--cd-edge", v));
+  // Une trentaine de boutons à la fois : palette fermée ignorée, voile avancé
+  // 8 fois par seconde au plus et bordures lues une seule fois, AVANT toute écriture
+  // (lire entre deux écritures recalculait les styles à chaque bouton).
+  if (actionDockCache.emotes?.length) {
+    const family = {};
+    for (const kind of ["emote", "spray"]) {
+      const left = emoteCooldownLeft(kind);
+      const max = (kind === "spray" ? SPRAY_COOLDOWN_MS : EMOTE_COOLDOWN_MS) / 1000;
+      const step = Math.max(0.125, max / 120);
+      family[kind] = {
+        cooling: left > 0, text: left > 0 ? formatSlotCd(left) : "",
+        progress: (left > 0 ? clamp(Math.ceil(left / step) * step / max, 0, 1) : 0).toFixed(3),
+      };
+    }
+    const paletteClosed = actionDockCache.palette?.hidden === true;
+    const shown = actionDockCache.emotes.filter((entry) => !(entry.inPalette && paletteClosed));
+    for (const entry of shown) {
+      if (entry.edge || !family[entry.kind].cooling) continue;
+      try { entry.edge = getComputedStyle(entry.button).borderColor; } catch {}
+    }
+    for (const { button, kind, small, edge } of shown) {
+      const { cooling, text, progress } = family[kind];
+      setSlotText(small, text);
+      applyDockField(button, "cdVeil", cooling, (v) => button.classList.toggle("cdVeil", v));
+      applyDockField(button, "cdProgress", progress, (v) => button.style.setProperty("--cd", v));
+      if (cooling && edge) applyDockField(button, "cdEdge", edge, (v) => button.style.setProperty("--cd-edge", v));
     }
   }
 
@@ -28942,6 +28966,15 @@ function syncActionDockState() {
         paintTechDock(button);
       }
     } catch {}
+  }
+  // Case occupée par un bouton visible : cadre de la case effacé (style.css).
+  for (const slot of actionDockCache?.slots || []) {
+    let filled = false;
+    for (const el of slot.children) {
+      if (el.style.display !== "none" && (el.classList.contains("ammoBtn")
+        || el.classList.contains("rocketQuickAction") || el.classList.contains("launcherAutoBtn"))) { filled = true; break; }
+    }
+    applyDockField(slot, "filled", filled, (v) => slot.classList.toggle("slotFilled", v));
   }
   // Téléphone : même voile de recharge sur les boutons ronds (même rythme).
   try { window.__SYNC_PHONE_ACTION_CD__?.(); } catch {}
@@ -37347,7 +37380,7 @@ const emoteImages = new Map();
 let emoteDrawFrame = 0;         // joueurs distants réellement dessinés à cette image
 function emoteImage(type) {
   let image = emoteImages.get(type.image);
-  if (!image) { image = new Image(); image.src = type.image; emoteImages.set(type.image, image); }
+  if (!image) { image = new Image(); image.src = type.image; image.decode?.().catch(() => {}); emoteImages.set(type.image, image); }
   return image;
 }
 function isMyNetId(id) {

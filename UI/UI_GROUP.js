@@ -51,6 +51,7 @@ export function initGroupUI() {
       if (autoAcceptRow) autoAcceptRow.style.display = "";
       actions?.classList.remove("groupLeaderMode", "groupMemberMode");
       for (const button of [leave, lock, rally, danger, kickBtn]) if (button) button.style.display = "none";
+      leave?.closest(".groupControlRow")?.classList.add("noControls");
       return;
     }
     const leader = String(group.leader), leaderMode = myId() === leader, chief = group.members.find(member => String(member.id) === leader);
@@ -73,6 +74,7 @@ export function initGroupUI() {
       return `<div class="groupRow groupMember${kickMode && kickTarget ? " kickSelectable" : ""}"${kickTarget}><div class="groupMemberHead"><span class="groupName">${escapeHtml(member.pseudo || "Pilote")}${String(member.id) === leader ? CROWN_SVG : ""}</span><span class="groupMap" title="${escapeHtml(member.map || "")}">${escapeHtml(mapLabel)}</span></div><div class="groupCombatBars"><div class="groupVitals groupPlayerVitals"><span class="groupShipName">${escapeHtml(shipTypeName(member.shipId))}</span><i title="${hpTitle}"><b class="hp" style="width:${hp}%"></b></i><i title="${shTitle}"><b class="sh" style="width:${sh}%"></b></i></div>${targetBars}</div></div>`;
     }).join("");
     if (leave) leave.style.display = "";
+    leave?.closest(".groupControlRow")?.classList.remove("noControls");
     if (lock) { const label = group.invitesLocked ? "Déverrouiller les invitations" : "Verrouiller les invitations"; lock.style.display = leaderMode ? "" : "none"; lock.innerHTML = group.invitesLocked ? LOCK_CLOSED_SVG : LOCK_OPEN_SVG; lock.title = label; lock.setAttribute("aria-label", label); }
     if (rally) rally.style.display = leaderMode ? "" : "none";
     if (danger) danger.style.display = leaderMode ? "" : "none";

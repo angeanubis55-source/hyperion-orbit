@@ -101,3 +101,29 @@ test("simulation : la base prime sur le portail, null hors zone", () => {
   assert.equal(zone.safeKindAt(200, 0), "base");
   assert.equal(zone.safeKindAt(9000, 9000), null);
 });
+
+test("X-3 : le portail de la GG d'hiver n'est jamais un refuge (centre de la map)", async () => {
+  for (const map of ["1-3", "2-3", "3-3"]) {
+    const sim = await ZoneNpcSim.create(map);
+    assert.equal(sim.safeKindAt(5500, 3500), null, map);
+    assert.ok(sim.safe.some((z) => z.kind === "portal"), `${map} garde ses portails normaux`);
+  }
+});
+
+test("portail temporaire : fermé, plus de refuge ; les JPC posés dessus repartent", async () => {
+  const sim = await ZoneNpcSim.create("1-2");
+  const zone = sim.safeAll.find((z) => z.kind === "portal");
+  const now = Date.now();
+  const bot = (uid, extra) => { const e = { uid, jpc: true, hp: 1, x: zone.x, y: zone.y, jpcSafeX: zone.x, jpcSafeY: zone.y, jpcMode: "repair", ...extra }; sim.entries.set(uid, e); return e; };
+  const hurt = bot("t1"), healed = bot("t2", { jpcMulling: true });
+  const other = bot("t3", { jpcSafeX: zone.x + 5000 });
+  zone.portal = { ...zone.portal, openUntil: now + 1000 };
+  sim.refreshSafe(now);
+  assert.equal(sim.safeKindAt(zone.x, zone.y), "portal");
+  assert.equal(hurt.jpcMode, "repair");
+  sim.refreshSafe(now + 2000);
+  assert.equal(sim.safeKindAt(zone.x, zone.y), null);
+  assert.deepEqual([hurt.jpcMode, hurt.jpcSafeX], ["flee", null]);
+  assert.deepEqual([healed.jpcMode, healed.jpcSafeX], ["farm", null]);
+  assert.equal(other.jpcMode, "repair");
+});
