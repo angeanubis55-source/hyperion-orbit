@@ -279,14 +279,9 @@ import {
   abandonQuest,
   canAcceptQuest,
   claimQuest,
-  createForgeQuest,
-  FORGE_MAX_AMOUNT,
   findQuestDefinition,
-  forgePreview,
-  getForgeBlock,
   getQuestObjectives,
   isQuestComplete,
-  mergeForgeState,
   normalizeQuestState,
   recordQuestProgress,
 } from "../../QUEST/QUEST_TYPES.js";
@@ -13562,13 +13557,9 @@ function botStartSession() {
   Bot.deaths = 0;
 }
 
-// Dernier instant où le bot était allumé (mis à jour à l'allumage ET à
-// l'extinction) : un combat commencé avant reste marqué « fait au bot ».
-let botActiveSeenAt = 0;
 function botSetActive(on) {
   const wasActive = Bot.active;
   Bot.active = !!on;
-  if (wasActive || Bot.active) botActiveSeenAt = Date.now();
   Bot.fleeCloakUsed = false;
   Bot.grabT0 = 0;
   Bot.profileKey = null;
@@ -22652,8 +22643,7 @@ function mergeQuestProgress(localState, persistedState) {
   }
   for (const questId of completed) delete active[questId];
   for (const questId of Object.keys(abandoned)) delete active[questId];
-  const forge = mergeForgeState(local.forge, persisted.forge);
-  return normalizeQuestState({ active, completed: [...completed], abandoned, forge });
+  return normalizeQuestState({ active, completed: [...completed], abandoned });
 }
 
 function preserveLivePetVitals(previous, next) {
@@ -22788,13 +22778,8 @@ function renderQuestWindow() {
   {
     const persisted = normalizeQuestState(getCurrentUserFull()?.quests);
     if (persisted) {
-      // Contrat fabriqué : le plus récent gagne, une fin bat "actif".
-      questState.forge = mergeForgeState(questState.forge, persisted.forge);
-      const forgeId = questState.forge.status === "active" ? `forge_${questState.forge.seq}` : null;
-      for (const id of Object.keys(questState.active)) if (id.startsWith("forge_") && id !== forgeId) delete questState.active[id];
       for (const [id, prog] of Object.entries(persisted.active)) {
         if (questState.completed.includes(id)) continue;
-        if (id.startsWith("forge_") && id !== forgeId) continue;
         const mem = questState.active[id];
         if (!mem) {
           if (Object.keys(questState.active).length < MAX_ACTIVE_QUESTS) questState.active[id] = { ...prog };
@@ -22933,8 +22918,6 @@ let questTerminalFilter = "open";
 // Terminal : filtre par carte ("" = toutes) et tri de la liste.
 let questTerminalMap = "";
 let questTerminalSort = "level";
-// Fabricateur : brouillon du contrat en cours de composition.
-let questForgeDraft = { type: "npc_Streuner", amount: 50, map: "", conds: [], title: "", titleIdx: Math.floor(Math.random() * 8) };
 // Ligne sélectionnée dépliée (re-clic = repliée).
 let questTerminalExpanded = true;
 let questNpcLocations = {};
@@ -22955,9 +22938,6 @@ function renderQuestTerminal() {
   const previousId = selectedQuestOfferId;
   const rowsScroll = document.getElementById("questTerminalRows")?.scrollTop || 0;
   const detailScroll = ui.questOfferDetail.querySelector(".qtDetailScroll")?.scrollTop || 0;
-  // Fabricateur : cocher une contrainte ou changer la quantité redessine tout.
-  const forgeScrolls = [".qfPanel", ".qfMain", ".qfSummary"].map((selector) =>
-    [selector, ui.questOfferList.querySelector(selector)?.scrollTop || 0]);
   const view = buildQuestTerminalView({
     questState,
     selectedId: selectedQuestOfferId,
@@ -22972,9 +22952,6 @@ function renderQuestTerminal() {
     translate: i18nText,
     playerSector: pilotSector,
     expanded: questTerminalExpanded,
-    forgeDraft: questForgeDraft,
-    forgeIssues: forgeCreationIssues(questForgeDraft),
-    playerCredits: Math.max(0, Math.floor(Number(player.credits) || 0)),
     now: Date.now(),
   });
   selectedQuestOfferId = view.selectedQuestId;
@@ -22982,10 +22959,6 @@ function renderQuestTerminal() {
   ui.questOfferDetail.innerHTML = view.detailHtml;
   const rows = document.getElementById("questTerminalRows");
   if (rows) rows.scrollTop = rowsScroll;
-  for (const [selector, top] of forgeScrolls) {
-    const el = top ? ui.questOfferList.querySelector(selector) : null;
-    if (el) el.scrollTop = top;
-  }
   const detail = ui.questOfferDetail.querySelector(".qtDetailScroll");
   if (detail && previousId === selectedQuestOfferId) detail.scrollTop = detailScroll;
 }
@@ -23067,56 +23040,6 @@ ui.questOfferList?.addEventListener("click", event => {
 // Toutes les listes déroulantes du jeu (fenêtres, onglets, popups, lignes
 // recréées) : même habillage (UI_SELECT_COMBO, qui émet "change").
 watchSelects(document.body);
-function handleQuestForgeField(event) {
-  const field = event.target.closest("[data-forge-field]");
-  if (!field) return false;
-  {
-    const key = field.dataset.forgeField;
-    const value = field.value;
-    if (key === "type") {
-      questForgeDraft.type = String(value);
-      questForgeDraft.map = "";
-    } else if (key === "amount") {
-      // Chiffres uniquement ; le champ n'est pas re-rendu pendant la frappe.
-      const digits = String(value).replace(/\D/g, "");
-      if (digits !== value) field.value = digits;
-      questForgeDraft.amount = Math.max(0, Math.floor(Number(digits) || 0));
-    } else if (key === "map" || key === "title") {
-      questForgeDraft[key] = String(value);
-    } else return false;
-    if (field.tagName === "SELECT" || event.type === "change") renderQuestTerminal();
-    else refreshQuestForgePreview();
-    return true;
-  }
-}
-// Pendant la frappe : seul l'aperçu (récompenses, coût) est reconstruit,
-// le champ garde son focus et son curseur. Le rendu complet a lieu au blur.
-function refreshQuestForgePreview() {
-  const current = ui.questOfferList?.querySelector(".qfSummary");
-  if (!current) { renderQuestTerminal(); return; }
-  const view = buildQuestTerminalView({
-    questState,
-    selectedId: selectedQuestOfferId,
-    hasAccess: hasQuestTerminalAccess(),
-    collectables: COLLECTABLE_DEFS,
-    npcTypes: NPC_TYPES,
-    npcLocations: questNpcLocations,
-    searchQuery: questTerminalSearch,
-    filter: questTerminalFilter,
-    mapFilter: questTerminalMap,
-    sort: questTerminalSort,
-    translate: i18nText,
-    expanded: questTerminalExpanded,
-    forgeDraft: questForgeDraft,
-    forgeIssues: forgeCreationIssues(questForgeDraft),
-    playerCredits: Math.max(0, Math.floor(Number(player.credits) || 0)),
-    now: Date.now(),
-  });
-  const tpl = document.createElement("template");
-  tpl.innerHTML = view.listHtml;
-  const next = tpl.content.querySelector(".qfSummary");
-  if (next) current.replaceWith(next);
-}
 ui.questOfferList?.addEventListener("change", event => {
   // Filtre carte / tri : la liste repart du haut.
   const mapSelect = event.target.closest?.("[data-quest-map]");
@@ -23130,10 +23053,8 @@ ui.questOfferList?.addEventListener("change", event => {
     if (rows) rows.scrollTop = 0;
     return;
   }
-  if (event.target.tagName === "SELECT" || event.target.matches?.('[data-forge-field="amount"]')) handleQuestForgeField(event);
 });
 ui.questOfferList?.addEventListener("input", event => {
-  if (event.target.tagName !== "SELECT" && handleQuestForgeField(event)) return;
   const search = event.target.closest("[data-quest-search]");
   if (!search) return;
   questTerminalSearch = String(search.value || "");
@@ -23151,39 +23072,6 @@ ui.questOfferList?.addEventListener("input", event => {
 // Boutons de la ligne dépliée (mission requise, Fermer, Accepter).
 // Renvoie true si le clic a été traité.
 function handleQuestTerminalAction(event) {
-  const cond = event.target.closest("[data-forge-cond]");
-  if (cond) {
-    const id = cond.dataset.forgeCond;
-    const conds = new Set(questForgeDraft.conds);
-    if (conds.has(id)) conds.delete(id);
-    else {
-      conds.add(id);
-    }
-    questForgeDraft.conds = [...conds];
-    renderQuestTerminal();
-    return true;
-  }
-  // Quantité : boutons − / + (pas de 10) et raccourcis 50 / 100 / 250…
-  const amountBtn = event.target.closest("[data-forge-step], [data-forge-amount]");
-  if (amountBtn) {
-    const current = Math.max(1, Math.floor(Number(questForgeDraft.amount) || 1));
-    const next = amountBtn.dataset.forgeAmount != null
-      ? Number(amountBtn.dataset.forgeAmount)
-      : current + Number(amountBtn.dataset.forgeStep || 0);
-    questForgeDraft.amount = Math.max(1, Math.min(FORGE_MAX_AMOUNT, Math.floor(next) || 1));
-    renderQuestTerminal();
-    return true;
-  }
-  if (event.target.closest("[data-forge-reroll]")) {
-    questForgeDraft.title = "";
-    questForgeDraft.titleIdx = (Number(questForgeDraft.titleIdx) || 0) + 1 + Math.floor(Math.random() * 6);
-    renderQuestTerminal();
-    return true;
-  }
-  if (event.target.closest("[data-forge-create]")) {
-    createQuestFromForge();
-    return true;
-  }
   // Mission requise : on l'ouvre dans son onglet, recherche effacée.
   const prerequisite = event.target.closest("[data-quest-prereq]");
   if (prerequisite) {
@@ -23217,43 +23105,6 @@ function handleQuestTerminalAction(event) {
   return true;
 }
 
-// Fabricateur : un contrat à la fois, 24 h entre deux créations.
-// Coût = frais de dossier, débités tout de suite.
-function createQuestFromForge() {
-  if (!hasQuestTerminalAccess()) {
-    showToast("Rapproche-toi du bâtiment de quêtes", 1.5);
-    return;
-  }
-  const now = Date.now();
-  const block = getForgeBlock(questState, now);
-  if (block) {
-    showToast(block === "full" ? "Carnet de missions plein" : block === "active" ? "Termine d'abord ton contrat en cours" : "Fabricateur en recharge", 1.6);
-    return;
-  }
-  const preview = forgePreview(questForgeDraft);
-  if (!preview) return;
-  const issue = forgeCreationIssues(preview.spec)[0];
-  if (issue) {
-    showToast(issue, 2);
-    return;
-  }
-  if (player.credits < preview.cost) {
-    showToast("Pas assez de crédits", 1.4);
-    return;
-  }
-  const quest = createForgeQuest(questState, preview.spec, now, { config: forgeLoadout().config });
-  if (!quest) return;
-  player.credits -= preview.cost;
-  try { noteNetPurchase(preview.cost); } catch {}
-  selectedQuestId = quest.id;
-  questForgeDraft = { ...questForgeDraft, title: "", titleIdx: Math.floor(Math.random() * 8) };
-  markProgressDirty();
-  saveProgressNow();
-  showToast("Contrat créé", 1.4);
-  renderQuestWindow();
-  renderQuestTerminal();
-}
-
 // Les kills mettent l'état à jour immédiatement ; les panneaux fermés
 // sont reconstruits une seule fois à leur prochaine ouverture.
 function refreshPendingQuestViews() {
@@ -23268,60 +23119,19 @@ for (const node of [ui.questWindow, ui.questOfferWindow]) {
   });
 }
 
-// Contrat fabriqué : les contraintes sont vérifiées à chaque kill
-// (questChallengeContext / questChallengeMet). Un NPC tué sans les respecter
-// ne compte pas ; le contrat n'est jamais annulé.
-function forgeLoadout() {
-  let config = 1;
-  let lasers = 0;
-  try {
-    const hangar = getActiveHangarFromUser(account.user || getCurrentUserFull());
-    config = Number(hangar?.activeConfig) === 2 ? 2 : 1;
-    const fit = hangar?.fits?.[String(config)] || hangar?.fit || {};
-    lasers = (fit.lasers || []).filter(Boolean).length;
-  } catch {}
-  let grouped = false;
-  try { grouped = !!getNetGroup(); } catch {}
-  return { config, lasers, grouped };
-}
-// Contraintes déjà enfreintes au moment de créer le contrat.
-function forgeCreationIssues(spec) {
-  const conds = Array.isArray(spec?.conds) ? spec.conds : [];
-  if (!conds.length) return [];
-  const lo = forgeLoadout();
-  const issues = [];
-  if (conds.includes("onelaser") && lo.lasers > 1) issues.push("Contrainte « 1 laser équipé » : ne garde qu'un seul laser sur ta config.");
-  if (conds.includes("solo") && lo.grouped) issues.push("Contrainte « En solo » : quitte ton groupe d'abord.");
-  return issues;
-}
-
 // Défis de quête : suivi du combat sur une cible, du premier tir au kill
 // (position, coque, munitions utilisées).
 function noteQuestChallengeShot(target, ammoKey) {
   if (!target) return;
   let fight = target._questFight;
   if (!fight) {
-    fight = target._questFight = { x: player.x, y: player.y, hp: Number(player.hp) || 0, ammo: new Set(), moved: false, hullLost: false, t: Date.now(), bot: false };
+    fight = target._questFight = { x: player.x, y: player.y, hp: Number(player.hp) || 0, ammo: new Set(), moved: false, hullLost: false, t: Date.now() };
   }
-  // Contrat fabriqué : NPC commencé ou touché ne serait-ce qu'une fois bot
-  // allumé = marqué « fait au bot » jusqu'au kill.
-  if (Bot.active) fight.bot = true;
   fight.ammo.add(String(ammoKey || "x1"));
   if (!fight.moved && Math.hypot(player.x - fight.x, player.y - fight.y) > QUEST_STAY_RADIUS) fight.moved = true;
   if (!fight.hullLost && (Number(player.hp) || 0) < fight.hp - 1) fight.hullLost = true;
 }
-// Défis / contrats fabriqués : la cible a été touchée par une source
-// interdite par certaines contraintes (le kill ne comptera pas).
-function noteQuestTargetHit(target, kind) {
-  if (!target || typeof target !== "object") return;
-  const hits = target._questHits || (target._questHits = {});
-  hits[kind] = true;
-}
 const QUEST_STAY_RADIUS = 40;
-// Dernier changement de config (1 <-> 2), pour la règle « Une seule config ».
-let questConfigSwitchAt = 0;
-window.addEventListener("orbit:config-switched", () => { questConfigSwitchAt = Date.now(); });
-
 function questChallengeContext(e, ownsKill = true) {
   const fight = e?._questFight || null;
   let config = 1;
@@ -23347,14 +23157,6 @@ function questChallengeContext(e, ownsKill = true) {
     ammo: fight ? [...fight.ammo] : null,
     stayed: !!fight && !fight.moved && Math.hypot(player.x - fight.x, player.y - fight.y) <= QUEST_STAY_RADIUS,
     hullIntact: !!fight && !fight.hullLost && (Number(player.hp) || 0) >= fight.hp - 1,
-    // Règle « Une seule config » : config changée entre le premier tir et le kill.
-    configSwitched: !!fight && questConfigSwitchAt >= Number(fight.t || 0),
-    rocketHit: e?._questHits?.rocket === true,
-    launcherHit: e?._questHits?.launcher === true,
-    raygunHit: e?._questHits?.raygun === true,
-    kamikazeHit: e?._questHits?.kamikaze === true,
-    // Bot allumé au kill, pendant un tir, ou à un moment du combat.
-    bot: Bot.active === true || fight?.bot === true || (!!fight && botActiveSeenAt >= Number(fight.t || 0)),
   };
 }
 
@@ -23382,8 +23184,6 @@ function advanceQuestProgress(kind, type, amount = 1, context = null) {
   const advanced = recordQuestProgress(questState, kind, type, amount, {
     map: String(context?.map ?? window.__CURRENT_MAP_ID__ ?? "").toLowerCase(),
     challenge: context?.challenge || null,
-    // Contrat fabriqué : un NPC fait au bot (même en partie) ne rapporte pas sa part.
-    bot: Bot.active === true || context?.challenge?.bot === true,
   });
   // Passe de combat Halloween : mêmes événements, paliers séparés.
   // AVANT le return anticipé : le passe compte même sans quête active.
@@ -23517,11 +23317,9 @@ function claimQuestReward(questId) {
   if (quest?.periodic) return claimPeriodicQuestReward(quest);
   const reward = claimQuest(questState, questId);
   if (!reward || !quest) return false;
-  // Booster QR-01 : récompenses de quêtes doublées (la mise d'un contrat
-  // fabriqué est rendue telle quelle, jamais doublée).
+  // Booster QR-01 : récompenses de quêtes doublées.
   const questMult = playerBoosterMults().quest;
-  const stakeBack = Math.max(0, Math.floor(Number(reward.forgeStake) || 0));
-  const creditsGained = Math.max(0, Math.floor(Number(reward.credits || 0) * questMult)) + stakeBack;
+  const creditsGained = Math.max(0, Math.floor(Number(reward.credits || 0) * questMult));
   player.credits += creditsGained;
   // Mode multi : sinon les gains sont perdus sur 409 (canon serveur).
   try { noteNetCreditGain(creditsGained); } catch {}
@@ -32537,8 +32335,6 @@ function detonatePetKamikaze() {
     const out = damageEnemy(e, dmg * fall, 0, { chance: 0, mult: 1 }, { ability: "pet_kamikaze", fixedDamage: true });
     if (out?.total > 0) {
       hit++;
-      // Contrainte « Sans kamikaze » : cette cible ne comptera pas.
-      noteQuestTargetHit(e, "kamikaze");
       try { notePetPlayerDamage(e); } catch {}
       addFloatText(
         Number(e.x) + (Math.random() - 0.5) * 60,
@@ -40488,8 +40284,6 @@ function raygunOnLaserShot(t) {
     : RAYGUN_DAMAGE;
   const rayDmg = Math.round(baseDmg * (1 - RAYGUN_VARIANCE + Math.random() * 2 * RAYGUN_VARIANCE));
   try { out = damageEnemy(t, rayDmg, undefined, { chance: 0, mult: 1 }, { ability: RAYGUN_ABILITY, fixedDamage: true }); } catch {}
-  // Contrainte « Sans canon à particules » : cette cible ne comptera pas.
-  if (out && (out.total || 0) > 0) noteQuestTargetHit(t, "raygun");
   if (out && (out.total || 0) > 0) { try { queueVolleyFloat(t, out, volleySeq++, 1); } catch {} }
   // Aurum : la cible touchée brûle le temps de l'effet (dégâts réels côté
   // tireur). Déjà en feu : aurumStart ne fait rien.
@@ -43777,7 +43571,6 @@ function tryFireRocket(opts = {}) {
 
   // Tir réel : toute attaque casse le camouflage ultime.
   breakPoliceCloak();
-  noteQuestTargetHit(t, "rocket");
   spawnRocketProjectile(rocket, t, { volleyId: volleySeq++, volleySize: 1 });
   return true;
 }
@@ -44007,7 +43800,6 @@ function tryFireSalvo(opts = {}) {
 
   // Salve réelle : toute attaque casse le camouflage ultime.
   breakPoliceCloak();
-  noteQuestTargetHit(t, "launcher");
   const volleyId = volleySeq++;
   const volleyMiss = Math.random() < Math.max(0, PLAYER_SHOTS.missChance - ((Number(player.rocketHitBonusPct || 0) + playerPilotMults().rocketHit) / 100)) * playerMissMult();
   for (let i = 0; i < n; i++) {

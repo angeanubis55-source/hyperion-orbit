@@ -4,17 +4,7 @@ import {
   MAX_ACTIVE_QUESTS,
   QUEST_DEFINITIONS,
   canAcceptQuest,
-  FORGE_CONDITIONS,
-  FORGE_MAX_AMOUNT,
   findQuestDefinition,
-  forgeGeneratedTitle,
-  forgePreview,
-  getForgeCondition,
-  getForgeHistoryQuests,
-  isForgeQuestDone,
-  forgeTargetName,
-  getForgeBlock,
-  getForgeQuest,
   getQuestPrerequisiteIds,
   getQuestObjectives,
   getQuestRequiredLevel,
@@ -75,28 +65,17 @@ function questLaserLabel(id) {
   return String(id || "Laser").replace(/^laser_?/i, "Laser ").replace(/[_-]+/g, " ").trim() || "Laser";
 }
 
-// Contrat fabriqué fait (en partie) au bot : montant prévu barré (même trait
-// rouge que les Galaxy Gates), montant recalculé en dessous.
-function struckAmount(before, after) {
-  if (before === after) return formatInteger(after);
-  return `<span class="qRewardStack"><s class="ggRewardOld">${formatInteger(before)}</s><span class="qRewardNew">${formatInteger(after)}</span></span>`;
-}
-
 function rewardRows(quest) {
   const r = quest.reward || {};
   const rows = [];
-  const full = quest.fullReward ? { ...quest, reward: quest.fullReward } : null;
   const amountOf = (value) => Math.max(0, Math.floor(Number(value) || 0));
   // Montants à 0 : on n'affiche rien (ex : quêtes BL sans crédits).
   const credits = amountOf(r.credits);
-  const fullCredits = full ? amountOf(full.reward.credits) : credits;
-  if (fullCredits > 0) rows.push(["Crédits", struckAmount(fullCredits, credits)]);
+  if (credits > 0) rows.push(["Crédits", formatInteger(credits)]);
   const exp = amountOf(getQuestExperienceReward(quest));
-  const fullExp = full ? amountOf(getQuestExperienceReward(full)) : exp;
-  if (fullExp > 0) rows.push(["Expérience", struckAmount(fullExp, exp)]);
+  if (exp > 0) rows.push(["Expérience", formatInteger(exp)]);
   const honor = amountOf(getQuestHonorReward(quest));
-  const fullHonor = full ? amountOf(getQuestHonorReward(full)) : honor;
-  if (fullHonor > 0) rows.push(["Honneur", struckAmount(fullHonor, honor)]);
+  if (honor > 0) rows.push(["Honneur", formatInteger(honor)]);
   for (const [type, amount] of Object.entries(r.ammo || {})) {
     if (!(Number(amount) > 0)) continue;
     rows.push([`Munitions ${QUEST_AMMO_LABELS[type] || String(type).toUpperCase()}`, formatInteger(amount)]);
@@ -111,8 +90,6 @@ function rewardRows(quest) {
   }
   const galaxyEnergy = Math.max(0, Math.floor(Number(r.galaxyEnergy) || 0));
   if (galaxyEnergy > 0) rows.push(["Énergies Galaxy Gate", formatInteger(galaxyEnergy)]);
-  const stakeBack = Math.max(0, Math.floor(Number(r.forgeStake) || 0));
-  if (stakeBack > 0) rows.push(["Mise rendue", formatInteger(stakeBack)]);
   // Objets du catalogue (quêtes journalières / hebdomadaires).
   for (const entry of Array.isArray(r.items) ? r.items : []) {
     const qty = Math.max(1, Math.floor(Number(entry?.quantity) || 1));
@@ -162,9 +139,6 @@ const CHALLENGE_SHIP_NAMES = { phoenix_bleu: "Phoenix Bleu", liberator: "Liberat
 const CHALLENGE_LASER_NAMES = { laser_lf1: "LF-1" };
 function questChallengeTokens(objective) {
   const cond = objective?.cond;
-  if (Array.isArray(objective?.forgeRules) && objective.forgeRules.length) {
-    return objective.forgeRules.map((id) => getForgeCondition(id)?.label).filter(Boolean);
-  }
   if (!cond) return [];
   const tokens = [];
   if (cond.solo) tokens.push("En solo");
@@ -251,16 +225,6 @@ export function questObjectiveImage(objective, collectables, npcTypes) {
   return `${source.path}${Number(source.firstNumber ?? 1)}${source.ext || ".png"}`;
 }
 
-// Contrat fabriqué fait (en partie) au bot : nombre de NPC concernés et
-// récompense recalculée (chaque NPC au bot retire sa part).
-function forgeBotNotice(quest, cls) {
-  const bot = Math.max(0, Math.floor(Number(quest?.botKills) || 0));
-  if (!quest?.forged || !bot) return "";
-  const total = Math.max(0, Math.floor(Number(getQuestObjectives(quest)[0]?.amount) || 0));
-  return `<div class="${cls}" role="note"><b>Contrat affecté par le bot</b>`
-    + `<span>${formatInteger(bot)} NPC sur ${formatInteger(total)} tués avec le bot : leur part de la récompense est retirée.</span></div>`;
-}
-
 // Fenêtre Missions (journal) : version compacte. Objectifs terminés
 // repliés en une ligne, récompense résumée sur une ligne (clic = détail),
 // bouton Annuler collé à droite de la ligne Récompense.
@@ -286,18 +250,16 @@ export function buildQuestCard(quest, questState, context = {}) {
     : "";
   const visibleRows = rows.filter(row => !canFold || showDone || !row.done).map(row => row.html).join("");
   const rewards = rewardRows(quest);
-  const openReward = showReward || (quest.forged && Number(quest.botKills) > 0);
   const rewardToggle = rewards.length
-    ? `<button type="button" class="qcToggle qcRewardToggle" data-quest-toggle="reward" aria-expanded="${openReward ? "true" : "false"}"><span class="qoffSection">Récompense</span>${qcChevron(openReward)}</button>`
+    ? `<button type="button" class="qcToggle qcRewardToggle" data-quest-toggle="reward" aria-expanded="${showReward ? "true" : "false"}"><span class="qoffSection">Récompense</span>${qcChevron(showReward)}</button>`
     : "";
   const abandonBtn = `<button type="button" class="questAction questCancel qcAbandon" data-quest-action="abandon" data-quest-id="${quest.id}" title="Abandonner la mission">Annuler la mission</button>`;
   const rewardHtml = `<div class="qcRewardRow">${rewardToggle}${abandonBtn}</div>`
-    + (rewards.length && openReward ? `<div class="qoffBox">${rewards.map(([label, value]) => `<div class="qoffReward"><span>${label}</span><b>${value}</b></div>`).join("")}</div>` : "");
+    + (rewards.length && showReward ? `<div class="qoffBox">${rewards.map(([label, value]) => `<div class="qoffReward"><span>${label}</span><b>${value}</b></div>`).join("")}</div>` : "");
 
   return `<article class="questCard questCompact">
     <h2 class="qoffTitle qcQuestName">${quest.title}</h2>
     <div class="qoffBox">${foldHtml}${visibleRows}</div>
-    ${forgeBotNotice(quest, "qcBotNotice")}
     ${rewardHtml}
   </article>`;
 }
@@ -330,14 +292,12 @@ const QUEST_TERMINAL_TABS = [
   // seulement dans leur onglet (et « En cours » une fois acceptées).
   ["daily", "Journalières", "Jour"],
   ["weekly", "Hebdomadaires", "Semaine"],
-  ["forge", "Fabricateur", "Fabric."],
 ];
 const QUEST_STATUS_LABELS = { open: "Disponible", active: "En cours", locked: "Verrouillée", done: "Terminée" };
 
 // Onglet du terminal où se trouve une mission (done / active / locked / open).
 export function getQuestTerminalStatus(questState, questId) {
   if (questState.completed.includes(questId)) return "done";
-  if (String(questId).startsWith("forge_") && isForgeQuestDone(questState, questId)) return "done";
   if (questState.active[questId] != null) return "active";
   const quest = findQuestDefinition(questId, questState);
   return quest && getQuestPrerequisiteIds(quest).some((id) => !questState.completed.includes(id)) ? "locked" : "open";
@@ -350,114 +310,6 @@ function questProgressRatio(quest, progress = {}) {
   const sum = objectives.reduce((total, objective) =>
     total + Math.min(1, Number(progress[objective.id] || 0) / Math.max(1, Number(objective.amount) || 1)), 0);
   return sum / objectives.length;
-}
-
-// Onglet Fabricateur : formulaire à gauche, aperçu du contrat à droite.
-// Contrat en cours : sa ligne du tableau + le délai avant le suivant.
-const SVG_DICE = svgIcon(`<rect x="2.5" y="2.5" width="11" height="11" rx="2.2"/><circle cx="5.6" cy="5.6" r=".9" fill="currentColor"/><circle cx="10.4" cy="10.4" r=".9" fill="currentColor"/><circle cx="8" cy="8" r=".9" fill="currentColor"/>`, 14);
-function forgeDelay(ms) {
-  const minutes = Math.max(1, Math.ceil(ms / 60000));
-  return { h: Math.floor(minutes / 60), m: minutes % 60 };
-}
-function forgeMult(value) {
-  return `×${(Math.round(value * 100) / 100).toFixed(2).replace(".", ",")}`;
-}
-function forgePct(value) {
-  return `+${Math.round(value * 100)} %`;
-}
-const FORGE_AMOUNT_PRESETS = [50, 100, 250, 500, 1000];
-// Même DA que la fenêtre Aide (wikiCard / wikiCardTitle / wikiTable / wikiNote).
-function buildForgePanel({ questState, draft, npcLocations, npcTypes, collectables, hasAccess, playerCredits, now, forged, row, forgeIssues = [] }) {
-  const forge = questState.forge || {};
-  const cooldown = Math.max(0, Number(forge.cooldownUntil || 0) - now);
-  const delay = forgeDelay(cooldown);
-  const delayText = `Prochain contrat possible dans ${delay.h} h ${String(delay.m).padStart(2, "0")} min`;
-
-  if (forged) {
-    return `<div class="qtTable qfActive">`
-      + `<div class="qtHeadRow" aria-hidden="true"><span></span><span>Contrat en cours</span><span>Objectifs</span><span>Crédits</span><span>Expérience</span><span></span></div>`
-      + `<div class="qtRows" id="questTerminalRows" role="list">${row(forged)}</div>`
-      + `</div>`
-      + `<p class="qfInfo"><span>Un seul contrat fabriqué à la fois.</span> ${cooldown > 0 ? `<span>${delayText}</span>` : ""}</p>`;
-  }
-
-  const types = Object.keys(npcLocations || {})
-    .filter((type) => type.startsWith("npc_") && forgePreview({ type, amount: 1 }))
-    .map((type) => [type, forgePreview({ type, amount: 1 }).reward.credits])
-    .sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0]))
-    .map(([type]) => type);
-  const spec = { ...(draft || {}), title: "" };
-  if (!types.includes(spec.type)) spec.type = types.includes("npc_Streuner") ? "npc_Streuner" : (types[0] || spec.type || "npc_Streuner");
-  const maps = (npcLocations?.[spec.type] || []).map(String).filter((map) => map && !/^gate\s/i.test(map));
-  if (spec.map && !maps.some((map) => map.toLowerCase() === String(spec.map).toLowerCase())) spec.map = "";
-  const preview = forgePreview(spec);
-  if (!preview) return `<div class="qtEmpty">Fabricateur indisponible.</div>`;
-  const amount = preview.spec.amount;
-
-  const block = getForgeBlock(questState, now);
-  const broke = playerCredits < preview.cost;
-  const reason = !hasAccess ? "Rapproche-toi du bâtiment de quêtes pour créer un contrat."
-    : block === "cooldown" ? delayText
-    : block === "full" ? `Carnet plein : termine ou abandonne une mission (${MAX_ACTIVE_QUESTS} maximum).`
-    : forgeIssues.length ? forgeIssues[0]
-    : broke ? "Pas assez de crédits."
-    : "";
-  const canCreate = !reason;
-  const perKill = Math.floor(preview.reward.credits / Math.max(1, amount));
-  const typeOptions = types.length ? types : [spec.type];
-
-  // Avertissement bot (voir forgeBotReward), au-dessus du formulaire.
-  const botWarning = `<div class="qfBotWarning" role="alert">`
-    + `<svg class="qfBotWarningIcon" viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M12 2.6 22.6 21H1.4Z" fill="#ff3b3b" stroke="#ffd2d2" stroke-width="1.2" stroke-linejoin="round"></path><rect x="11" y="8.6" width="2" height="6.6" rx="1" fill="#fff"></rect><circle cx="12" cy="17.8" r="1.2" fill="#fff"></circle></svg>`
-    + `<div class="qfBotWarningText"><b>Attention : bot et contrats fabriqués</b><span>Un NPC du contrat est compté « fait au bot » si le bot a été allumé ne serait-ce qu'une fois pendant le combat contre lui. Chaque NPC fait au bot retire sa part de la récompense.</span><span>Contrat fait entièrement au bot : aucune récompense, et les frais de création ne sont pas remboursés.</span></div></div>`;
-  const objectiveCard = `<section class="wikiCard qfCard"><div class="wikiCardTitle">Objectif</div>`
-    + `<div class="qfFields">`
-    + `<label class="wikiField qfField"><span>Cible</span><select data-forge-field="type" aria-label="Cible">${typeOptions.map((type) => `<option value="${escapeAttr(type)}"${type === spec.type ? " selected" : ""}>${forgeTargetName(type)}</option>`).join("")}</select></label>`
-    + `<label class="wikiField qfField"><span>Carte</span><select data-forge-field="map" aria-label="Carte"><option value="">Toutes les cartes</option>${maps.map((map) => `<option value="${escapeAttr(map)}"${String(spec.map).toLowerCase() === map.toLowerCase() ? " selected" : ""}>${map}</option>`).join("")}</select></label>`
-    + `<div class="wikiField qfField qfWide"><span>Quantité</span><div class="qfAmount">`
-    + `<span class="qfStepper"><button type="button" data-forge-step="-10" aria-label="Moins 10">−</button><input type="text" inputmode="numeric" maxlength="4" value="${amount}" data-forge-field="amount" aria-label="Quantité"><button type="button" data-forge-step="10" aria-label="Plus 10">+</button></span>`
-    + `<span class="qfPresets">${FORGE_AMOUNT_PRESETS.map((n) => `<button type="button" class="qfPreset${n === amount ? " active" : ""}" data-forge-amount="${n}">${formatInteger(n)}</button>`).join("")}</span>`
-    + `</div></div></div>`
-    + `</section>`;
-
-  const condRows = FORGE_CONDITIONS.map((cond) => {
-    const on = preview.spec.conds.includes(cond.id);
-    return `<tr class="qfCondRow${on ? " active" : ""}" data-forge-cond="${cond.id}" role="checkbox" aria-checked="${on}" tabindex="0">`
-      + `<td class="qfCheckCell"><span class="qfCheck" aria-hidden="true"></span></td>`
-      + `<td><b>${cond.label}</b></td>`
-      + `<td class="qfRule">${cond.rule}</td>`
-      + `<td class="qfBonus">${forgePct(cond.bonus)}</td></tr>`;
-  }).join("");
-  const condCard = `<section class="wikiCard qfCard">`
-    + `<div class="qfCardHead"><div class="wikiCardTitle">Contraintes de défi</div><span class="qfTotal">Bonus total <b>${forgePct(preview.bonus)}</b></span></div>`
-    + `<div class="wikiTableWrap"><table class="wikiTable qfTable"><thead><tr><th></th><th>Contrainte</th><th>Le NPC ne compte pas si…</th><th>Bonus</th></tr></thead><tbody>${condRows}</tbody></table></div>`
-    + `<p class="wikiNote">Facultatif. Les bonus s'additionnent, sans plafond. Le contrat n'est jamais annulé : un NPC tué sans respecter une contrainte ne compte simplement pas.</p>`
-    + `</section>`;
-
-  const quest = { id: "forge_preview", title: preview.title, objectives: [preview.objective], reward: preview.reward };
-  const objective = preview.objective;
-  const rows = rewardRows(quest);
-  const tr = (label, value, cls = "") => `<tr${cls ? ` class="${cls}"` : ""}><td>${label}</td><td>${value}</td></tr>`;
-  const summary = `<aside class="wikiCard qfSummary">`
-    + `<div class="wikiCardTitle">Aperçu du contrat</div>`
-    + `<h3 class="qfTitle">${preview.title}</h3>`
-    + `<div class="qfObjective"><span class="qtObjIcon">${spriteImg(questObjectiveSprite(objective, collectables, npcTypes), questObjectiveImage(objective, collectables, npcTypes), OBJECTIVE_ICON_TARGET)}</span>`
-    + `<span class="qfObjBody"><b>${apercuObjectiveLabel(objective)}</b><small>${objectiveWhere(objective, npcLocations, collectables)}</small></span></div>`
-    + `<table class="wikiTable qfSumTable"><thead><tr><th colspan="2">Récompenses</th></tr></thead><tbody>`
-    + rows.map(([label, value]) => tr(label, value, label === "Crédits" ? "qfGoldRow" : "")).join("")
-    + `</tbody></table>`
-    + `<table class="wikiTable qfSumTable"><thead><tr><th colspan="2">Calcul</th></tr></thead><tbody>`
-    + tr("Récompense de base", formatInteger(preview.base.credits))
-    + tr("Bonus contraintes", `${forgePct(preview.bonus)} (${forgeMult(preview.mult)})`, "qfGoldRow")
-    + tr("Soit par NPC", `≈ ${formatInteger(perKill)}`)
-    + tr("Frais de dossier", formatInteger(preview.fee))
-    + `</tbody></table>`
-    + `<p class="wikiNote">Frais : 20 % des crédits gagnés (minimum 5 000), payés à la création et non remboursés.</p>`
-    + `<div class="qfSumFoot">${reason ? `<p class="qfReason">${reason}</p>` : `<p class="wikiNote">Un seul contrat à la fois, puis 24 h d'attente avant le suivant (même en cas d'abandon ou d'échec).</p>`}`
-    + `<button type="button" class="qtAction qfCreate" data-forge-create="1"${canCreate ? "" : " disabled"}>Créer le contrat</button></div>`
-    + `</aside>`;
-
-  return `<div class="qfPanel"><div class="qfMain">${botWarning}${objectiveCard}${condCard}</div>${summary}</div>`;
 }
 
 // ------------------------------------------------------------
@@ -520,7 +372,7 @@ const QUEST_SORTS = [
   ["name", "Nom (A → Z)"],
 ];
 
-export function buildQuestTerminalView({ questState, selectedId, hasAccess, collectables, npcTypes, npcLocations = {}, searchQuery = "", filter = "open", mapFilter = "", sort = "level", translate = null, playerSector = null, expanded = true, forgeDraft = null, forgeIssues = [], playerCredits = 0, now = Date.now() }) {
+export function buildQuestTerminalView({ questState, selectedId, hasAccess, collectables, npcTypes, npcLocations = {}, searchQuery = "", filter = "open", mapFilter = "", sort = "level", translate = null, playerSector = null, expanded = true, now = Date.now() }) {
   const tab = QUEST_TERMINAL_TABS.some(([id]) => id === filter) ? filter : "open";
   // Recherche : chaque mot doit apparaître quelque part dans la mission
   // (titre, description, objectifs, NPC, cartes, récompenses).
@@ -549,9 +401,8 @@ export function buildQuestTerminalView({ questState, selectedId, hasAccess, coll
   // Tri : par niveau puis titre (progression naturelle). Le niveau tient
   // compte des maps de spawn (un Uber 4-5 vaut niv. 12).
   const levelContext = { npcLocations, collectables };
-  const forged = getForgeQuest(questState);
   const periodic = periodicMissions(now);
-  const ordered = [...getOrderedQuestDefinitions(), ...(forged ? [forged] : []), ...getForgeHistoryQuests(questState), ...periodic];
+  const ordered = [...getOrderedQuestDefinitions(), ...periodic];
   const levels = new Map(ordered.map((quest) => [quest.id, getQuestRequiredLevel(quest, playerSector, levelContext)]));
   const sorted = [...ordered].sort((a, b) => levels.get(a.id) - levels.get(b.id) || String(a.title || "").localeCompare(String(b.title || ""), "fr"));
   // Onglets d'une mission : son statut ; journalières / hebdomadaires dans
@@ -559,7 +410,7 @@ export function buildQuestTerminalView({ questState, selectedId, hasAccess, coll
   const inTabOf = (quest, id) => quest.periodic
     ? id === quest.periodic || (id === "active" && statusOf(quest) === "active")
     : statusOf(quest) === id;
-  const counts = { open: 0, active: 0, locked: 0, done: 0, daily: 0, weekly: 0, forge: 0 };
+  const counts = { open: 0, active: 0, locked: 0, done: 0, daily: 0, weekly: 0 };
   for (const quest of sorted) {
     if (quest.periodic) {
       // Compteur des onglets périodiques : quêtes pas encore terminées.
@@ -651,7 +502,7 @@ export function buildQuestTerminalView({ questState, selectedId, hasAccess, coll
         : `<button type="button" class="qtAction" data-quest-terminal-accept="${escapeAttr(quest.id)}"${available ? "" : " disabled"}>Accepter la mission</button>`;
 
     return `<div class="qtExpand">`
-      + `<div class="qtExpandMain">${quest.description ? `<p class="qtDesc">${quest.description}</p>` : ""}<div class="qtObjectives">${objectivesHtml}</div>${forgeBotNotice(quest, "qcBotNotice qtBotNotice")}</div>`
+      + `<div class="qtExpandMain">${quest.description ? `<p class="qtDesc">${quest.description}</p>` : ""}<div class="qtObjectives">${objectivesHtml}</div></div>`
       + `<div class="qtExpandSide">`
       + (rewardsHtml ? `<div class="qtSide"><h3>Autres récompenses</h3><div class="qtRewards">${rewardsHtml}</div></div>` : "")
       + prerequisitesHtml
@@ -688,21 +539,18 @@ export function buildQuestTerminalView({ questState, selectedId, hasAccess, coll
     : tab === "weekly" ? "Nouvelles quêtes chaque lundi." : "";
   const rowsHtml = (flat.length ? flat.map(row).join("") : `<div class="qtEmpty">${emptyText}</div>`)
     + (periodicNote ? `<div class="qtPeriodicNote">${periodicNote}</div>` : "");
-  const isForge = tab === "forge";
-  const tableHtml = isForge
-    ? buildForgePanel({ questState, forgeIssues, draft: forgeDraft, npcLocations, npcTypes, collectables, hasAccess, playerCredits, now, forged, row, expanded, selectedQuestId })
-    : `<div class="qtTable">`
+  const tableHtml = `<div class="qtTable">`
       + `<div class="qtHeadRow" aria-hidden="true"><span></span><span>Mission</span><span>Objectifs</span><span>Crédits</span><span>Expérience</span><span></span></div>`
       + `<div class="qtRows" id="questTerminalRows" role="list">${rowsHtml}</div>`
       + `</div>`;
 
   const listHtml = `<div class="qtToolbar">`
     + `<div class="qtTabs" role="tablist" aria-label="Statut des missions">${QUEST_TERMINAL_TABS.map(([id, label]) =>
-      `<button type="button" class="qtTab is-${id}${id === tab ? " isActive" : ""}" data-quest-filter="${id}" role="tab" aria-selected="${id === tab}"><span>${label}</span>${id === "forge" ? "" : ` · <b>${counts[id]}</b>`}</button>`).join("")}</div>`
-    + `<span class="qtSearch qfSpacer"></span>`
+      `<button type="button" class="qtTab is-${id}${id === tab ? " isActive" : ""}" data-quest-filter="${id}" role="tab" aria-selected="${id === tab}"><span>${label}</span> · <b>${counts[id]}</b></button>`).join("")}</div>`
+    + `<span class="qtSearch qtSpacer"></span>`
     + `<span class="qtSlots"><span>Actives</span> <b>${activeCount} / ${MAX_ACTIVE_QUESTS}</b></span>`
     + `</div>`
-    + (isForge ? "" : `<div class="qtFilters">`
+    + `<div class="qtFilters">`
       + `<label class="qtSearch">${SVG_SEARCH}<input type="search" placeholder="Rechercher : nom, NPC, carte, récompense…" value="${escapeAttr(searchQuery)}" data-quest-search aria-label="Rechercher une mission"></label>`
       + `<label class="wikiField qtFilterField"><span>Carte</span><select data-quest-map aria-label="Filtrer par carte">`
       + `<option value="">Toutes les cartes</option>`
@@ -713,7 +561,7 @@ export function buildQuestTerminalView({ questState, selectedId, hasAccess, coll
       + `</select></label>`
       + `<span class="qtResultCount" title="Missions affichées / missions de l'onglet"><b>${formatInteger(flat.length)}</b> / ${formatInteger(inTab.length)}</span>`
       + (filtered ? `<button type="button" class="qtResetFilters" data-quest-reset title="Réinitialiser les filtres" aria-label="Réinitialiser les filtres">✕</button>` : "")
-      + `</div>`)
+      + `</div>`
     + tableHtml;
   return { selectedQuestId, listHtml, detailHtml: "" };
 }

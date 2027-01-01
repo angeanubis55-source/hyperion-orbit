@@ -794,9 +794,6 @@ const EXTENSION_300 = [
 //   cond.ammo       : la cible n'a reçu que cette munition
 //   cond.stayed     : aucun déplacement depuis le premier tir sur la cible
 //   cond.hullIntact : aucune perte de coque depuis le premier tir
-//   cond.sameConfig : (fabricateur) aucun changement de config pendant le combat
-//   cond.noRocket / noLauncher / noRaygun / noKamikaze : cible jamais touchée
-//                     par roquette / lance-roquettes / canon à particules / kamikaze
 // ---------------------------------------------------------------------------
 const CK = (id, type, amount, label, cond, map) => ({ ...K(id, type, amount, label, map), cond });
 const CHALLENGE_CONTRACTS = [
@@ -1027,262 +1024,14 @@ function withTitleRewards(quest) {
 
 export const QUEST_DEFINITIONS = Object.freeze([...QUEST_CATALOG.map(withTitleRewards), withTitleRewards(FINAL_QUEST)]);
 
-// ---------------------------------------------------------------------------
-// Fabricateur de quêtes (onglet du terminal).
-// Le pilote compose UN contrat à la fois : cible, quantité, carte et
-// contraintes de défi. Un nouveau contrat n'est possible que 24 h après la
-// création du précédent (abandon ou échec compris).
-// Récompense = calcul standard des quêtes kill × (1 + somme des bonus des
-// contraintes) : chaque contrainte s'ajoute, sans plafond.
-// Contraintes = conditions de kill : un NPC tué sans les respecter ne compte
-// pas, le contrat n'est jamais annulé (voir questChallengeMet). Les contrats
-// réussis sont gardés dans forge.history (onglet « Terminées » du terminal).
-// Bot : un NPC du contrat tué pendant que le bot tourne compte pour avancer,
-// mais sa part de la récompense est retirée (forge.botKills). Ex : 50 NPC
-// dont 3 au bot = 47/50 de la récompense (voir forgeBotReward).
-// ---------------------------------------------------------------------------
-export const FORGE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
-export const FORGE_MAX_AMOUNT = 5000;
-export const FORGE_MAX_STAKE = 100000000;
-export const FORGE_HISTORY_MAX = 30;
-// Frais = 20 % de la récompense (minimum 5 000) : un petit contrat coûte
-// peu, un gros coûte cher. Pas de forfait d'aventure (250 000) pour les
-// contrats fabriqués : 1 Streuner ne doit pas rapporter une fortune.
-export const FORGE_FEE_RATE = 0.2;
-export const FORGE_FEE_MIN = 5000;
-// `cond` : vérifiée à chaque kill (questChallengeMet).
-// `rule` : quand le NPC ne compte pas (affiché tel quel au pilote).
-export const FORGE_CONDITIONS = Object.freeze([
-  Object.freeze({ id: "solo", label: "En solo", bonus: 0.25, cond: { solo: true }, rule: "tu es en groupe, ou ce n'est pas ton propre kill." }),
-  Object.freeze({ id: "oneconfig", label: "Une seule config", bonus: 0.15, cond: { sameConfig: true }, rule: "tu changes de config pendant le combat." }),
-  Object.freeze({ id: "onelaser", label: "1 laser équipé", bonus: 0.4, cond: { maxLasers: 1 }, rule: "tu as plus d'un laser équipé au moment du kill." }),
-  Object.freeze({ id: "x1", label: "Munitions LCB-10 uniquement", bonus: 0.5, cond: { ammo: "x1" }, rule: "tu l'as touché avec une autre munition (SAB compris)." }),
-  Object.freeze({ id: "norocket", label: "Sans roquettes", bonus: 0.2, cond: { noRocket: true }, rule: "tu l'as touché avec une roquette." }),
-  Object.freeze({ id: "nolauncher", label: "Sans lance-roquettes", bonus: 0.2, cond: { noLauncher: true }, rule: "tu l'as touché au lance-roquettes." }),
-  Object.freeze({ id: "noraygun", label: "Sans canon à particules", bonus: 0.3, cond: { noRaygun: true }, rule: "ton canon à particules l'a touché." }),
-  Object.freeze({ id: "nokamikaze", label: "Sans kamikaze", bonus: 0.15, cond: { noKamikaze: true }, rule: "le kamikaze de ton P.E.T l'a touché." }),
-  Object.freeze({ id: "stayed", label: "Sans bouger en combat", bonus: 0.5, cond: { stayed: true }, rule: "tu as bougé pendant le combat contre lui." }),
-  Object.freeze({ id: "hull", label: "Sans perte de coque", bonus: 0.75, cond: { hullIntact: true }, rule: "tu as perdu un point de coque pendant le combat (le bouclier peut descendre)." }),
-]);
-const FORGE_CONDITION_BY_ID = new Map(FORGE_CONDITIONS.map(c => [c.id, c]));
-export const getForgeCondition = id => FORGE_CONDITION_BY_ID.get(String(id)) || null;
-// Titres générés ({0} = cible au pluriel).
-export const FORGE_TITLE_TEMPLATES = Object.freeze([
-  "Mauvaise journée pour les {0}",
-  "Pas de quartier pour les {0}",
-  "La revanche contre les {0}",
-  "Les {0} n'ont qu'à bien se tenir",
-  "Le grand ménage : {0}",
-  "Rendez-vous galant avec des {0}",
-  "Opération « Adieu {0} »",
-  "Les {0} vont regretter",
-]);
-export const forgeTargetName = type => xName(type);
-export function forgeGeneratedTitle(type, index = 0) {
-  const templates = FORGE_TITLE_TEMPLATES;
-  const i = ((Math.floor(Number(index) || 0) % templates.length) + templates.length) % templates.length;
-  return templates[i].replace("{0}", xPlural(xName(type)));
-}
-const forgeInt = (value, min, max) => Math.max(min, Math.min(max, Math.floor(Number(value) || 0)));
-
-export function sanitizeForgeSpec(raw) {
-  if (!raw || typeof raw !== "object") return null;
-  const type = String(raw.type || "");
-  if (!type.startsWith("npc_") || !NPC_REWARDS[type]) return null;
-  const amount = forgeInt(raw.amount, 1, FORGE_MAX_AMOUNT);
-  const map = raw.map ? String(raw.map).toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 16) || null : null;
-  const conds = [];
-  for (const id of Array.isArray(raw.conds) ? raw.conds : []) {
-    const def = FORGE_CONDITION_BY_ID.get(String(id));
-    if (!def || conds.includes(def.id)) continue;
-    conds.push(def.id);
-  }
-  const stake = forgeInt(raw.stake, 0, FORGE_MAX_STAKE);
-  const title = String(raw.title || "").replace(/[<>&"'`\\]/g, "").replace(/\s+/g, " ").trim().slice(0, 48);
-  const titleIdx = forgeInt(raw.titleIdx, 0, 999);
-  return { type, amount, map, conds, stake, title, titleIdx };
-}
-
-// Aperçu / définition d'un contrat fabriqué (mêmes règles des deux côtés).
-export function forgePreview(rawSpec) {
-  const spec = sanitizeForgeSpec(rawSpec);
-  if (!spec) return null;
-  let cond = null;
-  let bonus = 0;
-  for (const id of spec.conds) {
-    const def = FORGE_CONDITION_BY_ID.get(id);
-    if (def.cond) cond = { ...(cond || {}), ...def.cond };
-    bonus += def.bonus;
-  }
-  const mult = Math.round((1 + bonus) * 100) / 100;
-  const objective = {
-    ...xKill("forge_kill", spec.type, spec.amount, spec.map || undefined),
-    ...(cond ? { cond } : {}),
-    ...(spec.conds.length ? { forgeRules: [...spec.conds] } : {}),
-  };
-  const raw = balancedKillReward([objective]);
-  // Au-delà du plafond du plancher par kill (~334 NPC), la récompense ne
-  // grimpait plus que du farm (presque rien sur les petits NPC) : le
-  // fabricateur continue de payer chaque kill en plus, à demi-tarif.
-  const capKills = Math.floor(QUEST_FLOOR_CAP.credits / QUEST_FLOOR_PER_KILL.credits);
-  const extraKills = Math.max(0, spec.amount - capKills);
-  const base = {
-    credits: Math.max(0, raw.credits - QUEST_FLAT_BONUS.credits) + Math.floor(extraKills * QUEST_FLOOR_PER_KILL.credits / 2),
-    exp: Math.max(0, raw.exp - QUEST_FLAT_BONUS.exp) + Math.floor(extraKills * QUEST_FLOOR_PER_KILL.exp / 2),
-    honor: Math.max(0, raw.honor - QUEST_FLAT_BONUS.honor),
-  };
-  // Mise : héritage des anciens contrats (plus proposée à la création).
-  const stakeCap = Math.min(FORGE_MAX_STAKE, Math.floor(base.credits * 5 / 100000) * 100000);
-  spec.stake = Math.min(spec.stake, stakeCap);
-  const reward = {
-    credits: Math.floor(base.credits * mult / 1000) * 1000,
-    exp: Math.floor(base.exp * mult / 1000) * 1000,
-    honor: Math.floor(base.honor * mult / 100) * 100,
-    ...(spec.stake > 0 ? { forgeStake: Math.floor(spec.stake * mult) } : {}),
-  };
-  const fee = Math.max(FORGE_FEE_MIN, Math.floor(reward.credits * FORGE_FEE_RATE / 1000) * 1000);
-  return { spec, objective, reward, base, bonus, mult, stakeCap, fee, cost: fee + spec.stake, title: spec.title || forgeGeneratedTitle(spec.type, spec.titleIdx) };
-}
-
-// Récompense d'un contrat dont `botKills` NPC sur `amount` ont été tués avec
-// le bot : chaque NPC au bot retire sa part (crédits, XP, honneur). La mise
-// héritée des anciens contrats est rendue telle quelle.
-export function forgeBotReward(reward, amount, botKills) {
-  const total = Math.max(1, Math.floor(Number(amount) || 0));
-  const bot = Math.max(0, Math.min(total, Math.floor(Number(botKills) || 0)));
-  if (!bot || !reward) return reward;
-  const keep = (total - bot) / total;
-  return {
-    ...reward,
-    credits: Math.floor((Number(reward.credits) || 0) * keep / 1000) * 1000,
-    exp: Math.floor((Number(reward.exp) || 0) * keep / 1000) * 1000,
-    honor: Math.floor((Number(reward.honor) || 0) * keep / 100) * 100,
-  };
-}
-
-function normalizeForgeHistory(raw) {
-  const out = [];
-  const seen = new Set();
-  for (const entry of Array.isArray(raw) ? raw : []) {
-    const seq = forgeInt(entry?.seq, 1, 1e9);
-    const spec = sanitizeForgeSpec(entry?.spec);
-    if (!spec || seen.has(seq)) continue;
-    seen.add(seq);
-    const botKills = forgeInt(entry?.botKills, 0, spec.amount);
-    out.push({ seq, spec, at: Math.max(0, Math.floor(Number(entry?.at) || 0)), ...(botKills ? { botKills } : {}) });
-  }
-  return out.sort((a, b) => b.seq - a.seq).slice(0, FORGE_HISTORY_MAX);
-}
-function normalizeForgeState(raw) {
-  const seq = forgeInt(raw?.seq, 0, 1e9);
-  const cooldownUntil = Math.max(0, Math.floor(Number(raw?.cooldownUntil) || 0));
-  let status = ["active", "done", "abandoned", "failed"].includes(raw?.status) ? raw.status : "none";
-  const spec = sanitizeForgeSpec(raw?.spec);
-  if (status === "active" && !spec) status = "none";
-  const lockConfig = Number(raw?.lockConfig) === 2 ? 2 : Number(raw?.lockConfig) === 1 ? 1 : 0;
-  const failReason = status === "failed" ? String(raw?.failReason || "").slice(0, 32) : "";
-  const botKills = spec ? forgeInt(raw?.botKills, 0, spec.amount) : 0;
-  return { seq, status, spec: status === "none" ? null : spec, cooldownUntil, lockConfig, failReason, botKills, history: normalizeForgeHistory(raw?.history) };
-}
-const FORGE_STATUS_RANK = { none: 0, active: 1, done: 2, abandoned: 2, failed: 2 };
-// Fusion de deux sauvegardes : le contrat le plus récent gagne ; à contrat
-// égal, une fin (rendu/abandon/échec) bat "actif" (jamais de résurrection).
-// L'historique des contrats réussis est l'union des deux.
-export function mergeForgeState(a, b) {
-  const x = normalizeForgeState(a), y = normalizeForgeState(b);
-  const pick = x.seq !== y.seq ? (x.seq > y.seq ? x : y) : (FORGE_STATUS_RANK[y.status] > FORGE_STATUS_RANK[x.status] ? y : x);
-  // Kills au bot du même contrat : le compteur ne redescend jamais.
-  const botKills = x.seq === y.seq ? Math.max(x.botKills, y.botKills) : pick.botKills;
-  return { ...pick, botKills, cooldownUntil: Math.max(x.cooldownUntil, y.cooldownUntil), history: normalizeForgeHistory([...x.history, ...y.history]) };
-}
-
-function forgeDefinitionFrom(seq, spec, extra = {}, botKills = 0) {
-  const preview = forgePreview(spec);
-  if (!preview) return null;
-  const stake = preview.spec.stake;
-  const bot = Math.max(0, Math.min(preview.spec.amount, Math.floor(Number(botKills) || 0)));
-  return {
-    id: `forge_${seq}`,
-    forged: true,
-    title: preview.title,
-    description: stake > 0 ? `Contrat fabriqué au terminal. Mise engagée : ${formatXInt(stake)} crédits.` : "Contrat fabriqué au terminal.",
-    objectives: [preview.objective],
-    reward: forgeBotReward(preview.reward, preview.spec.amount, bot),
-    ...(bot ? { botKills: bot, fullReward: preview.reward } : {}),
-    ...extra,
-  };
-}
-let forgeDefinitionCache = { key: "", def: null };
-export function getForgeQuest(state) {
-  const forge = state?.forge;
-  if (!forge || forge.status !== "active" || !forge.spec) return null;
-  const key = JSON.stringify([forge.seq, forge.status, forge.spec, forge.botKills || 0]);
-  if (forgeDefinitionCache.key !== key) forgeDefinitionCache = { key, def: forgeDefinitionFrom(forge.seq, forge.spec, {}, forge.botKills) };
-  return forgeDefinitionCache.def;
-}
-// Contrats fabriqués réussis : définitions figées pour l'onglet « Terminées ».
-let forgeHistoryCache = { key: "", defs: [] };
-export function getForgeHistoryQuests(state) {
-  const history = Array.isArray(state?.forge?.history) ? state.forge.history : [];
-  const key = JSON.stringify(history);
-  if (forgeHistoryCache.key !== key) {
-    forgeHistoryCache = { key, defs: history.map(e => forgeDefinitionFrom(e.seq, e.spec, { forgedDone: true, completedAt: e.at }, e.botKills)).filter(Boolean) };
-  }
-  return forgeHistoryCache.defs;
-}
-export function isForgeQuestDone(state, questId) {
-  return getForgeHistoryQuests(state).some(q => q.id === questId);
-}
 const QUEST_BY_ID = new Map(QUEST_DEFINITIONS.map(q => [q.id, q]));
-export function findQuestDefinition(id, state) {
+export function findQuestDefinition(id) {
   const known = QUEST_BY_ID.get(id);
   if (known) return known;
-  const forged = getForgeQuest(state);
-  if (forged && forged.id === id) return forged;
   // Quêtes journalières / hebdomadaires : seulement celles de la période.
-  if (isPeriodicMissionId(id)) return findPeriodicMission(id);
-  return String(id).startsWith("forge_") ? getForgeHistoryQuests(state).find(q => q.id === id) || null : null;
+  return isPeriodicMissionId(id) ? findPeriodicMission(id) : null;
 }
-const questDefinitionsFor = state => {
-  const forged = getForgeQuest(state);
-  return [...QUEST_DEFINITIONS, ...(forged ? [forged] : []), ...periodicMissions()];
-};
-// Raison du refus, ou null si un contrat peut être créé maintenant.
-export function getForgeBlock(state, now = Date.now()) {
-  const forge = state?.forge;
-  if (forge?.status === "active") return "active";
-  if (Number(forge?.cooldownUntil || 0) > now) return "cooldown";
-  if (Object.keys(state?.active || {}).length >= MAX_ACTIVE_QUESTS) return "full";
-  return null;
-}
-// opts.config : configuration active à la création (règle « Une seule config »).
-export function createForgeQuest(state, rawSpec, now = Date.now(), opts = {}) {
-  if (getForgeBlock(state, now)) return null;
-  const preview = forgePreview({ ...(rawSpec || {}), stake: 0, title: "" });
-  if (!preview) return null;
-  const seq = forgeInt(state.forge?.seq, 0, 1e9) + 1;
-  const history = normalizeForgeHistory(state.forge?.history);
-  const lockConfig = Number(opts.config) === 2 ? 2 : 1;
-  state.forge = { seq, status: "active", spec: preview.spec, cooldownUntil: now + FORGE_COOLDOWN_MS, lockConfig, failReason: "", botKills: 0, history };
-  const quest = getForgeQuest(state);
-  state.active[quest.id] = { forge_kill: 0 };
-  return quest;
-}
-// Contrat actif soumis à la règle `ruleId` ? (le moteur teste avant d'agir)
-export function forgeHasRule(state, ruleId) {
-  const forge = state?.forge;
-  return forge?.status === "active" && Array.isArray(forge.spec?.conds) && forge.spec.conds.includes(ruleId);
-}
-// Infraction à une règle : le contrat est annulé (progression perdue, délai
-// de 24 h conservé). Renvoie la définition annulée, ou null.
-export function failForgeQuest(state, ruleId) {
-  if (!forgeHasRule(state, ruleId)) return null;
-  const quest = getForgeQuest(state);
-  if (quest) delete state.active[quest.id];
-  state.forge.status = "failed";
-  state.forge.failReason = String(ruleId);
-  return quest;
-}
+const questDefinitionsFor = () => [...QUEST_DEFINITIONS, ...periodicMissions()];
 
 export function getQuestRewardValue(quest) {
   const ammoValues = { x2: 50, x3: 150, x4: 500, x6: 1500, sab: 250 };
@@ -1437,10 +1186,9 @@ export function questLevelSectionId(level) {
 export function isQuestComplete(state, quest) { const progress = state?.active?.[quest?.id]; return !!quest && progress != null && getQuestObjectives(quest).every(o => Number(progress[o.id] || 0) >= o.amount); }
 export function normalizeQuestState(raw) {
   const active = {};
-  const forge = normalizeForgeState(raw?.forge);
-  for (const quest of questDefinitionsFor({ forge })) {
+  for (const quest of questDefinitionsFor()) {
     if (Object.keys(active).length >= MAX_ACTIVE_QUESTS) break;
-    const saved = raw?.active?.[quest.id] ?? (quest.forged ? {} : null); if (saved == null) continue;
+    const saved = raw?.active?.[quest.id]; if (saved == null) continue;
     active[quest.id] = Object.fromEntries(getQuestObjectives(quest).map((o, i) => [o.id, Math.max(0, Math.min(o.amount, Math.floor(Number(typeof saved === "number" ? (i ? 0 : saved) : saved?.[o.id]) || 0)))]));
   }
   // Journalières / hebdomadaires : celles des périodes passées disparaissent.
@@ -1455,7 +1203,7 @@ export function normalizeQuestState(raw) {
       if (valid.has(id) && !completed.includes(id) && active[id] == null) abandoned[id] = 1;
     }
   }
-  return { active, completed, abandoned, forge };
+  return { active, completed, abandoned };
 }
 export function getQuestPrerequisiteIds(quest) {
   return [...new Set([...(quest?.requires ? [quest.requires] : []), ...(Array.isArray(quest?.requiresAll) ? quest.requiresAll : [])])];
@@ -1479,18 +1227,13 @@ export function questChallengeMet(cond, ch) {
   if (cond.ammo && (!Array.isArray(ch.ammo) || !ch.ammo.length || ch.ammo.some(a => a !== cond.ammo))) return false;
   if (cond.stayed && ch.stayed !== true) return false;
   if (cond.hullIntact && ch.hullIntact !== true) return false;
-  if (cond.sameConfig && ch.configSwitched === true) return false;
-  if (cond.noRocket && ch.rocketHit === true) return false;
-  if (cond.noLauncher && ch.launcherHit === true) return false;
-  if (cond.noRaygun && ch.raygunHit === true) return false;
-  if (cond.noKamikaze && ch.kamikazeHit === true) return false;
   return true;
 }
 
 export function recordQuestProgress(state, kind, type, amount = 1, context = {}) {
   const advanced = [];
   const sameId = (a, b) => String(a ?? "").trim().toLowerCase() === String(b ?? "").trim().toLowerCase();
-  for (const quest of questDefinitionsFor(state)) {
+  for (const quest of questDefinitionsFor()) {
     if (state.active[quest.id] == null) continue;
     let changed = false;
     for (const o of getQuestObjectives(quest)) {
@@ -1516,11 +1259,6 @@ export function recordQuestProgress(state, kind, type, amount = 1, context = {})
       const before = Number(state.active[quest.id][o.id] || 0);
       state.active[quest.id][o.id] = Math.min(o.amount, before + Math.max(0, Number(amount) || 0));
       changed ||= before !== state.active[quest.id][o.id];
-      // Contrat fabriqué : NPC tués pendant que le bot tourne.
-      if (quest.forged && context.bot === true && state.forge?.status === "active") {
-        const gained = state.active[quest.id][o.id] - before;
-        if (gained > 0) state.forge.botKills = Math.min(o.amount, Math.max(0, Math.floor(Number(state.forge.botKills) || 0)) + gained);
-      }
     }
     if (changed) advanced.push(quest.id);
   }
@@ -1533,5 +1271,5 @@ export const recordQuestGate = (state, gateId) => recordQuestProgress(state, "ga
 export const recordQuestCraft = (state, recipeId, quantity = 1) => recordQuestProgress(state, "craft", recipeId, quantity, {});
 export const recordQuestPvp = (state, context) => recordQuestProgress(state, "pvp", "pvp", 1, context);
 export const recordQuestStay = (state, seconds, context) => recordQuestProgress(state, "stay", "bl", seconds, context);
-export function abandonQuest(state, questId) { if (state.active[questId] == null) return false; delete state.active[questId]; if (String(questId).startsWith("forge_")) { if (state.forge && `forge_${state.forge.seq}` === questId) state.forge.status = "abandoned"; return true; } if (!state.abandoned || typeof state.abandoned !== "object") state.abandoned = {}; state.abandoned[questId] = 1; return true; }
-export function claimQuest(state, questId) { const quest = findQuestDefinition(questId, state); if (!quest || state.completed.includes(questId) || !isQuestComplete(state, quest)) return null; delete state.active[questId]; if (quest.forged) { state.forge.status = "done"; state.forge.history = normalizeForgeHistory([{ seq: state.forge.seq, spec: state.forge.spec, at: Date.now(), botKills: state.forge.botKills || 0 }, ...(state.forge.history || [])]); return { ...quest.reward }; } if (state.abandoned) delete state.abandoned[questId]; state.completed.push(questId); return { ...quest.reward }; }
+export function abandonQuest(state, questId) { if (state.active[questId] == null) return false; delete state.active[questId]; if (!state.abandoned || typeof state.abandoned !== "object") state.abandoned = {}; state.abandoned[questId] = 1; return true; }
+export function claimQuest(state, questId) { const quest = findQuestDefinition(questId, state); if (!quest || state.completed.includes(questId) || !isQuestComplete(state, quest)) return null; delete state.active[questId]; if (state.abandoned) delete state.abandoned[questId]; state.completed.push(questId); return { ...quest.reward }; }
