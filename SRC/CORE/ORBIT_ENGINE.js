@@ -1252,11 +1252,22 @@ function deathAudioMul() {
   return deathFreeze.active ? 0 : 1;
 }
 
+// Joueur de nouveau en vie sans passer par la fenêtre de réparation (détruit
+// pendant un saut de portail : l'arrivée sur la carte suivante le remet en
+// vie). Sans ce nettoyage, le voile noir et le HUD masqué restaient à l'écran
+// jusqu'au rechargement de la page.
+function clearDeathScreen() {
+  clearDeathPending();
+  lastPlayerAttacker = null;
+  showRespawnOverlay(false);
+  endDeathFreeze();
+}
+
 // Facteur de temps de la frame : ralenti (1 -> 0,05) puis 1 une fois figé
 // (le monde tourne normalement, mais n'est plus dessiné).
 function tickDeathFreeze(realDt) {
   if (!deathFreeze.active) return 1;
-  if (!player.dead) { endDeathFreeze(); return 1; }
+  if (!player.dead) { clearDeathScreen(); return 1; }
   if (deathFreeze.frozen) return 1;
   deathFreeze.t += Math.max(0, Number(realDt) || 0);
   const p = Math.min(1, deathFreeze.t / DEATH_FREEZE_SEC);

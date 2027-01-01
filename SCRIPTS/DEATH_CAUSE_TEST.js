@@ -26,6 +26,8 @@ function makeEngine({ dict = {}, killedBy = null } = {}) {
   const env = {
     clock: 0,
     saved: 0,
+    pendingCleared: 0,
+    overlays: [],
     fades: [],
     netSelf: { killedBy },
     player: { dead: false },
@@ -47,6 +49,8 @@ function makeEngine({ dict = {}, killedBy = null } = {}) {
     },
     sessionStorage: { getItem: k => (k === "orbit_death_pending" ? "1" : null) },
     markDeathPending: () => { env.saved++; },
+    clearDeathPending: () => { env.pendingCleared++; },
+    showRespawnOverlay: show => { env.overlays.push(show); },
     SFX: { fadeTo: (v, s) => env.fades.push([v, s]) },
     applyMusicVolume: () => {},
   });
@@ -228,4 +232,17 @@ test("traductions : les 6 phrases de mort existent dans les 20 langues", async (
       assert.equal(value.split("{0}").length, 2, `${file} : « ${key} » avec un seul {0}`);
     }
   }
+});
+
+test("remis en vie sans réparation (saut de portail) : voile et mort en attente effacés", () => {
+  const { api, env } = makeEngine();
+  env.player.dead = true;
+  api.beginFreeze();
+  api.tickFreeze(0.5);
+  assert.deepEqual(env.overlays, [], "toujours mort : l'écran de mort reste");
+  env.player.dead = false;
+  assert.equal(api.tickFreeze(0.016), 1);
+  assert.deepEqual(env.overlays, [false]);
+  assert.equal(env.pendingCleared, 1);
+  assert.equal(api.freeze.active, false);
 });
