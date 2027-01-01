@@ -35,6 +35,18 @@ function roundDesignPrice(value) {
   return Math.max(500000, Math.round((Number(value) || 0) / 500000) * 500000);
 }
 
+// Vaisseaux de soin : plus chers que les autres (prix dans SHIP_PACKS).
+const HEALER_SHIPS = new Set(["aegis", "solace", "solace_plus", "hammerclaw", "hammerclaw_plus"]);
+
+// Les primes des designs suivent le palier de leur coque : ×4 pour les Plus
+// et le Goliath X, ×2 dès 40 M, ×1 en dessous ; ×1,5 de plus pour le soin.
+function designPremiumFactor(baseId, basePrice) {
+  const id = String(baseId || "").toLowerCase();
+  if (!(basePrice >= 40000000)) return 1;
+  const tier = id.endsWith("_plus") || id === "goliath_x" ? 4 : 2;
+  return tier * (HEALER_SHIPS.has(id) ? 1.5 : 1);
+}
+
 // Grille commune à tous les designs. Un cosmétique coûte une fraction de sa
 // coque ; seuls ses effets/compétences PROPRES ajoutent une prime. Les bonus
 // hérités du vaisseau de base ne sont donc jamais facturés une seconde fois.
@@ -46,7 +58,8 @@ function balancedDesignPrice(pack) {
   const basePrice = Number(basePack?.price) > 0
     ? Number(basePack.price)
     : defaultShipPrice(basePack || pack || {});
-  const cosmeticPrice = Math.max(1000000, Math.min(75000000, basePrice * 0.3));
+  const cosmeticPrice = Math.max(1000000, basePrice * 0.3);
+  const factor = designPremiumFactor(baseId, basePrice);
   let premium = 0;
   if (designHasOwnEffect(pack?.id)) {
     const fx = getShipEffectStats(pack?.id);
@@ -62,8 +75,8 @@ function balancedDesignPrice(pack) {
     premium += Number(fx.speedFlat || 0) * 750000;
     premium += Number(fx.flatHp || 0) * 50;
   }
-  if (designHasOwnAbility(pack?.id)) premium += Math.max(15000000, basePrice * 0.2);
-  return roundDesignPrice(cosmeticPrice + premium);
+  if (designHasOwnAbility(pack?.id)) premium += Math.max(15000000, basePrice * 0.2 / factor);
+  return roundDesignPrice(cosmeticPrice + premium * factor);
 }
 
 export const CATALOG = {

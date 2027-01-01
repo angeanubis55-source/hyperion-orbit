@@ -20,6 +20,37 @@ export const RETIRED_SHIP_FAMILIES = Object.freeze({ orcus_plus: "orcus" });
 
 const RETIRED_KEYS = Object.keys(RETIRED_SHIP_FAMILIES);
 
+// Design seul retiré -> vaisseau qui reprend son hangar. Rien n'est offert :
+// le design disparaît, hangar et équipement restent tels quels.
+export const RETIRED_DESIGNS = Object.freeze({ solace_plus_3d_test: "solace_plus" });
+
+const retiredDesignTarget = (value) => {
+  const id = String(value ?? "").toLowerCase();
+  return Object.hasOwn(RETIRED_DESIGNS, id) ? RETIRED_DESIGNS[id] : null;
+};
+
+// Retire les designs supprimés du compte. Retourne le nombre de changements.
+function retireDesignsInAccount(data) {
+  let changed = 0;
+  const inv = data.inventory || {};
+  if (Array.isArray(inv.shipDesigns)) {
+    const kept = inv.shipDesigns.filter((id) => !retiredDesignTarget(id));
+    changed += inv.shipDesigns.length - kept.length;
+    inv.shipDesigns = kept;
+  }
+  if (Array.isArray(inv.ships) && inv.ships.some(retiredDesignTarget)) {
+    inv.ships = [...new Set(inv.ships.map((id) => retiredDesignTarget(id) || id))];
+    changed++;
+  }
+  for (const hangar of Array.isArray(data.hangars) ? data.hangars : []) {
+    const target = retiredDesignTarget(hangar?.shipId);
+    if (target) { hangar.shipId = target; changed++; }
+  }
+  const ship = retiredDesignTarget(data.ship);
+  if (ship) { data.ship = ship; changed++; }
+  return changed;
+}
+
 // Famille retirée d'un id (vaisseau, design, catalogue "design_xxx"), ou null.
 export function retiredFamilyOf(value) {
   const id = String(value ?? "").toLowerCase().replace(/^design_/, "");
@@ -28,17 +59,18 @@ export function retiredFamilyOf(value) {
 }
 
 // Filtre SQL LIKE pour trouver les lignes concernées.
-export const RETIRED_LIKE_PATTERNS = RETIRED_KEYS.map((key) => `%${key}%`);
+export const RETIRED_LIKE_PATTERNS = [...RETIRED_KEYS, ...Object.keys(RETIRED_DESIGNS)].map((key) => `%${key}%`);
 
 // Contrôle rapide (sauvegarde du jeu) : sans sérialiser le compte.
 export function accountHasRetiredShip(data) {
   if (!data || typeof data !== "object") return false;
-  if (retiredFamilyOf(data.ship)) return true;
+  const retired = (id) => !!(retiredFamilyOf(id) || retiredDesignTarget(id));
+  if (retired(data.ship)) return true;
   const inv = data.inventory || {};
   for (const list of [inv.ships, inv.shipDesigns]) {
-    if (Array.isArray(list) && list.some(retiredFamilyOf)) return true;
+    if (Array.isArray(list) && list.some(retired)) return true;
   }
-  return Array.isArray(data.hangars) && data.hangars.some((h) => retiredFamilyOf(h?.shipId));
+  return Array.isArray(data.hangars) && data.hangars.some((h) => retired(h?.shipId));
 }
 
 // Module de vaisseau : famille retirée -> remplaçant. true si modifié.
@@ -47,8 +79,9 @@ export function retireShipModule(module) {
   let changed = false;
   for (const field of ["shipId", "familyId"]) {
     const family = retiredFamilyOf(module[field]);
-    if (!family) continue;
-    module[field] = RETIRED_SHIP_FAMILIES[family];
+    const target = family ? RETIRED_SHIP_FAMILIES[family] : retiredDesignTarget(module[field]);
+    if (!target) continue;
+    module[field] = target;
     changed = true;
   }
   return changed;
@@ -152,7 +185,7 @@ function scrubCaches(node) {
  */
 export function retireShipsInAccount(data, { random = Math.random, addHangar } = {}) {
   if (!data || typeof data !== "object") return null;
-  const report = { families: [], hangars: [], removedEquipment: [], unlockedDesigns: 0, history: 0, caches: 0 };
+  const report = { families: [], hangars: [], removedEquipment: [], unlockedDesigns: 0, designs: 0, history: 0, caches: 0 };
   data.inventory ||= {};
   const inv = data.inventory;
 
@@ -161,6 +194,7 @@ export function retireShipsInAccount(data, { random = Math.random, addHangar } =
     if (retireShipModule(entry)) report.history++;
   }
   report.caches = scrubCaches(data);
+  report.designs = retireDesignsInAccount(data);
 
   for (const family of RETIRED_KEYS) {
     const target = RETIRED_SHIP_FAMILIES[family];
@@ -247,6 +281,6 @@ export function retireShipsInAccount(data, { random = Math.random, addHangar } =
     }
   }
 
-  if (!report.families.length && !report.history && !report.caches) return null;
+  if (!report.families.length && !report.designs && !report.history && !report.caches) return null;
   return report;
 }

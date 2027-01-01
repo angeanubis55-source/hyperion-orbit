@@ -86,6 +86,8 @@ export const AUCTION_BOOSTER_QTY = 10;
 
 // Pack custom : 2 500x RSB-75 (x6), prix au prorata du pack boutique.
 export const AUCTION_X6_QTY = 2500;
+// Roquettes PLT-3030 / PLT-2021 : total par lot.
+export const AUCTION_ROCKET_QTY = 1000;
 // Boosters B01 : x10 = 10 h cumulées au gain.
 export const AUCTION_B01_HOURS = 10;
 
@@ -241,9 +243,12 @@ export function buildHourlyLots(catalog, filters = {}, nowMs = Date.now(), rng =
     }
   }
 
-  // 13-14. Roquettes PLT-3030 / PLT-2021 : x1 000 chacune (100 packs boutique).
-  pushCatalog("rocket_plt3030", 100);
-  pushCatalog("rocket_plt2021", 100);
+  // 13-14. Roquettes PLT-3030 / PLT-2021 : x1 000 chacune, quelle que soit
+  // la taille du pack boutique.
+  for (const id of ["plt3030", "plt2021"]) {
+    const pack = Number(findInCatalog(catalog, `rocket_${id}`)?.give?.rockets?.[id]) || AUCTION_ROCKET_QTY;
+    pushCatalog(`rocket_${id}`, Math.max(1, Math.round(AUCTION_ROCKET_QTY / pack)));
+  }
 
   // 15-18. Boosters B01 x10 (= 10 h) : Expérience / Dégâts / Coque / Bouclier.
   pushCatalog("booster_ep", AUCTION_B01_HOURS);
