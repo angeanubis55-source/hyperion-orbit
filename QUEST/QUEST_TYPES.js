@@ -842,6 +842,37 @@ const CHALLENGE_CONTRACTS = [
     [CK("boss_saimon", "npc_Boss_Saimon", 3, "Éliminer des Boss Saimons", { maxLasers: 1, ammo: "x1" })], null, { credits: 20000000, exp: 10000000, honor: 40000 }),
 ];
 
+// Petits contrats simples : une seule espèce, peu de cibles, aucun prérequis.
+const SIMPLE_HUNTS = [
+  ["streuner", "npc_Streuner", 10],
+  ["lordakia", "npc_Lordakia", 10],
+  ["boss_lordakia", "npc_Boss_Lordakia", 3],
+  ["saimon", "npc_Saimon", 10],
+  ["boss_saimon", "npc_Boss_Saimon", 3],
+  ["mordon", "npc_Mordon", 10],
+  ["boss_mordon", "npc_Boss_Mordon", 3],
+  ["devolarium", "npc_Devolarium", 5],
+  ["sibelon", "npc_Sibelon", 5],
+].map(([id, type, amount]) => ({
+  ...KQ(`simple_${id}`, `Première prise : ${xName(type)}`, `Petit contrat simple : élimine ${amount} ${xPlural(xName(type))}.`,
+    [xKill(id, type, amount)], null),
+  difficulty: "Facile",
+}));
+
+// Grandes chasses des secteurs bas : 300 / 700 / 2500 / 5000 par NPC (le
+// palier 1000 existe déjà : EXTERMINATION_1000). Le premier palier est libre,
+// les suivants s'enchaînent.
+const SERIES_TIERS = [["Escarmouche", "Facile", 300], ["Offensive", "Moyenne", 700], ["Assaut", "Difficile", 2500], ["Déroute", "Difficile", 5000]];
+const SERIES_HUNTS = ["npc_Streuner", "npc_Lordakia", "npc_Boss_Lordakia", "npc_Saimon", "npc_Boss_Saimon", "npc_Mordon",
+  "npc_Boss_Mordon", "npc_Devolarium", "npc_Sibelon"].flatMap(type => {
+  const key = type.slice(4).toLowerCase();
+  return SERIES_TIERS.map(([prefix, difficulty, amount], index) => ({
+    ...KQ(`series_${key}_${amount}`, `${prefix} : ${xName(type)}`, `Contrat de chasse : élimine ${amount} ${xPlural(xName(type))}.`,
+      [xKill(key, type, amount)], index ? `series_${key}_${SERIES_TIERS[index - 1][2]}` : null),
+    difficulty,
+  }));
+});
+
 // Inspiré des familles de missions DarkOrbit, mais limité aux contenus jouables
 // du projet et rédigé avec des titres/descriptions originaux.
 const QUEST_CATALOG = [
@@ -934,6 +965,8 @@ const QUEST_CATALOG = [
   ...EXTERMINATION_1000,
   ...EXTENSION_300,
   ...CHALLENGE_CONTRACTS,
+  ...SIMPLE_HUNTS,
+  ...SERIES_HUNTS,
 ];
 
 const FINAL_QUEST = {

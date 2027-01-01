@@ -1967,6 +1967,25 @@ function addServerHangar(data, shipId) {
     modules: { speed: null, shield: null, laser: null, extras: [] }, lastPos: getFactionBaseSpawn(data.faction), lastMap: `${faction.sector}-1` });
 }
 
+// Équipement de départ d'un compte neuf : Phoenix avec un LF-2 et un G3N-3310
+// montés sur les configurations 1 et 2. Un seul exemplaire de chaque suffit,
+// un objet pouvant servir dans les deux configurations.
+const STARTER_SHIP = "phoenix_bleu";
+const STARTER_LASER = "laser_lf2";
+const STARTER_GENERATOR = "spd_g3n3310";
+function giveStarterEquipment(data) {
+  data.inventory = { modules: [STARTER_LASER, STARTER_GENERATOR], ships: [STARTER_SHIP],
+    counts: { [STARTER_LASER]: 1, [STARTER_GENERATOR]: 1 } };
+  data.ship = STARTER_SHIP;
+  addServerHangar(data, STARTER_SHIP);
+  const hangar = data.hangars.find(entry => entry?.shipId === STARTER_SHIP);
+  const fit = () => ({ lasers: [STARTER_LASER], gens: [STARTER_GENERATOR], extras: [], shipMods: [] });
+  hangar.active = true;
+  hangar.activeConfig = 1;
+  hangar.fits = { "1": fit(), "2": fit() };
+  hangar.fit = hangar.fits["1"];
+}
+
 function applyServerCraft(data, recipe, requestedQuantity) {
   const quantity = Math.min(100, Math.max(1, Math.floor(Number(requestedQuantity) || 1)));
   if (!CRAFTING_ENABLED) return { error: "Assemblage desactive." };
@@ -4188,6 +4207,7 @@ async function handleRegister(body, res) {
   data.pseudo = pseudo;
   data.email = email;
   data.faction = faction;
+  if (!(migrate && typeof migrate === "object" && !Array.isArray(migrate))) giveStarterEquipment(data);
   data.password = await hashPassword(password);
   data.createdAt = data.createdAt || now;
   data.updatedAt = now;
@@ -4245,6 +4265,7 @@ async function handlePeerLogin(body, res) {
     const now = Date.now();
     const data = { credits: STARTER_CREDITS, _starterCreditsGiven: true, id: account.id, pseudo, email, faction,
       password: account.hash, createdAt: now, updatedAt: now, revision: 1, schemaVersion: 4 };
+    giveStarterEquipment(data);
     try {
       db.prepare("INSERT INTO users (id, pseudo, pseudo_norm, email, faction, password_hash, data, revision, created_at, updated_at, email_verified_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .run(account.id, pseudo, norm(pseudo), email, faction, account.hash, accountDataJson(data, account.id), 1, now, now, now);
