@@ -36290,15 +36290,18 @@ function applyCollectableReward(c) {
         * botBoxMult;
       const fixedAmount = c?.fixedAmount != null ? Math.max(0, Math.floor(Number(c.fixedAmount))) : null;
       for (const [resourceId, range] of Object.entries(reward.resources)) {
-        const wanted = Math.floor((fixedAmount ?? rollValue(range, 0)) * resMult);
+        const base = fixedAmount ?? rollValue(range, 0);
+        let wanted = Math.floor(base * resMult);
+        // Malus du bot : au moins 1 par ressource (1 à 3 Scrap x 0,25 donnait 0).
+        if (wanted <= 0 && base >= 1 && botBoxMult < 1 && String(c?.type || "") !== "Cargo_Box") wanted = 1;
         if (wanted <= 0) continue;
         // Minerais -> soute bonus cargo inclus (plafonné, jamais de perte sèche ici : le refus est géré plus bas).
         if (isOreResource(resourceId)) {
           const { added, blocked } = cargoAdd(account.user.inventory.resources, resourceId, wanted, cargoCap);
           if (added > 0) {
             account.user.inventory.resources[resourceId] = Math.max(0, Number(account.user.inventory.resources[resourceId]) || 0) + added;
-            parts.push(`+${formatInteger(added)} ${getResourceName(resourceId, added)}`);
-            goldTerms.push(formatInteger(added));
+            parts.push(`+${formatInteger(added)}x ${getResourceName(resourceId, added)}`);
+            goldTerms.push(`${formatInteger(added)}x`);
             changed = true;
             grantedAny = true;
             try { trackResourceGain(resourceId, added); } catch {}
@@ -36307,8 +36310,8 @@ function applyCollectableReward(c) {
           continue;
         }
         account.user.inventory.resources[resourceId] = Math.max(0, Number(account.user.inventory.resources[resourceId]) || 0) + wanted;
-        parts.push(`+${formatInteger(wanted)} ${getResourceName(resourceId, wanted)}`);
-        goldTerms.push(formatInteger(wanted));
+        parts.push(`+${formatInteger(wanted)}x ${getResourceName(resourceId, wanted)}`);
+        goldTerms.push(`${formatInteger(wanted)}x`);
         changed = true;
         grantedAny = true;
         try { trackResourceGain(resourceId, wanted); } catch {}
@@ -36348,8 +36351,8 @@ function applyCollectableReward(c) {
           const { added, blocked } = cargoAdd(account.user.inventory.resources, resourceId, wanted, cargoCap);
           if (added > 0) {
             account.user.inventory.resources[resourceId] = Math.max(0, Number(account.user.inventory.resources[resourceId]) || 0) + added;
-            parts.push(`+${formatInteger(added)} ${getResourceName(resourceId, added)}`);
-            goldTerms.push(formatInteger(added));
+            parts.push(`+${formatInteger(added)}x ${getResourceName(resourceId, added)}`);
+            goldTerms.push(`${formatInteger(added)}x`);
             changed = true;
             granted = true;
             try { trackResourceGain(resourceId, added); } catch {}
@@ -43305,8 +43308,9 @@ function drawAchievementFx(ox, oy) {
 
 // ============================================================
 // Apparition d'un NPC (SpawnEffect2D) : animation spawn0 (36 images
-// jouées en 1,8 s, soit 20 i/s, linéaire), fixe à l'endroit du spawn,
-// taille native 200×200, sans fondu ni rotation. Détection : tout NPC
+// jouées en 1,8 s, soit 20 i/s, linéaire), centrée sur le NPC qu'elle suit
+// tant qu'il vit (s'il meurt, elle finit à sa dernière position), taille
+// native 200×200, sans fondu ni rotation. Détection : tout NPC
 // vivant jamais vu (id + incarnation réseau) après 3 s sur la map ; une
 // arrivée massive (> 20 d'un coup = synchro) ne joue rien.
 // ============================================================
@@ -43323,16 +43327,17 @@ function npcSpawnImages() {
   }
   return NPC_SPAWN_FX.imgs;
 }
-function spawnNpcSpawnFx(x, y) {
+function spawnNpcSpawnFx(npc) {
+  const x = Number(npc?.x), y = Number(npc?.y);
   if (!Number.isFinite(x) || !Number.isFinite(y) || fxDensityMult() === 0) return;
   npcSpawnImages();
-  pushBounded(npcSpawnFxs, { x, y, t: 0 }, NPC_SPAWN_FX.max);
+  pushBounded(npcSpawnFxs, { x, y, t: 0, npc, seq: Number(npc._netSeq) || 0 }, NPC_SPAWN_FX.max);
 }
 function detectNpcSpawns() {
   const map = currentMapId();
   const now = performance.now();
   const seen = npcSpawnSeen;
-  if (seen.map !== map) { seen.map = map; seen.keys.clear(); seen.armAt = now + 3000; }
+  if (seen.map !== map) { seen.map = map; seen.keys.clear(); seen.armAt = now + 3000; npcSpawnFxs.length = 0; }
   const armed = started && !player.dead && now >= seen.armAt;
   const alive = new Set();
   let fresh = null;
@@ -43346,7 +43351,7 @@ function detectNpcSpawns() {
     try { preloadDeathExplosionFor(e.type); } catch {}
   }
   if (fresh && fresh.length <= 20) {
-    for (const e of fresh) if (!isBeyondSensorRadius(e.x, e.y)) spawnNpcSpawnFx(Number(e.x), Number(e.y));
+    for (const e of fresh) if (!isBeyondSensorRadius(e.x, e.y)) spawnNpcSpawnFx(e);
   }
   if (seen.keys.size > alive.size + 128) {
     for (const k of Array.from(seen.keys)) if (!alive.has(k)) seen.keys.delete(k);
@@ -43364,6 +43369,12 @@ function drawNpcSpawnFx(ox, oy) {
   if (!npcSpawnFxs.length) return;
   const imgs = npcSpawnImages();
   for (const fx of npcSpawnFxs) {
+    // Position lue au moment du dessin : aucun retard sur le sprite du NPC.
+    const npc = fx.npc;
+    if (npc && npc.hp > 0 && (Number(npc._netSeq) || 0) === fx.seq) {
+      const nx = Number(npc.x), ny = Number(npc.y);
+      if (Number.isFinite(nx) && Number.isFinite(ny)) { fx.x = nx; fx.y = ny; }
+    } else fx.npc = null;
     const img = imgs[Math.min(NPC_SPAWN_FX.frames - 1, Math.floor(fx.t * NPC_SPAWN_FX.fps))];
     if (!isImgReady(img)) continue;
     const w = Number(img.naturalWidth || img.width) || 200;

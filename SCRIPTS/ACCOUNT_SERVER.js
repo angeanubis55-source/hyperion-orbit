@@ -53,6 +53,7 @@ import { authLink, emailServiceReady, emailTemplate, sendAccountEmail } from "./
 import { clientIp } from "./CLIENT_IP.js";
 import { UNLIMITED, UNLIMITED_STOCK } from "../SRC/DATA/UNLIMITED.js";
 import { fillUnlimitedStocks } from "./UNLIMITED_STOCKS.js";
+import { isTitleUnlocked } from "../SRC/DATA/TITLES.js";
 import { SERVER_ID, peerAuthorized, peerForgot, peerLogin, peerPush, peerReady, peerTaken, serverCount } from "./PEER_ACCOUNTS.js";
 
 const DB_DIR = resolve(process.env.ORBIT_DATA_DIR || resolve(process.cwd(), "SERVER_DATA"));
@@ -4271,6 +4272,8 @@ async function handlePeerLogin(body, res) {
     const data = { credits: STARTER_CREDITS, _starterCreditsGiven: true, id: account.id, pseudo, email, faction,
       password: account.hash, createdAt: now, updatedAt: now, revision: 1, schemaVersion: 4 };
     giveStarterEquipment(data);
+    // Joueur de la bêta qui découvre ce serveur : il garde son titre ici aussi.
+    if (account.beta === true) data.titles = { unlocked: ["recrue", "joueur_beta"], activeId: "joueur_beta", show: true, custom: [] };
     try {
       db.prepare("INSERT INTO users (id, pseudo, pseudo_norm, email, faction, password_hash, data, revision, created_at, updated_at, email_verified_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .run(account.id, pseudo, norm(pseudo), email, faction, account.hash, accountDataJson(data, account.id), 1, now, now, now);
@@ -4290,7 +4293,8 @@ async function handlePeerRequest(action, body, res) {
     if (!(Number(row.email_verified_at) > 0)) return json(res, 200, { ok: true, unverified: true });
     // Très ancien compte au mot de passe en clair : jamais transmis tel quel.
     const hash = String(row.password_hash).startsWith("v2$") ? row.password_hash : await hashPassword(String(body.password));
-    return json(res, 200, { ok: true, account: { id: row.id, pseudo: row.pseudo, email: row.email, faction: row.faction, hash } });
+    const beta = isTitleUnlocked(rowToPublic(row), "joueur_beta");
+    return json(res, 200, { ok: true, account: { id: row.id, pseudo: row.pseudo, email: row.email, faction: row.faction, hash, beta } });
   }
   if (action === "taken") {
     const id = String(body?.id || "");

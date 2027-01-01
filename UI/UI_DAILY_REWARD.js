@@ -64,7 +64,7 @@ function rewardView(reward) {
   return { icon: item?.icon || "", amount: `×${quantity}`, name: item?.fullName || item?.name || "", count: quantity, kind: "item" };
 }
 
-// Carte d'un jour : prise (grisée), manquée (jour passé non pris, contour
+// Carte d'un jour : prise (grisée, contour vert), manquée (jour passé non pris, contour
 // rouge), aujourd'hui (contour qui clignote) ou à venir.
 function cardHtml(index, s) {
   const day = index + 1;

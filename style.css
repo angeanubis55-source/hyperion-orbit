@@ -24459,7 +24459,8 @@ html body #chatWindow .chatReportBtn:hover {
   box-shadow:0 0 16px rgba(255,200,60,.22),inset 0 0 0 1px rgba(255,212,90,.15);
 }
 #dailyRewardWindow .drCard.drGold .drDay { color:#ffd45a; }
-#dailyRewardWindow .drCard.drClaimed { opacity:.42; }
+#dailyRewardWindow .drCard.drClaimed { opacity:.62; border-color:rgba(70,230,120,.9); }
+#dailyRewardWindow .drCard.drClaimed .drDay { color:#6df09a; }
 #dailyRewardWindow .drCard.drClaimed .drImg { filter:grayscale(.5); }
 #dailyRewardWindow .drCard.drMissed { opacity:.55; border-color:rgba(255,80,80,.9); }
 #dailyRewardWindow .drCard.drMissed .drDay { color:#ff7a7a; }

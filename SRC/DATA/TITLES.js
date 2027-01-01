@@ -368,9 +368,9 @@ function playerLevelOf(user) {
   } catch { return 1; }
 }
 
-// Fin de la bêta (privée + publique) : passé cette date, les nouveaux
-// comptes ne reçoivent plus le titre « Joueur de la Beta ».
-export const BETA_TITLE_END = Date.UTC(2027, 11, 31, 23, 59, 59);
+// Fin du titre « Joueur de la Beta » (1er janvier 2027, 21h45 à Paris) : les
+// comptes créés après ne le reçoivent plus, ceux d'avant le gardent.
+export const BETA_TITLE_END = Date.UTC(2027, 0, 1, 20, 45, 0);
 
 function createdAtOf(user) {
   try {
