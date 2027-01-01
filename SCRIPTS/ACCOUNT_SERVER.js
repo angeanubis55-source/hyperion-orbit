@@ -1973,9 +1973,14 @@ function addServerHangar(data, shipId) {
 const STARTER_SHIP = "phoenix_bleu";
 const STARTER_LASER = "laser_lf2";
 const STARTER_GENERATOR = "spd_g3n3310";
+// Munitions de départ (x1 = -1 : infinie). ECO-10 = lance-roquettes.
+const STARTER_AMMO = Object.freeze({ x1: -1, x2: 25000, x3: 20000, x4: 15000, x6: 10000 });
+const STARTER_ROCKETS = Object.freeze({ r310: 1000, eco10: 250 });
 function giveStarterEquipment(data) {
   data.inventory = { modules: [STARTER_LASER, STARTER_GENERATOR], ships: [STARTER_SHIP],
     counts: { [STARTER_LASER]: 1, [STARTER_GENERATOR]: 1 } };
+  data.ammo = { ...STARTER_AMMO };
+  data.rockets = { ...STARTER_ROCKETS };
   data.ship = STARTER_SHIP;
   addServerHangar(data, STARTER_SHIP);
   const hangar = data.hangars.find(entry => entry?.shipId === STARTER_SHIP);
