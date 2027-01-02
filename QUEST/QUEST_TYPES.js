@@ -479,9 +479,9 @@ const SALVAGE_GATE_OPERATIONS = [
   Q("salvage_gate_04", "Charogne — Grande rafle", "Effectue un grand ramassage mixte.", [C("bonus", "Bonus_Box", 100, "Collecter des Bonus Boxes"), C("cargo", "Cargo_Box", 80, "Collecter des Cargo Boxes"), C("booty", "Green_Booty_Box", 10, "Collecter des Green Booty Boxes")], 2000000, 1000000, 4000, "salvage_gate_03"),
   Q("salvage_gate_05", "Charogne — Alliages", "Prélève des alliages sur les contaminés.", [C("alloy", "Hybrid_Alloy_Box", 30, "Collecter des Hybrid Alloy Boxes"), K("blighted_kristallon", "npc_Blighted_Kristallon", 20, "Éliminer des Blighted Kristallons")], 3000000, 1500000, 6000, "salvage_gate_04"),
   Q("salvage_gate_06", "Charogne — Carte blanche", "Élimine n'importe quels NPC en masse.", [K("all_npcs", "*", 300, "Éliminer des NPC")], 4000000, 2000000, 8000, "salvage_gate_05"),
-  Q("salvage_gate_07", "Maîtrise Alpha", "Termine deux Galaxy Gates Alpha après avoir accepté ce contrat.", [G("alpha", 2)], 1500000, 525000, 1500, "gate_alpha"),
-  Q("salvage_gate_08", "Maîtrise Beta", "Termine deux Galaxy Gates Beta après avoir accepté ce contrat.", [G("beta", 2)], 2000000, 700000, 2000, "salvage_gate_07"),
-  Q("salvage_gate_09", "Maîtrise Gamma", "Termine deux Galaxy Gates Gamma après avoir accepté ce contrat.", [G("gamma", 2)], 3000000, 1050000, 3000, "salvage_gate_08"),
+  Q("salvage_gate_07", "Alpha x2", "Termine deux Galaxy Gates Alpha après avoir accepté ce contrat.", [G("alpha", 2)], 1500000, 525000, 1500, "gate_alpha"),
+  Q("salvage_gate_08", "Beta x2", "Termine deux Galaxy Gates Beta après avoir accepté ce contrat.", [G("beta", 2)], 2000000, 700000, 2000, "salvage_gate_07"),
+  Q("salvage_gate_09", "Gamma x2", "Termine deux Galaxy Gates Gamma après avoir accepté ce contrat.", [G("gamma", 2)], 3000000, 1050000, 3000, "salvage_gate_08"),
   Q("salvage_gate_10", "Trinité en boucle", "Répète la trinité Alpha, Beta et Gamma.", [G("alpha", 2), G("beta", 2), G("gamma", 1)], 10000000, 3500000, 10000, "salvage_gate_09"),
   Q("salvage_gate_11", "Feu et cristal", "Combine Gates et chasse au cristal.", [G("alpha"), K("kristallin", "npc_Kristallin", 150, "Éliminer des Kristallins"), K("kristallon", "npc_Kristallon", 25, "Éliminer des Kristallons")], 8000000, 4000000, 16000, "salvage_gate_10"),
   Q("salvage_gate_12", "Rafle finale", "Termine les opérations mixtes.", [K("all_npcs", "*", 1000, "Éliminer des NPC"), C("bonus", "Bonus_Box", 100, "Collecter des Bonus Boxes"), C("cargo", "Cargo_Box", 100, "Collecter des Cargo Boxes")], 12000000, 6000000, 24000, "salvage_gate_11"),
@@ -503,6 +503,16 @@ const ANCIENT_CURSED_EXTENSION = [
 // (pas de NPC de GG, ni de Low, ni de Maudite, ni de QZ).
 // Récompense = 1000 x gain d'un seul NPC x 1.5 (NPC_REWARDS).
 // ---------------------------------------------------------------------------
+// Missions retirées car en double (même titre, même objectif) : finie, l'une
+// laissait l'autre dans « Disponibles ». L'ancien id compte pour celle gardée.
+export const MERGED_QUEST_IDS = Object.freeze({
+  exterm1000_styxus: "exterm1000_uber_sibelon",
+  exterm1000_charopos: "exterm1000_uber_lordakium",
+  exterm1000_lanatum: "exterm1000_uber_kristallon",
+  exterm1000_pyrospire: "exterm1000_uber_kristallin",
+  exterm1000_magma_stalker: "exterm1000_explosif",
+});
+export const currentQuestId = (id) => (Object.hasOwn(MERGED_QUEST_IDS, id) ? MERGED_QUEST_IDS[id] : id);
 const EXTERMINATION_1000_DATA = [
   ["exterm1000_streuner", "Streuner", "npc_Streuner"],
   ["exterm1000_boss_streuner", "Boss Streuner", "npc_Boss_Streuner"],
@@ -556,12 +566,7 @@ const EXTERMINATION_1000_DATA = [
   ["exterm1000_uber_barracuda", "Uber Barracuda", "npc_Uber_Barracuda"],
   ["exterm1000_uber_saboteur", "Uber Saboteur", "npc_Uber_Saboteur"],
   ["exterm1000_uber_annihilator", "Uber Annihilator", "npc_Uber_Annihilator"],
-  ["exterm1000_styxus", "Uber Sibelon", "npc_Uber_Sibelon"],
-  ["exterm1000_charopos", "Uber Lordakium", "npc_Uber_Lordakium"],
-  ["exterm1000_lanatum", "Uber Kristallon", "npc_Uber_Kristallon"],
   ["exterm1000_explosif", "Kamikaze", "npc_Explosif"],
-  ["exterm1000_magma_stalker", "Kamikaze", "npc_Explosif"],
-  ["exterm1000_pyrospire", "Uber Kristallin", "npc_Uber_Kristallin"],
 ];
 const extermTitleFor = (name) => {
   const raw = String(name || "").trim();
@@ -1185,15 +1190,24 @@ export function questLevelSectionId(level) {
 }
 export function isQuestComplete(state, quest) { const progress = state?.active?.[quest?.id]; return !!quest && progress != null && getQuestObjectives(quest).every(o => Number(progress[o.id] || 0) >= o.amount); }
 export function normalizeQuestState(raw) {
+  // Journalières / hebdomadaires : celles des périodes passées disparaissent.
+  const valid = new Set(questDefinitionsFor().map(q => q.id));
+  const completed = [...new Set((Array.isArray(raw?.completed) ? raw.completed : []).map(currentQuestId))].filter(id => valid.has(id));
+  // Missions fusionnées : la progression la plus avancée est gardée.
+  const savedActive = { ...(raw?.active || {}) };
+  for (const [oldId, id] of Object.entries(MERGED_QUEST_IDS)) {
+    const old = savedActive[oldId]; if (old == null) continue;
+    const count = v => Number(typeof v === "number" ? v : v?.kill) || 0;
+    if (savedActive[id] == null || count(old) > count(savedActive[id])) savedActive[id] = old;
+  }
   const active = {};
   for (const quest of questDefinitionsFor()) {
     if (Object.keys(active).length >= MAX_ACTIVE_QUESTS) break;
-    const saved = raw?.active?.[quest.id]; if (saved == null) continue;
+    // Une mission terminée n'est jamais en cours.
+    if (completed.includes(quest.id)) continue;
+    const saved = savedActive[quest.id]; if (saved == null) continue;
     active[quest.id] = Object.fromEntries(getQuestObjectives(quest).map((o, i) => [o.id, Math.max(0, Math.min(o.amount, Math.floor(Number(typeof saved === "number" ? (i ? 0 : saved) : saved?.[o.id]) || 0)))]));
   }
-  // Journalières / hebdomadaires : celles des périodes passées disparaissent.
-  const valid = new Set([...QUEST_DEFINITIONS, ...periodicMissions()].map(q => q.id));
-  const completed = [...new Set(Array.isArray(raw?.completed) ? raw.completed : [])].filter(id => valid.has(id));
   // Tombstones d'abandon : survivent à la normalisation pour que les fusions
   // "max-gagnant" ne ressuscitent jamais une progression abandonnée.
   // Ni terminées ni actives : une quête reprise repart de zéro.

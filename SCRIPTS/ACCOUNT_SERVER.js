@@ -45,6 +45,7 @@ import { TECH_TYPES } from "../SRC/DATA/TECHS.js";
 import { isHalloweenEventActive, seasonalCraftOpen } from "../NPC/NPC_HALLOWEEN.js";
 import { compareWinterStanding, winterFinalStandings, winterFrostPointsFor, winterPeriodFrostPoints, winterRankingPeriods } from "../SRC/CORE/WINTER_CONVOY.js";
 import { normalizeBattlepassState } from "../QUEST/BATTLEPASS.js";
+import { currentQuestId, findQuestDefinition } from "../QUEST/QUEST_TYPES.js";
 import { getPassShopOffer, PASS_MODULE_FORCED } from "../SRC/DATA/PASS_SHOP.js";
 import { adventClaimableDays, adventParisDate, adventReward, adventToday } from "../SRC/DATA/ADVENT_CALENDAR.js";
 import { SKYLAB_INSTANT_TRANSPORT_COST, SKYLAB_MAX_ROBOTS, SKYLAB_RESOURCE_IDS, SKYLAB_ROBOT_CREDIT_COST, SKYLAB_ROBOT_LIFETIME_MS, SKYLAB_TRANSPORT_COOLDOWN_SEC, canStartSkylabUpgrade, getSkylabModuleDef, isCollectorModule, normalizeSkylabState, skylabRobotCount, skylabStorageCap, tickSkylabState } from "../SRC/DATA/SKYLAB.js";
@@ -5265,10 +5266,10 @@ function protectServerCompletedQuests(serverData, incomingData) {
   const have = new Set(quests.completed.map(String));
   let added = false;
   for (const raw of kept) {
-    const id = String(raw);
+    const id = currentQuestId(String(raw));
     if (have.has(id)) continue;
-    // Journalières / hebdomadaires des périodes passées : oubliées.
-    if (isPeriodicMissionId(id) && !findPeriodicMission(id)) continue;
+    // Missions retirées du jeu, journalières / hebdomadaires passées : oubliées.
+    if (!findQuestDefinition(id)) continue;
     have.add(id);
     quests.completed.push(id);
     if (quests.active && typeof quests.active === "object") delete quests.active[id];
