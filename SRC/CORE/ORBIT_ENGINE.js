@@ -11333,12 +11333,13 @@ function normalizeFpsLimit(raw) {
 
 // Preset qualité graphique : un clic règle densité + effets, en progressif.
 // Désactivé = tout coupé ; Basse = effets légers ; Moyenne = +combat ;
-// Haute = tout actif. Visibilités (NPC, box, drones) jamais touchées.
+// Haute = tout actif. Le marqueur de déplacement n'en fait pas partie : c'est un
+// choix du joueur, jamais modifié par un changement de qualité.
 const GFX_QUALITY_ALL_FLAGS = Object.freeze([
   "shipSmoke", "npcEngineEffects", "npcExplosions", "rocketSmoke",
   "showHalos", "showNpcShots", "boxAnims", "speedStars",
   "shipEffect", "customDesignEffects", "remoteShipEffect", "remoteShipSmoke", "remoteRocketSmoke",
-  "textures", "smoothRender", "moveMarker", "drones", "remoteDrones",
+  "textures", "smoothRender", "drones", "remoteDrones",
   "showBonusBoxes", "showResourceBoxes", "showCargoBoxes", "showNpcs",
 ]);
 const GFX_QUALITY_LIGHT_FLAGS = Object.freeze([
@@ -11346,7 +11347,7 @@ const GFX_QUALITY_LIGHT_FLAGS = Object.freeze([
 ]);
 const GFX_QUALITY_MID_FLAGS = Object.freeze([
   "boxAnims", "shipEffect", "customDesignEffects", "remoteShipEffect",
-  "textures", "smoothRender", "moveMarker", "drones", "remoteDrones",
+  "textures", "smoothRender", "drones", "remoteDrones",
   "showBonusBoxes", "showResourceBoxes", "showCargoBoxes", "showNpcShots",
   "npcExplosions", "rocketSmoke", "remoteRocketSmoke", "showHalos", "showNpcs",
 ]);
@@ -15228,7 +15229,7 @@ function wireBotWindow() {
     if (!sel.options.length) {
       sel.innerHTML = [`<option value="">Non défini</option>`,
         ...(UPGRADE_SLOT_ORES[slot] || []).map((ore) =>
-          `<option value="${escapeHtml(ore)}">${escapeHtml(getResourceName(ore))} (+${Math.round(Number(UPGRADE_ORE_BONUS[ore]?.[slot] || 0) * 100)} %)</option>`)].join("");
+          `<option value="${escapeHtml(ore)}">${escapeHtml(getResourceName(ore))} - ${Math.round(Number(UPGRADE_ORE_BONUS[ore]?.[slot] || 0) * 100)}%</option>`)].join("");
     }
     if (sel.dataset.wired) continue;
     sel.dataset.wired = "1";
@@ -20661,7 +20662,7 @@ function renderRefineryWindow(message = "") {
         + `<small class="upgStatus">${escapeHtml(status)}</small>`
         + `<select class="upgAutoOre" data-upgrade-auto-ore="${escapeHtml(slot.id)}" aria-label="Raffinage auto : ${escapeHtml(slot.name)}">`
         + `<option value="">Aucun</option>`
-        + UPGRADE_SLOT_ORES[slot.id].map(ore => `<option value="${escapeHtml(ore)}">${escapeHtml(getResourceName(ore))} (+${Math.round(UPGRADE_ORE_BONUS[ore][slot.id] * 100)} %)</option>`).join("")
+        + UPGRADE_SLOT_ORES[slot.id].map(ore => `<option value="${escapeHtml(ore)}">${escapeHtml(getResourceName(ore))} - ${Math.round(UPGRADE_ORE_BONUS[ore][slot.id] * 100)}%</option>`).join("")
         + `</select></div>`;
     }).join("");
     for (const slot of UPGRADE_SLOTS) {

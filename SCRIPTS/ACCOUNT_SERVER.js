@@ -145,6 +145,16 @@ function findUserRowByPseudo(raw) {
   const rows = db.prepare("SELECT * FROM users WHERE pseudo_norm = ? LIMIT 2").all(norm(exact));
   return rows.length === 1 ? rows[0] : null;
 }
+// Pseudo de connexion : privé, indépendant du pseudo affiché en jeu. Mêmes
+// règles de casse que ci-dessus.
+function findUserRowByLogin(raw) {
+  const exact = String(raw ?? "").trim();
+  if (!exact) return null;
+  const hit = db.prepare("SELECT * FROM users WHERE login_name = ?").get(exact);
+  if (hit) return hit;
+  const rows = db.prepare("SELECT * FROM users WHERE login_norm = ? LIMIT 2").all(norm(exact));
+  return rows.length === 1 ? rows[0] : null;
+}
 function uuid() {
   if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
   return `u_${randomBytes(8).toString("hex")}${Date.now().toString(16)}`;
@@ -936,6 +946,14 @@ export function initAccountDb() {
   try { db.exec("DROP INDEX IF EXISTS idx_users_pseudo"); } catch {}
   try { db.exec("CREATE INDEX IF NOT EXISTS idx_users_pseudo_lower ON users(pseudo_norm)"); } catch {}
   try { db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_pseudo_exact ON users(pseudo)"); } catch {}
+  // Pseudo de connexion séparé du pseudo en jeu. Les comptes existants gardent
+  // celui qu'ils utilisaient déjà ; un compte déjà rempli n'est plus touché.
+  try { db.exec("ALTER TABLE users ADD COLUMN login_name TEXT"); } catch {}
+  try { db.exec("ALTER TABLE users ADD COLUMN login_norm TEXT"); } catch {}
+  try { db.exec("ALTER TABLE users ADD COLUMN login_changed_at INTEGER NOT NULL DEFAULT 0"); } catch {}
+  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_login ON users(login_name)");
+  db.exec("CREATE INDEX IF NOT EXISTS idx_users_login_lower ON users(login_norm)");
+  db.exec("UPDATE OR IGNORE users SET login_name = trim(pseudo), login_norm = pseudo_norm WHERE login_name IS NULL");
   // Fin de classement Winter : top 30 figé quelques minutes après minuit.
   try { payoutWinterRankings(); } catch {}
   setInterval(() => { try { payoutWinterRankings(); } catch {} }, 60_000).unref?.();
@@ -4179,10 +4197,10 @@ async function handleRegister(body, res) {
   if (!EMAIL_RE.test(email)) return json(res, 400, { ok: false, error: "Adresse email invalide." });
   if (password.length < 10) return json(res, 400, { ok: false, error: "Mot de passe trop court (10 caractères minimum)." });
   const keyP = norm(pseudo), keyE = norm(email);
-  const clash = db.prepare("SELECT id FROM users WHERE pseudo = ? OR email = ?").get(pseudo, keyE);
+  const clash = db.prepare("SELECT id FROM users WHERE pseudo = ? OR email = ?").get(pseudo, keyE) || loginNameTaken(pseudo);
   if (clash) return json(res, 409, { ok: false, error: "Pseudo ou email déjà utilisé." });
-  const elsewhere = await peerTaken({ pseudo, email: keyE });
-  if (elsewhere.pseudo || elsewhere.email) {
+  const elsewhere = await peerTaken({ pseudo, login: pseudo, email: keyE });
+  if (elsewhere.pseudo || elsewhere.login || elsewhere.email) {
     return json(res, 409, { ok: false, error: "Pseudo ou email déjà utilisé sur l'autre serveur. Si c'est ton compte, connecte-toi simplement avec." });
   }
 
@@ -4221,8 +4239,8 @@ async function handleRegister(body, res) {
   data.revision = revision;
   if (!data.schemaVersion) data.schemaVersion = 4;
   try {
-    db.prepare("INSERT INTO users (id, pseudo, pseudo_norm, email, faction, password_hash, data, revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(id, pseudo, keyP, keyE, faction, data.password, accountDataJson(data, id), revision, now, now);
+    db.prepare("INSERT INTO users (id, pseudo, pseudo_norm, login_name, login_norm, email, faction, password_hash, data, revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(id, pseudo, keyP, pseudo, keyP, keyE, faction, data.password, accountDataJson(data, id), revision, now, now);
   } catch {
     return json(res, 409, { ok: false, error: "Pseudo ou email déjà utilisé." });
   }
@@ -4261,10 +4279,12 @@ async function handlePeerLogin(body, res) {
   const account = out.account;
   if (!account?.id) return json(res, 401, wrong);
   const byId = () => db.prepare("SELECT * FROM users WHERE id = ?").get(account.id);
-  let row = byId(); // Déjà venu, mais son pseudo diffère d'un serveur à l'autre.
-  if (!row) {
+  const loginName = String(account.loginName || account.pseudo), loginAt = Number(account.loginChangedAt) || 0;
+  let row = byId(); // Déjà venu, mais son pseudo de connexion diffère d'un serveur à l'autre.
+  if (row) applyLoginName(account.id, loginName, loginAt);
+  else {
     const pseudo = String(account.pseudo), email = norm(account.email);
-    if (db.prepare("SELECT 1 FROM users WHERE pseudo = ? OR email = ?").get(pseudo, email)) {
+    if (db.prepare("SELECT 1 FROM users WHERE pseudo = ? OR email = ?").get(pseudo, email) || loginNameTaken(loginName)) {
       return json(res, 409, { ok: false, error: "Ton pseudo ou ton email est déjà pris sur ce serveur. Contacte un administrateur." });
     }
     const faction = norm(body?.faction);
@@ -4276,8 +4296,8 @@ async function handlePeerLogin(body, res) {
     // Joueur de la bêta qui découvre ce serveur : il garde son titre ici aussi.
     if (account.beta === true) data.titles = { unlocked: ["recrue", "joueur_beta"], activeId: "joueur_beta", show: true, custom: [] };
     try {
-      db.prepare("INSERT INTO users (id, pseudo, pseudo_norm, email, faction, password_hash, data, revision, created_at, updated_at, email_verified_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-        .run(account.id, pseudo, norm(pseudo), email, faction, account.hash, accountDataJson(data, account.id), 1, now, now, now);
+      db.prepare("INSERT INTO users (id, pseudo, pseudo_norm, login_name, login_norm, login_changed_at, email, faction, password_hash, data, revision, created_at, updated_at, email_verified_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(account.id, pseudo, norm(pseudo), loginName, norm(loginName), loginAt, email, faction, account.hash, accountDataJson(data, account.id), 1, now, now, now);
     } catch (error) {
       if (!byId()) throw error; // Double clic : le compte vient d'être créé.
     }
@@ -4289,24 +4309,30 @@ async function handlePeerLogin(body, res) {
 // Questions de l'autre serveur (/api/peer/*, secret partagé obligatoire).
 async function handlePeerRequest(action, body, res) {
   if (action === "login") {
-    const row = db.prepare("SELECT * FROM users WHERE email = ?").get(norm(body?.key)) || findUserRowByPseudo(body?.key);
+    const row = db.prepare("SELECT * FROM users WHERE email = ?").get(norm(body?.key)) || findUserRowByLogin(body?.key);
     if (!row || !await verifyPassword(row.password_hash, String(body?.password || ""))) return json(res, 200, { ok: true });
     if (!(Number(row.email_verified_at) > 0)) return json(res, 200, { ok: true, unverified: true });
     // Très ancien compte au mot de passe en clair : jamais transmis tel quel.
     const hash = String(row.password_hash).startsWith("v2$") ? row.password_hash : await hashPassword(String(body.password));
     const beta = isTitleUnlocked(rowToPublic(row), "joueur_beta");
-    return json(res, 200, { ok: true, account: { id: row.id, pseudo: row.pseudo, email: row.email, faction: row.faction, hash, beta } });
+    return json(res, 200, { ok: true, account: { id: row.id, pseudo: row.pseudo, loginName: row.login_name, loginChangedAt: row.login_changed_at,
+      email: row.email, faction: row.faction, hash, beta } });
   }
   if (action === "taken") {
     const id = String(body?.id || "");
     const used = (column, value) => !!value && !!db.prepare(`SELECT 1 FROM users WHERE ${column} = ? AND id != ?`).get(value, id);
-    return json(res, 200, { ok: true, pseudo: used("pseudo", String(body?.pseudo || "").trim()), email: used("email", norm(body?.email)) });
+    return json(res, 200, { ok: true, pseudo: used("pseudo", String(body?.pseudo || "").trim()),
+      login: used("login_name", String(body?.login || "").trim()), email: used("email", norm(body?.email)) });
   }
   if (action === "forgot-username") return handleForgotUsername(body, res, true);
   if (action === "forgot-password") return handleForgotPassword(body, res, true);
   if (action === "password") {
     if (!String(body?.hash || "").startsWith("v2$")) return json(res, 400, { ok: false });
     applyPasswordHash(String(body?.id || ""), String(body.hash));
+    return json(res, 200, { ok: true });
+  }
+  if (action === "login-name") {
+    applyLoginName(String(body?.id || ""), String(body?.loginName || ""), Number(body?.at) || 0);
     return json(res, 200, { ok: true });
   }
   if (action === "email") {
@@ -4325,7 +4351,7 @@ async function handleLogin(body, res) {
   const key = norm(body?.pseudoOrEmail);
   const pass = String(body?.password || "");
   if (!key || !pass) return json(res, 400, { ok: false, error: "Champs manquants." });
-  const u = db.prepare("SELECT * FROM users WHERE email = ?").get(key) || findUserRowByPseudo(body?.pseudoOrEmail);
+  const u = db.prepare("SELECT * FROM users WHERE email = ?").get(key) || findUserRowByLogin(body?.pseudoOrEmail);
   if (!u) return handlePeerLogin(body, res);
   if (!await verifyPassword(u.password_hash, pass)) return json(res, 401, { ok: false, error: "Identifiants incorrects." });
   if (!(Number(u.email_verified_at) > 0)) return json(res, 403, { ok: false, code: "EMAIL_UNVERIFIED", error: "Confirme ton inscription avec le lien reçu par email avant de te connecter." });
@@ -4361,13 +4387,13 @@ async function handleForgotUsername(body, res, relayed = false) {
     return json(res, 503, { ok: false, error: "Le service email est temporairement indisponible. Contacte un administrateur." });
   }
   if (!EMAIL_RE.test(email)) return json(res, 200, generic);
-  const user = db.prepare("SELECT id, pseudo, email, email_verified_at FROM users WHERE email = ?").get(email);
+  const user = db.prepare("SELECT id, login_name, email, email_verified_at FROM users WHERE email = ?").get(email);
   if (!user && !relayed) await peerForgot("forgot-username", email);
   if (user && Number(user.email_verified_at) > 0) {
     try {
       await sendAccountEmail({ to: user.email, subject: "Ton nom d'utilisateur Hyperion Orbit",
-        text: `Ton nom d'utilisateur est : ${user.pseudo}`,
-        html: emailTemplate("Nom d'utilisateur retrouvé", `Ton nom d'utilisateur Hyperion Orbit est : <strong>${emailText(user.pseudo)}</strong>`, "Retour à la connexion", authLink()) });
+        text: `Ton nom d'utilisateur est : ${user.login_name}`,
+        html: emailTemplate("Nom d'utilisateur retrouvé", `Ton nom d'utilisateur Hyperion Orbit est : <strong>${emailText(user.login_name)}</strong>`, "Retour à la connexion", authLink()) });
     } catch (error) {
       console.error("[auth] Échec d'envoi de récupération du nom :", error?.message || error);
     }
@@ -4398,6 +4424,20 @@ async function handleForgotPassword(body, res, relayed = false) {
     }
   }
   return json(res, 200, generic);
+}
+
+function loginNameTaken(name, userId = "") {
+  return !!db.prepare("SELECT 1 FROM users WHERE login_name = ? AND id != ?").get(name, userId);
+}
+// Pseudo de connexion changé sur un autre serveur : le plus récent l'emporte.
+function applyLoginName(userId, name, at) {
+  const user = db.prepare("SELECT login_changed_at FROM users WHERE id = ?").get(userId);
+  if (!user || !name || !(at > Number(user.login_changed_at))) return;
+  if (loginNameTaken(name, userId)) {
+    console.error(`[comptes] pseudo de connexion de ${userId} non repris : déjà utilisé ici.`);
+    return;
+  }
+  db.prepare("UPDATE users SET login_name = ?, login_norm = ?, login_changed_at = ? WHERE id = ?").run(name, norm(name), at, userId);
 }
 
 // Nouveau mot de passe : toutes les sessions du compte sont fermées.
@@ -4509,7 +4549,7 @@ export async function adminGenerateAccount({ pseudo, faction = "mmo", password }
     const fac = norm(faction);
     if (!name || name.length > 32) return { ok: false, error: "Pseudo invalide (3 à 32 caractères)." };
     if (name.length < 3 || !FACTIONS.has(fac)) return { ok: false, error: "Pseudo ou firme invalide." };
-    if (db.prepare("SELECT 1 FROM users WHERE pseudo_norm = ?").get(norm(name))) return { ok: false, error: "Ce pseudo est déjà utilisé." };
+    if (db.prepare("SELECT 1 FROM users WHERE pseudo_norm = ?").get(norm(name)) || loginNameTaken(name)) return { ok: false, error: "Ce pseudo est déjà utilisé." };
     const shipFamilies = getShipFamilyIds().filter(id => getShipPackById(id)?.slots);
     const family = shipFamilies[Math.floor(Math.random() * shipFamilies.length)];
     const designs = getShipDesignIds(family);
@@ -4530,8 +4570,8 @@ export async function adminGenerateAccount({ pseudo, faction = "mmo", password }
     const id = uuid(), now = Date.now(), pass = String(password || `Admin-${randomBytes(6).toString("hex")}`);
     const data = { id, pseudo: name, email: `${id}@generated.local`, faction: fac, password: await hashPassword(pass), createdAt: now, updatedAt: now, revision: 1, schemaVersion: 4, credits: 999999999999, _starterCreditsGiven: true,
       ship, hangars: [hangar], drones: { items: droneItems, activeFormation: "standard" }, inventory: { ships: [ship], designs: [ship], counts: { laser_lf6: slots.lasers, shield_b03: slots.gens, extra_engine: slots.extras, drone_design_admin: 8 }, droneDesigns: ["admin"], petDesigns: [petDesign], formations: ["standard"] }, pet, ammo: { x1: 999999999 }, rockets: { r310: 999999 }, stats: { honor: 0, exp: 0, rankPoints: 0, lifetimeKills: 0 } };
-    db.prepare("INSERT INTO users (id,pseudo,pseudo_norm,email,faction,password_hash,data,revision,created_at,updated_at,email_verified_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)")
-      .run(id, name, norm(name), data.email, fac, data.password, accountDataJson(data, id), 1, now, now, now);
+    db.prepare("INSERT INTO users (id,pseudo,pseudo_norm,login_name,login_norm,email,faction,password_hash,data,revision,created_at,updated_at,email_verified_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)")
+      .run(id, name, norm(name), name, norm(name), data.email, fac, data.password, accountDataJson(data, id), 1, now, now, now);
     return { ok: true, id, pseudo: name, faction: fac, ship, shipDesign: ship, petDesign, password: pass };
   } catch (error) { return { ok: false, error: error?.message || "Erreur serveur." }; }
 }
@@ -5047,6 +5087,8 @@ function accountIdentityStatus(me) {
   const pending = db.prepare("SELECT new_email FROM account_email_change WHERE user_id = ?").get(me.id);
   return {
     ok: true,
+    loginName: String(me.login_name || ""),
+    loginNextAt: cooldownLeftMs(me.login_changed_at, now) > 0 ? Number(me.login_changed_at) + IDENTITY_COOLDOWN_MS : 0,
     pseudoNextAt: cooldownLeftMs(me.pseudo_changed_at, now) > 0 ? Number(me.pseudo_changed_at) + IDENTITY_COOLDOWN_MS : 0,
     petPseudoNextAt: cooldownLeftMs(me.pet_pseudo_changed_at, now) > 0 ? Number(me.pet_pseudo_changed_at) + IDENTITY_COOLDOWN_MS : 0,
     emailPending: pending ? maskEmail(pending.new_email) : "",
@@ -5059,7 +5101,7 @@ async function handleAccountIdentity(req, body, res, kind) {
   // Le renommage du P.E.T et l'envoi du lien de mot de passe n'exigent pas le
   // mot de passe : le premier coûte des crédits, le second part sur l'adresse
   // vérifiée du compte.
-  if (kind === "pseudo" || kind === "email") {
+  if (kind === "pseudo" || kind === "login" || kind === "email") {
     if (!await verifyPassword(me.password_hash, String(body?.currentPassword || ""))) {
       return json(res, 403, { ok: false, error: "Mot de passe actuel incorrect." });
     }
@@ -5089,6 +5131,26 @@ async function handleAccountIdentity(req, body, res, kind) {
     }
     return json(res, 200, { ok: true, nextAt: now + IDENTITY_COOLDOWN_MS,
       user: rowToPublic({ id: me.id, pseudo: next, email: me.email, faction: me.faction, data: accountDataJson(data, me.id) }) });
+  }
+
+  // Pseudo de connexion : ne touche pas au pseudo en jeu, suit sur les autres serveurs.
+  if (kind === "login") {
+    const left = cooldownLeftMs(me.login_changed_at, now);
+    if (left > 0) return json(res, 429, { ok: false, error: cooldownMessage(left, "de pseudo de connexion"), nextAt: now + left });
+    const next = String(body?.value || "").trim();
+    if (next.length < 3 || next.length > 32 || !IDENTITY_NAME_RE.test(next)) {
+      return json(res, 400, { ok: false, error: "Le pseudo de connexion doit contenir entre 3 et 32 caractères autorisés." });
+    }
+    if (next === me.login_name) return json(res, 400, { ok: false, error: "C'est déjà ton pseudo de connexion." });
+    const taken = { ok: false, error: "Ce pseudo de connexion est déjà utilisé." };
+    if (loginNameTaken(next, me.id) || (await peerTaken({ login: next, id: me.id })).login) return json(res, 409, taken);
+    try {
+      db.prepare("UPDATE users SET login_name = ?, login_norm = ?, login_changed_at = ? WHERE id = ?").run(next, norm(next), now, me.id);
+    } catch {
+      return json(res, 409, taken); // Pris par un autre pilote entre-temps.
+    }
+    peerPush("login-name", { id: me.id, loginName: next, at: now });
+    return json(res, 200, { ok: true, loginName: next, nextAt: now + IDENTITY_COOLDOWN_MS });
   }
 
   if (kind === "pet-pseudo") {
@@ -6192,7 +6254,7 @@ export function handleAccountApi(req, res) {
     if (!me) return json(res, 401, { ok: false, error: "Session invalide." });
     return json(res, 200, accountIdentityStatus(me));
   }
-  const identityMatch = /^\/api\/account\/(pseudo|pet-pseudo|email|password)$/.exec(pathname);
+  const identityMatch = /^\/api\/account\/(pseudo|login|pet-pseudo|email|password)$/.exec(pathname);
   if (identityMatch && req.method === "POST") {
     if (rateLimited(`${ip}:${pathname}`, 10)) return json(res, 429, { ok: false, error: "Trop de tentatives, reessaie dans une minute." });
     readBody(req, res, (body) => {
@@ -6841,7 +6903,8 @@ export function adminSetPosition(target, map, x, y) {
   } catch { return { ok: false, error: "Erreur serveur." }; }
 }
 
-// Renommage par l'admin : mêmes règles que le joueur, sans délai ni mot de passe.
+// Renommage par l'admin (pseudo en jeu, pas celui de connexion) : mêmes
+// règles que le joueur, sans délai ni mot de passe.
 export function adminRename(target, value) {
   try {
     initAccountDb();

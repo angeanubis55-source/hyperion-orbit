@@ -39,10 +39,10 @@ export async function peerLogin(key, password) {
     || (answers.includes(null) ? null : {});
 }
 
-// Pseudo / email déjà pris par quelqu'un d'autre (id exclu) sur un autre serveur.
+// Pseudo / pseudo de connexion / email déjà pris par quelqu'un d'autre (id exclu) sur un autre serveur.
 export async function peerTaken(body) {
   const answers = await askAll("taken", body);
-  return { pseudo: answers.some((a) => a?.pseudo), email: answers.some((a) => a?.email) };
+  return { pseudo: answers.some((a) => a?.pseudo), login: answers.some((a) => a?.login), email: answers.some((a) => a?.email) };
 }
 
 // « Oublié » : confié au premier serveur qui connaît l'adresse (un seul email).

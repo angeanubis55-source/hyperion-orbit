@@ -2041,12 +2041,18 @@ body.phoneModeOn #settingsWindow .phoneOnlySettingsBtn { display:block; }
 .upgCard {
   position:relative;
   display:grid;
+  grid-template-columns:minmax(0,1fr);
   justify-items:center;
   gap:6px;
   padding:12px 12px 14px;
   border:1px solid rgba(124,240,255,.22);
   border-radius:12px;
   background:rgba(255,255,255,.055);
+}
+/* Liste des minerais : toute la largeur de la carte, marge = son padding. */
+.upgCard > .tdmShipCombo {
+  justify-self:stretch;
+  min-width:0;
 }
 .upgHelp {
   position:absolute;
@@ -17419,9 +17425,6 @@ body #hangarOverlay .hangarListItem .tileActions button:disabled {
 #settingsWindow .settingsPage[data-settings-page="account"] .accountSettingsGrid {
   gap:10px !important;
 }
-#settingsWindow .settingsPage[data-settings-page="account"] .accountSecurityCard {
-  grid-column:span 2 !important;
-}
 #settingsWindow .settingsPage[data-settings-page="account"] .accountSecurityCard .passwordFields {
   display:grid !important;
   grid-template-columns:repeat(3,minmax(0,1fr)) !important;
@@ -17530,6 +17533,7 @@ body #hangarOverlay .hangarListItem .tileActions button:disabled {
   #settingsWindow .settingsPage[data-settings-page="account"]{ overflow-y:auto !important; }
   #settingsWindow .settingsPage[data-settings-page="account"] .accountSettingsGrid{
     grid-template-columns:1fr !important;
+    flex:0 0 auto !important;
     grid-auto-rows:auto !important;
     overflow:visible !important;
   }

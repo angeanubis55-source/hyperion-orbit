@@ -109,6 +109,16 @@ test("compte commun, progression séparée", { timeout: 60_000 }, async () => {
     }
     assert.equal((await one("/api/me", undefined, { Authorization: `Bearer ${first.token}` })).status, 401);
 
+    // Pseudo de connexion changé sur l'un : suivi partout, pseudo en jeu intact.
+    const neuf = { Authorization: `Bearer ${(await login(two, "Neuf", PASS)).token}` };
+    assert.equal((await two("/api/account/login", { value: "Reserve", currentPassword: PASS }, neuf)).status, 409, "pris sur le serveur 1");
+    assert.ok((await two("/api/account/login", { value: "NeufLogin", currentPassword: PASS }, neuf)).ok);
+    await pause(500);
+    for (const server of [one, two, three]) {
+      assert.equal((await login(server, "Neuf", PASS)).status, 401);
+      assert.equal((await login(server, "NeufLogin", PASS)).user.pseudo, "Neuf");
+    }
+
     // Compte jamais venu sur le 2 : la demande est relayée une seule fois.
     const before = mails.length;
     await two("/api/auth/forgot-username", { email: "reserve@peer-example.com" });

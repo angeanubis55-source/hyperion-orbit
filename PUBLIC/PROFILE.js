@@ -118,6 +118,11 @@ const accountPseudo = $("accountPseudo");
 const accountPseudoStatus = $("accountPseudoStatus");
 const pseudoCurrentPassword = $("pseudoCurrentPassword");
 const btnSavePseudo = $("btnSavePseudo");
+const accountLogin = $("accountLogin");
+const accountLoginStatus = $("accountLoginStatus");
+const accountLoginCooldown = $("accountLoginCooldown");
+const loginCurrentPassword = $("loginCurrentPassword");
+const btnSaveLogin = $("btnSaveLogin");
 const accountPetPseudo = $("accountPetPseudo");
 const accountPetPseudoStatus = $("accountPetPseudoStatus");
 const btnSavePetPseudo = $("btnSavePetPseudo");
@@ -2112,7 +2117,7 @@ function renderAccount(u) {
 
 // Délais de renommage (horloge serveur) et changement d'email en attente,
 // relus à l'ouverture de l'onglet Compte et après chaque modification.
-let accountIdentity = { pseudoNextAt: 0, petPseudoNextAt: 0, emailPending: "" };
+let accountIdentity = { loginName: "", loginNextAt: 0, pseudoNextAt: 0, petPseudoNextAt: 0, emailPending: "" };
 let accountIdentityFetchedAt = 0;
 function formatWait(ms) {
   const totalMin = Math.max(1, Math.ceil(ms / 60_000));
@@ -2130,6 +2135,9 @@ function paintCooldown(el, button, nextAt, label) {
 function paintAccountIdentity() {
   if (btnSavePseudo) btnSavePseudo.disabled = false;
   paintCooldown(accountPseudoCooldown, btnSavePseudo, accountIdentity.pseudoNextAt, "de pseudo");
+  if (accountLoginStatus && accountIdentity.loginName) accountLoginStatus.textContent = `Pseudo actuel : ${accountIdentity.loginName}`;
+  if (btnSaveLogin) btnSaveLogin.disabled = false;
+  paintCooldown(accountLoginCooldown, btnSaveLogin, accountIdentity.loginNextAt, "de pseudo de connexion");
   if (btnSavePetPseudo) btnSavePetPseudo.disabled = user?.pet?.owned !== true;
   paintCooldown(accountPetPseudoCooldown, btnSavePetPseudo, accountIdentity.petPseudoNextAt, "du pseudo du P.E.T");
   if (accountEmailPending) {
@@ -2143,7 +2151,8 @@ async function refreshAccountIdentity(force = false) {
   accountIdentityFetchedAt = Date.now();
   const out = await apiAccountStatus();
   if (!out?.ok) return;
-  accountIdentity = { pseudoNextAt: Number(out.pseudoNextAt) || 0, petPseudoNextAt: Number(out.petPseudoNextAt) || 0,
+  accountIdentity = { loginName: String(out.loginName || ""), loginNextAt: Number(out.loginNextAt) || 0,
+    pseudoNextAt: Number(out.pseudoNextAt) || 0, petPseudoNextAt: Number(out.petPseudoNextAt) || 0,
     emailPending: String(out.emailPending || "") };
   paintAccountIdentity();
 }
@@ -2173,6 +2182,24 @@ function wireAccountSettingsOnce() {
     renderHeader(user);
     renderStats(user);
     setMsg("Pseudo modifié avec succès.", true);
+  });
+
+  btnSaveLogin?.addEventListener("click", async () => {
+    if (!netActive()) return needServer();
+    const previous = accountIdentity.loginName;
+    const out = await apiAccountIdentity("login", accountLogin?.value.trim() || "", loginCurrentPassword?.value || "");
+    if (out?.nextAt) accountIdentity.loginNextAt = Number(out.nextAt) || 0;
+    if (out?.ok) accountIdentity.loginName = String(out.loginName || "");
+    paintAccountIdentity();
+    if (!out?.ok) return out?.silent ? undefined : setMsg(out?.error || "Impossible de changer le pseudo de connexion.", false);
+
+    for (const field of [accountLogin, loginCurrentPassword]) if (field) field.value = "";
+    // « Se souvenir de moi » : la page de connexion propose le nouveau pseudo.
+    try {
+      const key = "hyperion_orbit_remember_user", saved = localStorage.getItem(key);
+      if (saved && previous && saved.toLowerCase() === previous.toLowerCase()) localStorage.setItem(key, out.loginName);
+    } catch {}
+    setMsg("Pseudo de connexion modifié avec succès.", true);
   });
 
   btnSavePetPseudo?.addEventListener("click", () => {

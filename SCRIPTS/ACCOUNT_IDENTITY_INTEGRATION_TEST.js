@@ -79,11 +79,28 @@ test("pseudo, P.E.T, email et mot de passe : délais, unicité, confirmations et
     assert.equal(again.status, 429); assert.ok(again.nextAt > Date.now() + 23 * 3600_000);
     assert.ok((await api("/api/account/status", undefined, tokenA)).pseudoNextAt > Date.now());
 
+    // --- Pseudo de connexion : indépendant du pseudo en jeu ---
+    const pass = "password-initial-1";
+    const signIn = async (name) => (await api("/api/login", { pseudoOrEmail: name, password: pass })).status;
+    assert.equal(await signIn("PiloteA"), 200, "le renommage en jeu garde le pseudo de connexion");
+    assert.equal(await signIn("PiloteNeuf"), 401);
+    assert.equal((await api("/api/account/status", undefined, tokenA)).loginName, "PiloteA");
+    assert.equal((await api("/api/register", { pseudo: "PiloteA", email: "z@identity-example.com", password: pass, faction: "mmo" })).status, 409);
+    assert.equal((await api("/api/account/login", { value: "Secret A", currentPassword: "faux-password" }, tokenA)).status, 403);
+    assert.equal((await api("/api/account/login", { value: "PiloteB", currentPassword: pass }, tokenA)).status, 409);
+    assert.equal((await api("/api/account/login", { value: "Secret A", currentPassword: pass }, tokenA)).ok, true);
+    assert.equal((await api("/api/account/login", { value: "Secret B", currentPassword: pass }, tokenA)).status, 429);
+    assert.equal(await signIn("Secret A"), 200); assert.equal(await signIn("PiloteA"), 401);
+    const meA = (await api("/api/me", undefined, tokenA)).user;
+    assert.equal(meA.pseudo, "PiloteNeuf"); assert.ok(!JSON.stringify(meA).includes("Secret A"));
+    await api("/api/auth/forgot-username", { email: "a@identity-example.com" });
+    assert.match(mails.at(-1).text, /Secret A/);
+
     // --- La sauvegarde de jeu ne peut changer ni pseudo, ni email, ni mot de passe ---
     assert.equal((await save(tokenA, u => { u.pseudo = "Pirate"; u.email = "pirate@identity-example.com"; u.password = "password-pirate-1"; })).ok, true);
     const afterSave = (await api("/api/me", undefined, tokenA)).user;
     assert.equal(afterSave.pseudo, "PiloteNeuf"); assert.equal(afterSave.email, "a@identity-example.com");
-    assert.equal((await api("/api/login", { pseudoOrEmail: "PiloteNeuf", password: "password-pirate-1" })).status, 401);
+    assert.equal((await api("/api/login", { pseudoOrEmail: "Secret A", password: "password-pirate-1" })).status, 401);
 
     // --- P.E.T : crédits serveur, doublon, délai, verrou de la sauvegarde ---
     assert.equal((await api("/api/account/pet-pseudo", { value: "Brutus" }, tokenA)).error, "P.E.T non possédé.");
@@ -118,7 +135,7 @@ test("pseudo, P.E.T, email et mot de passe : délais, unicité, confirmations et
     assert.equal(link.ok, true); assert.deepEqual(mails.at(-1).to, ["nouvelle@identity-example.com"]);
     assert.equal((await api("/api/auth/reset-password", { token: linkParam(mails.at(-1), "reset"), password: "password-final-22" })).ok, true);
     assert.equal((await api("/api/session", undefined, tokenA)).status, 401, "déconnecté après le changement de mot de passe");
-    assert.ok((await api("/api/login", { pseudoOrEmail: "PiloteNeuf", password: "password-final-22" })).token);
+    assert.ok((await api("/api/login", { pseudoOrEmail: "Secret A", password: "password-final-22" })).token);
   } finally {
     child.kill(); await Promise.race([once(child, "exit"), new Promise(done => setTimeout(done, 2000))]);
     await new Promise(done => mailServer.close(done)); await rm(temporary, { recursive: true, force: true });

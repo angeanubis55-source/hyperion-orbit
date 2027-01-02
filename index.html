@@ -567,7 +567,7 @@
             </div>
             <label class="accountField">
               <span>Nouveau pseudo</span>
-              <input id="accountPseudo" type="text" autocomplete="username" maxlength="32" placeholder="Nouveau pseudo" />
+              <input id="accountPseudo" type="text" autocomplete="off" maxlength="32" placeholder="Nouveau pseudo" />
             </label>
             <label class="accountField">
               <span>Mot de passe actuel</span>
@@ -630,6 +630,26 @@
             </div>
             <p class="accountCooldown accountNote">Comme pour un mot de passe oublié : tu choisis le nouveau mot de passe depuis le lien reçu, puis tu es déconnecté et dois te reconnecter.</p>
             <button id="btnChangePassword" class="settingsResetBtn" type="button">Recevoir le lien par email</button>
+          </article>
+
+          <article class="settingsCard accountCard">
+            <div class="settingsCardHead">
+              <div>
+                <b>Pseudo de connexion</b>
+                <small id="accountLoginStatus">Pseudo actuel</small>
+              </div>
+            </div>
+            <label class="accountField">
+              <span>Nouveau pseudo de connexion</span>
+              <input id="accountLogin" type="text" autocomplete="username" maxlength="32" placeholder="Nouveau pseudo de connexion" />
+            </label>
+            <label class="accountField">
+              <span>Mot de passe actuel</span>
+              <input id="loginCurrentPassword" type="password" autocomplete="current-password" placeholder="••••••••" />
+            </label>
+            <p class="accountCooldown accountNote">Il sert seulement à te connecter : les autres pilotes ne le voient pas.</p>
+            <p id="accountLoginCooldown" class="accountCooldown" hidden></p>
+            <button id="btnSaveLogin" class="settingsResetBtn" type="button">Changer de pseudo de connexion</button>
           </article>
 
           <article class="settingsCard accountCard factionAccountCard">

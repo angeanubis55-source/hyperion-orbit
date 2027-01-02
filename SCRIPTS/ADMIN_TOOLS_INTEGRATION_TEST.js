@@ -88,8 +88,8 @@ test("panneau admin : inventaire, objets, actions de compte, journaux et statist
     assert.equal((await admin("/api/admin/rename", { id, value: "PiloteRenomme" })).pseudo, "PiloteRenomme");
     const reset = await admin("/api/admin/reset-password", { id: "PiloteRenomme" });
     assert.equal(reset.ok, true);
-    assert.equal((await api("/api/login", { pseudoOrEmail: "PiloteRenomme", password: "password-initial-1" })).token, undefined, "ancien mot de passe refusé");
-    assert.ok((await api("/api/login", { pseudoOrEmail: "PiloteRenomme", password: reset.password })).token, "mot de passe temporaire accepté");
+    assert.equal((await api("/api/login", { pseudoOrEmail: "PiloteAdmin", password: "password-initial-1" })).token, undefined, "ancien mot de passe refusé");
+    assert.ok((await api("/api/login", { pseudoOrEmail: "PiloteAdmin", password: reset.password })).token, "mot de passe temporaire accepté");
 
     // Journaux et statistiques.
     const history = await admin("/api/admin/admin-log");

@@ -838,7 +838,7 @@ export async function apiAccountIdentity(kind, value, currentPassword, extra = {
   if (!netActive()) return { ok: false, error: "Session serveur inactive." };
   const token = memToken;
   const userId = memUser.id;
-  const allowed = new Set(["pseudo", "pet-pseudo", "email", "password"]);
+  const allowed = new Set(["pseudo", "login", "pet-pseudo", "email", "password"]);
   const key = String(kind || "").toLowerCase();
   if (!allowed.has(key)) return { ok: false, error: "Modification inconnue." };
   const busy = accountWriteNotice();
