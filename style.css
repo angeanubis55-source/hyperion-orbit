@@ -1872,6 +1872,7 @@ body.phoneModeOn #settingsWindow .phoneOnlySettingsBtn { display:block; }
 }
 .refineryPanel {
   width:max-content;
+  min-width:min(1060px,calc(100vw - 24px));
   max-width:min(1200px,calc(100vw - 24px));
 }
 .refineryBody {
