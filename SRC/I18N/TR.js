@@ -4,6 +4,7 @@
 "use strict";
 export default {
   texts: {
+    "Mentionner": "Bahset",
     "Pseudo de connexion": "Giriş adı",
     "Nouveau pseudo de connexion": "Yeni giriş adı",
     "Changer de pseudo de connexion": "Giriş adını değiştir",

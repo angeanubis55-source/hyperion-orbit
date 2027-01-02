@@ -20630,17 +20630,12 @@ function renderRefineryWindow(message = "") {
     rows.push(`<div class="refineryRow">${inputs}<em class="refineryArrow">→</em>${output}<button type="button" data-refinery-build="${escapeHtml(recipe.id)}">Raffiner</button></div>`);
   }
   ui.refineryRecipes.innerHTML = rows.length ? rows.join("") : `<div class="refineryEmpty">Rien à raffiner pour le moment.</div>`;
-  // Largeur adaptative : on grandit (jamais on rétrécit) pour englober le contenu, sans scroll.
+  // La largeur suit le contenu (style.css, max-content) : seulement rester à
+  // l'écran quand les stocks élargissent la fenêtre.
   if (ui.refineryWindow && ui.refineryWindow.style.display !== "none") {
-    const need = Math.max(ui.refineryStock?.scrollWidth || 0, ui.refineryRecipes?.scrollWidth || 0) + 26;
-    const have = ui.refineryWindow.clientWidth || 0;
-    const cap = Math.min(1200, window.innerWidth - 24);
-    if (need > have + 1) {
-      ui.refineryWindow.style.width = `${Math.min(Math.ceil(need), cap)}px`;
-      const rect = ui.refineryWindow.getBoundingClientRect();
-      if (rect.right > window.innerWidth - 8) {
-        ui.refineryWindow.style.left = `${Math.max(8, window.innerWidth - 8 - rect.width)}px`;
-      }
+    const rect = ui.refineryWindow.getBoundingClientRect();
+    if (rect.width > 0 && rect.right > window.innerWidth - 8) {
+      ui.refineryWindow.style.left = `${Math.max(8, window.innerWidth - 8 - rect.width)}px`;
     }
   }
   // Améliorations d'équipement : cartes avec slot drag & drop.

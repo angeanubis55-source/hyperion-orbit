@@ -4,6 +4,7 @@
 "use strict";
 export default {
   texts: {
+    "Mentionner": "Mainitse",
     "Pseudo de connexion": "Kirjautumisnimi",
     "Nouveau pseudo de connexion": "Uusi kirjautumisnimi",
     "Changer de pseudo de connexion": "Vaihda kirjautumisnimi",

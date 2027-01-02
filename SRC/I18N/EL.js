@@ -4,6 +4,7 @@
 "use strict";
 export default {
   texts: {
+    "Mentionner": "Αναφορά",
     "Pseudo de connexion": "Όνομα σύνδεσης",
     "Nouveau pseudo de connexion": "Νέο όνομα σύνδεσης",
     "Changer de pseudo de connexion": "Αλλαγή ονόματος σύνδεσης",

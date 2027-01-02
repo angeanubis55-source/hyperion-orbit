@@ -76,7 +76,7 @@ function saveWindowOpenState(id, open) {
 // Fenêtres dont la largeur vient toujours du CSS : la largeur mesurée au
 // premier déplacement n'est ni restaurée ni figée en inline (sinon un
 // changement de largeur dans style.css ne s'applique jamais).
-const CSS_WIDTH_WINDOWS = new Set(["dpsWindow", "questOfferWindow"]);
+const CSS_WIDTH_WINDOWS = new Set(["dpsWindow", "questOfferWindow", "refineryWindow"]);
 
 function loadWindowPosition(id) {
   try {

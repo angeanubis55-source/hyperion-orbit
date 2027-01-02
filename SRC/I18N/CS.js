@@ -4,6 +4,7 @@
 "use strict";
 export default {
   texts: {
+    "Mentionner": "Zmínit",
     "Pseudo de connexion": "Přihlašovací jméno",
     "Nouveau pseudo de connexion": "Nové přihlašovací jméno",
     "Changer de pseudo de connexion": "Změnit přihlašovací jméno",

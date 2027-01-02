@@ -5,6 +5,7 @@
 
 export default {
   texts: {
+    "Mentionner": "Упомянуть",
     "Pseudo de connexion": "Имя для входа",
     "Nouveau pseudo de connexion": "Новое имя для входа",
     "Changer de pseudo de connexion": "Изменить имя для входа",

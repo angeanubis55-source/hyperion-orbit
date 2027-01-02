@@ -12,13 +12,13 @@ const ICON_REPORT = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V
 
 const MAX_SHOWN = 60;
 
-// Mentions : ton pseudo écrit par un autre joueur (mot entier, sans tenir
-// compte des majuscules). La ligne est surlignée, sans son.
+// Mentions : ton pseudo écrit par un autre joueur (mot entier, mêmes
+// majuscules / minuscules). La ligne est surlignée, sans son.
 function mentionPattern() {
   const me = String(netMyPseudo() || "").trim();
   if (!me) return null;
   const escaped = me.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  try { return new RegExp(`(^|[^\\p{L}\\p{N}_])(${escaped})(?=$|[^\\p{L}\\p{N}_])`, "giu"); } catch { return null; }
+  try { return new RegExp(`(^|[^\\p{L}\\p{N}_])(${escaped})(?=$|[^\\p{L}\\p{N}_])`, "gu"); } catch { return null; }
 }
 function mentionsMe(text) {
   const re = mentionPattern();
@@ -37,7 +37,7 @@ function mentionHtml(text) {
   return out + escapeHtml(raw.slice(last));
 }
 
-// Menu d'un pseudo du chat : Chuchoter, Ajouter en ami, Inviter dans le
+// Menu d'un pseudo du chat : Mentionner, Chuchoter, Ajouter en ami, Inviter dans le
 // groupe, Bloquer, Signaler.
 let pseudoMenu = null;
 function closePseudoMenu() {
@@ -54,6 +54,7 @@ function openPseudoMenu(pseudo, x, y, input) {
   menu.setAttribute("translate", "no");
   menu.dataset.noDrag = "1";
   const items = [
+    ["mention", "Mentionner"],
     ["whisper", "Chuchoter"],
     ["friend", "Ajouter en ami"],
     ["group", "Inviter dans le groupe"],
@@ -71,7 +72,12 @@ function openPseudoMenu(pseudo, x, y, input) {
     if (!act) return;
     e.stopPropagation();
     closePseudoMenu();
-    if (act === "whisper") {
+    if (act === "mention") {
+      // Ajouté à la suite du message en cours d'écriture.
+      const next = `${input.value.trimEnd()} ${pseudo} `.trimStart();
+      if (next.length <= (Number(input.maxLength) > 0 ? Number(input.maxLength) : 200)) input.value = next;
+      input.focus();
+    } else if (act === "whisper") {
       window.GameWindowManager?.restore?.("chatWindow");
       input.value = `/w ${pseudo} `;
       input.focus();

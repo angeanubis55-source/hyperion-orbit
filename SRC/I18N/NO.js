@@ -4,6 +4,7 @@
 "use strict";
 export default {
   texts: {
+    "Mentionner": "Nevn",
     "Pseudo de connexion": "Innloggingsnavn",
     "Nouveau pseudo de connexion": "Nytt innloggingsnavn",
     "Changer de pseudo de connexion": "Bytt innloggingsnavn",

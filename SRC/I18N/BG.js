@@ -4,6 +4,7 @@
 "use strict";
 export default {
   texts: {
+    "Mentionner": "Спомени",
     "Pseudo de connexion": "Име за вход",
     "Nouveau pseudo de connexion": "Ново име за вход",
     "Changer de pseudo de connexion": "Смени името за вход",

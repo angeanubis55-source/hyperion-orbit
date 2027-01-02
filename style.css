@@ -1872,7 +1872,6 @@ body.phoneModeOn #settingsWindow .phoneOnlySettingsBtn { display:block; }
 }
 .refineryPanel {
   width:max-content;
-  min-width:min(1060px,calc(100vw - 24px));
   max-width:min(1200px,calc(100vw - 24px));
 }
 .refineryBody {
@@ -2033,7 +2032,8 @@ body.phoneModeOn #settingsWindow .phoneOnlySettingsBtn { display:block; }
 }
 .refineryUpgrades {
   display:grid;
-  grid-template-columns:repeat(4,minmax(0,1fr));
+  /* Assez large pour écrire le plus long minerai en entier dans la liste. */
+  grid-template-columns:repeat(4,minmax(190px,1fr));
   gap:10px;
   overflow-x:auto;
   overflow-y:visible;
@@ -24299,11 +24299,11 @@ html body #dailyRewardWindow .drClaimBtn:disabled { opacity:.5; cursor:default !
   #dailyRewardWindow .drRow { flex-wrap:wrap; justify-content:center; max-width:calc(100vw - 48px); }
 }
 
-/* Tchat : pseudo cliquable (menu Chuchoter / Ami / Groupe / Bloquer /
+/* Tchat : pseudo cliquable (menu Mentionner / Chuchoter / Ami / Groupe / Bloquer /
    Signaler) et mentions de ton pseudo surlignées (sans son). */
 #chatWindow .chatFromLink { cursor:pointer; }
 #chatWindow .chatFromLink:hover > span:last-child { text-decoration:underline; }
-#chatWindow .chatRow.chatMention { background:rgba(255,212,90,.1); box-shadow:inset 2px 0 0 #ffd45a; border-radius:3px; }
+#chatWindow .chatRow.chatMention { background:rgba(255,212,90,.1); border-radius:3px; }
 #chatWindow .chatMentionName { color:#ffd45a; font-weight:800; }
 .chatPseudoMenu {
   position:fixed;

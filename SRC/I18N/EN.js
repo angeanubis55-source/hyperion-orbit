@@ -5,6 +5,7 @@
 
 export default {
   texts: {
+    "Mentionner": "Mention",
     "Pseudo de connexion": "Login name",
     "Nouveau pseudo de connexion": "New login name",
     "Changer de pseudo de connexion": "Change login name",

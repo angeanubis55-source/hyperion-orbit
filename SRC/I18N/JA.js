@@ -5,6 +5,7 @@
 
 export default {
   texts: {
+    "Mentionner": "メンション",
     "Pseudo de connexion": "ログイン名",
     "Nouveau pseudo de connexion": "新しいログイン名",
     "Changer de pseudo de connexion": "ログイン名を変更",

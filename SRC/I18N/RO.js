@@ -4,6 +4,7 @@
 "use strict";
 export default {
   texts: {
+    "Mentionner": "Menționează",
     "Pseudo de connexion": "Nume de conectare",
     "Nouveau pseudo de connexion": "Nume de conectare nou",
     "Changer de pseudo de connexion": "Schimbă numele de conectare",

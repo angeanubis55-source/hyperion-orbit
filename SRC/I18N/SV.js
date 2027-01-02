@@ -5,6 +5,7 @@
 
 export default {
   texts: {
+    "Mentionner": "Nämn",
     "Pseudo de connexion": "Inloggningsnamn",
     "Nouveau pseudo de connexion": "Nytt inloggningsnamn",
     "Changer de pseudo de connexion": "Byt inloggningsnamn",

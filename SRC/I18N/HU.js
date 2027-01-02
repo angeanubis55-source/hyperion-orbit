@@ -4,6 +4,7 @@
 "use strict";
 export default {
   texts: {
+    "Mentionner": "Megemlítés",
     "Pseudo de connexion": "Bejelentkezési név",
     "Nouveau pseudo de connexion": "Új bejelentkezési név",
     "Changer de pseudo de connexion": "Bejelentkezési név módosítása",

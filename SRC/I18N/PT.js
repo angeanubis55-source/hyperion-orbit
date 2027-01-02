@@ -4,6 +4,7 @@
 "use strict";
 export default {
   texts: {
+    "Mentionner": "Mencionar",
     "Pseudo de connexion": "Nome de acesso",
     "Nouveau pseudo de connexion": "Novo nome de acesso",
     "Changer de pseudo de connexion": "Mudar nome de acesso",
